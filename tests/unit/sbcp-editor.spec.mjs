@@ -4,6 +4,8 @@ import { createDomEditorFixture, dispatchDomEvent } from '../support/dom-editor-
 import { normalizeCardConfig } from '../../src/config/normalize.js';
 import { allocateSegmentPreviewWidths } from '../../src/editor/sections/segments.js';
 
+// These complete-editor DOM fixtures need headroom on shared CI workers.
+const editorFixtureTestTimeout = 10_000;
 
 function trackConfigEvents(editor) {
   const events = [];
@@ -474,7 +476,7 @@ describe('Sensor Bar Card Plus editor', () => {
 
     dispatchChange(iconModeRadio(editor, 'default'), 'default');
     expect(events.at(-1).detail.config.entities[0].icon).toBeUndefined();
-  });
+  }, editorFixtureTestTimeout);
 
   it('preserves icon false during unrelated editor serialization', () => {
     const editor = createEditor();
@@ -4066,7 +4068,7 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-0-baseline-value').value).toBe('25');
     expect(editor.shadowRoot.querySelector('#entity-0-baseline-above-paint-color').value.toLowerCase()).toBe('#00aa00');
     expect(editor.shadowRoot.querySelector('#entity-0-baseline-below-paint-color').value.toLowerCase()).toBe('#aa0000');
-  });
+  }, editorFixtureTestTimeout);
 
   it('clearing above-baseline color retains explicit Paint activation', () => {
     const editor = createEditor();
@@ -6803,7 +6805,7 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-0-gradient-stops-inherit').checked).toBe(false);
     expect(editor.shadowRoot.querySelector('#entity-0-layout-inherit').checked).toBe(false);
     expect(editor.shadowRoot.querySelector('#entity-0-formatting-inherit').checked).toBe(false);
-  });
+  }, editorFixtureTestTimeout);
 
   it('per-entity layout reads legacy flat config', () => {
     const editor = createEditor();

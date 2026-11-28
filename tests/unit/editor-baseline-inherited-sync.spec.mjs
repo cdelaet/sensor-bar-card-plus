@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createDomEditorFixture, dispatchDomEvent } from '../support/dom-editor-fixture.mjs';
 
+// This full-editor fixture can exceed Vitest's default on a contended CI worker.
+const editorFixtureTestTimeout = 10_000;
+
 for (const source of ['src', 'dist']) describe(`Baseline inherited synchronization (${source})`, () => {
   it('keeps inherited percentage values formatted through Target and Card edits', async () => {
     const { editor } = await createDomEditorFixture({ source });
@@ -80,5 +83,5 @@ for (const source of ['src', 'dist']) describe(`Baseline inherited synchronizati
     expect(localPercent.value).toBe('20%');
     expect(editor._draftConfig.entities[0]).toEqual({ entity: 'sensor.percent', target: { at: { fixed: 65 } } });
     expect(editor._draftConfig.entities[1].baseline.at).toEqual({ fixed: 7 });
-  });
+  }, editorFixtureTestTimeout);
 });

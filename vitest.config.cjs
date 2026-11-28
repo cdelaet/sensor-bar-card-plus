@@ -8,5 +8,6 @@ module.exports = {
     include: ['tests/unit/**/*.spec.mjs'],
     environment: 'node',
     reporters: 'default',
+    maxWorkers: 2,
   },
 };
