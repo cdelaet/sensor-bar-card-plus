@@ -26,7 +26,7 @@ npm run verify-dist
 
 For source-mode browser development, run `node tests/visual/server.cjs` and open `http://127.0.0.1:4173/tests/visual/fixtures/harness.html`. The server supplies a current source fingerprint to the loader and companion, with distinct provenance from production. Refresh after source edits; a changed companion cannot be accepted by an older source runtime. Raw source files served without these development defines cannot open visual editors. Add `?source=dist` to test the installed production pair. For development in Home Assistant, copy both built files to the same development directory and register only that directory's core module.
 
-Do not load regular and development SBCP resources together. The first registered runtime wins; unproven or mixed editor ownership fails with a refresh/conflict message. Custom elements cannot be replaced within a page. On manual upgrade, replace editor first, then core, and refresh Home Assistant. HACS 2.0.5 or newer uses normal release assets; upload/install ordering does not make installation atomic. Fixed filenames need no stale-hash cleanup.
+Do not load regular and development SBCP resources together. The first registered runtime wins; unproven or mixed editor ownership fails with a refresh/conflict message. Custom elements cannot be replaced within a page. On manual upgrade, replace editor first, then core, and refresh Home Assistant. Home Assistant Marketplace uses the `sensor-bar-card-plus.js` release asset as its Dashboard resource and installs the companion `sensor-bar-card-plus-editor.js` alongside it; keep both files in the release assets. Fixed filenames need no stale-hash cleanup.
 
 ## Tests and validation
 
@@ -62,7 +62,7 @@ Before preparing a release candidate, set `package.json` to the intended version
 After the change is merged, wait for Fast Validation triggered by the push to the current `main` commit. The release workflow accepts only that successful Fast Validation push run for the exact `main` SHA; a branch dispatch, pull request run, or scheduled HACS-only run does not qualify. Then prepare the release draft:
 
 ~~~sh
-gh workflow run release-dist.yml --ref main -f version=1.11.0 -f title="Universal Paint and Dashboard Presets"
+gh workflow run release-dist.yml --ref main -f version=1.11.1 -f title="Usability and Performance Improvements"
 ~~~
 
 The Release workflow checks that its commit is still the tip of `main`, requires successful Fast Validation from a `push` event for that exact SHA (scheduled HACS-only and pull request runs do not qualify), checks that the requested version matches `package.json`, refuses an existing tag or release, verifies both tracked dist files, and records each SHA-256 and size. It then creates the annotated `vX.Y.Z` tag through the GitHub API, creates a DRAFT GitHub Release with the supplied title, and uploads the editor followed by the core. It verifies the exact two-asset set and downloads both to check bytes, hashes and sizes. The workflow never publishes the release.

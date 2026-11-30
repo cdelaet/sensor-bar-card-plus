@@ -1975,7 +1975,7 @@ The listed legacy aliases and compatibility forms remain accepted. Unlisted or a
 
 Install this card side by side, then update:
 
-- resource URL from the original file to `/local/sensor-bar-card-plus.js`
+- resource URL from the original file to `/local/sensor-bar-card-plus.js` for a manual install, or to the Marketplace-installed resource path shown in the install dialog when managing resources through YAML
 - card type from `custom:sensor-bar-card` to `custom:sensor-bar-card-plus`
 
 ### Migrating From Legacy Flat YAML
