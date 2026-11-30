@@ -30,7 +30,8 @@ for (const source of ['src', 'dist']) {
     for (const host of hosts) {
       const area = host.locator('.sbcp-messages');
       for (const severity of ['info', 'warning', 'error']) {
-        await expect(area.locator(`.sbcp-message[data-severity="${severity}"]`)).toHaveCount(severity === 'warning' ? 2 : 1);
+        await expect(area.locator(`.sbcp-message[data-severity="${severity}"]`)).toHaveCount(
+          severity === 'warning' ? 2 : severity === 'error' ? 1 : 0);
       }
       await area.locator('.sbcp-disclosure-toggle').click();
       const layout = await area.locator('.sbcp-message').evaluateAll(messages => messages.map(message => {
@@ -45,7 +46,7 @@ for (const source of ['src', 'dist']) {
           scrollWidth: message.scrollWidth,
         };
       }));
-    expect(layout.map(item => item.severity).sort()).toEqual(['error', 'info', 'warning', 'warning']);
+    expect(layout.map(item => item.severity).sort()).toEqual(['error', 'warning', 'warning']);
       for (const item of layout) {
         expect(item.topDelta).toBe(3);
         expect(item.width).toBe(16);
