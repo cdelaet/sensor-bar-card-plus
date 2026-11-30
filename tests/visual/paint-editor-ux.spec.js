@@ -1,4 +1,5 @@
 const { test, expect } = require('./visual-test.cjs');
+const { ensureDisclosureOpen } = require('./disclosure-test-utils.cjs');
 
 const properties = ['gradient_stops', 'segments', 'fill_style', 'color', 'solid_fill', 'opacity'];
 const segments = Array.from({ length: 12 }, (_, i) => ({ from: `${i * 8}%`, to: `${(i + 1) * 8}%`, color: '#abcdef' }));
@@ -36,12 +37,12 @@ async function mount(page, source, destination, inherited = false, width = 360) 
   const root = editor.locator(`#${prefix}-paint-editor`);
   await expect(root.locator('[data-paint-preset] option[value="night"]')).toHaveCount(1);
   if (destination === 'Entity') {
-    await editor.locator('[data-action="toggle-entity-overrides"]').first().click();
+    await ensureDisclosureOpen(editor.locator('[data-action="toggle-entity-overrides"]').first());
     const bar = editor.locator('#entity-0-group-bar');
-    if (await bar.getAttribute('aria-expanded') === 'false') await bar.click();
+    await ensureDisclosureOpen(bar);
   }
-  await root.locator(':scope > summary').click();
-  for (const group of ['segments', 'gradient-stops']) await root.locator(`#${prefix}-group-${group}`).click();
+  await ensureDisclosureOpen(root);
+  for (const group of ['segments', 'gradient-stops']) await ensureDisclosureOpen(root.locator(`#${prefix}-group-${group}`));
   return { editor, root };
 }
 

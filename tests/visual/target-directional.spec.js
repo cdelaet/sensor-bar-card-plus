@@ -192,7 +192,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Entity', 'Fea
     const { editor } = await mount(page, source, host, {}, 80, 360);
     const prefix = host === 'Entity' ? 'entity-0-' : '';
     await openTarget(editor, host, ['above']);
-    await expect(editor.locator(`#${prefix}target-above-value`)).not.toBeVisible();
+    await expect(editor.locator(`#${prefix}target-above-value`)).toBeVisible();
     await openTarget(editor, host, ['above', 'above-threshold', 'above-marker', 'above-labels']);
     const input = editor.locator(`#${prefix}target-above-value`), label = editor.locator(`#${prefix}target-above-label-text`);
     await input.evaluate(node => { window.__directionalInput = node; });

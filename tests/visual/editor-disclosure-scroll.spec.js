@@ -69,6 +69,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
 
     for (const group of ['segments', 'gradient-stops', 'marker-target']) {
       const toggle = editor.locator(`#card-group-${group}`);
+      if (await toggle.getAttribute('aria-expanded') === 'true') await toggleWithoutMoving(toggle, false);
       await toggleWithoutMoving(toggle, true, group === 'gradient-stops');
       if (group !== 'marker-target') {
         await expect(paint).toHaveAttribute('open', '');

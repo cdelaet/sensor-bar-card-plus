@@ -1,4 +1,5 @@
 const { expect } = require('@playwright/test');
+const { ensureDisclosureOpen } = require('../disclosure-test-utils.cjs');
 const { openTarget } = require('../target-test-utils.cjs');
 const { groups, selector } = require('./control-manifest.cjs');
 const marker = () => ({ at: { fixed: 50 }, color: 'red', label: { show: true, text: 'Label', precision: 1 }, future: 'marker metadata' });
@@ -66,7 +67,7 @@ async function reopen(page,editor) {
 async function foreign(editor, config) {
  await editor.evaluate(async (el,config)=>{window.__acceptance.saved=structuredClone(config);el.setConfig(config);await el.updateComplete;},config);
 }
-async function openDisclosure(control) { if(await control.getAttribute('aria-expanded')==='false') await control.click(); await expect(control).toHaveAttribute('aria-expanded','true'); }
+async function openDisclosure(control) { await ensureDisclosureOpen(control); }
 async function closeDisclosure(control) { if(await control.getAttribute('aria-expanded')==='true') await control.click(); await expect(control).toHaveAttribute('aria-expanded','false'); }
 async function openSection(editor, entry) {
  const paintSection=['Bar Appearance','Segments','Gradient Stops'].includes(entry.section);
