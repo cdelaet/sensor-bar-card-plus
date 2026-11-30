@@ -38,8 +38,8 @@ async function loadEditors() {
   let companion;
   try {
     companion = await import(url.href);
-  } catch (_error) {
-    throw new Error(loadMessage);
+  } catch (cause) {
+    throw new Error(loadMessage, { cause });
   }
   if (companion.buildIdentity !== buildIdentity) throw new Error(updateMessage);
   validateOwners();

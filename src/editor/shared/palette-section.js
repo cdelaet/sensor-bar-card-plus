@@ -6,6 +6,25 @@ import { serializeConfig, cloneDeep } from './editor-config.js';
 let paletteGeneration = 0;
 const trackedPointerDocuments = new WeakSet();
 const pendingPalettePointerSyncs = new WeakMap();
+const deferredPaletteSyncsByOwner = new WeakMap();
+
+function releaseOwnedSync(owner, item) {
+  const owned = owner && deferredPaletteSyncsByOwner.get(owner);
+  owned?.delete(item);
+  if (owned?.size === 0) deferredPaletteSyncsByOwner.delete(owner);
+}
+
+function registerOwnedSync(owner, item) {
+  if (!owner || (typeof owner !== 'object' && typeof owner !== 'function')) return;
+  if (!deferredPaletteSyncsByOwner.has(owner)) deferredPaletteSyncsByOwner.set(owner, new Set());
+  deferredPaletteSyncsByOwner.get(owner).add(item);
+}
+
+export function cancelDeferredPaletteSyncs(owner) {
+  const owned = deferredPaletteSyncsByOwner.get(owner);
+  if (!owned) return;
+  for (const item of [...owned]) item.cancel();
+}
 
 // Keep primary-pointer transactions through activation and carry any palette
 // syncs requested by blur.
@@ -47,7 +66,8 @@ export function trackPalettePointerSync(root) {
       if (pendingPalettePointerSyncs.get(document) !== transaction) return;
       transaction.cleanup();
       pendingPalettePointerSyncs.delete(document);
-      for (const synchronize of transaction.callbacks) synchronize();
+      const callbacks = transaction.callbacks.splice(0);
+      for (const item of callbacks) item.run();
     };
     transaction.finish = finish;
     const finishAfterClick = event => {
@@ -84,7 +104,11 @@ export function trackPalettePointerSync(root) {
         transaction.changeRoot.removeEventListener('change', transaction.changeListener);
       }
     };
-    if (previous) transaction.callbacks.push(...previous.callbacks);
+    if (previous) {
+      transaction.callbacks.push(...previous.callbacks);
+      for (const item of previous.callbacks) item.transaction = transaction;
+      previous.callbacks.length = 0;
+    }
     pendingPalettePointerSyncs.set(document, transaction);
     document.addEventListener('click', finishAfterClick);
   }, true);
@@ -93,7 +117,7 @@ export function trackPalettePointerSync(root) {
 // A focusout triggered by pointerdown is followed by a click on the same target.
 // Keep palette synchronization until that click has been dispatched so an
 // in-place control update cannot move the target out from under the pointer.
-export function deferPaletteSyncUntilClick(eventOrTarget, synchronize, root) {
+export function deferPaletteSyncUntilClick(eventOrTarget, synchronize, root, owner = null) {
   if (typeof synchronize !== 'function') return false;
   const event = eventOrTarget?.target ? eventOrTarget : null;
   const target = event?.relatedTarget ?? eventOrTarget;
@@ -101,15 +125,62 @@ export function deferPaletteSyncUntilClick(eventOrTarget, synchronize, root) {
   if (!document?.addEventListener) return false;
   const transaction = pendingPalettePointerSyncs.get(document);
   if (transaction) {
-    transaction.callbacks.push(synchronize);
+    const item = {
+      owner,
+      transaction,
+      run() {
+        if (item.transaction) {
+          const index = item.transaction.callbacks.indexOf(item);
+          if (index >= 0) item.transaction.callbacks.splice(index, 1);
+        }
+        item.transaction = null;
+        releaseOwnedSync(owner, item);
+        synchronize();
+      },
+      cancel() {
+        if (item.transaction) {
+          const transaction = item.transaction;
+          const index = transaction.callbacks.indexOf(item);
+          if (index >= 0) transaction.callbacks.splice(index, 1);
+          if (!transaction.callbacks.length && transaction.changeRoot && transaction.changeListener) {
+            transaction.changeRoot.removeEventListener('change', transaction.changeListener);
+            transaction.changeRoot = null;
+            transaction.changeListener = null;
+          }
+        }
+        item.transaction = null;
+        releaseOwnedSync(owner, item);
+      },
+    };
+    transaction.callbacks.push(item);
+    registerOwnedSync(owner, item);
     return true;
   }
   if (!target?.isConnected || !target.matches?.(':active')) return false;
+  const item = {
+    transaction: null,
+    synchronize,
+    finish: null,
+    cancel: null,
+  };
   const finish = () => {
     document.removeEventListener('click', finish);
     document.removeEventListener('pointercancel', finish);
-    synchronize();
+    item.finish = null;
+    const run = item.synchronize;
+    item.synchronize = null;
+    releaseOwnedSync(owner, item);
+    run?.();
   };
+  item.finish = finish;
+  item.cancel = () => {
+    document.removeEventListener('click', finish);
+    document.removeEventListener('pointercancel', finish);
+    item.finish = null;
+    item.synchronize = null;
+    releaseOwnedSync(owner, item);
+  };
+  registerOwnedSync(owner, item);
   document.addEventListener('click', finish, { once: true });
   document.addEventListener('pointercancel', finish, { once: true });
   return true;
@@ -186,7 +257,10 @@ export class PaletteSection {
   _deferActivePointerSync(scope, synchronize) {
     const root = this._getPaletteRoot(scope);
     const active = root?.matches?.(':active') ? root : root?.querySelector?.(':active');
-    return active ? deferPaletteSyncUntilClick(active, synchronize, root) : false;
+    const lifecycleVersion = this.ui.lifecycleVersion?.();
+    return active ? deferPaletteSyncUntilClick(active, () => {
+      if (lifecycleVersion === undefined || lifecycleVersion === this.ui.lifecycleVersion?.()) synchronize();
+    }, root, this.ui.owner?.()) : false;
   }
 
   _syncPaletteActivity(scope, group, active, summary) {
@@ -212,6 +286,7 @@ export class PaletteSection {
     const draft = root.querySelector(draftSelector);
     const list = liveRows[0]?.parentElement ?? draft?.closest('.list')
       ?? root.querySelector(memberSelector ? `:scope ${memberSelector}` : rowSelector)?.parentElement;
+    if (!list) return false;
     if (list && Number.isInteger(rowCount)) {
       const liveMembers = [...list.children].filter(item => item.matches(memberSelector));
       const liveDraft = list.querySelector(`:scope > ${rowSelector === '.segment-editor-row' ? '.segment-draft' : '.gradient-stop-draft'}`);
@@ -241,7 +316,6 @@ export class PaletteSection {
       desiredDraft.dataset.paletteGeneration = String(generation);
       for (const control of desiredDraft.querySelectorAll('input, button')) control.dataset.paletteGeneration = String(generation);
     }
-    if (!list) return false;
     const liveMembers = [...list.children].filter(item => item.matches(memberSelector));
     const liveDraft = list.querySelector(`:scope > ${draftContainerSelector}`);
     const generationChanged = liveMembers.some(item => item.dataset.paletteGeneration !== String(generation))

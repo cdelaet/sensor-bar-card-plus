@@ -40,7 +40,7 @@ async function open(page, host = 'card') {
       const runtime = customElements.get(host === 'card' ? 'sensor-bar-card-plus' : 'sensor-bar-card-plus-feature');
       const editor = await runtime.getConfigElement();
       return { tag: editor.localName };
-    } catch (error) { return { error: error.message }; }
+    } catch (error) { return { error: error.message, cause: error.cause && { name: error.cause.name, message: error.cause.message } }; }
   }, host);
 }
 
@@ -98,7 +98,8 @@ test('core URL, including a nested deployment path and core cache query, determi
   await page.route('**/local/community/sbcp/sensor-bar-card-plus-editor.js?*', route => route.fulfill({ path: editorPath, contentType: 'text/javascript' }));
   const requests = await boot(page, 'dist', '/local/community/sbcp/sensor-bar-card-plus.js?v=core-cache');
   expect(await open(page)).toEqual({ tag: tags[0] });
-  expect(requests).toEqual([`http://127.0.0.1:4173/local/community/sbcp/sensor-bar-card-plus-editor.js?sbcp_build=${digest}`]);
+  const origin = await page.evaluate(() => location.origin);
+  expect(requests).toEqual([`${origin}/local/community/sbcp/sensor-bar-card-plus-editor.js?sbcp_build=${digest}`]);
 });
 
 test('same-version mismatched identity fails closed on both explicit attempts', async ({ page }) => {
@@ -156,11 +157,16 @@ for (const failure of ['missing', 'invalid module']) {
     await page.route('**/dist/sensor-bar-card-plus-editor.js?*', route => {
       requestsServed++;
       return requestsServed === 1
-        ? route.fulfill({ status: failure === 'missing' ? 404 : 200, contentType: 'text/javascript', body: 'invalid javascript !!!' })
+        ? route.fulfill({ status: failure === 'missing' ? 404 : 200, contentType: 'text/javascript',
+          body: failure === 'missing' ? 'Not found' : 'throw new Error("SBCP module evaluation marker")' })
         : route.fulfill({ path: editorPath, contentType: 'text/javascript' });
     });
     const requests = await boot(page);
-    expect((await open(page)).error).toContain('Check connectivity');
+    const failureResult = await open(page);
+    expect(failureResult.error).toContain('Check connectivity');
+    expect(failureResult.cause?.name).toBeTruthy();
+    expect(failureResult.cause?.message).toBeTruthy();
+    if (failure === 'invalid module') expect(failureResult.cause.message).toContain('SBCP module evaluation marker');
     expect(await state(page)).toEqual([false, false]);
     expect(await render(page)).toEqual([true, 42]);
     const results = await Promise.all([open(page), open(page, 'feature')]);

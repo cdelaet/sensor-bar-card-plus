@@ -1,0 +1,464 @@
+{
+  "type": "custom:sensor-bar-card-plus",
+  "title": "",
+  "entities": [
+    {
+      "entity": "sensor.dew_point_difference",
+      "name": "<--- Dehumidify --+-- Moisture Potential --+-- Humidify ->",
+      "scale": {
+        "min": {
+          "fixed": -20
+        },
+        "max": {
+          "fixed": 20
+        }
+      },
+      "peak": {
+        "enabled": true,
+        "window": "today"
+      },
+      "floor": {
+        "enabled": true,
+        "window": "today"
+      },
+      "layout": {
+        "height": 24
+      },
+      "formatting": {
+        "decimal": 0
+      },
+      "bar": {
+        "needle": {
+          "show": true
+        },
+        "fill_style": "band_gradient",
+        "segments": [
+          {
+            "from": -50,
+            "to": -18,
+            "color": "#880000"
+          },
+          {
+            "from": -18,
+            "to": -12,
+            "color": "#ac5600"
+          },
+          {
+            "from": -12,
+            "to": 0,
+            "color": "#000000"
+          },
+          {
+            "from": 0,
+            "to": 1,
+            "color": "#000000"
+          },
+          {
+            "from": 1,
+            "to": 8,
+            "color": "#000000"
+          },
+          {
+            "from": 8,
+            "to": 15,
+            "color": "#009b9b"
+          },
+          {
+            "from": 15,
+            "to": 100,
+            "color": "#00009d"
+          }
+        ]
+      }
+    },
+    {
+      "entity": "sensor.ziggy_weather_dew_point_calibrated",
+      "name": "Outside",
+      "icon": "mdi:thermometer-water",
+      "scale": {
+        "min": {
+          "fixed": 16
+        },
+        "max": {
+          "fixed": 51.5
+        }
+      },
+      "peak": {
+        "enabled": true,
+        "window": "today"
+      },
+      "floor": {
+        "enabled": true,
+        "window": "today"
+      },
+      "layout": {
+        "label": {
+          "position": "left",
+          "width": 46
+        },
+        "height": 24
+      },
+      "formatting": {
+        "decimal": 0
+      },
+      "bar": {
+        "needle": {
+          "show": true,
+          "color": "#c0c0c0"
+        },
+        "fill_style": "band_gradient",
+        "segments": [
+          {
+            "from": 19,
+            "to": 20,
+            "color": "#000000"
+          },
+          {
+            "from": 20,
+            "to": 20.1,
+            "color": "#b4b4b4"
+          },
+          {
+            "from": 20.1,
+            "to": 24,
+            "color": "#b4b4b4"
+          },
+          {
+            "from": 24,
+            "to": 30,
+            "color": "#008000"
+          },
+          {
+            "from": 30,
+            "to": 45,
+            "color": "#008000"
+          },
+          {
+            "from": 45,
+            "to": 48,
+            "color": "#0080ff"
+          },
+          {
+            "from": 48,
+            "to": 48.1,
+            "color": "#0080ff"
+          },
+          {
+            "from": 48.1,
+            "to": 49,
+            "color": "#000000"
+          }
+        ]
+      }
+    },
+    {
+      "entity": "sensor.max_dew_point",
+      "name": "Max",
+      "icon": "mdi:thermometer-water",
+      "scale": {
+        "min": {
+          "fixed": 16
+        },
+        "max": {
+          "fixed": 51.5
+        }
+      },
+      "peak": {
+        "enabled": true,
+        "window": "today"
+      },
+      "layout": {
+        "label": {
+          "position": "left",
+          "width": 46
+        }
+      },
+      "formatting": {
+        "decimal": 0
+      },
+      "bar": {
+        "needle": {
+          "show": true,
+          "color": "#0000ff"
+        },
+        "fill_style": "band_gradient",
+        "segments": [
+          {
+            "from": 19,
+            "to": 20,
+            "color": "#000000"
+          },
+          {
+            "from": 20,
+            "to": 20.1,
+            "color": "#b4b4b4"
+          },
+          {
+            "from": 20.1,
+            "to": 24,
+            "color": "#b4b4b4"
+          },
+          {
+            "from": 24,
+            "to": 30,
+            "color": "#008000"
+          },
+          {
+            "from": 30,
+            "to": 45,
+            "color": "#008000"
+          },
+          {
+            "from": 45,
+            "to": 48,
+            "color": "#0080ff"
+          },
+          {
+            "from": 48,
+            "to": 48.1,
+            "color": "#0080ff"
+          },
+          {
+            "from": 48.1,
+            "to": 49,
+            "color": "#000000"
+          }
+        ]
+      }
+    },
+    {
+      "entity": "sensor.mean_dew_point",
+      "name": "Mean",
+      "icon": "mdi:thermometer-water",
+      "scale": {
+        "min": {
+          "fixed": 16
+        },
+        "max": {
+          "fixed": 51.5
+        }
+      },
+      "layout": {
+        "label": {
+          "position": "left",
+          "width": 46
+        }
+      },
+      "formatting": {
+        "decimal": 0
+      },
+      "bar": {
+        "needle": {
+          "show": true,
+          "color": "#c0c0c0"
+        },
+        "fill_style": "band_gradient",
+        "segments": [
+          {
+            "from": 19,
+            "to": 20,
+            "color": "#000000"
+          },
+          {
+            "from": 20,
+            "to": 20.1,
+            "color": "#b4b4b4"
+          },
+          {
+            "from": 20.1,
+            "to": 24,
+            "color": "#b4b4b4"
+          },
+          {
+            "from": 24,
+            "to": 30,
+            "color": "#008000"
+          },
+          {
+            "from": 30,
+            "to": 45,
+            "color": "#008000"
+          },
+          {
+            "from": 45,
+            "to": 48,
+            "color": "#0080ff"
+          },
+          {
+            "from": 48,
+            "to": 48.1,
+            "color": "#0080ff"
+          },
+          {
+            "from": 48.1,
+            "to": 49,
+            "color": "#000000"
+          }
+        ]
+      }
+    },
+    {
+      "entity": "sensor.min_dew_point",
+      "name": "Min",
+      "icon": "mdi:thermometer-water",
+      "scale": {
+        "min": {
+          "fixed": 16
+        },
+        "max": {
+          "fixed": 51.5
+        }
+      },
+      "floor": {
+        "enabled": true,
+        "window": "today"
+      },
+      "layout": {
+        "label": {
+          "position": "left",
+          "width": 46
+        }
+      },
+      "formatting": {
+        "decimal": 0
+      },
+      "bar": {
+        "needle": {
+          "show": true,
+          "color": "#0000ff"
+        },
+        "fill_style": "band_gradient",
+        "segments": [
+          {
+            "from": 19,
+            "to": 20,
+            "color": "#000000"
+          },
+          {
+            "from": 20,
+            "to": 20.1,
+            "color": "#b4b4b4"
+          },
+          {
+            "from": 20.1,
+            "to": 24,
+            "color": "#b4b4b4"
+          },
+          {
+            "from": 24,
+            "to": 30,
+            "color": "#008000"
+          },
+          {
+            "from": 30,
+            "to": 45,
+            "color": "#008000"
+          },
+          {
+            "from": 45,
+            "to": 48,
+            "color": "#0080ff"
+          },
+          {
+            "from": 48,
+            "to": 48.1,
+            "color": "#0080ff"
+          },
+          {
+            "from": 48.1,
+            "to": 49,
+            "color": "#000000"
+          }
+        ]
+      }
+    },
+    {
+      "entity": "sensor.dynamic_max_indoor_dew_point_target",
+      "name": "DewPt",
+      "icon": "mdi:water-alert",
+      "scale": {
+        "min": {
+          "fixed": 16
+        },
+        "max": {
+          "fixed": 51.5
+        }
+      },
+      "floor": {
+        "enabled": true,
+        "window": "today"
+      },
+      "layout": {
+        "label": {
+          "position": "left",
+          "width": 46
+        }
+      },
+      "formatting": {
+        "decimal": 0
+      },
+      "bar": {
+        "needle": {
+          "show": true,
+          "color": "#800000"
+        },
+        "fill_style": "band_gradient",
+        "segments": [
+          {
+            "from": 19,
+            "to": 20,
+            "color": "#000000"
+          },
+          {
+            "from": 20,
+            "to": 20.1,
+            "color": "#b4b4b4"
+          },
+          {
+            "from": 20.1,
+            "to": 24,
+            "color": "#b4b4b4"
+          },
+          {
+            "from": 24,
+            "to": 30,
+            "color": "#008000"
+          },
+          {
+            "from": 30,
+            "to": 45,
+            "color": "#008000"
+          },
+          {
+            "from": 45,
+            "to": 48,
+            "color": "#0080ff"
+          },
+          {
+            "from": 48,
+            "to": 48.1,
+            "color": "#0080ff"
+          },
+          {
+            "from": 48.1,
+            "to": 49,
+            "color": "#000000"
+          }
+        ]
+      }
+    }
+  ],
+  "target": {
+    "enabled": false
+  },
+  "layout": {
+    "height": 24,
+    "label": {
+      "position": "above"
+    }
+  },
+  "grid_options": {
+    "columns": "full",
+    "rows": "auto"
+  }
+}
