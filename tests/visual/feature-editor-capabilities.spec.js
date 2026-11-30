@@ -1,6 +1,7 @@
 const { expectEditorLayout } = require('./editor-visual-assertions.cjs');
 const { expandFeatureGroups } = require('./feature-editor-test-utils.cjs');
 const {test,expect}=require('./visual-test.cjs');
+const { ensureDisclosureOpen } = require('./disclosure-test-utils.cjs');
 const type='custom:sensor-bar-card-plus-feature';
 async function mount(page,source,width=240,{cssInputs=false}={}){
  await page.goto(`/tests/visual/fixtures/harness.html?source=${source}`);
@@ -70,10 +71,10 @@ for(const source of ['src','dist'])for(const key of ['target','baseline'])test(`
 });
 for(const source of ['src','dist'])test(`Feature CSS colors ${source}: all direct controls, raw text, keyboard, replacement and Gradient Stop boundary`,async({page})=>{
  const editor=await mount(page,source,240,{cssInputs:true});await editor.locator('.generic-marker-toggle').click();
- for(const side of ['above','below'])await editor.locator(`#baseline-${side}-paint-editor > summary`).click();
+ for(const side of ['above','below'])await ensureDisclosureOpen(editor.locator(`#baseline-${side}-paint-editor`));
  await editor.locator('#baseline-above-paint-enabled').check();await editor.locator('#baseline-below-paint-enabled').check();
- await editor.locator('#card-group-target-above').click();await editor.locator('#target-above-paint-editor > summary').click();
- await editor.locator('#card-group-target-below').click();await editor.locator('#target-below-paint-editor > summary').click();
+ await ensureDisclosureOpen(editor.locator('#card-group-target-above'));await ensureDisclosureOpen(editor.locator('#target-above-paint-editor'));
+ await ensureDisclosureOpen(editor.locator('#card-group-target-below'));await ensureDisclosureOpen(editor.locator('#target-below-paint-editor'));
  await editor.locator('#target-above-paint-enabled').check();await editor.locator('#target-below-paint-enabled').check();
  const ids=['bar-color','bar-needle-color','baseline-above-paint-color','baseline-below-paint-color','target-color','target-above-paint-color','target-below-paint-color','peak-color','floor-color','card-card-generic-marker-1-color'];
  for(const id of ids){

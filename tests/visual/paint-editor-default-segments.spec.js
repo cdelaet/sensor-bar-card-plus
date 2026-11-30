@@ -1,4 +1,5 @@
 const { test, expect } = require('./visual-test.cjs');
+const { ensureDisclosureOpen } = require('./disclosure-test-utils.cjs');
 
 async function mount(page, source, host, segments) {
   await page.goto(`/tests/visual/fixtures/harness.html?source=${source}`);
@@ -21,15 +22,14 @@ async function mount(page, source, host, segments) {
   }, { host, segments });
   const editor = page.locator(host === 'Feature' ? 'sensor-bar-card-plus-feature-editor' : 'sensor-bar-card-plus-editor');
   if (host === 'Entity') {
-    await editor.locator('[data-action="toggle-entity-overrides"]').first().click();
-    const bar = editor.locator('#entity-0-group-bar');
-    if (await bar.getAttribute('aria-expanded') === 'false') await bar.click();
+    await ensureDisclosureOpen(editor.locator('[data-action="toggle-entity-overrides"]').first());
+    await ensureDisclosureOpen(editor.locator('#entity-0-group-bar'));
   }
   const prefix = host === 'Entity' ? 'entity-0' : 'card';
   const root = editor.locator(`#${prefix}-paint-editor`);
-  await root.locator(':scope > summary').click();
-  await root.locator(`#${prefix}-group-segments`).click();
-  await root.locator(`#${prefix}-group-gradient-stops`).click();
+  await ensureDisclosureOpen(root);
+  await ensureDisclosureOpen(root.locator(`#${prefix}-group-segments`));
+  await ensureDisclosureOpen(root.locator(`#${prefix}-group-gradient-stops`));
   return { editor, root, prefix };
 }
 

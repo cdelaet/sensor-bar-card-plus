@@ -1,5 +1,6 @@
 const { expectEditorLayout } = require('./editor-visual-assertions.cjs');
 const { test, expect } = require('./visual-test.cjs');
+const { ensureDisclosureOpen } = require('./disclosure-test-utils.cjs');
 
 async function mountEditor(page) {
   await page.goto('/tests/visual/fixtures/harness.html');
@@ -21,8 +22,8 @@ async function mountEditor(page) {
 
 test('editor drafts, focus and disclosures survive echo and a structural render', async ({ page }) => {
   const editor = await mountEditor(page);
-  await editor.locator('#card-paint-editor > summary').click();
-  await editor.locator('#card-group-gradient-stops').click();
+  await ensureDisclosureOpen(editor.locator('#card-paint-editor'));
+  await ensureDisclosureOpen(editor.locator('#card-group-gradient-stops'));
   await editor.locator('#gradient-draft-pos').fill('45');
   const title = editor.locator('#title');
   await title.fill('Edited Power');

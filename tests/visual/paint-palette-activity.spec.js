@@ -1,4 +1,5 @@
 const { test, expect } = require('./visual-test.cjs');
+const { ensureDisclosureOpen } = require('./disclosure-test-utils.cjs');
 
 const styles = ['gradient', 'solid', 'bands', 'soft_bands', 'band_gradient'];
 const palette = {
@@ -65,9 +66,9 @@ async function mount(page, source, destination, mode, style) {
     const bar = editor.locator('#entity-0-group-bar');
     if (await bar.getAttribute('aria-expanded') === 'false') await bar.click();
   }
-  await root.locator(':scope > summary').press('Enter');
+  await ensureDisclosureOpen(root);
   for (const group of ['segments', 'gradient-stops']) {
-    await root.locator(`#${destination === 'Entity' ? 'entity-0' : 'card'}-group-${group}`).click();
+    await ensureDisclosureOpen(root.locator(`#${destination === 'Entity' ? 'entity-0' : 'card'}-group-${group}`));
   }
   return { editor, root };
 }
@@ -76,6 +77,8 @@ async function assertActivity(root, destination, style) {
   await expect(root.locator(`#${fillId(destination)}`)).toHaveValue(style);
   const gradient = root.locator('.override-group[data-group="gradient-stops"]');
   const segments = root.locator('.override-group[data-group="segments"]');
+  await expect(gradient.locator('.override-group-toggle')).toHaveAttribute('aria-expanded', 'true');
+  await expect(segments.locator('.override-group-toggle')).toHaveAttribute('aria-expanded', 'true');
   const gradientNote = gradient.getByText('Only used with Gradient fill style', { exact: true });
   const segmentNote = segments.getByText('Only used with segment-based fill styles.', { exact: true });
   if (style === 'gradient') {

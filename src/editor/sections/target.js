@@ -5,7 +5,7 @@ import { cloneDeep, isObject, getPathValue, setPathValue, deletePathValue, remov
 import { escapeAttribute, normalizeEditorColorValue, normalizeColorComparisonValue, renderColorInput, renderBuiltinMarkerLabelControls, formatScaleValueInput, renderEntityAttributeInput, getEntityAttributeSuggestions, syncColorInput } from '../shared/editor-controls.js';
 import { renderResolvableSourceControls } from '../shared/resolvable-source-controls.js';
 import { renderPaintEditor, syncPaintEditor, describePaint } from '../shared/paint-editor.js';
-import { renderCardGroup } from '../shared/editor-disclosures.js';
+import { applyEnabledPaintDisclosureDefaults, renderCardGroup, setDisclosureExpanded } from '../shared/editor-disclosures.js';
 import { getDestinationEditorState } from '../shared/paint-destination.js';
 import { TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT } from '../../view-model/paint-destinations.js';
 import { getBuiltinMarkerLabelOptions, setBuiltinMarkerLabelField, getEffectiveMarkerDirection, setMarkerDirection } from '../shared/editor-marker-controls.js';
@@ -498,6 +498,27 @@ export class TargetSection {
   _renderGroup(scope, group, title, content, summary = '') {
     const key = `${scope.type === 'entity' ? `entity-${scope.index}-` : ''}target-${group}`;
     return renderCardGroup({ group: key, title, content, summary, action: 'toggle-target-group' }, this._expandedGroups.has(key));
+  }
+
+  applyContextualExpansion(scope, root, setPaletteExpanded) {
+    const prefix = scope?.type === 'entity' ? `entity-${scope.index}-` : '';
+    for (const child of ['shared', 'appearance', 'labels']) {
+      const group = `${prefix}target-${child}`;
+      setDisclosureExpanded(root, this._expandedGroups, group, true);
+    }
+    const paintEditors = [];
+    for (const direction of ['above', 'below']) {
+      const group = `${prefix}target-${direction}`;
+      const paintEditor = root?.querySelector?.(`#${prefix}target-${direction}-paint-editor`);
+      const enabled = paintEditor?.querySelector('[data-paint-enabled="true"]')?.checked === true;
+      setDisclosureExpanded(root, this._expandedGroups, group, enabled);
+      for (const child of ['threshold', 'marker', 'appearance', 'labels']) {
+        const childGroup = `${prefix}target-${direction}-${child}`;
+        setDisclosureExpanded(root, this._expandedGroups, childGroup, enabled);
+      }
+      paintEditors.push(paintEditor);
+    }
+    applyEnabledPaintDisclosureDefaults(paintEditors, setPaletteExpanded);
   }
 
   _propertySource(scope, property) {

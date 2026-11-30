@@ -20,7 +20,6 @@ export function historyReason(result) {
 }
 
 function historyConsequence(name, item) {
-  if (item.status === 'pending') return `${name} marker will be unavailable until history finishes loading.`;
   if (item.status === 'invalid') return `${name} marker is unavailable because its configured history window is unsupported.`;
   if (item.status === 'unavailable') return `${name} marker is unavailable until Recorder history can be read.`;
   if (item.status === 'partial') return item.visible
@@ -52,9 +51,8 @@ export function historyDiagnostics(entity, peak, floor) {
         path: `history.${key}.window_entity`, entity,
         area: `${name} marker · Window helper: ${issue.helper}`, reason: issue.reason, window: fallback, message });
     }
-    if (!['pending', 'invalid', 'unavailable', 'partial', 'stale'].includes(item.status)) return diagnostics;
-    const severity = item.status === 'pending' ? 'info'
-      : ['partial', 'stale'].includes(item.status) ? 'warning' : 'error';
+    if (!['invalid', 'unavailable', 'partial', 'stale'].includes(item.status)) return diagnostics;
+    const severity = ['partial', 'stale'].includes(item.status) ? 'warning' : 'error';
     const window = configuredWindowLabel(item.window);
     const reason = item.reason ?? 'History is unavailable';
     diagnostics.push({

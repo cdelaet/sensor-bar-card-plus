@@ -13,10 +13,10 @@ import {
   handleCssColorInput, syncColorInput, syncCssColorDrafts,
 } from './shared/editor-controls.js';
 import { editorStyles } from './shared/editor-styles.js';
-import { renderCardGroup, renderMarkersSection } from './shared/editor-disclosures.js';
+import { applyEnabledPaintDisclosureDefaults, handlePaintDisclosureClick, renderCardGroup, renderMarkersSection, setDisclosureExpanded } from './shared/editor-disclosures.js';
 import { NumericInputDrafts } from './shared/editor-numeric-drafts.js';
 import { indexedControlSuffix, captureViewport, restoreViewport, captureFocusState, restoreFocusState } from './shared/interaction-state.js';
-import { deferPaletteSyncUntilClick, trackPalettePointerSync } from './shared/palette-section.js';
+import { cancelDeferredPaletteSyncs, deferPaletteSyncUntilClick, trackPalettePointerSync } from './shared/palette-section.js';
 import { releasePaintPresetConsumer, syncPaintPresetConsumer } from '../dashboard/paint-preset-consumer.js';
 
 import {
@@ -41,6 +41,7 @@ import {
 import { createBarPaintBindings, usesGroupedBarPaint, prepareBarPaintSegments } from './shared/bar-paint-bindings.js';
 import { renderPaintEditor, syncPaintEditor, describePaint } from './shared/paint-editor.js';
 import { renderPaintSwatch, syncPaintSwatch } from './shared/paint-swatch.js';
+import { dynamicScaleStateSignature, syncDynamicPaintSwatches } from './shared/dynamic-paint-swatch.js';
 import { resolvePaintEditorPaint } from './shared/paint-editor-paint.js';
 import { BASELINE_PAINTS, TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT, BAR_PAINT, PAINT_DESTINATIONS } from '../view-model/paint-destinations.js';
 import { createDestinationBindings, handlePaintAction, handlePaintPresetControl, handlePaintPropertyControl, paintSourceSignature } from './shared/paint-destination.js';
@@ -105,7 +106,8 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const barArrays = {
       segments: { write: (scope, rows, options, operation) => this._setScopedSegments(scope, rows,
         { ...options, paletteEdit: true, paletteAction: options?.paletteAction ?? operation?.type !== 'edit' }, operation) },
-      gradient_stops: { write: (scope, rows, options) => this._setScopedGradientStops(scope, rows, options) },
+      gradient_stops: { write: (scope, rows, options) => this._setScopedGradientStops(scope, rows,
+        { ...options, paletteEdit: true }) },
     };
     const ui = this._paletteUi();
     const targetUi = { ...ui, render: () => { this._syncTargetEditors(); this._applyPendingFocus(); } };
@@ -128,6 +130,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     this._referenceMarkersSection = new ReferenceMarkersSection(this._createSectionContext(), {
       ...this._paletteUi(),
       render: (scope = { type: 'card' }) => {
+        if (!this._canPerformDomWork()) return;
         let synced;
         this._isRendering = true;
         try { synced = this._referenceMarkersSection.syncStructure(scope); }
@@ -150,6 +153,17 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     this._presetPaintSections = null;
     this._isRendering = false;
     this._renderScheduled = false;
+    this._renderTimer = null;
+    this._focusTimer = null;
+    this._lifecycleManaged = false;
+    this._editorConnected = false;
+    this._lifecycleVersion = 0;
+    this._themeVariableSignature = null;
+    this._themeVariableSourceConfig = null;
+    this._themeVariableNames = [];
+    this._paintScaleStateSignature = null;
+    this._windowHelperInventorySignature = null;
+    this._windowHelperOptionsCache = new Map();
     this._scheduledRenderViewport = null;
     this._lastRenderedConfigJson = null;
     this._lastEmittedConfigJson = null;
@@ -158,6 +172,11 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     this._entityIconCustomPending = new Set();
     this._expandedOverrideGroups = new Set();
     this._expandedCardGroups = new Set();
+    this.shadowRoot.addEventListener('click', event => handlePaintDisclosureClick(this.shadowRoot, event,
+      (group, expanded, button) => button?.dataset.action === 'toggle-override-group'
+        ? setDisclosureExpanded(this.shadowRoot, this._expandedOverrideGroups,
+          `${button.dataset.index}:${button.dataset.group}`, expanded, button)
+        : setDisclosureExpanded(this.shadowRoot, this._expandedCardGroups, group, expanded)), true);
     this._pendingFocusSelector = null;
     this._pendingFocusViewport = null;
     this._boundHandleClick = (event) => this._handleClick(event);
@@ -172,7 +191,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
         this._render();
         restoreFocusState(this.shadowRoot, focus);
       };
-      if (deferPaletteSyncUntilClick(null, render, this.shadowRoot)) return;
+      if (deferPaletteSyncUntilClick(null, render, this.shadowRoot, this)) return;
       render();
     }).catch(() => {});
   }
@@ -216,6 +235,23 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
     if (this._getEmittedConfigJson(nextConfig) === this._getEmittedConfigJson(this._draftConfig)) {
       this._config = nextConfig;
+      return;
+    }
+
+    if (!this._canPerformDomWork()) {
+      this._config = nextConfig;
+      this._draftConfig = this._cloneDeep(nextConfig);
+      this._lastEmittedConfigJson = null;
+      this._lastRenderedConfigJson = null;
+      this._segmentsSection.reset();
+      this._gradientStopsSection.reset();
+      for (const sections of Object.values(this._paintSections)) {
+        sections.segments.reset();
+        sections.gradientStops.reset();
+      }
+      this._referenceMarkersSection.reset();
+      this._numericDrafts.reset();
+      this._cssColorDrafts.clear();
       return;
     }
 
@@ -275,14 +311,19 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
     // In-place edits can leave the DOM different from the last rendered config.
     // Let a disclosure click finish safely before replacing the old controls.
-    const render = () => reconcile(() => this._render());
+    const lifecycleVersion = this._lifecycleVersion;
+    const render = () => {
+      if (lifecycleVersion !== this._lifecycleVersion) return;
+      reconcile(() => this._render());
+    };
     const disclosure = this.shadowRoot?.querySelector('[data-action="toggle-card-group"]:active');
-    if (disclosure && deferPaletteSyncUntilClick(disclosure, render, this.shadowRoot)) return;
+    if (disclosure && deferPaletteSyncUntilClick(disclosure, render, this.shadowRoot, this)) return;
     render();
   }
 
   set hass(hass) {
     this._hass = hass;
+    if (!this._canPerformDomWork()) return;
     this._syncPaintPresetRegistry();
     if (!this.shadowRoot?.innerHTML) {
       this._render();
@@ -292,16 +333,41 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     this._syncWindowHelperOptions();
     this._syncEntityAttributePickers();
     this._syncActionSelectors();
-    this._syncPaintEditors({ deferActivePointerSync: true });
+    this._syncStateDependentEditorControls();
   }
 
   connectedCallback() {
+    this._lifecycleManaged = true;
+    this._editorConnected = true;
+    if (!this.shadowRoot?.innerHTML || this._lastRenderedConfigJson !== this._serializeConfig(this._draftConfig)) this._render();
+    else this._syncPaintEditors({ deferActivePointerSync: true });
+    this._syncEntityPickers();
+    this._syncWindowHelperOptions();
+    this._syncEntityAttributePickers();
+    this._syncActionSelectors();
+    this._syncStateDependentEditorControls();
     this._syncPaintPresetRegistry();
-    this._syncPaintEditors({ deferActivePointerSync: true });
+    this._applyPendingFocus();
   }
 
   disconnectedCallback() {
+    this._lifecycleManaged = true;
+    this._editorConnected = false;
+    this._lifecycleVersion += 1;
+    if (this._renderTimer !== null) clearTimeout(this._renderTimer);
+    if (this._focusTimer !== null) clearTimeout(this._focusTimer);
+    this._renderTimer = null;
+    this._focusTimer = null;
+    this._renderScheduled = false;
+    this._scheduledRenderViewport = null;
+    cancelDeferredPaletteSyncs(this);
     releasePaintPresetConsumer(this);
+  }
+
+  _canPerformDomWork() {
+    if (this._lifecycleManaged) return this._editorConnected;
+    if (this.ownerDocument?.defaultView?.customElements) return this.isConnected;
+    return true;
   }
 
   _syncPaintPresetRegistry() {
@@ -318,15 +384,21 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _syncPaintEditors(options = {}) {
-    if (!this.shadowRoot?.innerHTML) return;
-    const synchronize = () => this._syncPaintEditors(options);
+    if (!this._canPerformDomWork() || !this.shadowRoot?.innerHTML) return;
+    const lifecycleVersion = this._lifecycleVersion;
+    const synchronize = () => {
+      if (lifecycleVersion === this._lifecycleVersion) this._syncPaintEditors(options);
+    };
     const activePaintControl = options.deferActivePointerSync
       ? this.shadowRoot.querySelector('.paint-editor :active') : null;
-    if (activePaintControl && deferPaletteSyncUntilClick(activePaintControl, synchronize, this.shadowRoot)) return;
+    if (activePaintControl && deferPaletteSyncUntilClick(activePaintControl, synchronize, this.shadowRoot, this)) return;
     const context = this._createSectionContext();
     const rowOptions = { deferActivePointerSync: options.deferActivePointerSync };
     const colorOptions = { cssColorDrafts: this._cssColorDrafts, replaced: options.replaced };
-    for (const scope of [{ type: 'card' }, ...this._getEntitiesValue().map((_, index) => ({ type: 'entity', index }))]) {
+    const scopes = options.paletteScope?.type === 'entity'
+      ? [options.paletteScope]
+      : [{ type: 'card' }, ...this._getEntitiesValue().map((_, index) => ({ type: 'entity', index }))];
+    for (const scope of scopes) {
       syncBarPaintEditor(this.shadowRoot, context, scope, this._paintPaletteValues(scope), {
         numericDrafts: this._numericDrafts, ...colorOptions, registry: this._paintPresetRegistry,
       });
@@ -338,13 +410,13 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       this._syncTargetControls(scope, options);
       syncPaintSectionRows(this._paintSections.bar, scope, rowOptions);
     }
-    this._syncPresetPaintEditor(colorOptions);
-    this._syncStandaloneColorControls(colorOptions);
+    if (options.paletteScope?.type !== 'entity') this._syncPresetPaintEditor(colorOptions);
+    this._syncStandaloneColorControls(colorOptions, scopes);
   }
 
-  _syncStandaloneColorControls(colorOptions) {
-    if (!this.shadowRoot?.innerHTML) return;
-    for (const scope of [{ type: 'card' }, ...this._getEntitiesValue().map((_, index) => ({ type: 'entity', index }))]) {
+  _syncStandaloneColorControls(colorOptions, scopes = [{ type: 'card' }, ...this._getEntitiesValue().map((_, index) => ({ type: 'entity', index }))]) {
+    if (!this._canPerformDomWork() || !this.shadowRoot?.innerHTML) return;
+    for (const scope of scopes) {
       const prefix = scope.type === 'entity' ? `entity-${scope.index}-` : '';
       const needle = this._needleSection._getEffectiveScopedNeedleConfig(scope);
       syncColorInput(this.shadowRoot, `${prefix}${scope.type === 'entity' ? 'needle-color' : 'bar-needle-color'}`,
@@ -358,9 +430,69 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     syncCssColorDrafts(this.shadowRoot, this._cssColorDrafts);
   }
 
+  _syncStateDependentEditorControls() {
+    if (!this._canPerformDomWork() || !this.shadowRoot?.innerHTML) return;
+    const scaleDependencies = this._getDynamicPaintScaleDependencies();
+    const scaleSignature = this._serializeConfig(scaleDependencies.map(({ scope, sources }) =>
+      [scope, dynamicScaleStateSignature(this._hass, sources)]));
+    if (this._paintScaleStateSignature !== scaleSignature) {
+      this._paintScaleStateSignature = scaleSignature;
+      this._syncDynamicPaintSwatches(scaleDependencies.map(({ scope }) => scope));
+    }
+    const signature = this._getThemeVariableSignature();
+    const themeChanged = this._themeVariableSignature !== null && signature !== this._themeVariableSignature;
+    if (themeChanged) {
+      // Theme variables affect resolved color picker values. Refresh Paint only
+      // when its actual CSS variable dependencies change, never on ordinary
+      // state updates.
+      this._syncPaintEditors();
+    }
+    this._themeVariableSignature = signature;
+    if (!themeChanged) this._syncReferenceMarkerPickerHass();
+  }
+
+  _getThemeVariableSignature() {
+    if (this._themeVariableSourceConfig !== this._draftConfig) {
+      const configText = this._serializeConfig(this._draftConfig);
+      this._themeVariableNames = [...new Set([...configText.matchAll(/var\(\s*(--[\w-]+)/g)].map(match => match[1]))].sort();
+      this._themeVariableSourceConfig = this._draftConfig;
+    }
+    const view = this.ownerDocument?.defaultView;
+    const style = view?.getComputedStyle?.(this);
+    if (!style) return '';
+    return this._themeVariableNames.map(name => `${name}:${style.getPropertyValue(name).trim()}`).join('|');
+  }
+
+  _syncReferenceMarkerPickerHass() {
+    for (const picker of this.shadowRoot.querySelectorAll('ha-entity-picker[data-kind="generic-marker-entity"], ha-entity-picker[data-kind="generic-marker-label-entity"]')) {
+      if (picker.hass !== this._hass) picker.hass = this._hass;
+    }
+  }
+
+  _getDynamicPaintScaleDependencies() {
+    const dependencies = [];
+    const context = this._createSectionContext();
+    for (const scope of [{ type: 'card' }, ...this._getEntitiesValue().map((_, index) => ({ type: 'entity', index }))]) {
+      const sources = ['min', 'max'].map(key => this._getEffectiveResolvableScopedValue(scope, key))
+        .filter(parts => typeof parts.entity === 'string' && parts.entity.trim())
+        .map(parts => ({ entity: parts.entity.trim(), attribute: parts.attribute ?? '' }));
+      if (sources.length) dependencies.push({ scope, sources, context });
+    }
+    return dependencies;
+  }
+
+  _syncDynamicPaintSwatches(scopes) {
+    if (!scopes.length) return;
+    const context = this._createSectionContext();
+    for (const scope of scopes) syncDynamicPaintSwatches(this.shadowRoot, context, scope, this._paintSections, this._paintPresetRegistry);
+  }
+
   _syncPresetMasterControls() {
-    if (!this.shadowRoot?.innerHTML) return;
-    if (deferPaletteSyncUntilClick(null, () => this._syncPresetMasterControls(), this.shadowRoot)) return;
+    if (!this._canPerformDomWork() || !this.shadowRoot?.innerHTML) return;
+    const lifecycleVersion = this._lifecycleVersion;
+    if (deferPaletteSyncUntilClick(null, () => {
+      if (lifecycleVersion === this._lifecycleVersion) this._syncPresetMasterControls();
+    }, this.shadowRoot, this)) return;
     const current = this.shadowRoot?.querySelector('.preset-master-section');
     if (current) this._syncPresetMasterWarnings(current);
   }
@@ -602,14 +734,16 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _scheduleRender(viewport = null) {
-    if (this._isRendering) return;
+    if (this._isRendering || !this._canPerformDomWork()) return;
     if (this._renderScheduled) {
       if (viewport) this._scheduledRenderViewport = viewport;
       return;
     }
     this._renderScheduled = true;
     this._scheduledRenderViewport = viewport;
-    setTimeout(() => {
+    this._renderTimer = setTimeout(() => {
+      this._renderTimer = null;
+      if (!this._canPerformDomWork()) return;
       this._renderScheduled = false;
       this._render();
       const pendingViewport = this._scheduledRenderViewport;
@@ -678,16 +812,20 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _refreshDerivedEditorUi(options = {}) {
-    if (!this.shadowRoot) {
+    if (!this.shadowRoot || !this._canPerformDomWork()) {
       return;
     }
     this._refreshCardDerivedUi();
     this._refreshEntityDerivedUi();
     this._syncActionSelectors();
-    const syncPaintEditors = () => this._syncPaintEditors(options);
+    if (options.entitySelection || options.entityStructure || options.paletteEdit && options.rerender) return;
+    const lifecycleVersion = this._lifecycleVersion;
+    const syncPaintEditors = () => {
+      if (lifecycleVersion === this._lifecycleVersion) this._syncPaintEditors(options);
+    };
     const pointerTarget = options.paletteEdit && !options.paletteAction
       ? this.shadowRoot.querySelector(':active') : null;
-    if (pointerTarget !== options.paletteSource && deferPaletteSyncUntilClick(null, syncPaintEditors, this.shadowRoot)) return;
+    if (pointerTarget !== options.paletteSource && deferPaletteSyncUntilClick(null, syncPaintEditors, this.shadowRoot, this)) return;
     syncPaintEditors();
   }
 
@@ -741,6 +879,11 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       this._setElementText(`entity-${index}-group-markers-summary`, this._getGenericMarkersSummary(scope));
       this._setElementText(`entity-${index}-group-segments-summary`, this._getSegmentsSummary(scope));
       this._setElementText(`entity-${index}-group-gradient-stops-summary`, this._getGradientStopsSummary(scope));
+      for (const destination of [...BASELINE_PAINTS, TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT]) {
+        const sections = this._paintSections[destination.id];
+        this._setElementText(`card-group-entity-${index}-${destination.id}-segments-summary`, sections.segments._getSegmentsSummary(scope));
+        this._setElementText(`card-group-entity-${index}-${destination.id}-gradient-stops-summary`, sections.gradientStops._getGradientStopsSummary(scope));
+      }
       this._setElementText(`entity-${index}-group-layout-summary`, this._getLayoutSummary(scope));
       this._setElementText(`entity-${index}-group-formatting-summary`, this._getFormattingSummary(scope));
     }
@@ -751,6 +894,11 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _focusPaletteControl(selector, { immediate = false, preserveViewport = false } = {}) {
+    if (!this._canPerformDomWork()) {
+      this._queuePostRenderFocus(selector);
+      this._pendingFocusViewport = preserveViewport ? captureViewport(this) : null;
+      return;
+    }
     if (immediate) {
       this._pendingFocusViewport = null;
       this.shadowRoot?.querySelector(selector)?.focus?.({ preventScroll: true });
@@ -761,14 +909,16 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _applyPendingFocus() {
-    if (!this._pendingFocusSelector || !this.shadowRoot) {
+    if (!this._pendingFocusSelector || !this.shadowRoot || !this._canPerformDomWork()) {
       return;
     }
     const selector = this._pendingFocusSelector;
     this._pendingFocusSelector = null;
     const viewport = this._pendingFocusViewport;
     this._pendingFocusViewport = null;
-    setTimeout(() => {
+    this._focusTimer = setTimeout(() => {
+      this._focusTimer = null;
+      if (!this._canPerformDomWork()) return;
       const element = this.shadowRoot?.querySelector?.(selector);
       if (element && typeof element.focus === 'function') {
         try {
@@ -822,7 +972,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
   _renderActionSelector(slot, scope = { type: 'card' }) {
     const entity = scope.type === 'entity';
-    const rawValue = entity ? this._getEntityRawEntries()[scope.index]?.[slot] : this._draftConfig[slot];
+    const rawValue = entity ? this._getEntityRawEntry(scope.index)?.[slot] : this._draftConfig[slot];
     return `<div class="field-row">
       <label>${this._actionLabel(slot)}</label>
       <ha-selector data-kind="${entity ? 'entity-action' : 'card-action'}" data-slot="${slot}"${entity ? ` data-index="${scope.index}"` : ''}></ha-selector>
@@ -836,7 +986,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       const kind = selector.dataset?.kind;
       const slot = selector.dataset?.slot;
       const index = Number(selector.dataset?.index);
-      const explicit = kind === 'entity-action' ? this._getEntityRawEntries()[index]?.[slot] : this._draftConfig[slot];
+      const explicit = kind === 'entity-action' ? this._getEntityRawEntry(index)?.[slot] : this._draftConfig[slot];
       const fallback = { action: slot === 'tap_action' ? 'more-info' : 'none' };
       const inheritedDefault = Object.prototype.hasOwnProperty.call(this._draftConfig, slot)
         ? this._draftConfig[slot]
@@ -1551,6 +1701,20 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return [];
   }
 
+  _getEntityRawEntry(index) {
+    if (Array.isArray(this._draftConfig.entities)) {
+      const entry = this._draftConfig.entities[index];
+      return this._isObject(entry) ? this._cloneDeep(entry) : entry === undefined ? undefined : { entity: entry };
+    }
+    if (index !== 0 || this._draftConfig.entity === undefined) return undefined;
+    return {
+      entity: this._draftConfig.entity,
+      ...(this._draftConfig.name !== undefined ? { name: this._draftConfig.name } : {}),
+      ...(this._draftConfig.icon !== undefined ? { icon: this._draftConfig.icon } : {}),
+      ...(this._draftConfig.attribute !== undefined ? { attribute: this._draftConfig.attribute } : {}),
+    };
+  }
+
   _withEntityScopeConfig(mutator) {
     const rawEntries = this._getEntityRawEntries();
     const nextEntries = mutator(rawEntries.map((entry) => this._cloneDeep(entry)));
@@ -1619,7 +1783,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     }
     const nextRows = this._cloneDeep(rows);
     [nextRows[index], nextRows[nextIndex]] = [nextRows[nextIndex], nextRows[index]];
-    return this._setEntityRowsRaw(nextRows, { rerender: true });
+    return this._setEntityRowsRaw(nextRows, { rerender: true, entityStructure: true });
   }
 
   _duplicateEntityRow(index) {
@@ -1636,7 +1800,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     }
     const nextRows = this._cloneDeep(rows);
     nextRows.splice(index + 1, 0, duplicateRow);
-    return this._setEntityRowsRaw(nextRows, { rerender: true });
+    return this._setEntityRowsRaw(nextRows, { rerender: true, entityStructure: true });
   }
 
   _removeEntityRow(index) {
@@ -1645,12 +1809,12 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       return false;
     }
     const nextRows = rows.filter((_, rowIndex) => rowIndex !== index);
-    return this._setEntityRowsRaw(nextRows, { rerender: true });
+    return this._setEntityRowsRaw(nextRows, { rerender: true, entityStructure: true });
   }
 
   _getScopedValue(scope, keyPath) {
     if (scope?.type === 'entity') {
-      const entry = this._getEntityRawEntries()[scope.index];
+      const entry = this._getEntityRawEntry(scope.index);
       return this._getPathValue(entry, this._normalizePath(keyPath));
     }
     return this._getPathValue(this._draftConfig, this._getScopedPath(scope, keyPath));
@@ -1669,6 +1833,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _applyScopedMutation(scope, mutator, options = {}) {
+    const applyOptions = options.paletteEdit ? { ...options, paletteScope: scope } : options;
     if (scope?.type === 'entity') {
       if (options.preserveRawConfig && Array.isArray(this._draftConfig.entities)) {
         const entries = this._cloneDeep(this._draftConfig.entities);
@@ -1678,7 +1843,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
           : { entity: typeof rawEntry === 'string' ? rawEntry : rawEntry?.entity ?? '' };
         entries[scope.index] = mutator(entry);
         const nextConfig = this._setPathValue(this._draftConfig, ['entities'], entries);
-        return this._applyUserConfig(nextConfig, options);
+        return this._applyUserConfig(nextConfig, applyOptions);
       }
       const nextConfig = this._withEntityScopeConfig((entries) => {
         const rawEntry = entries[scope.index];
@@ -1686,10 +1851,10 @@ export class SensorBarCardPlusEditor extends HTMLElement {
         entries[scope.index] = mutator(entry);
         return entries;
       });
-      return this._applyUserConfig(nextConfig, options);
+      return this._applyUserConfig(nextConfig, applyOptions);
     }
     const nextConfig = mutator(this._cloneDeep(this._draftConfig));
-    return this._applyUserConfig(nextConfig, options);
+    return this._applyUserConfig(nextConfig, applyOptions);
   }
 
   _setScopedValue(scope, keyPath, value, options = {}) {
@@ -1804,7 +1969,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
   _getResolvableScopedValue(scope, field, options = {}) {
     const target = scope?.type === 'entity'
-      ? this._getEntityRawEntries()[scope.index]
+      ? this._getEntityRawEntry(scope.index)
       : this._draftConfig;
     return this._getResolvablePartsFromTarget(target ?? {}, field, options);
   }
@@ -1815,7 +1980,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       return localValue;
     }
     const inheritedValue = this._getResolvableScopedValue({ type: 'card' }, field, options);
-    const target = this._getEntityRawEntries()[scope.index];
+    const target = this._getEntityRawEntry(scope.index);
     if (this._getPathValue(target, options.canonicalBasePath ?? ['scale', field]) !== undefined) {
       return this._getResolvablePartsFromTarget(target, field, { ...options,
         inheritedSource: { fixed: inheritedValue.fixed === '' ? null : inheritedValue.fixed, entity: inheritedValue.entity || null, ...(inheritedValue.attribute ? { attribute: inheritedValue.attribute } : {}), percent: inheritedValue.percent ?? null },
@@ -1950,6 +2115,8 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return {
       root: () => this.shadowRoot,
       isRendering: () => this._isRendering,
+      lifecycleVersion: () => this._lifecycleVersion,
+      owner: () => this,
       render: () => this._render(),
       focus: (control, _scope, options) => this._focusPaletteControl(control, options),
     };
@@ -3000,11 +3167,9 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _toggleCardGroupExpanded(group) {
-    if (this._expandedCardGroups.has(group)) {
-      this._expandedCardGroups.delete(group);
-    } else {
-      this._expandedCardGroups.add(group);
-    }
+    const opening = !this._expandedCardGroups.has(group);
+    setDisclosureExpanded(this.shadowRoot, this._expandedCardGroups, group, opening);
+    if (opening) this._applyParentContextualExpansion({ type: 'card' }, group);
     const expanded = this._isCardGroupExpanded(group);
     const button = this.shadowRoot.querySelector(`#card-group-${group}`);
     const wrapper = button?.closest('.override-group');
@@ -3014,6 +3179,18 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     if (title?.textContent) title.textContent = `${expanded ? '▾' : '▸'} ${title.textContent.slice(2)}`;
     const body = wrapper?.querySelector('.override-group-body');
     if (body) body.style.display = expanded ? 'grid' : 'none';
+  }
+
+  _applyParentContextualExpansion(scope, group) {
+    const setPaletteExpanded = (childGroup, expanded) =>
+      setDisclosureExpanded(this.shadowRoot, this._expandedCardGroups, childGroup, expanded);
+    if (group === 'baseline' || group === 'entity-baseline') {
+      const prefix = scope.type === 'entity' ? `entity-${scope.index}-` : '';
+      applyEnabledPaintDisclosureDefaults(['above', 'below'].map(direction =>
+        this.shadowRoot.querySelector(`#${prefix}baseline-${direction}-paint-editor`)), setPaletteExpanded);
+    } else if (group === 'marker-target' || group === 'target') {
+      this._targetSection.applyContextualExpansion(scope, this.shadowRoot, setPaletteExpanded);
+    }
   }
 
   _toggleGenericMarkerExpanded(...args) {
@@ -3030,13 +3207,11 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
   _toggleOverrideGroupExpanded(index, group) {
     const key = this._getOverrideGroupKey(index, group);
-    if (this._expandedOverrideGroups.has(key)) {
-      this._expandedOverrideGroups.delete(key);
-    } else {
-      this._expandedOverrideGroups.add(key);
-    }
-    const expanded = this._isOverrideGroupExpanded(index, group);
+    const opening = !this._expandedOverrideGroups.has(key);
     const button = this.shadowRoot.querySelector(`#entity-${index}-group-${group}`);
+    setDisclosureExpanded(this.shadowRoot, this._expandedOverrideGroups, key, opening, button);
+    if (opening && ['baseline', 'target'].includes(group)) this._applyParentContextualExpansion({ type: 'entity', index }, group);
+    const expanded = this._isOverrideGroupExpanded(index, group);
     const wrapper = button?.closest('.override-group');
     button?.setAttribute('aria-expanded', String(expanded));
     wrapper?.setAttribute('data-expanded', String(expanded));
@@ -3326,7 +3501,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _render() {
-    if (!this.shadowRoot || this._isRendering) return;
+    if (!this.shadowRoot || this._isRendering || !this._canPerformDomWork()) return;
     const numericFocus = this._numericDrafts.captureFocus(this.shadowRoot);
     this._isRendering = true;
     try {
@@ -3537,7 +3712,10 @@ ${this._renderPresetMasterControls()}
                           index,
                           group: 'actions',
                           title: 'Actions',
-                          summary: this._getEntityRawEntries()[index] && ['tap_action', 'hold_action', 'double_tap_action'].some(slot => Object.prototype.hasOwnProperty.call(this._getEntityRawEntries()[index], slot)) ? 'Custom row actions' : 'Inherited',
+                          summary: (() => {
+                            const entry = this._getEntityRawEntry(index);
+                            return entry && ['tap_action', 'hold_action', 'double_tap_action'].some(slot => Object.prototype.hasOwnProperty.call(entry, slot)) ? 'Custom row actions' : 'Inherited';
+                          })(),
                           content: ['tap_action', 'hold_action', 'double_tap_action'].map(slot => this._renderActionSelector(slot, scope)).join(''),
                         });
 	                        const barAppearance = `<div id="entity-${index}-bar-appearance" class="entity-fields" role="group" aria-label="Bar Appearance">
@@ -3881,7 +4059,9 @@ ${this._renderFormattingSection({ type: 'card' })}
       if (event.target?.type === 'color' || event.target?.dataset?.cssColor === 'true'
         || /^(?:entity-)?(?:segment|gradient)-/.test(event.target?.dataset?.kind ?? '')) {
         const synchronize = () => this._syncPaintEditors();
-        if (!deferPaletteSyncUntilClick(event, synchronize, this.shadowRoot)) queueMicrotask(synchronize);
+        if (!deferPaletteSyncUntilClick(event, synchronize, this.shadowRoot, this)) queueMicrotask(() => {
+          if (this._canPerformDomWork()) synchronize();
+        });
       }
     });
     this._shadowListenersAttached = true;
@@ -4001,6 +4181,22 @@ ${this._renderFormattingSection({ type: 'card' })}
 
   _syncWindowHelperOptions() {
     if (!this.shadowRoot) return;
+    const helpers = Object.entries(this._hass?.states ?? {})
+      .filter(([entity]) => /^input_select\.[a-z0-9_]+$/i.test(entity))
+      .map(([entity, state]) => [entity, state?.attributes?.friendly_name || entity])
+      .sort(([left], [right]) => left.localeCompare(right));
+    const signature = JSON.stringify(helpers);
+    if (signature !== this._windowHelperInventorySignature) {
+      this._windowHelperInventorySignature = signature;
+      this._windowHelperOptionsCache.clear();
+    }
+    const getOptions = selected => {
+      if (!this._windowHelperOptionsCache.has(selected)) {
+        if (this._windowHelperOptionsCache.size >= 64) this._windowHelperOptionsCache.clear();
+        this._windowHelperOptionsCache.set(selected, renderWindowHelperOptions(this._hass, selected));
+      }
+      return this._windowHelperOptionsCache.get(selected);
+    };
     const active = this.shadowRoot.activeElement;
     for (const key of ['peak', 'floor']) {
       const cardScope = { type: 'card' };
@@ -4008,7 +4204,12 @@ ${this._renderFormattingSection({ type: 'card' })}
       const cardHelper = this._extremaSection._getEffectiveMarkerExtras(cardScope, key).windowEntity ?? '';
       if (card) {
         const selected = card === active ? card.value : cardHelper;
-        card.innerHTML = renderWindowHelperOptions(this._hass, cardHelper);
+        const cacheKey = `${signature}\u0000${cardHelper}`;
+        if (card.dataset.windowHelperOptionKey !== cacheKey) {
+          card.innerHTML = getOptions(cardHelper);
+          card.dataset.windowHelperOptionKey = cacheKey;
+          if (card === active) card.focus({ preventScroll: true });
+        }
         card.value = selected;
       }
       this._getEntitiesValue().forEach((_, index) => {
@@ -4016,7 +4217,12 @@ ${this._renderFormattingSection({ type: 'card' })}
         const helper = this._extremaSection._getEffectiveMarkerExtras({ type: 'entity', index }, key).windowEntity ?? '';
         if (!control) return;
         const selected = control === active ? control.value : helper;
-        control.innerHTML = renderWindowHelperOptions(this._hass, helper);
+        const cacheKey = `${signature}\u0000${helper}`;
+        if (control.dataset.windowHelperOptionKey !== cacheKey) {
+          control.innerHTML = getOptions(helper);
+          control.dataset.windowHelperOptionKey = cacheKey;
+          if (control === active) control.focus({ preventScroll: true });
+        }
         control.value = selected;
       });
     }
@@ -4358,9 +4564,9 @@ ${this._renderFormattingSection({ type: 'card' })}
       ));
       const nextEntries = this._buildEntityConfigEntries(nextEntities);
       if (Array.isArray(this._draftConfig.entities) || nextEntries.length > 1 || !this._draftConfig.entity) {
-        this._setValueAtPath(['entities'], nextEntries);
+        this._setValueAtPath(['entities'], nextEntries, { entitySelection: true });
       } else {
-        this._setValueAtPath(['entity'], nextEntities[0]?.entity ?? '');
+        this._setValueAtPath(['entity'], nextEntities[0]?.entity ?? '', { entitySelection: true });
       }
       const entity = this._getEntitiesValue()[index]?.entity ?? '';
       const subtitle = this.shadowRoot.querySelector(`.entity-shell[data-entity-shell-index="${index}"] .entity-subtitle`);
@@ -4389,7 +4595,7 @@ ${this._renderFormattingSection({ type: 'card' })}
           this._entityIconCustomPending.delete(index);
         } else {
           this._entityIconCustomPending.add(index);
-          const rawEntry = this._getEntityRawEntries()[index];
+          const rawEntry = this._getEntityRawEntry(index);
           if (rawEntry && Object.prototype.hasOwnProperty.call(rawEntry, 'icon')) {
             if (!this._setEntityIcon(index, undefined)) this._render();
           } else {

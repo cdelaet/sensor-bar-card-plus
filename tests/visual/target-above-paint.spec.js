@@ -1,5 +1,6 @@
 const { test, expect } = require('./visual-test.cjs');
 const { openTarget, mount } = require('./target-test-utils.cjs');
+const { ensureDisclosureOpen } = require('./disclosure-test-utils.cjs');
 
 const saved = page => page.evaluate(() => window.__targetConfig);
 const targetLayer = runtime => runtime.locator('.bar-paint-layer[data-layer="above-target"]');
@@ -10,8 +11,8 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Entity', 'Fea
     const { editor } = await mount(page, source, host);
     const prefix = host === 'Entity' ? 'entity-0-' : '';
     await openTarget(editor, host, ['shared']);
-    await expect(editor.locator(`#${prefix}target-shape`)).not.toBeVisible();
-    await expect(editor.locator(`#${prefix}target-label-text`)).not.toBeVisible();
+    await expect(editor.locator(`#${prefix}target-shape`)).toBeVisible();
+    await expect(editor.locator(`#${prefix}target-label-text`)).toBeVisible();
     await expect(editor.locator(`#card-group-${prefix}target-below`)).toHaveAttribute('aria-expanded', 'false');
     await expect(editor.locator('[id*="independent-threshold"], [id*="target-above-fill"]')).toHaveCount(0);
     await openTarget(editor, host);
@@ -69,7 +70,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Entity', 'Fea
     await expect(targetLayer(runtime)).toHaveCSS('display', 'none');
     await openTarget(editor, host, ['above']);
     const paint = editor.locator(`#${host === 'Entity' ? 'entity-0-' : ''}target-above-paint-editor`);
-    await paint.locator(':scope > summary').click();
+    await ensureDisclosureOpen(paint);
     page.once('dialog', dialog => dialog.accept());
     await paint.locator('[data-action="reset-paint"]').click();
     await expect(targetLayer(runtime)).toHaveCSS('display', host === 'Entity' ? 'block' : 'none');
@@ -105,8 +106,8 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Entity', 'Fea
     const before = await saved(page);
     await openTarget(editor, host, ['above']);
     const paint = editor.locator(`#${host === 'Entity' ? 'entity-0-' : ''}target-above-paint-editor`);
-    await paint.locator(':scope > summary').click();
-    if (host !== 'Entity') await paint.locator('button[data-group="target-above-gradient-stops"]').click();
+    await ensureDisclosureOpen(paint);
+    await ensureDisclosureOpen(paint.locator('button[data-group$="gradient-stops"]'));
     const input = paint.locator('[data-kind="gradient-pos"], [data-kind="entity-gradient-pos"]').first();
     await input.fill('10'); await input.press('Tab');
     const after = await saved(page), scope = host === 'Entity' ? after.entities[0] : after;
@@ -120,7 +121,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Entity', 'Fea
     const { editor } = await mount(page, source, host, { target: { at: 60, when_above: { paint: null } } });
     await openTarget(editor, host, ['above']);
     const paint = editor.locator(`#${host === 'Entity' ? 'entity-0-' : ''}target-above-paint-editor`);
-    await paint.locator(':scope > summary').click();
+    await ensureDisclosureOpen(paint);
     const checkbox = paint.getByLabel('Enable Paint', { exact: true });
     await editor.evaluate(node => {
       const container = node.parentElement; container.style.height = '500px'; container.style.overflow = 'auto';
@@ -163,7 +164,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Entity', 'Fea
     await expect(group).toHaveAttribute('aria-expanded', 'true');
     const paint = editor.locator(`#${prefix}target-below-paint-editor`);
     await expect(paint).toHaveCount(1);
-    await paint.locator(':scope > summary').click();
+    await ensureDisclosureOpen(paint);
     const color = paint.locator(`#${prefix}target-below-paint-color`);
     await color.fill('#008000');
     const config = await saved(page), scope = host === 'Entity' ? config.entities[0] : config;
@@ -179,7 +180,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Entity', 'Fea
     await openTarget(editor, host, ['below']);
     const prefix = host === 'Entity' ? 'entity-0-' : '';
     const paint = editor.locator(`#${prefix}target-below-paint-editor`);
-    await paint.locator(':scope > summary').click();
+    await ensureDisclosureOpen(paint);
     const preset = paint.locator('[data-paint-preset="true"]');
     await expect(preset.locator('option[value="warm"]')).toHaveCount(1);
     page.once('dialog', dialog => dialog.accept());

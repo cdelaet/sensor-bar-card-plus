@@ -3,6 +3,7 @@ const { expandFeatureGroups, featureGroup } = require('./feature-editor-test-uti
 const { test, expect } = require('./visual-test.cjs');
 const { snapshotName } = require('./snapshot-name.cjs');
 const { openTarget } = require('./target-test-utils.cjs');
+const { ensureDisclosureOpen } = require('./disclosure-test-utils.cjs');
 async function mount(page, source, width, percentage = false) {
   await page.goto(`/tests/visual/fixtures/harness.html?source=${source}`);
   await page.evaluate(async ({ width, percentage }) => {
@@ -52,7 +53,7 @@ for (const source of ['src', 'dist']) for (const width of [360, 240]) test(`Feat
   expect(edited.target.future).toBe(true);
   await openTarget(editor, 'Feature', ['above']);
   const paint = editor.locator('#target-above-paint-editor');
-  await paint.locator(':scope > summary').click();
+  await ensureDisclosureOpen(paint);
   await paint.getByLabel('Enable Paint', { exact: true }).uncheck();
   expect((await saved(editor)).target.when_exceeded).toEqual({ future: true });
   expect((await saved(editor)).target.when_above.paint).toBeNull();

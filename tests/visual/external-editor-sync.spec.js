@@ -367,6 +367,7 @@ for (const source of ['src', 'dist']) {
     const editor = await mount(page, 'standalone', source, { openSegments: false });
     await d.openSection(editor, { section: 'Bar Appearance' });
     const disclosure = editor.locator('#card-group-segments');
+    if (await disclosure.getAttribute('aria-expanded') === 'true') await disclosure.click();
     await expect(disclosure).toHaveAttribute('aria-expanded', 'false');
     await disclosure.scrollIntoViewIfNeeded();
     const box = await disclosure.boundingBox();

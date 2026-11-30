@@ -1,4 +1,5 @@
 const { test, expect } = require('./visual-test.cjs');
+const { ensureDisclosureOpen } = require('./disclosure-test-utils.cjs');
 
 async function mount(page, host, source) {
   await page.goto(`/tests/visual/fixtures/harness.html?source=${source}`);
@@ -27,7 +28,7 @@ async function mount(page, host, source) {
 for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
   test(`${host} keeps twelve segment rows responsive through refreshes and edits (${source})`, async ({ page }) => {
     const editor = await mount(page, host, source);
-    await editor.locator('#card-paint-editor > summary').click();
+    await ensureDisclosureOpen(editor.locator('#card-paint-editor'));
 
     const segmentInputs = editor.locator('input[data-kind="segment-from"]');
     await expect(segmentInputs).toHaveCount(12);
@@ -53,7 +54,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
       window.__segmentProfile = metrics;
       return metrics;
     });
-    await editor.locator('#card-group-segments').click();
+    await ensureDisclosureOpen(editor.locator('#card-group-segments'));
     const expansion = await editor.evaluate(() => ({ ...window.__segmentProfile }));
 
     await editor.evaluate(el => { window.__segmentProfile.validationBatches = 0; window.__segmentProfile.temporaryTemplates = 0; });

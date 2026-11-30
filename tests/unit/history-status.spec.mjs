@@ -20,13 +20,25 @@ describe('historical status presentation', () => {
     expect(historyReason({ status: 'available', provenance: { coverage: { kind: 'unknown' } } })).toBeNull();
   });
 
+  it('keeps pending status internal while retaining marker-specific diagnostics and helper issues', () => {
+    const pending = { enabled: true, status: 'pending', visible: false, reason: 'Historical data is still loading', window: 'today' };
+    expect(historyReason(pending)).toBe('Historical data is still loading');
+    expect(historyDiagnostics('sensor.temperature', pending, { enabled: false, status: 'pending' })).toEqual([]);
+    expect(historyDiagnostics('sensor.temperature', {
+      ...pending,
+      windowHelperIssue: { helper: 'input_select.period', fallback: 'today', reason: 'unavailable' },
+    }, { enabled: false, status: 'pending' })).toEqual([
+      expect.objectContaining({ code: 'history.window_helper.unavailable', severity: 'warning' }),
+    ]);
+  });
+
   it('produces marker-specific diagnostics with severity, configured windows, and consequences', () => {
     const diagnostics = historyDiagnostics('sensor.temperature',
-      { enabled: true, status: 'pending', visible: false, reason: 'Historical data is still loading', window: 'today' },
+      { enabled: true, status: 'partial', visible: false, reason: 'History is incomplete', window: 'today' },
       { enabled: true, status: 'stale', visible: true, reason: 'Cached history is stale; refresh failed', window: '24h' });
     expect(diagnostics).toEqual([
-      expect.objectContaining({ code: 'history.marker.pending', severity: 'info', entity: 'sensor.temperature',
-        area: 'Peak marker · Configured window: today', message: expect.stringContaining('Peak marker will be unavailable') }),
+      expect.objectContaining({ code: 'history.marker.partial', severity: 'warning', entity: 'sensor.temperature',
+        area: 'Peak marker · Configured window: today', message: expect.stringContaining('Peak marker is unavailable') }),
       expect.objectContaining({ code: 'history.marker.stale', severity: 'warning', entity: 'sensor.temperature',
         area: 'Floor marker · Configured window: 24h', message: expect.stringContaining('Floor marker uses a cached value') }),
     ]);

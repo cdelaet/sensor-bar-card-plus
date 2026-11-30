@@ -1,4 +1,5 @@
 const { test, expect } = require('./visual-test.cjs');
+const { ensureDisclosureOpen } = require('./disclosure-test-utils.cjs');
 
 async function mount(page, source, host, config = {}) {
   await page.goto(`/tests/visual/fixtures/harness.html?source=${source}`);
@@ -21,7 +22,7 @@ const saved = editor => editor.evaluate(el => structuredClone(el._draftConfig ??
 
 for (const source of ['src', 'dist']) for (const host of ['feature', 'standalone']) test(`Reference numeric draft ${host} ${source}: backspace 50 to empty, echo and replace with 75`, async ({ page }) => {
   const editor = await mount(page, source, host);
-  await editor.locator('#card-group-generic-markers').click();
+  await ensureDisclosureOpen(editor.locator('#card-group-generic-markers'));
   await editor.getByRole('button', { name: 'Add reference marker', exact: true }).click();
   const row = editor.locator('.generic-marker-item').first();
   const input = row.locator('[data-kind="generic-marker-fixed"]');
@@ -53,10 +54,10 @@ for (const source of ['src', 'dist']) test(`Standalone Target/Baseline Value dra
     target: { at: { entity: { id: 'sensor.target', attribute: 'limit' }, fixed: 30 } },
     baseline: { at: { entity: { id: 'sensor.baseline', attribute: 'reading' }, percent: 20 } },
   });
-  await editor.locator('#card-group-marker-target').click();
-  await editor.locator('[data-action="toggle-entity-overrides"]').click();
-  await editor.locator('#entity-0-group-target').click();
-  await editor.locator('#card-group-entity-0-target-shared').click();
+  await ensureDisclosureOpen(editor.locator('#card-group-marker-target'));
+  await ensureDisclosureOpen(editor.locator('[data-action="toggle-entity-overrides"]'));
+  await ensureDisclosureOpen(editor.locator('#entity-0-group-target'));
+  await ensureDisclosureOpen(editor.locator('#card-group-entity-0-target-shared'));
   const targetValue = editor.locator('#entity-0-target-value');
   await expect(targetValue).toHaveValue('30');
   const beforeTarget = await saved(editor), targetEventCount = await page.evaluate(() => window.__numericEvents.length);
@@ -67,9 +68,9 @@ for (const source of ['src', 'dist']) test(`Standalone Target/Baseline Value dra
   await targetValue.fill('35%');
   expect((await saved(editor)).entities[0].target.at).toEqual({ entity: { id: 'sensor.target', attribute: 'limit' }, percent: 35 });
 
-  await editor.locator('#card-group-baseline').click();
-  await editor.locator('#entity-0-group-bar').click();
-  await editor.locator('#entity-0-group-baseline').click();
+  await ensureDisclosureOpen(editor.locator('#card-group-baseline'));
+  await ensureDisclosureOpen(editor.locator('#entity-0-group-bar'));
+  await ensureDisclosureOpen(editor.locator('#entity-0-group-baseline'));
   const baselineValue = editor.locator('#entity-0-baseline-value');
   await expect(baselineValue).toHaveValue('20%');
   const beforeBaseline = await saved(editor), baselineEventCount = await page.evaluate(() => window.__numericEvents.length);
@@ -119,7 +120,7 @@ async function replaceNumber(editor, page, selector, value, read) {
 }
 for (const source of ['src', 'dist']) for (const host of ['feature', 'standalone']) test(`Ordinary numeric drafts ${host} ${source}: fixed, Scale and precision survive echo/render and commit`, async ({ page }) => {
   const editor = await mount(page, source, host, initial);
-  for (const group of ['marker-target', 'marker-peak', 'marker-floor', 'baseline', 'generic-markers']) await editor.locator(`#card-group-${group}`).click();
+  for (const group of ['marker-target', 'marker-peak', 'marker-floor', 'baseline', 'generic-markers']) await ensureDisclosureOpen(editor.locator(`#card-group-${group}`));
   await editor.locator('.generic-marker-toggle').click();
   const cases = [
     ['#scale-min', '-75', el => el._createSectionContext().source({ type: 'card' }, 'min').fixed],
@@ -134,8 +135,8 @@ for (const source of ['src', 'dist']) for (const host of ['feature', 'standalone
     ['[data-kind="generic-marker-label-precision"]', '3', el => (el._draftConfig ?? el._config).markers[0].label.precision],
   ];
   for (const [selector, value, read] of cases) {
-    if (selector === '#target-value') await editor.locator('#card-group-target-shared').click();
-    if (selector === '#target-label-precision') await editor.locator('#card-group-target-labels').click();
+    if (selector === '#target-value') await ensureDisclosureOpen(editor.locator('#card-group-target-shared'));
+    if (selector === '#target-label-precision') await ensureDisclosureOpen(editor.locator('#card-group-target-labels'));
     await replaceNumber(editor, page, selector, value, read);
   }
   await editor.locator('[data-kind="generic-marker-entity"]').fill('sensor.reference');
@@ -158,9 +159,9 @@ for (const source of ['src', 'dist']) test(`Standalone numeric drafts ${source}:
     ['#layout-hero-value-size', '44', el => el._draftConfig.layout.hero.value_size],
   ]) await replaceNumber(editor, page, selector, value, read);
   await editor.locator('[data-action="toggle-entity-overrides"]').click();
-  await editor.locator('#entity-0-group-scale').click();
+  await ensureDisclosureOpen(editor.locator('#entity-0-group-scale'));
   await replaceNumber(editor, page, '#entity-0-min', '-25', el => el._createSectionContext().source({ type: 'entity', index: 0 }, 'min').fixed);
-  await editor.locator('#entity-0-group-formatting').click();
+  await ensureDisclosureOpen(editor.locator('#entity-0-group-formatting'));
   await replaceNumber(editor, page, '#entity-0-formatting-decimal', '4', el => el._draftConfig.entities[0].formatting.decimal);
   // An intentional blank blur retains established inheritance cleanup.
   const decimal = editor.locator('#entity-0-formatting-decimal'); await decimal.press('Tab'); await decimal.fill(''); await decimal.press('Tab');
@@ -170,8 +171,8 @@ for (const source of ['src', 'dist']) test(`Standalone numeric drafts ${source}:
 for (const source of ['src', 'dist']) test(`Built-in direct Values ${source}: percentage drafts, explicit clear and foreign replacement`, async ({ page }) => {
   const editor = await mount(page, source, 'feature', initial);
   for (const [key, group] of [['target', 'marker-target'], ['baseline', 'baseline']]) {
-    await editor.locator(`#card-group-${group}`).click();
-    if (key === 'target') await editor.locator('#card-group-target-shared').click();
+    await ensureDisclosureOpen(editor.locator(`#card-group-${group}`));
+    if (key === 'target') await ensureDisclosureOpen(editor.locator('#card-group-target-shared'));
     const input = editor.locator(`#${key}-value`);
     const before = await saved(editor); await input.fill(''); await echoAndRender(editor);
     expect(await saved(editor)).toEqual(before); await expect(input).toHaveValue(''); await expect(input).toBeFocused();
@@ -188,8 +189,8 @@ for (const source of ['src', 'dist']) test(`Built-in direct Values ${source}: pe
 
 for (const source of ['src', 'dist']) for (const host of ['feature', 'standalone']) test(`Palette numeric drafts ${host} ${source}: invalid boundary, Auto end and Gradient position`, async ({ page }) => {
   const editor = await mount(page, source, host, initial);
-  await editor.locator('#card-paint-editor > summary').click();
-  await editor.locator('#card-group-segments').click(); const from = editor.locator('[data-kind="segment-from"]').first();
+  await ensureDisclosureOpen(editor.locator('#card-paint-editor'));
+  await ensureDisclosureOpen(editor.locator('#card-group-segments')); const from = editor.locator('[data-kind="segment-from"]').first();
   for (const value of ['', '-', '.', '-.']) {
     const before = await saved(editor), count = await page.evaluate(() => window.__numericEvents.length);
     await from.fill(value); await from.press('Tab'); await echoAndRender(editor);
@@ -200,7 +201,7 @@ for (const source of ['src', 'dist']) for (const host of ['feature', 'standalone
   await to.fill(''); expect(await saved(editor)).toEqual(beforeEnd); await to.press('Tab');
   if (host === 'feature') expect((await saved(editor)).bar.segments[1].to).toBeUndefined();
   else expect(await saved(editor)).toEqual(beforeEnd);
-  await editor.locator('#bar-fill-style').selectOption('gradient'); await editor.locator('#card-group-gradient-stops').click();
+  await editor.locator('#bar-fill-style').selectOption('gradient'); await ensureDisclosureOpen(editor.locator('#card-group-gradient-stops'));
   const pos = editor.locator('[data-kind="gradient-pos"]').first(), beforePos = await saved(editor);
   await pos.fill(''); await pos.press('Tab'); await echoAndRender(editor); await expect(pos).toHaveValue(''); expect(await saved(editor)).toEqual(beforePos);
   await pos.fill('25'); await pos.press('Tab'); expect((await saved(editor)).bar.gradient_stops[0].pos).toBe(25);

@@ -2,14 +2,13 @@
 
 # Sensor Bar Card Plus
 
-[![HACS Default](https://img.shields.io/badge/HACS-Default-orange.svg)](https://github.com/hacs/integration)
 [![GitHub Release](https://img.shields.io/github/v/release/cdelaet/sensor-bar-card-plus)](https://github.com/cdelaet/sensor-bar-card-plus/releases)
 [![Validate](https://github.com/cdelaet/sensor-bar-card-plus/actions/workflows/validate.yml/badge.svg)](https://github.com/cdelaet/sensor-bar-card-plus/actions/workflows/validate.yml)
 [![License: MIT](https://img.shields.io/badge/License: MIT-yellow.svg)](https://github.com/cdelaet/sensor-bar-card-plus/blob/main/LICENSE)
 
 Sensor Bar Card Plus (SBCP) presents numeric sensor values as configurable bars or gauges in Home Assistant dashboards. Use it as a standalone card or as a native Card Feature inside a Tile card. It is useful when a value needs visual context: its scale, operating range, target, historic extrema, or relationship to a neutral point.
 
-![Sensor Bar Card Plus showcase](images/showcase-v1.11.png)
+![Sensor Bar Card Plus showcase](images/showcase-v1.11.1.png)
 
 Both presentations support structured YAML, animated reveal fills, Needle gauges, five fill styles, dynamic Scales, independent Scale and Bar Direction, Baseline fill origins, directional Target and Baseline Paint, Peak/Floor and Reference Markers, and a Visual Editor. Universal Paint gives the Bar and each overlay the same fill controls; named Paint presets can be shared by cards on one dashboard. The standalone card also supports multiple entities, attribute values, tap, hold and double-tap actions, five label layouts including Hero, per-entity overrides, and responsive row content.
 
@@ -17,19 +16,24 @@ Now you have no excuse not to build that pretty dashboard. Go forth and dash tho
 
 ## Install
 
-### HACS
+### Home Assistant Marketplace
 
-1. Open **HACS 2.0.5 or newer** in Home Assistant.
-2. Search for **Sensor Bar Card Plus** and select **Download**.
-3. Refresh your browser.
+Starting with Home Assistant 2026.11, the built-in [Marketplace](https://www.home-assistant.io/integrations/marketplace/) is the recommended way to install and update Sensor Bar Card Plus:
 
-![Installing Sensor Bar Card Plus from HACS](images/hacs-installation.png)
+1. Open **Settings > Marketplace**.
+2. Search for **Sensor Bar Card Plus** or `sensor-bar-card-plus`, then open its Dashboard listing.
+3. Select **Install**, review the version, and confirm.
+4. Reload your browser to load the card.
+
+Marketplace installs the core bundle and its companion editor bundle together. It normally registers the dashboard resource automatically at `/local/community/sensor-bar-card-plus/sensor-bar-card-plus.js` with its own version query string. If dashboard resources are managed through YAML, use the complete resource URL shown in the Marketplace install dialog and add it to that YAML configuration. Existing HACS installations remain installed when upgrading Home Assistant to 2026.11 and move to Marketplace updates.
+
+Manual installation remains available, including for Home Assistant versions before 2026.11. This does not change SBCP's supported Home Assistant versions.
 
 ### Manual
 
 1. Download both `sensor-bar-card-plus.js` and `sensor-bar-card-plus-editor.js` from the same [release](https://github.com/cdelaet/sensor-bar-card-plus/releases).
 2. Copy both files to the same directory, for example `/config/www/`.
-3. Under **Settings → Dashboards → Resources**, add only `/local/sensor-bar-card-plus.js` as a JavaScript Module resource.
+3. Under **Settings > Dashboards > Resources**, add only `/local/sensor-bar-card-plus.js` as a JavaScript Module resource. If resources are managed through YAML, add that same URL to the dashboard resource configuration.
 4. Refresh your browser.
 
 On upgrade, replace the editor file first, then the core file, and refresh Home Assistant. The filenames stay fixed; no manual stale-hash cleanup is required. The visual editors load when opened. If an update leaves a visual editor unavailable, refresh Home Assistant; if the problem persists, download both matching files again.
@@ -268,7 +272,7 @@ Existing standalone dashboards do not require a syntax migration for v1.11.0. Ta
 
 ## About, support and license
 
-Sensor Bar Card Plus was inspired by [Sensor Bar Card by TommySharpNZ](https://github.com/TommySharpNZ/sensor-bar-card). SBCP uses its own card type (`custom:sensor-bar-card-plus`) and resource path (`/local/sensor-bar-card-plus.js`), so both cards can coexist.
+Sensor Bar Card Plus was inspired by [Sensor Bar Card by TommySharpNZ](https://github.com/TommySharpNZ/sensor-bar-card). SBCP uses its own card type (`custom:sensor-bar-card-plus`) and resource filename (`sensor-bar-card-plus.js`), so both cards can coexist. Manual installations use `/local/sensor-bar-card-plus.js`; Marketplace installations use the registered path under `/local/community/sensor-bar-card-plus/`.
 
 If SBCP improves your Home Assistant dashboard, you can [support continued development on Ko-fi](https://ko-fi.com/chrisdelaet).
 

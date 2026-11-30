@@ -1149,7 +1149,7 @@ template:
         icon: mdi:projector
         state: "41"
       # Fixed screenshot sensors for the flagship Hero dashboard view.
-      # These stay static so README/HACS/social screenshots remain deterministic.
+      # These stay static so README/Marketplace/social screenshots remain deterministic.
       - name: Hero Screenshot Solar
         default_entity_id: sensor.sbcp_hero_shot_solar
         unit_of_measurement: kW

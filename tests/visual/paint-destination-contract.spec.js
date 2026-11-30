@@ -1,4 +1,5 @@
 const { test, expect } = require('./visual-test.cjs');
+const { ensureDisclosureOpen } = require('./disclosure-test-utils.cjs');
 
 const hosts = ['Card', 'Entity', 'Feature'];
 const destinations = ['bar', 'baseline-above', 'baseline-below', 'target-above', 'target-below'];
@@ -418,8 +419,7 @@ for (const source of ['src', 'dist']) for (const host of hosts) for (const desti
       { warm: { fill_style: 'solid', color: '#ee1234' } });
     const paint = await openPaint(editor, host, destination);
     const disclosure = paint.locator('button[data-group$="gradient-stops"]');
-    await disclosure.click();
-    await expect(disclosure).toHaveAttribute('aria-expanded', 'true');
+    await ensureDisclosureOpen(disclosure);
     const preset = paint.locator('[data-paint-preset="true"]');
     await editor.evaluate(node => {
       const container = node.parentElement; container.style.height = '500px'; container.style.overflow = 'auto';
@@ -463,16 +463,10 @@ for (const source of ['src', 'dist']) for (const host of hosts) for (const desti
     await expect(editor.locator('[id$="-color-enabled"]')).toHaveCount(0);
     await expect(paint.locator('[data-paint-source="color"]')).toHaveText('Local');
     for (const palette of ['segments', 'gradient-stops']) {
-      if (host !== 'Entity') {
-        const group = paint.locator(`[data-action="toggle-card-group"][data-group$="${palette}"]`);
-        await group.click();
-        await expect(group).toHaveAttribute('aria-expanded', 'true');
-        await expect(group.locator('..').locator(':scope > .override-group-body')).toBeVisible();
-      } else if (destination === 'bar') {
-        const group = paint.locator(`button[data-action="toggle-override-group"][data-group="${palette}"]`);
-        await group.click();
-        await expect(group).toHaveAttribute('aria-expanded', 'true');
-      }
+      const action = host === 'Entity' && destination === 'bar' ? 'toggle-override-group' : 'toggle-card-group';
+      const group = paint.locator(`button[data-action="${action}"][data-group$="${palette}"]`);
+      await ensureDisclosureOpen(group);
+      await expect(group.locator('..').locator(':scope > .override-group-body')).toBeVisible();
       const input = paint.locator(`[data-kind="${host === 'Entity' ? 'entity-' : ''}${palette === 'segments' ? 'segment-from' : 'gradient-pos'}"]`).first();
       await expect(input).toBeVisible();
       await input.fill(palette === 'segments' ? '5%' : '10');
@@ -526,11 +520,8 @@ for (const source of ['src', 'dist']) for (const host of hosts) for (const desti
       await expect(layer(page, host, destination)).toHaveCSS('opacity', '1');
     }
     await paint.locator('[data-paint-property="fill_style"]').selectOption('bands');
-    if (host !== 'Entity') {
-      const disclosure = paint.locator('button[data-group$="-segments"]');
-      await disclosure.click();
-      await expect(disclosure).toHaveAttribute('aria-expanded', 'true');
-    }
+    const disclosure = paint.locator('button[data-group$="-segments"]');
+    await ensureDisclosureOpen(disclosure);
     const firstBoundary = paint.locator(`[data-kind="${host === 'Entity' ? 'entity-' : ''}segment-from"]`).first();
     await expect(firstBoundary).toBeVisible();
     await expect(firstBoundary).toHaveValue('0%');
@@ -664,8 +655,7 @@ for (const source of ['src', 'dist']) for (const host of hosts) for (const desti
       await expect(summary('gradient-stops')).toHaveText('Default gradient');
       await expect(paint.locator('button[data-group$="gradient-stops"]').locator('..')).not.toHaveClass(/is-inactive/);
       const disclosure = paint.locator('button[data-group$="gradient-stops"]');
-      await disclosure.click();
-      await expect(disclosure).toHaveAttribute('aria-expanded', 'true');
+      await ensureDisclosureOpen(disclosure);
       await expect(disclosure.locator('..').locator(':scope > .override-group-body')).toBeVisible();
     }
     await paint.locator('[data-paint-property="opacity"]').fill('75');
@@ -736,8 +726,7 @@ for (const source of ['src', 'dist']) for (const destination of destinations.sli
       await expect(paint.locator('[data-paint-property="fill_style"]'))[enabled ? 'toBeVisible' : 'toBeHidden']();
     }
     const disclosure = paint.locator('button[data-group$="gradient-stops"]');
-    await disclosure.click();
-    await expect(disclosure).toHaveAttribute('aria-expanded', 'true');
+    await ensureDisclosureOpen(disclosure);
     await expect(disclosure.locator('..').locator(':scope > .override-group-body')).toBeVisible();
     await expect(paint.locator('[data-kind="gradient-pos"]').first()).toBeVisible();
   });
@@ -964,7 +953,7 @@ for (const source of ['src', 'dist']) test(`Target None retains local gradient s
   });
   await openTarget(editor, 'Card', ['above']);
   const paint = editor.locator('#target-above-paint-editor');
-  await paint.locator(':scope > summary').click();
+  await ensureDisclosureOpen(paint);
   const preset = paint.locator('[data-paint-preset="true"]');
   await expect(preset).toHaveValue('Hot-to-Cold');
   await expect(runtime.locator('[data-layer="above-target"]')).toHaveCSS('display', 'block');

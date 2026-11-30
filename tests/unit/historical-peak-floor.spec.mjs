@@ -125,6 +125,8 @@ describe('historical Peak/Floor', () => {
     for (const status of ['pending', 'invalid', 'unavailable']) {
       const result = row('peak', { value: null, status }, '99');
       expect(result.peak).toBeNull(); expect(result.peakVisible).toBe(false);
+      expect(result.peakStatus).toBe(status);
+      expect(result.historyDiagnostics.some(diagnostic => diagnostic.code === 'history.marker.pending')).toBe(false);
       expect(result.markerLaneOccupancy.above).toBe(true);
     }
     const partial = row('peak', { value: 80, status: 'partial' }, '99');

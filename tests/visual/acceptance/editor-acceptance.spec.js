@@ -761,7 +761,8 @@ test('standalone: entity Paint is directly reachable by keyboard at 240px',async
  await expect(group.locator('#entity-0-bar-animated')).toBeFocused();await page.keyboard.press('Tab');await expect(summary).toBeFocused();
  await page.keyboard.press('Enter');await expect(paint).toHaveAttribute('open');
  for(const name of ['segments','gradient-stops']){
-  const toggle=paint.locator(`#entity-0-group-${name}`);await expect(toggle).toHaveAttribute('aria-expanded','false');
+  const toggle=paint.locator(`#entity-0-group-${name}`),contextualDefault=name==='segments';await expect(toggle).toHaveAttribute('aria-expanded',String(contextualDefault));
+  if(contextualDefault){await toggle.focus();await page.keyboard.press('Space');await expect(toggle).toHaveAttribute('aria-expanded','false');}
   await toggle.focus();await page.keyboard.press('Space');await expect(toggle).toHaveAttribute('aria-expanded','true');
  }
  expect(await group.evaluate(el=>{

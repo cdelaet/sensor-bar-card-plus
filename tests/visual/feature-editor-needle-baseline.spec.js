@@ -2,6 +2,7 @@ const { expectEditorLayout } = require('./editor-visual-assertions.cjs');
 const { expandFeatureGroups, featureGroup } = require('./feature-editor-test-utils.cjs');
 const { test, expect } = require('./visual-test.cjs');
 const { snapshotName } = require('./snapshot-name.cjs');
+const { ensureDisclosureOpen } = require('./disclosure-test-utils.cjs');
 async function mount(page, source, width, percentage = false) {
   await page.goto(`/tests/visual/fixtures/harness.html?source=${source}`);
   await page.evaluate(async ({ width, percentage }) => {
@@ -49,8 +50,8 @@ for (const source of ['src', 'dist']) for (const width of [360, 240]) test(`Feat
   await editor.locator('#bar-needle-mode').check();
   expect((await saved(editor)).baseline).toEqual(baseline);
   expect((await saved(editor)).bar.needle).toEqual({ show: true, color: '#334455' });
-  await editor.locator('#baseline-above-paint-editor > summary').click();
-  await editor.locator('#baseline-below-paint-editor > summary').click();
+  await ensureDisclosureOpen(editor.locator('#baseline-above-paint-editor'));
+  await ensureDisclosureOpen(editor.locator('#baseline-below-paint-editor'));
   const above = editor.locator('[data-field="baseline-above-paint-color-text-fallback"]');
   await above.fill('var(--accent-color)'); await expect(above).toBeFocused();
   await editor.locator('#baseline-above-paint-enabled').uncheck();

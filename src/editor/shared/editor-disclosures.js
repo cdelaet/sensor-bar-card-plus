@@ -22,6 +22,74 @@ export function renderCardGroup({ group, title, summary, content, inactive = fal
     `;
 }
 
+/** The initial palette disclosures are a view of the selected fill style.
+ * Hosts keep ownership of disclosure state and supply their normal setter so
+ * contextual expansion never renders or changes configuration. */
+export function contextualPaintDisclosureDefaults(fillStyle) {
+  return {
+    segments: ['bands', 'soft_bands', 'band_gradient'].includes(fillStyle),
+    'gradient-stops': fillStyle === 'gradient',
+  };
+}
+
+export function syncDisclosureElement(root, group, expanded) {
+  const button = root?.querySelector?.(`#card-group-${group}`);
+  const wrapper = button?.closest?.('.override-group');
+  button?.setAttribute('aria-expanded', String(expanded));
+  wrapper?.setAttribute('data-expanded', String(expanded));
+  const title = button?.querySelector?.('.override-group-title');
+  if (title?.textContent) title.textContent = `${expanded ? '▾' : '▸'} ${title.textContent.slice(2)}`;
+  const body = wrapper?.querySelector?.('.override-group-body');
+  if (body) body.style.display = expanded ? 'grid' : 'none';
+}
+
+export function applyPaintDisclosureDefaults(paintEditor, setExpanded) {
+  if (!paintEditor) return;
+  const fillStyle = paintEditor.querySelector('[data-paint-property="fill_style"]')?.value ?? 'bands';
+  const defaults = contextualPaintDisclosureDefaults(fillStyle);
+  for (const button of paintEditor.querySelectorAll('.override-group-toggle')) {
+    const group = button.dataset.group;
+    const match = /(?:^|-)(segments|gradient-stops)$/.exec(group ?? '');
+    if (match) {
+      const key = button.dataset.action === 'toggle-override-group'
+        ? `${button.dataset.index}:${group}` : group;
+      setExpanded(key, defaults[match[1]], button);
+    }
+  }
+}
+
+export function handlePaintDisclosureClick(root, event, setExpanded) {
+  const summary = event.target?.closest?.('.paint-editor > summary');
+  if (!summary || summary.parentElement.open) return false;
+  applyPaintDisclosureDefaults(summary.parentElement, (group, expanded, button) =>
+    setExpanded(group, expanded, button));
+  return true;
+}
+
+export function applyEnabledPaintDisclosureDefaults(paintEditors, setExpanded) {
+  for (const paintEditor of paintEditors ?? []) {
+    if (!paintEditor) continue;
+    const activation = paintEditor.querySelector('[data-paint-enabled="true"]');
+    const enabled = !activation || activation.checked;
+    paintEditor.open = enabled;
+    if (enabled) applyPaintDisclosureDefaults(paintEditor, setExpanded);
+  }
+}
+
+export function setDisclosureExpanded(root, expandedGroups, group, expanded, button = null) {
+  if (expanded) expandedGroups.add(group);
+  else expandedGroups.delete(group);
+  if (button) {
+    button.setAttribute('aria-expanded', String(expanded));
+    const wrapper = button.closest('.override-group');
+    wrapper?.setAttribute('data-expanded', String(expanded));
+    const title = button.querySelector('.override-group-title');
+    if (title?.textContent) title.textContent = `${expanded ? '▾' : '▸'} ${title.textContent.slice(2)}`;
+    const body = wrapper?.querySelector('.override-group-body');
+    if (body) body.style.display = expanded ? 'grid' : 'none';
+  } else syncDisclosureElement(root, group, expanded);
+}
+
 export function renderMarkersSection({ renderGroup, target, peak, floor, references }) {
   return `	        <div class="section">
           <div class="section-head">

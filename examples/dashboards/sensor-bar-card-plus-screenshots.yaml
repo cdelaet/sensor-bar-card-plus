@@ -4305,7 +4305,7 @@ views:
     - type: markdown
       content: |
         # Baseline Showcase
-        Polished, README-ready baseline examples for repository screenshots and HACS imagery.
+        Polished, README-ready baseline examples for repository screenshots and Marketplace imagery.
     - type: markdown
       content: |
         ## Baseline Fill Origin
