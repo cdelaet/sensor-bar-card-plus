@@ -22,6 +22,8 @@ module.exports = {
     { name: 'webkit-history-loading-messages', testMatch: /(?:history-loading-messages|universal-message-icon-alignment)\.spec\.js/, use: { browserName: 'webkit' } },
     { name: 'webkit-editor-performance', testMatch: /editor-performance-lifecycle\.spec\.js/, use: { browserName: 'webkit' } },
     { name: 'firefox-editor-performance', testMatch: /editor-performance-lifecycle\.spec\.js/, use: { browserName: 'firefox' } },
+    { name: 'webkit-contextual-disclosures', testMatch: /editor-contextual-disclosures\.spec\.js/, use: { browserName: 'webkit' } },
+    { name: 'firefox-contextual-disclosures', testMatch: /editor-contextual-disclosures\.spec\.js/, use: { browserName: 'firefox' } },
     { name: 'webkit-paint-destinations', testMatch: /(?:paint-destination-contract|paint-destination-isolation|paint-editor-default-segments|paint-header-scale-preview|paint-palette-activity|paint-preset-runtime|target-above-paint|target-directional)\.spec\.js/, use: { browserName: 'webkit' } },
     { name: 'webkit-security-acceptance', testMatch: /acceptance\/security-hardening\.spec\.js/, use: { browserName: 'webkit' } },
     {

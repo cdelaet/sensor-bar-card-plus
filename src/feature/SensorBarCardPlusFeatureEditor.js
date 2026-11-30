@@ -7,7 +7,7 @@ import {
   handleCssColorInput, syncColorInput, syncCssColorDrafts,
 } from '../editor/shared/editor-controls.js';
 import { editorStyles } from '../editor/shared/editor-styles.js';
-import { renderCardGroup, renderMarkersSection } from '../editor/shared/editor-disclosures.js';
+import { applyEnabledPaintDisclosureDefaults, handlePaintDisclosureClick, renderCardGroup, renderMarkersSection, setDisclosureExpanded } from '../editor/shared/editor-disclosures.js';
 import { NumericInputDrafts } from '../editor/shared/editor-numeric-drafts.js';
 import { indexedControlSuffix, captureFocusState, restoreFocusState } from '../editor/shared/interaction-state.js';
 import { cancelDeferredPaletteSyncs, deferPaletteSyncUntilClick, trackPalettePointerSync } from '../editor/shared/palette-section.js';
@@ -69,6 +69,8 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     this._cssColorDrafts = new Map();
     this._numericDrafts = new NumericInputDrafts();
     this._expandedCardGroups = new Set();
+    this.shadowRoot.addEventListener('click', event => handlePaintDisclosureClick(this.shadowRoot, event,
+      (group, expanded) => setDisclosureExpanded(this.shadowRoot, this._expandedCardGroups, group, expanded)), true);
     const context = this._createSectionContext();
     this._needleSection = new NeedleSection(context);
     this._baselineSection = new BaselineSection(context);
@@ -497,8 +499,16 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
   _renderCardGroup(options) { return renderCardGroup(options, this._expandedCardGroups.has(options.group)); }
 
   _toggleCardGroup(group) {
-    if (this._expandedCardGroups.has(group)) this._expandedCardGroups.delete(group);
-    else this._expandedCardGroups.add(group);
+    const opening = !this._expandedCardGroups.has(group);
+    setDisclosureExpanded(this.shadowRoot, this._expandedCardGroups, group, opening);
+    if (opening && group === 'baseline') {
+      applyEnabledPaintDisclosureDefaults(['above', 'below'].map(direction =>
+        this.shadowRoot.querySelector(`#baseline-${direction}-paint-editor`)), (childGroup, expanded) =>
+        setDisclosureExpanded(this.shadowRoot, this._expandedCardGroups, childGroup, expanded));
+    } else if (opening && group === 'marker-target') {
+      this._targetSection.applyContextualExpansion(root, this.shadowRoot, (childGroup, expanded) =>
+        setDisclosureExpanded(this.shadowRoot, this._expandedCardGroups, childGroup, expanded));
+    }
     this._syncDisclosures();
   }
 

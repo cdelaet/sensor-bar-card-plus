@@ -13,7 +13,7 @@ import {
   handleCssColorInput, syncColorInput, syncCssColorDrafts,
 } from './shared/editor-controls.js';
 import { editorStyles } from './shared/editor-styles.js';
-import { renderCardGroup, renderMarkersSection } from './shared/editor-disclosures.js';
+import { applyEnabledPaintDisclosureDefaults, handlePaintDisclosureClick, renderCardGroup, renderMarkersSection, setDisclosureExpanded } from './shared/editor-disclosures.js';
 import { NumericInputDrafts } from './shared/editor-numeric-drafts.js';
 import { indexedControlSuffix, captureViewport, restoreViewport, captureFocusState, restoreFocusState } from './shared/interaction-state.js';
 import { cancelDeferredPaletteSyncs, deferPaletteSyncUntilClick, trackPalettePointerSync } from './shared/palette-section.js';
@@ -172,6 +172,11 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     this._entityIconCustomPending = new Set();
     this._expandedOverrideGroups = new Set();
     this._expandedCardGroups = new Set();
+    this.shadowRoot.addEventListener('click', event => handlePaintDisclosureClick(this.shadowRoot, event,
+      (group, expanded, button) => button?.dataset.action === 'toggle-override-group'
+        ? setDisclosureExpanded(this.shadowRoot, this._expandedOverrideGroups,
+          `${button.dataset.index}:${button.dataset.group}`, expanded, button)
+        : setDisclosureExpanded(this.shadowRoot, this._expandedCardGroups, group, expanded)), true);
     this._pendingFocusSelector = null;
     this._pendingFocusViewport = null;
     this._boundHandleClick = (event) => this._handleClick(event);
@@ -874,6 +879,11 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       this._setElementText(`entity-${index}-group-markers-summary`, this._getGenericMarkersSummary(scope));
       this._setElementText(`entity-${index}-group-segments-summary`, this._getSegmentsSummary(scope));
       this._setElementText(`entity-${index}-group-gradient-stops-summary`, this._getGradientStopsSummary(scope));
+      for (const destination of [...BASELINE_PAINTS, TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT]) {
+        const sections = this._paintSections[destination.id];
+        this._setElementText(`card-group-entity-${index}-${destination.id}-segments-summary`, sections.segments._getSegmentsSummary(scope));
+        this._setElementText(`card-group-entity-${index}-${destination.id}-gradient-stops-summary`, sections.gradientStops._getGradientStopsSummary(scope));
+      }
       this._setElementText(`entity-${index}-group-layout-summary`, this._getLayoutSummary(scope));
       this._setElementText(`entity-${index}-group-formatting-summary`, this._getFormattingSummary(scope));
     }
@@ -3157,11 +3167,9 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _toggleCardGroupExpanded(group) {
-    if (this._expandedCardGroups.has(group)) {
-      this._expandedCardGroups.delete(group);
-    } else {
-      this._expandedCardGroups.add(group);
-    }
+    const opening = !this._expandedCardGroups.has(group);
+    setDisclosureExpanded(this.shadowRoot, this._expandedCardGroups, group, opening);
+    if (opening) this._applyParentContextualExpansion({ type: 'card' }, group);
     const expanded = this._isCardGroupExpanded(group);
     const button = this.shadowRoot.querySelector(`#card-group-${group}`);
     const wrapper = button?.closest('.override-group');
@@ -3171,6 +3179,18 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     if (title?.textContent) title.textContent = `${expanded ? '▾' : '▸'} ${title.textContent.slice(2)}`;
     const body = wrapper?.querySelector('.override-group-body');
     if (body) body.style.display = expanded ? 'grid' : 'none';
+  }
+
+  _applyParentContextualExpansion(scope, group) {
+    const setPaletteExpanded = (childGroup, expanded) =>
+      setDisclosureExpanded(this.shadowRoot, this._expandedCardGroups, childGroup, expanded);
+    if (group === 'baseline' || group === 'entity-baseline') {
+      const prefix = scope.type === 'entity' ? `entity-${scope.index}-` : '';
+      applyEnabledPaintDisclosureDefaults(['above', 'below'].map(direction =>
+        this.shadowRoot.querySelector(`#${prefix}baseline-${direction}-paint-editor`)), setPaletteExpanded);
+    } else if (group === 'marker-target' || group === 'target') {
+      this._targetSection.applyContextualExpansion(scope, this.shadowRoot, setPaletteExpanded);
+    }
   }
 
   _toggleGenericMarkerExpanded(...args) {
@@ -3187,13 +3207,11 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
   _toggleOverrideGroupExpanded(index, group) {
     const key = this._getOverrideGroupKey(index, group);
-    if (this._expandedOverrideGroups.has(key)) {
-      this._expandedOverrideGroups.delete(key);
-    } else {
-      this._expandedOverrideGroups.add(key);
-    }
-    const expanded = this._isOverrideGroupExpanded(index, group);
+    const opening = !this._expandedOverrideGroups.has(key);
     const button = this.shadowRoot.querySelector(`#entity-${index}-group-${group}`);
+    setDisclosureExpanded(this.shadowRoot, this._expandedOverrideGroups, key, opening, button);
+    if (opening && ['baseline', 'target'].includes(group)) this._applyParentContextualExpansion({ type: 'entity', index }, group);
+    const expanded = this._isOverrideGroupExpanded(index, group);
     const wrapper = button?.closest('.override-group');
     button?.setAttribute('aria-expanded', String(expanded));
     wrapper?.setAttribute('data-expanded', String(expanded));

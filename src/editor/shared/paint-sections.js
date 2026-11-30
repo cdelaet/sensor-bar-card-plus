@@ -47,7 +47,19 @@ export function renderPaintPalette(sections, scope, renderGroup) {
 export function directionalPaintChildren(sections, marker, renderGroup) {
   return (scope, direction) => {
     const group = `${marker}-${direction}`;
-    return renderPaintPalette(sections[group], scope, options => renderGroup({ ...options, group: `${group}-${options.group}` }));
+    const scopePrefix = scope?.type === 'entity' ? `entity-${scope.index}-` : '';
+    const palette = renderPaintPalette(sections[group], scope,
+      options => renderGroup({ ...options, group: `${scopePrefix}${group}-${options.group}` }));
+    if (scope?.type !== 'entity') return palette;
+    const parts = sections[group];
+    const fillStyle = parts.segments.fillStyle(scope);
+    return {
+      segments: renderGroup({ group: `${scopePrefix}${group}-segments`, title: 'Segments',
+        summary: parts.segments._getSegmentsSummary(scope),
+        inactive: !parts.segments._isSegmentFillStyle(fillStyle), content: palette.segments }),
+      gradient_stops: renderGroup({ group: `${scopePrefix}${group}-gradient-stops`, title: 'Gradient Stops',
+        summary: parts.gradientStops._getGradientStopsSummary(scope), inactive: fillStyle !== 'gradient', content: palette.gradient_stops }),
+    };
   };
 }
 
