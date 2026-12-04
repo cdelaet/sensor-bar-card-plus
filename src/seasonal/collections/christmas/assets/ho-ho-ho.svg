@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 64" width="160" height="64" role="img" aria-label="Ho ho ho!">
+  <title>Ho ho ho!</title>
+  <defs>
+    <linearGradient id="sbcpHoRed" x1="0" y1="0" x2="0" y2="30" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ff7d66"/>
+      <stop offset=".42" stop-color="#e63a4d"/>
+      <stop offset="1" stop-color="#ab112c"/>
+    </linearGradient>
+    <linearGradient id="sbcpHoGreen" x1="0" y1="48" x2="16" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3ea974"/>
+      <stop offset="1" stop-color="#0c5a3c"/>
+    </linearGradient>
+    <linearGradient id="sbcpHoGold" x1="150" y1="0" x2="159" y2="11" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fff2b8"/>
+      <stop offset="1" stop-color="#d79a2a"/>
+    </linearGradient>
+    <g id="sbcpHoUnit">
+      <g transform="translate(1.3 2.3)" fill="none" stroke="#670b1d" stroke-width="8.3" stroke-linecap="round" stroke-linejoin="round" opacity=".92">
+        <path d="M0 0V28M12 0V28M0 14H12"/>
+        <path d="M26.5 6.6C30.9 6.6 33.9 9.6 33.9 14C33.9 18.4 30.9 21.4 26.5 21.4C22.1 21.4 19.1 18.4 19.1 14C19.1 9.6 22.1 6.6 26.5 6.6Z"/>
+      </g>
+      <g fill="none" stroke="url(#sbcpHoRed)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M0 0V28M12 0V28M0 14H12"/>
+        <path d="M26.5 6.6C30.9 6.6 33.9 9.6 33.9 14C33.9 18.4 30.9 21.4 26.5 21.4C22.1 21.4 19.1 18.4 19.1 14C19.1 9.6 22.1 6.6 26.5 6.6Z"/>
+      </g>
+      <g fill="none" stroke="#ffe2ca" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round" opacity=".45">
+        <path d="M-1.2 -1V13M10.8 -1V13M-1 13H4.7"/>
+        <path d="M24.8 5.4C21.8 6.2 20 9.2 19.9 12.9"/>
+      </g>
+    </g>
+  </defs>
+
+  <g id="sbcpHoLettering">
+    <g id="sbcpHoUnit1" transform="translate(8 18) rotate(-5)">
+      <use href="#sbcpHoUnit"/>
+    </g>
+    <g id="sbcpHoUnit2" transform="translate(56 26) rotate(4)">
+      <use href="#sbcpHoUnit"/>
+    </g>
+    <g id="sbcpHoUnit3" transform="translate(104 16) rotate(-4)">
+      <use href="#sbcpHoUnit"/>
+    </g>
+    <g id="sbcpHoBang" transform="translate(148 22)" stroke-linecap="round">
+      <path d="M0 0V22" fill="none" stroke="#670b1d" stroke-width="8.3" opacity=".92" transform="translate(1.3 2.3)"/>
+      <path d="M0 0V22" fill="none" stroke="url(#sbcpHoRed)" stroke-width="6"/>
+      <path d="M-1.2 0V11.5" fill="none" stroke="#ffe2ca" stroke-width="1.05" opacity=".45"/>
+      <circle cx="1.3" cy="32.3" r="3.3" fill="#670b1d" opacity=".92"/>
+      <circle cx="0" cy="30" r="3.3" fill="url(#sbcpHoRed)"/>
+      <circle cx="-1.1" cy="28.9" r=".95" fill="#ffe2ca" opacity=".6"/>
+    </g>
+  </g>
+
+  <g id="sbcpHoDecor">
+    <path d="M154.5 1.2C155 4.4 156.5 5.9 159.3 6.4C156.5 6.9 155 8.4 154.5 11.6C154 8.4 152.5 6.9 149.7 6.4C152.5 5.9 154 4.4 154.5 1.2Z" fill="url(#sbcpHoGold)"/>
+    <g fill="#ffe9a8">
+      <circle cx="2" cy="7" r="1" opacity=".9"/>
+      <circle cx="47" cy="8" r=".85" opacity=".8"/>
+      <circle cx="95" cy="5" r=".9" opacity=".75"/>
+      <circle cx="35" cy="59" r=".8" opacity=".75"/>
+      <circle cx="82" cy="60" r=".85" opacity=".8"/>
+      <circle cx="137" cy="55" r=".8" opacity=".7"/>
+    </g>
+  </g>
+</svg>

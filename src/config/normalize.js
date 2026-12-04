@@ -2,6 +2,7 @@ import { getConfiguredTargetMarkers } from './directional-targets.js';
 import { getOverlayPaintDefaults } from './paint-defaults.js';
 import { canonicalizeHistoricalWindow, parseHistoricalWindow, isEligibleHistoricalWindow } from '../history/time-window.js';
 import { isSafeCssColorValue } from '../utils/css-values.js';
+import { normalizeSeasonalMode } from '../seasonal/modes.js';
 
 export const UNSUPPORTED_EXTREMA_ALIASES = Symbol.for('sensor-bar-card-plus.unsupported-extrema-aliases');
 export const INVALID_PAINT_OPACITY = Symbol.for('sensor-bar-card-plus.invalid-paint-opacity');
@@ -1437,6 +1438,24 @@ export function normalizeCardConfig(rawConfig) {
     ...baseConfig,
     _normalized: true,
   };
+  // Seasonal settings are optional. The absent property means "inherit from the
+  // dashboard setting", so it must not be replaced by a normalized default.
+  if (Object.prototype.hasOwnProperty.call(rawConfig ?? {}, 'easter_eggs')) {
+    const seasonalMode = normalizeSeasonalMode(rawConfig.easter_eggs);
+    if (seasonalMode) normalizedCard.easter_eggs = seasonalMode;
+    else normalizedCard.easter_eggs_invalid = true;
+  }
+  const rawDashboardSettings = rawConfig?.dashboard_settings;
+  if (rawDashboardSettings && typeof rawDashboardSettings === 'object' && !Array.isArray(rawDashboardSettings)) {
+    normalizedCard.dashboard_settings = { ...rawDashboardSettings };
+    if (Object.prototype.hasOwnProperty.call(rawDashboardSettings, 'easter_eggs')) {
+      const dashboardMode = normalizeSeasonalMode(rawDashboardSettings.easter_eggs);
+      if (dashboardMode) normalizedCard.dashboard_settings.easter_eggs = dashboardMode;
+      else normalizedCard.dashboard_settings_easter_eggs_invalid = true;
+    }
+  } else if (rawDashboardSettings !== undefined) {
+    normalizedCard.dashboard_settings_invalid = true;
+  }
   recordUnsupportedExtremaAliases(normalizedCard, rawConfig);
   Object.defineProperty(normalizedCard, PAINT_EXPLICITNESS, {
     value: cardPaintExplicitness,

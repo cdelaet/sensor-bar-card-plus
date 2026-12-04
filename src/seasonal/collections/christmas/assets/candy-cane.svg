@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Candy cane">
+  <title>Candy cane</title>
+  <defs>
+    <linearGradient id="sbcpCaneRed" x1="18" y1="16" x2="31" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f75a58"/>
+      <stop offset=".5" stop-color="#d52b3f"/>
+      <stop offset="1" stop-color="#981127"/>
+    </linearGradient>
+    <linearGradient id="sbcpCaneShade" x1="16" y1="24" x2="38" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#7d0d21" stop-opacity="0"/>
+      <stop offset=".55" stop-color="#7d0d21" stop-opacity=".14"/>
+      <stop offset="1" stop-color="#7d0d21" stop-opacity=".42"/>
+    </linearGradient>
+    <mask id="sbcpCaneMask">
+      <path d="M23 58V29.5C23 16.8 35.2 12.8 40.6 20.7C45.1 26.3 41.5 30.8 36.4 28.7" fill="none" stroke="#ffffff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+
+  <g id="sbcpCane">
+    <path d="M23 58V29.5C23 16.8 35.2 12.8 40.6 20.7C45.1 26.3 41.5 30.8 36.4 28.7" fill="none" stroke="#5f0a1a" stroke-width="14.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <g mask="url(#sbcpCaneMask)">
+      <path d="M23 58V29.5C23 16.8 35.2 12.8 40.6 20.7C45.1 26.3 41.5 30.8 36.4 28.7" fill="none" stroke="#fffaf0" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+      <g transform="rotate(-31 26 38)">
+        <g fill="url(#sbcpCaneRed)">
+          <rect x="4" y="0" width="6.4" height="72" rx="1.4"/>
+          <rect x="18" y="0" width="6.4" height="72" rx="1.4"/>
+          <rect x="32" y="0" width="6.4" height="72" rx="1.4"/>
+          <rect x="46" y="0" width="6.4" height="72" rx="1.4"/>
+          <rect x="-10" y="0" width="6.4" height="72" rx="1.4"/>
+          <rect x="-24" y="0" width="6.4" height="72" rx="1.4"/>
+        </g>
+      </g>
+      <path d="M23 58V29.5C23 16.8 35.2 12.8 40.6 20.7C45.1 26.3 41.5 30.8 36.4 28.7" fill="none" stroke="url(#sbcpCaneShade)" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g mask="url(#sbcpCaneMask)">
+      <path d="M23 58V29.5C23 16.8 35.2 12.8 40.6 20.7C45.1 26.3 41.5 30.8 36.4 28.7" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" opacity=".45" transform="translate(-2.4 -1.2)"/>
+      <path d="M23 57V30.5" fill="none" stroke="#ffffff" stroke-width="1.3" stroke-linecap="round" opacity=".55" transform="translate(-3.2 -1.4)"/>
+    </g>
+    <path d="M24.5 30C24.5 20.5 31.5 15.6 37.7 18.4" fill="none" stroke="#ffb5ab" stroke-width="1" stroke-linecap="round" opacity=".5"/>
+    <path d="M18 59.2H28.2" stroke="#3c0712" stroke-width="1.2" stroke-linecap="round" opacity=".35"/>
+  </g>
+</svg>

@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Golden and icy sparkles">
+  <title>Golden and icy sparkles</title>
+  <defs>
+    <radialGradient id="sbcpSparkGold" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#fffdf0"/>
+      <stop offset=".3" stop-color="#ffe9a8"/>
+      <stop offset=".72" stop-color="#f4c04c"/>
+      <stop offset="1" stop-color="#d18a1d"/>
+    </radialGradient>
+    <radialGradient id="sbcpSparkIce" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset=".38" stop-color="#e5f8ff"/>
+      <stop offset=".78" stop-color="#a5dff6"/>
+      <stop offset="1" stop-color="#63b6df"/>
+    </radialGradient>
+    <radialGradient id="sbcpSparkHalo" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#ffe9a8" stop-opacity=".38"/>
+      <stop offset="1" stop-color="#ffe9a8" stop-opacity="0"/>
+    </radialGradient>
+    <path id="sbcpSparkStar" d="M0-24C1.5-8 6-3.5 22 0 6 3.5 1.5 8 0 24-1.5 8-6 3.5-22 0-6-3.5-1.5-8 0-24Z"/>
+  </defs>
+  <g id="sbcpSparkUno">
+    <circle cx="24" cy="25" r="20" fill="url(#sbcpSparkHalo)"/>
+    <use href="#sbcpSparkStar" transform="translate(24 25) scale(.62)" fill="url(#sbcpSparkGold)" stroke="#c68b23" stroke-width=".35"/>
+    <use href="#sbcpSparkStar" transform="translate(24 25) scale(.2)" fill="#fffceb" opacity=".85"/>
+  </g>
+  <g id="sbcpSparkDos">
+    <circle cx="47" cy="17" r="11" fill="url(#sbcpSparkHalo)" opacity=".7"/>
+    <use href="#sbcpSparkStar" transform="translate(47 17) scale(.3)" fill="url(#sbcpSparkIce)" stroke="#8fd0ec" stroke-width=".25"/>
+    <use href="#sbcpSparkStar" transform="translate(47 17) scale(.09)" fill="#ffffff"/>
+  </g>
+  <g id="sbcpSparkTres">
+    <use href="#sbcpSparkStar" transform="translate(43 45) scale(.19)" fill="url(#sbcpSparkGold)"/>
+    <use href="#sbcpSparkStar" transform="translate(43 45) scale(.06)" fill="#fffdf4"/>
+  </g>
+  <g id="sbcpSparkCuatro">
+    <use href="#sbcpSparkStar" transform="translate(14 47) scale(.11)" fill="url(#sbcpSparkIce)"/>
+    <use href="#sbcpSparkStar" transform="translate(55 34) scale(.085)" fill="url(#sbcpSparkGold)"/>
+  </g>
+  <g id="sbcpSparkDust" fill="#fff5cd">
+    <circle cx="8" cy="18" r="1.1" opacity=".85"/>
+    <circle cx="34" cy="8" r=".95" opacity=".7"/>
+    <circle cx="57" cy="14" r=".8" opacity=".65"/>
+    <circle cx="52" cy="55" r=".9" opacity=".6"/>
+    <circle cx="24" cy="56" r="1" opacity=".65"/>
+    <circle cx="36" cy="35" r=".7" opacity=".55"/>
+  </g>
+</svg>

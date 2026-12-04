@@ -363,6 +363,24 @@ function validateConfigScope(diagnostics, config, path, entity = null, inherited
   }
 }
 
+function validateSeasonalSettings(diagnostics, config) {
+  if (config?.easter_eggs_invalid === true) {
+    addWarning(diagnostics, 'easter_eggs.invalid_value',
+      'easter_eggs must be one of never, random, always or forced. The card inherits the dashboard setting or the default random mode.',
+      'easter_eggs');
+  }
+  if (config?.dashboard_settings_invalid === true) {
+    addWarning(diagnostics, 'dashboard_settings.invalid_structure',
+      'dashboard_settings must be an object. This card does not contribute dashboard settings.',
+      'dashboard_settings');
+  }
+  if (config?.dashboard_settings_easter_eggs_invalid === true) {
+    addWarning(diagnostics, 'dashboard_settings.easter_eggs_invalid_value',
+      'dashboard_settings.easter_eggs must be one of never, random, always or forced. This definition is ignored and does not contribute a dashboard setting.',
+      'dashboard_settings.easter_eggs');
+  }
+}
+
 export function validateNormalizedConfig(config) {
   const diagnostics = {
     warnings: [],
@@ -380,6 +398,7 @@ export function validateNormalizedConfig(config) {
   validateConfigScope(diagnostics, config, 'card');
   validateUnsupportedExtremaAliases(diagnostics, config, 'card');
   validateGenericMarkers(diagnostics, config.generic_markers, config.generic_markers_invalid, 'markers');
+  validateSeasonalSettings(diagnostics, config);
 
   const entities = Array.isArray(config.entities) ? config.entities : [];
   for (let index = 0; index < entities.length; index += 1) {

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Christmas tree micro">
+  <title>Christmas tree micro</title>
+  <defs>
+    <linearGradient id="sbcpTreeMicroGreen" x1="20" y1="24" x2="44" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#36a074"/>
+      <stop offset="1" stop-color="#0d5138"/>
+    </linearGradient>
+    <linearGradient id="sbcpTreeMicroGold" x1="26" y1="2" x2="38" y2="16" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fff4c0"/>
+      <stop offset="1" stop-color="#d09124"/>
+    </linearGradient>
+    <radialGradient id="sbcpTreeMicroOrn" cx=".35" cy=".3" r=".8">
+      <stop offset="0" stop-color="#ff9d86"/>
+      <stop offset=".5" stop-color="#df3749"/>
+      <stop offset="1" stop-color="#8f0f28"/>
+    </radialGradient>
+  </defs>
+  <path d="M28.8 46H35.2L36 56.5H28Z" fill="#7b4a2a" stroke="#4e2a16" stroke-width=".8"/>
+  <path d="M32 24 12 50C16.6 48.4 20.8 50 25.2 48.5 29.2 50 32 48.5 32 48.5 32 48.5 34.8 50 38.8 48.5 43.2 50 47.4 48.4 52 50Z" fill="url(#sbcpTreeMicroGreen)" stroke="#073423" stroke-width="1"/>
+  <path d="M32 13 19.5 38C23 36.6 26.4 38.1 29.8 36.8 31 37.3 33 37.3 34.2 36.8 37.6 38.1 41 36.6 44.5 38Z" fill="#1f805a" stroke="#0a4932" stroke-width=".8"/>
+  <path d="M32 6.8 24 25.5C26.7 24.5 29.2 25.7 32 24.7 34.8 25.7 37.3 24.5 40 25.5Z" fill="#2b9569" stroke="#0a4932" stroke-width=".7"/>
+  <circle cx="23.8" cy="45.2" r="2.5" fill="url(#sbcpTreeMicroOrn)" stroke="#7b0d22" stroke-width=".5"/>
+  <circle cx="38.6" cy="42.9" r="2.1" fill="#f3c95c" stroke="#946113" stroke-width=".5"/>
+  <circle cx="31.9" cy="36.7" r="2.2" fill="#58b2df" stroke="#174d73" stroke-width=".5"/>
+  <circle cx="35.7" cy="28.5" r="1.8" fill="url(#sbcpTreeMicroOrn)" stroke="#7b0d22" stroke-width=".4"/>
+  <circle cx="27.5" cy="30.2" r="1.6" fill="#f8e6c5" stroke="#a1804d" stroke-width=".4"/>
+  <circle cx="18.9" cy="46.3" r="1.2" fill="#ffe9a8"/>
+  <circle cx="29.8" cy="47.2" r="1.1" fill="#ffe9a8"/>
+  <circle cx="44.2" cy="47.4" r="1.2" fill="#ffe9a8"/>
+  <path d="M32 1.4 34.8 6 40 6.8 36.2 10.5 37.1 15.6 32 13.1 26.9 15.6 27.8 10.5 24 6.8 29.2 6Z" fill="url(#sbcpTreeMicroGold)" stroke="#a66a18" stroke-width=".6" stroke-linejoin="round"/>
+</svg>

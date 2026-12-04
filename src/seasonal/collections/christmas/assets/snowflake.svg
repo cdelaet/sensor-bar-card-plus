@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Snowflake">
+  <title>Snowflake</title>
+  <defs>
+    <radialGradient id="sbcpSnowIce" cx="32" cy="32" r="30" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#c7effd"/>
+      <stop offset=".55" stop-color="#8fd7f3"/>
+      <stop offset="1" stop-color="#5db8e1"/>
+    </radialGradient>
+    <linearGradient id="sbcpSnowTip" x1="32" y1="2" x2="32" y2="9" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#bfeafa"/>
+    </linearGradient>
+    <g id="sbcpSnowArm">
+      <path d="M32 31.2V5.8" fill="none" stroke="url(#sbcpSnowIce)" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M32 13.2 26.7 7.9M32 13.2 37.3 7.9" fill="none" stroke="#86d1ee" stroke-width="1.7" stroke-linecap="round"/>
+      <path d="M32 20.4 27.7 16.1M32 20.4 36.3 16.1" fill="none" stroke="#86d1ee" stroke-width="1.55" stroke-linecap="round"/>
+      <path d="M32 25.8 28.8 22.6M32 25.8 35.2 22.6" fill="none" stroke="#86d1ee" stroke-width="1.4" stroke-linecap="round"/>
+      <path d="M32 1.9 34.1 5.6 32 9.3 29.9 5.6Z" fill="url(#sbcpSnowTip)" stroke="#7cc9ec" stroke-width=".45"/>
+      <path d="M32 29.4V24" fill="none" stroke="#ffffff" stroke-width=".7" stroke-linecap="round" opacity=".65"/>
+    </g>
+  </defs>
+
+  <g id="sbcpSnowflake" fill="none" stroke-linejoin="round">
+    <g id="sbcpSnowArms">
+      <use href="#sbcpSnowArm"/>
+      <use href="#sbcpSnowArm" transform="rotate(60 32 32)"/>
+      <use href="#sbcpSnowArm" transform="rotate(120 32 32)"/>
+      <use href="#sbcpSnowArm" transform="rotate(180 32 32)"/>
+      <use href="#sbcpSnowArm" transform="rotate(240 32 32)"/>
+      <use href="#sbcpSnowArm" transform="rotate(300 32 32)"/>
+    </g>
+    <g id="sbcpSnowCore">
+      <path d="M32 27.7 35.8 29.9V34.1L32 36.3 28.2 34.1V29.9Z" fill="#e8faff" stroke="#7cc9ec" stroke-width="1.35"/>
+      <path d="M32 27.7 35.8 29.9 32 32.1 28.2 29.9Z" fill="#ffffff" opacity=".7"/>
+      <path d="M28.2 34.1 32 32.1 35.8 34.1" fill="none" stroke="#b2e7fa" stroke-width=".6"/>
+      <circle cx="32" cy="32.1" r="1.1" fill="#ffffff" stroke="#8bd1ee" stroke-width=".3"/>
+    </g>
+    <g id="sbcpSnowDust" fill="#d6f4ff">
+      <circle cx="43.9" cy="38.7" r=".65" opacity=".65"/>
+      <circle cx="20.1" cy="38.7" r=".65" opacity=".65"/>
+      <circle cx="43.9" cy="25.3" r=".65" opacity=".65"/>
+      <circle cx="20.1" cy="25.3" r=".65" opacity=".65"/>
+    </g>
+  </g>
+</svg>

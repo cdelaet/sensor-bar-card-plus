@@ -66,10 +66,15 @@ it('shares runtime subscriptions while preserving Card master and entity eligibi
   card.setConfig({ entities: [{ entity, ...preset }] });
   expect(card._paintPresetRegistry).toBe(ready);
   card.setConfig({ entity });
-  expect(card._paintPresetRegistry.status).toBe('loading');
+  // Seasonal dashboard-setting inheritance keeps the shared registry attached
+  // even when Paint preset usage is removed.
+  expect(card._paintPresetRegistry).toBe(ready);
   expect(hass.stops[0]).not.toHaveBeenCalled();
   feature.setConfig({ entity });
   expect(feature._paintPresetRegistry.status).toBe('loading');
+  expect(hass.stops[0]).not.toHaveBeenCalled();
+  // An explicit seasonal opt-out releases the Card's shared consumer.
+  card.setConfig({ entity, easter_eggs: 'never' });
   expect(hass.stops[0]).toHaveBeenCalledOnce();
   expect(hass.connection.removeEventListener).toHaveBeenCalledTimes(2);
   card.remove();

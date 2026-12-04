@@ -8,6 +8,7 @@
   },
   "scripts": {
     "build": "node tools/build-dist.cjs",
+    "seasonal:assets": "node tools/build-seasonal-assets.cjs",
     "verify-dist": "node tools/verify-dist.cjs",
     "deploy-local": "./deploy-ha.sh",
     "build-deploy-local": "npm run build && npm run deploy-local",

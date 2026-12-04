@@ -1,0 +1,143 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 64" width="96" height="64" role="img" aria-label="Reindeer">
+  <title>Reindeer</title>
+  <defs>
+    <linearGradient id="sbcpDeerFur" x1="30" y1="26" x2="48" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#d79a68"/>
+      <stop offset=".48" stop-color="#b06c40"/>
+      <stop offset="1" stop-color="#7b4426"/>
+    </linearGradient>
+    <linearGradient id="sbcpDeerHeadFur" x1="67" y1="22" x2="79" y2="38" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#dda474"/>
+      <stop offset=".6" stop-color="#b97145"/>
+      <stop offset="1" stop-color="#8b502d"/>
+    </linearGradient>
+    <linearGradient id="sbcpDeerScarfRed" x1="54" y1="31" x2="70" y2="42" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f0524d"/>
+      <stop offset="1" stop-color="#b41d35"/>
+    </linearGradient>
+    <radialGradient id="sbcpDeerNose" cx=".36" cy=".32" r=".78">
+      <stop offset="0" stop-color="#ff9a8b"/>
+      <stop offset=".45" stop-color="#ef3b41"/>
+      <stop offset="1" stop-color="#a70f24"/>
+    </radialGradient>
+    <radialGradient id="sbcpDeerCheek" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#e8836f" stop-opacity=".62"/>
+      <stop offset="1" stop-color="#e8836f" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <g id="sbcpDeerAntlers" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g stroke="#4e2b18" stroke-width="4.1">
+      <path d="M69.6 22.5C68.5 17.3 67.4 12.4 65.1 7.7"/>
+      <path d="M68.7 17.1C64.6 14.7 61.8 11.2 60.4 7.4"/>
+      <path d="M67.9 13.1C63.2 12.2 60.1 10.2 57.9 7.7"/>
+      <path d="M67 9.5C64.1 7.9 62.4 5.8 61.2 3.4"/>
+      <path d="M74.2 21.7C75.4 16.2 77.4 11.4 80.2 6.4"/>
+      <path d="M77.1 13.4C81.2 11.2 84.1 8.6 86.4 5.5"/>
+      <path d="M78.1 9.6C82 9.1 84.9 7.6 87.2 5.7"/>
+    </g>
+    <g stroke="#d4a578" stroke-width="2">
+      <path d="M69.6 22.5C68.5 17.3 67.4 12.4 65.1 7.7"/>
+      <path d="M68.7 17.1C64.6 14.7 61.8 11.2 60.4 7.4"/>
+      <path d="M67.9 13.1C63.2 12.2 60.1 10.2 57.9 7.7"/>
+      <path d="M67 9.5C64.1 7.9 62.4 5.8 61.2 3.4"/>
+      <path d="M74.2 21.7C75.4 16.2 77.4 11.4 80.2 6.4"/>
+      <path d="M77.1 13.4C81.2 11.2 84.1 8.6 86.4 5.5"/>
+      <path d="M78.1 9.6C82 9.1 84.9 7.6 87.2 5.7"/>
+    </g>
+    <g fill="#f3d4ad" stroke="none">
+      <circle cx="60.4" cy="7.4" r="1.5"/>
+      <circle cx="57.9" cy="7.7" r="1.4"/>
+      <circle cx="61.2" cy="3.4" r="1.4"/>
+      <circle cx="80.2" cy="6.4" r="1.5"/>
+      <circle cx="86.4" cy="5.5" r="1.4"/>
+      <circle cx="87.2" cy="5.7" r="1.25"/>
+    </g>
+  </g>
+
+  <g id="sbcpDeerFarLegs" fill="none" stroke-linecap="round">
+    <g id="sbcpDeerFarBackLeg">
+      <path d="M34.5 43.5C33.3 48.8 32.6 53.4 33.4 57.8" stroke="#5f351e" stroke-width="4.4"/>
+      <path d="M34.5 43.5C33.3 48.8 32.6 53.4 33.4 57.8" stroke="#e0ad80" stroke-width="1.2" opacity=".45"/>
+      <rect x="30.9" y="56.3" width="5.4" height="4" rx="1.5" fill="#3e2115"/>
+    </g>
+    <g id="sbcpDeerFarFrontLeg">
+      <path d="M61.5 44C62.4 49 62.6 53.5 62.3 57.6" stroke="#5f351e" stroke-width="4.4"/>
+      <path d="M61.5 44C62.4 49 62.6 53.5 62.3 57.6" stroke="#e0ad80" stroke-width="1.2" opacity=".45"/>
+      <rect x="59.7" y="56.1" width="5.4" height="4" rx="1.5" fill="#3e2115"/>
+    </g>
+  </g>
+
+  <g id="sbcpDeerTail">
+    <path d="M24.8 34.2C21.3 31.9 17.6 32.8 17.1 35.6C16.6 38.6 20.2 40.6 24 38.6Z" fill="url(#sbcpDeerFur)" stroke="#5b321c" stroke-width="1"/>
+    <path d="M19.9 33.9C18.8 35.3 20.1 37.4 22.7 37.5" fill="none" stroke="#f6e1c2" stroke-width="1.5" stroke-linecap="round"/>
+  </g>
+
+  <g id="sbcpDeerBody">
+    <path d="M22.8 37.6C22.3 31.6 30.4 27.4 42.6 27.4C53.3 27.4 61.2 31 62.8 36.6C64.2 41.6 58.8 46.4 50.1 47.2C41.2 48 32.1 46.6 26.6 43.5C23.8 41.9 22.9 39.9 22.8 37.6Z" fill="url(#sbcpDeerFur)" stroke="#5b321c" stroke-width="1.05"/>
+    <path d="M27.1 31.4C34.3 28.9 44.6 28.8 52.7 31.2" fill="none" stroke="#eab182" stroke-width="1.5" stroke-linecap="round" opacity=".55"/>
+    <path d="M30.1 42.2C37.3 45.3 47.2 45.8 55.7 43.7C53.6 46 48.7 47.6 43.3 47.7C38.7 47.8 34.2 46.7 31.3 44.8Z" fill="#f3dcbb" opacity=".7"/>
+    <path d="M28.2 39.4C37.2 42.4 49.8 42.4 58.3 39.2" fill="none" stroke="#8d502d" stroke-width=".9" stroke-linecap="round" opacity=".3"/>
+    <g fill="none" stroke="#8d502d" stroke-width=".7" stroke-linecap="round" opacity=".32">
+      <path d="M31 33.6C34 32.5 37.4 32.1 40.6 32.3"/>
+      <path d="M28.6 35.7C31.7 34.8 34.8 34.4 37.8 34.5"/>
+      <path d="M54.7 44.5C53.8 46.2 53.3 48.1 53.1 50"/>
+    </g>
+  </g>
+
+  <g id="sbcpDeerNearLegs" fill="none" stroke-linecap="round">
+    <g id="sbcpDeerNearBackLeg">
+      <path d="M39.8 44.2C38.5 49.3 37.9 54.1 38.9 58.5" stroke="#6d3b20" stroke-width="4.6"/>
+      <path d="M38.2 45.8C37.5 50.1 37.3 54 38 57.1" stroke="#c18153" stroke-width="1.25" opacity=".55"/>
+      <path d="M38.9 58.4H37.4" stroke="#3e2115" stroke-width="4.8"/>
+      <rect x="35.4" y="56.9" width="6.4" height="4.2" rx="1.6" fill="#3e2115"/>
+      <rect x="35.9" y="57.4" width="4.2" height="1" rx=".5" fill="#9b6a48" opacity=".55"/>
+    </g>
+    <g id="sbcpDeerNearFrontLeg">
+      <path d="M55.7 45C55.2 50.1 56.1 54.4 57.5 58.2" stroke="#6d3b20" stroke-width="4.6"/>
+      <path d="M54.4 46.4C54.2 50.6 54.8 54.2 55.8 57" stroke="#c18153" stroke-width="1.25" opacity=".55"/>
+      <path d="M57.5 58.1H56" stroke="#3e2115" stroke-width="4.8"/>
+      <rect x="54.2" y="56.6" width="6.4" height="4.2" rx="1.6" fill="#3e2115"/>
+      <rect x="54.7" y="57.1" width="4.2" height="1" rx=".5" fill="#9b6a48" opacity=".55"/>
+    </g>
+  </g>
+
+  <g id="sbcpDeerNeck">
+    <path d="M53.8 36.2C55.5 30.6 60.4 26.2 67.2 24.4L74.1 23.2C77.4 23.4 79 26.2 78.3 29.6L76.7 36.1C74.8 41.8 69.4 45.3 63.99 45.1Z" fill="url(#sbcpDeerHeadFur)" stroke="#5b321c" stroke-width="1.05"/>
+    <path d="M56.9 36.8C58.8 32.1 62.8 28.5 68.2 27" fill="none" stroke="#f0b889" stroke-width="1.25" stroke-linecap="round" opacity=".45"/>
+  </g>
+
+  <g id="sbcpDeerHead">
+    <path d="M68.4 23.2C69.1 19.3 73.2 17 77.1 18C81.3 19.1 84.4 22.7 85.9 27.6C87.1 31.5 85 34.5 81.1 35.4L73.2 37C69.5 37.6 66.5 34.8 66.7 31.2C66.8 28.3 67.4 25.5 68.4 23.2Z" fill="url(#sbcpDeerHeadFur)" stroke="#5b321c" stroke-width="1.05"/>
+    <path d="M78.2 18.3C74.8 17.1 71.2 18.4 69.4 21.3" fill="none" stroke="#eab182" stroke-width="1.35" stroke-linecap="round" opacity=".55"/>
+    <ellipse cx="79.4" cy="31.3" rx="4.6" ry="3.2" fill="#e9c39d" opacity=".5"/>
+    <ellipse cx="72.4" cy="31.5" rx="4.2" ry="2.6" fill="url(#sbcpDeerCheek)"/>
+    <path d="M76 29.1C77.1 27.9 79 27.8 80.2 28.8" fill="none" stroke="#63351f" stroke-width=".85" stroke-linecap="round" opacity=".3"/>
+  </g>
+
+  <g id="sbcpDeerEar">
+    <path d="M69.7 22.4C66.4 20.2 65.7 16.4 68 15.5C70.3 14.6 72.4 17.4 72.8 20.7Z" fill="url(#sbcpDeerHeadFur)" stroke="#5b321c" stroke-width=".95"/>
+    <path d="M69.6 20.6C68.1 19.3 67.8 17.5 68.6 17.1C69.5 16.7 70.4 18 70.6 19.5" fill="none" stroke="#f3c59a" stroke-width="1" stroke-linecap="round" opacity=".7"/>
+  </g>
+
+  <g id="sbcpDeerFace">
+    <ellipse cx="78.5" cy="27.7" rx="3.8" ry="3.1" fill="#5a301c"/>
+    <ellipse cx="79.6" cy="28.9" rx="2.2" ry="1.7" fill="#3c1e12"/>
+    <circle cx="79.3" cy="27.2" r="1.25" fill="#fff8ec"/>
+    <circle cx="80.7" cy="30" r=".55" fill="#d9ac7c" opacity=".65"/>
+    <circle cx="87.3" cy="31.7" r="3.15" fill="url(#sbcpDeerNose)"/>
+    <circle cx="86.2" cy="30.7" r="1.15" fill="#ffd7c6" opacity=".8"/>
+    <circle cx="88.4" cy="32.6" r=".7" fill="#7d0a1c" opacity=".45"/>
+    <path d="M82.6 34.7C83.6 35.4 84.8 35.4 85.7 34.7" fill="none" stroke="#65351f" stroke-width=".7" stroke-linecap="round" opacity=".55"/>
+  </g>
+
+  <g id="sbcpDeerScarf">
+    <path d="M55.7 31.5C59.8 34.5 65.8 35.2 71.2 33.3L72.4 37.5C66.7 40.2 59.7 39.2 54.9 35.9Z" fill="url(#sbcpDeerScarfRed)" stroke="#78142a" stroke-width=".85"/>
+    <path d="M57.6 32.3C61.8 34.7 66.5 34.9 70.4 33.7" fill="none" stroke="#ffb0a1" stroke-width="1" stroke-linecap="round" opacity=".55"/>
+    <path d="M56.4 35.8C53.1 37.8 50.1 41.1 49.3 45.2C52.9 43.7 56.2 41.2 58.7 38.2Z" fill="url(#sbcpDeerScarfRed)" stroke="#78142a" stroke-width=".8"/>
+    <path d="M49.3 45.2 47.8 48.6M51.2 43.9 50.1 47.7M53.3 42.5 52.6 46.2" stroke="#8c1730" stroke-width="1.05" stroke-linecap="round"/>
+    <path d="M60.3 36.9C61.2 35.7 63 35.3 64.2 36.1C65.4 36.9 65.5 38.6 64.7 39.8" fill="none" stroke="#f7c164" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="64.1" cy="40.1" r="1.55" fill="#f6c453" stroke="#9e6418" stroke-width=".55"/>
+    <circle cx="63.7" cy="39.7" r=".5" fill="#fff0b8"/>
+  </g>
+</svg>

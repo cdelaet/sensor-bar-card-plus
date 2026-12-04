@@ -21,15 +21,48 @@ window.__sbcpRenderCard = async function renderCard(options) {
 
 window.__sbcpCreateState = createState;
 
+// Render a representative multi-card dashboard surface. Each entry describes
+// one independent Card; the harness intentionally does not share Card DOM.
+window.__sbcpRenderCards = async function renderCards(options = {}) {
+  const mount = document.getElementById('mount');
+  mount.style.width = `${options.width || 900}px`;
+  mount.innerHTML = '';
+  const grid = document.createElement('div');
+  grid.style.cssText = `display:grid;grid-template-columns:repeat(${options.columns || 2},minmax(0,1fr));gap:${options.gap || 16}px;align-items:start;`;
+  const cards = [];
+  for (const entry of options.cards ?? []) {
+    const wrapper = document.createElement('div');
+    wrapper.dataset.seasonalCard = entry.label || String(cards.length);
+    if (entry.width) wrapper.style.width = `${entry.width}px`;
+    const card = document.createElement('sensor-bar-card-plus');
+    card.setConfig(entry.config);
+    card.hass = entry.hass ?? options.hass ?? { states: entry.states ?? options.states ?? {} };
+    wrapper.append(card);
+    grid.append(wrapper);
+    cards.push(card);
+  }
+  mount.append(grid);
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  return cards;
+};
+
 // A shared HA connection with deterministic Recorder and live state responses.
-window.__sbcpHistoryFixture = (states, values = [80]) => {
+window.__sbcpHistoryFixture = (states, values = [80], options = {}) => {
   let subscriber = null, subscriptions = 0;
   const listeners = new Map(), requests = [];
+  const dashboardReads = { count: 0 };
   const connection = {
     connected: true,
     addEventListener: (name, callback) => listeners.set(name, callback),
     removeEventListener: name => listeners.delete(name),
     subscribeMessage: async callback => { subscriptions += 1; subscriber = callback; return () => { subscriber = null; }; },
+    subscribeEvents: async () => () => {},
+    sendMessagePromise: async message => {
+      dashboardReads.count += 1;
+      if (typeof options.dashboardConfig === 'function') return options.dashboardConfig(message);
+      if (options.dashboardConfig) return options.dashboardConfig;
+      throw new Error('Dashboard configuration is unavailable in this fixture.');
+    },
   };
   const now = Date.now();
   const rows = entity => {
@@ -38,7 +71,7 @@ window.__sbcpHistoryFixture = (states, values = [80]) => {
   };
   const hass = { connection, connected: true, states, config: { time_zone: 'UTC' }, locale: { language: navigator.language },
     callWS: async request => { requests.push(request); return Object.fromEntries(request.entity_ids.map(id => [id, rows(id)])); } };
-  return { hass, connection, requests, get subscriptions() { return subscriptions; },
+  return { hass, connection, requests, dashboardReads, get subscriptions() { return subscriptions; },
     update: (entity, value) => {
       const state = { state: String(value), attributes: {}, last_updated: new Date().toISOString() };
       hass.states = { ...hass.states, [entity]: state };
