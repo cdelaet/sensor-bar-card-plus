@@ -44,7 +44,9 @@ async function mount(page, host, config = seed(host), options = {}) {
         editor.setConfig(structuredClone(e.detail.config));
         Promise.resolve().then(async()=>{ await editor.updateComplete; state.echoes++; });
       });
-      editor.setConfig(structuredClone(window.__acceptance.saved)); editor.context={entity_id:'sensor.power'}; editor.hass={states:{'sensor.power':{state:'50',attributes:{unit_of_measurement:'W'}}}};
+      editor.setConfig(structuredClone(window.__acceptance.saved)); editor.context={entity_id:'sensor.power'};
+      editor.hass={states:{'sensor.power':{state:'50',attributes:{unit_of_measurement:'W'}}},
+        ...(options.dashboard ? {connection:{connected:true,sendMessagePromise:async()=>(options.dashboardConfig??{views:[]}),subscribeEvents:async()=>()=>{},addEventListener(){},removeEventListener(){}}} : {})};
     };
     window.__acceptanceAttach(editor);
     const container=document.querySelector('#mount'); container.style.width=options.tall?'240px':'600px';

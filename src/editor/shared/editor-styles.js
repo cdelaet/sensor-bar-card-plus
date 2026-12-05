@@ -29,6 +29,11 @@ export const editorStyles = `
         .paint-preset-feedback { color: var(--warning-color, #9a6700); }
         .preset-master-section { gap: 10px; }
         .preset-master-title { font-weight: 700; color: var(--primary-text-color, #111); }
+        .decorative-effects-section { gap: 10px; }
+        .decorative-effects-section .section-note[data-tone="warning"] { color: var(--warning-color, #9a6700); }
+        .decorative-effects-context { font-weight: 600; }
+        .decorative-effects-dashboard-actions { display: flex; justify-content: flex-end; }
+        .decorative-effects-dashboard-actions button { min-height: 32px; padding: 4px 10px; font-size: 0.82rem; }
         .paint-presets-disclosure { display: grid; gap: 10px; }
         .paint-presets-disclosure > summary { cursor: pointer; font-weight: 600; }
         .paint-preset-manager { display: grid; gap: 10px; min-width: 0; }

@@ -74,6 +74,34 @@ for(const source of ['src','dist'])test(`feature: unrelated disclosures work aft
  await expect(baseline).toHaveAttribute('aria-expanded','true');
  expect((await d.saved(page)).target.when_above.at).toEqual({fixed:50,entity:'sensor.above_after_explicit_blur'});
 });
+for(const source of ['src','dist'])test(`standalone Decorative Effects owns card and dashboard opt-out controls (${source})`,async({page})=>{
+ const config=d.seed('standalone');
+ let editor=await d.mount(page,'standalone',config,{source,dashboard:true});
+ await expect.poll(()=>editor.evaluate(el=>el._paintPresetRegistry.status)).not.toBe('loading');
+ await d.openDisclosure(editor.locator('#card-group-decorative-effects'));
+ const select=editor.locator('[data-field="decorative-effects-card-mode"]');
+ await expect(select).toHaveValue('inherit');
+ await d.commit(page,editor,()=>select.selectOption('never'));
+ expect((await d.saved(page)).easter_eggs).toBe('never');
+ await d.commit(page,editor,()=>select.selectOption('inherit'));
+ expect((await d.saved(page)).easter_eggs).toBeUndefined();
+ const checkbox=editor.locator('[data-kind="decorative-effects-dashboard-off"]');
+ await expect(checkbox).toBeEnabled();
+ await d.commit(page,editor,()=>checkbox.check());
+ expect((await d.saved(page)).dashboard_settings.easter_eggs).toBe('never');
+ await d.commit(page,editor,()=>checkbox.uncheck());
+ expect((await d.saved(page)).dashboard_settings).toBeUndefined();
+
+ const owned={...d.seed('standalone'),dashboard_settings:{easter_eggs:'always',future:{keep:true}}};
+ const dashboardConfig={views:[{cards:[{type:'custom:sensor-bar-card-plus',dashboard_settings:{easter_eggs:'always'}}]}]};
+ editor=await d.mount(page,'standalone',owned,{source,dashboard:true,dashboardConfig});
+ await expect.poll(()=>editor.evaluate(el=>el._paintPresetRegistry.status)).not.toBe('loading');
+ await d.openDisclosure(editor.locator('#card-group-decorative-effects'));
+ const remove=editor.locator('[data-action="remove-dashboard-decorative-effects"]');
+ await expect(remove).toBeVisible();
+ await d.commit(page,editor,()=>remove.click());
+ expect((await d.saved(page)).dashboard_settings).toEqual({future:{keep:true}});
+});
 for(const host of hosts) {
  for(const scope of host==='standalone'?['root','entity']:['root']) {
   const sections=[...new Set(entries(host,'fields',scope).map(c=>c.section))];
@@ -127,7 +155,7 @@ for(const host of hosts) {
   // A new routed control cannot silently pass discovery.
   await editor.evaluate(el=>{const input=document.createElement('input');input.dataset.field='uncovered-example';el.shadowRoot.append(input);});
   expect((await d.discover(editor)).filter(id=>!declared.has(id))).toEqual(['field:uncovered-example']);
-  const journeys=new Set(['fields','sources','palettes','inheritance','entities','pickers','disclosures','references','direction','paint-source','paint-preset','directional','history']);
+  const journeys=new Set(['fields','sources','palettes','inheritance','entities','pickers','disclosures','references','direction','paint-source','paint-preset','directional','history','decorative-effects']);
   for(const entry of inventory.filter(c=>c.hosts.includes(host)))expect(journeys.has(entry.journey),entry.id).toBe(true);
  });
  test(`${host}: Scale and Bar Direction default, edit and canonicalize only their owned keys`,async({page})=>{

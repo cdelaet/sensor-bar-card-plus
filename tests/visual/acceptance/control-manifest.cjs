@@ -115,6 +115,9 @@ for (const entry of controls.filter(c=>c.section==='Segments' && c.name.endsWith
  entry.hosts=['standalone','feature'];entry.type='legacy-color';entry.journey='palettes';
 }
 kind('preset-master','Bar Appearance','checkbox',null,null,{hosts:['standalone'],journey:'paint-source',structural:true});
+field('decorative-effects-card-mode','Decorative Effects','select','easter_eggs','never',{hosts:['standalone'],journey:'decorative-effects'});
+kind('decorative-effects-dashboard-off','Decorative Effects','checkbox','dashboard_settings.easter_eggs',null,{hosts:['standalone'],journey:'decorative-effects'});
+add('action','remove-dashboard-decorative-effects','Decorative Effects','button',null,null,{hosts:['standalone'],journey:'decorative-effects',structural:true,echo:true});
 for (const key of ['peak','floor']) {
  field(`${key}-window-entity`,'Peak Floor','select',`${key}.window_entity`,'input_select.shared_window',{journey:'history'});
 }
@@ -128,7 +131,7 @@ const entityNames = {
 };
 // Explicit scope translation reuses shared semantics while exercising the actual
 // standalone entity controls. Root config/other entity must stay untouched.
-for (const entry of [...controls].filter(c => c.hosts.includes('standalone') && !['Basics','References'].includes(c.section) && c.name !== 'preset-master'
+for (const entry of [...controls].filter(c => c.hosts.includes('standalone') && !['Basics','References'].includes(c.section) && c.name !== 'preset-master' && c.section !== 'Decorative Effects'
   && !(c.section === 'Segments' && c.name.endsWith('color-text-fallback')))) {
   const name = entityNames[entry.name] ?? `entity-${entry.name}`;
   controls.push({...entry, id:`kind:${name}`,route:'kind',name,hosts:['standalone'],scope:'entity',
