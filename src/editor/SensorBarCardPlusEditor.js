@@ -90,6 +90,15 @@ import { BaselineSection } from './sections/baseline.js';
 import { TargetSection } from './sections/target.js';
 import { ExtremaSection, migrateExtremaConfig } from './sections/extrema.js';
 import { ReferenceMarkersSection, getReferenceMarkerSource, getMarkerLabelSource } from './sections/reference-markers.js';
+import {
+  getDecorativeEffectsContextKey,
+  handleDecorativeEffectsField,
+  removeDashboardDecorativeEffects,
+  renderDecorativeEffectsSection,
+  syncDecorativeEffectsContext,
+  syncDecorativeEffectsControls,
+} from './sections/decorative-effects.js';
+import { subscribeCalendarBoundary } from '../seasonal/calendar.js';
 import { getBuiltinMarkerLabelOptions, setBuiltinMarkerLabelField, getEffectiveMarkerDirection, setMarkerDirection } from './shared/editor-marker-controls.js';
 import { readResolvableSourceParts, updateResolvableSourceParts, writeResolvableSourceParts } from './shared/resolvable-source.js';
 
@@ -148,6 +157,8 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     this._hass = null;
     this._paintPresetHandle = null;
     this._paintPresetRegistry = { status: 'loading', presets: {} };
+    this._decorativeEffectsContextKey = null;
+    this._decorativeEffectsCalendarUnsubscribe = null;
     this._selectedPaintPresetName = null;
     this._paintPresetLibraryMessage = '';
     this._presetPaintSections = null;
@@ -324,6 +335,8 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
     if (!this._canPerformDomWork()) return;
+    this._ensureDecorativeEffectsCalendar();
+    this._syncDecorativeEffectsContext();
     this._syncPaintPresetRegistry();
     if (!this.shadowRoot?.innerHTML) {
       this._render();
@@ -339,6 +352,8 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   connectedCallback() {
     this._lifecycleManaged = true;
     this._editorConnected = true;
+    this._ensureDecorativeEffectsCalendar();
+    this._syncDecorativeEffectsContext();
     if (!this.shadowRoot?.innerHTML || this._lastRenderedConfigJson !== this._serializeConfig(this._draftConfig)) this._render();
     else this._syncPaintEditors({ deferActivePointerSync: true });
     this._syncEntityPickers();
@@ -360,8 +375,23 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     this._focusTimer = null;
     this._renderScheduled = false;
     this._scheduledRenderViewport = null;
+    this._releaseDecorativeEffectsCalendar();
     cancelDeferredPaletteSyncs(this);
     releasePaintPresetConsumer(this);
+  }
+
+  _ensureDecorativeEffectsCalendar() {
+    if (this._decorativeEffectsCalendarUnsubscribe || !this.isConnected) return;
+    this._decorativeEffectsCalendarUnsubscribe = subscribeCalendarBoundary(() => {
+      if (!this._canPerformDomWork()) return;
+      this._syncDecorativeEffectsContext(true);
+    });
+  }
+
+  _releaseDecorativeEffectsCalendar() {
+    this._decorativeEffectsCalendarUnsubscribe?.();
+    this._decorativeEffectsCalendarUnsubscribe = null;
+    this._decorativeEffectsContextKey = null;
   }
 
   _canPerformDomWork() {
@@ -379,8 +409,22 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     }
     syncPaintPresetConsumer(this, () => {
       this._syncPresetMasterControls();
+      this._syncDecorativeEffectsControls();
       this._syncPaintEditors({ deferActivePointerSync: true });
     });
+  }
+
+  _syncDecorativeEffectsControls() {
+    if (!this._canPerformDomWork() || !this.shadowRoot?.innerHTML) return;
+    syncDecorativeEffectsControls(this.shadowRoot, this._createSectionContext());
+  }
+
+  _syncDecorativeEffectsContext(force = false) {
+    if (!this._canPerformDomWork() || !this.shadowRoot?.innerHTML) return;
+    const key = getDecorativeEffectsContextKey(new Date(), this._hass?.locale);
+    if (!force && key === this._decorativeEffectsContextKey) return;
+    this._decorativeEffectsContextKey = key;
+    syncDecorativeEffectsContext(this.shadowRoot, this._createSectionContext());
   }
 
   _syncPaintEditors(options = {}) {
@@ -830,6 +874,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _refreshCardDerivedUi() {
+    this._syncDecorativeEffectsControls();
     this._setElementChecked('bar-animated', getBarAnimatedValue(this._createSectionContext(), { type: 'card' }));
     this._setElementText('card-group-marker-target-summary', this._getCardTargetMarkerSummary());
     this._setElementText('card-group-needle-summary', this._getNeedleSummary({ type: 'card' }));
@@ -3517,6 +3562,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 	      <style>${editorStyles}</style>
 	      <div class="editor">
 ${this._renderPresetMasterControls()}
+${this._renderDecorativeEffectsSection()}
 	        <div class="section">
 	          <div class="section-head">
 	            <h3>Basics</h3>
@@ -3823,11 +3869,19 @@ ${this._renderFormattingSection({ type: 'card' })}
       this._syncActionSelectors();
       this._numericDrafts.apply(this.shadowRoot, numericFocus);
       this._syncPaintEditors();
+      this._syncDecorativeEffectsContext(true);
       this._lastRenderedConfigJson = this._serializeConfig(this._draftConfig);
       this._applyPendingFocus();
     } finally {
       this._isRendering = false;
     }
+  }
+
+  _renderDecorativeEffectsSection() {
+    return renderDecorativeEffectsSection(this._createSectionContext(), {
+      renderGroup: options => this._renderCardGroup(options),
+      now: new Date(),
+    });
   }
 
   _renderPresetMasterControls() {
@@ -4390,6 +4444,11 @@ ${this._renderFormattingSection({ type: 'card' })}
       return;
     }
 
+    if (action === 'remove-dashboard-decorative-effects') {
+      removeDashboardDecorativeEffects(this._createSectionContext());
+      return;
+    }
+
     if (action === 'move-entity-up') {
       this._moveEntityRow(Number(target.dataset.index), -1);
       return;
@@ -4493,6 +4552,7 @@ ${this._renderFormattingSection({ type: 'card' })}
     const kind = rawKind?.endsWith('-text-fallback') ? rawKind.slice(0, -14) : rawKind;
     const detailValue = event.detail?.value;
     const value = detailValue ?? (target?.type === 'checkbox' ? target.checked : target?.value);
+    if (handleDecorativeEffectsField(this._createSectionContext(), { field, kind, value })) return;
     if (field?.startsWith('preset-paint-')) {
       const property = field.slice('preset-paint-'.length);
       const paintField = ({ fill_style: 'bar-fill-style', solid_fill: 'bar-solid-fill', color: 'bar-color', opacity: 'bar-opacity' })[property];

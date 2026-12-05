@@ -71,6 +71,12 @@ The Release workflow checks that its commit is still the tip of `main`, requires
 
 After the workflow succeeds, open the draft GitHub Release, paste and review the canonical release notes from the private `private/WHATS-NEW.md`, verify the title, notes, tag, and all three attached JavaScript files, then manually click **Publish release**. Never publish an incomplete draft or a draft from a failed preparation run; repair and verify all matching assets first.
 
+Permanent release-management rules:
+
+- GitHub Release titles must not contain version numbers.
+- GitHub Release notes must not contain version numbers anywhere, including headings.
+- Release publication is exclusively reserved for Chris. Implementation agents may prepare and verify a draft release only when explicitly assigned; they must never publish it.
+
 ## Development and demo fixtures
 
 The Home Assistant YAML fixtures and their shared helpers are under `examples/`:

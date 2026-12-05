@@ -20,6 +20,18 @@ export function isDateWithin(date, { month, days }) {
     && days.includes(date.getDate());
 }
 
+/**
+ * Return the last local calendar day for an annual calendar rule. Consumers use
+ * this to communicate an end date without restating the month/day rule.
+ */
+export function calendarEndDate(date, { month, days } = {}) {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())
+    || !Number.isInteger(month) || !Array.isArray(days)) return null;
+  const validDays = days.filter(day => Number.isInteger(day));
+  if (!validDays.length) return null;
+  return new Date(date.getFullYear(), month, Math.max(...validDays));
+}
+
 const boundaryListeners = new Set();
 let boundaryTimer = null;
 

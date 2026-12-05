@@ -11,7 +11,7 @@ import {
   CHRISTMAS_ASSETS,
   CHRISTMAS_COLLECTION,
 } from '../../src/seasonal/collections/christmas/index.js';
-import { isChristmasActive } from '../../src/seasonal/collections/christmas/calendar.js';
+import { christmasEndDate, isChristmasActive } from '../../src/seasonal/collections/christmas/calendar.js';
 import {
   SEASONAL_ANIMATION_FAMILIES,
   buildEffectPlan,
@@ -142,6 +142,16 @@ describe('seasonal calendar', () => {
     expect(boundary.getDate()).toBe(25);
     expect(boundary.getHours()).toBe(0);
     expect(isDateWithin(localDate(2026, 11, 24), { month: 11, days: [24, 25, 26] })).toBe(true);
+  });
+
+  it('derives the annual Christmas end date from the shared calendar rule', () => {
+    for (const year of [2026, 2027, 2031, 2042]) {
+      const end = christmasEndDate(localDate(year, 11, 24));
+      expect(end.getFullYear()).toBe(year);
+      expect(end.getMonth()).toBe(11);
+      expect(end.getDate()).toBe(26);
+      expect(end.getHours()).toBe(0);
+    }
   });
 });
 
