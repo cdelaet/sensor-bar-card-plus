@@ -61,8 +61,7 @@ import { resolveTargetAbovePaint, resolveTargetBelowPaint } from '../view-model/
 import * as barRenderModel from '../view-model/bar-render-model.js';
 import * as barRenderer from '../render/bar-renderer.js';
 import { attachRowActionHandlers, resolveRowAction } from '../actions/row-actions.js';
-import { seasonalStyles } from '../seasonal/animation-library.js';
-import { SeasonalEngine } from '../seasonal/engine.js';
+import { SeasonalController } from '../seasonal/controller.js';
 import { hasOwnSeasonalMode, normalizeSeasonalMode } from '../seasonal/modes.js';
 
 /**
@@ -219,7 +218,7 @@ export class SensorBarCard extends HTMLElement {
     this._paintPresetEntityTargetBelow = new WeakMap();
     this._paintPresetDiagnostics = [];
     this._lastDiagnosticsSignature = null;
-    this._seasonalEngine = null;
+    this._seasonalController = null;
     this._hass = null;
     this._historicalRuntime = new HistoricalHostRuntime();
     this._historyDiagnostics = new Map();
@@ -277,7 +276,7 @@ export class SensorBarCard extends HTMLElement {
     this._clearRowActionHandlers();
     window.removeEventListener('resize', this._boundWindowResize);
     this._clearMarkerHover();
-    this._seasonalEngine?.destroy();
+    this._seasonalController?.destroy();
     this._disconnectResizeObserver();
     if (this._densityPassFrame) {
       cancelAnimationFrame(this._densityPassFrame);
@@ -732,9 +731,9 @@ export class SensorBarCard extends HTMLElement {
     };
   }
 
-  _ensureSeasonalEngine() {
-    if (!this._seasonalEngine) {
-      this._seasonalEngine = new SeasonalEngine({
+  _ensureSeasonalController() {
+    if (!this._seasonalController) {
+      this._seasonalController = new SeasonalController({
         getConfig: () => this._config ?? {},
         getDashboard: () => this._seasonalDashboardSnapshot(),
         getHost: () => this.shadowRoot?.querySelector?.('ha-card') ?? null,
@@ -746,18 +745,12 @@ export class SensorBarCard extends HTMLElement {
         window: this.ownerDocument?.defaultView ?? globalThis.window,
       });
     }
-    return this._seasonalEngine;
+    return this._seasonalController;
   }
 
   _syncSeasonal() {
     if (!this.isConnected || !this._hass || !this._config) return;
-    const explicitlyDisabled = hasOwnSeasonalMode(this._config)
-      && normalizeSeasonalMode(this._config.easter_eggs) === 'never';
-    if (explicitlyDisabled) {
-      this._seasonalEngine?.destroy();
-      return;
-    }
-    this._ensureSeasonalEngine().sync();
+    this._ensureSeasonalController().sync();
   }
 
   _seasonalDiagnostics() {
@@ -1878,7 +1871,6 @@ ${barMarkerStyles}
           white-space: nowrap;
         }
         ${universalMessageStyles}
-        ${seasonalStyles}
       </style>
 
       <ha-card>

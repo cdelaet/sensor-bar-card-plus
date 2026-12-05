@@ -1,3 +1,5 @@
+import { seasonalStyles } from './animation-library.js';
+
 let dataUrlCache = new WeakMap();
 
 function svgDataUrl(asset) {
@@ -47,6 +49,10 @@ export class SeasonalOverlay {
     root.setAttribute('role', 'presentation');
     root.setAttribute('inert', '');
     root.dataset.seasonalCollection = this.collectionId;
+    const style = this.document.createElement('style');
+    style.textContent = seasonalStyles;
+    style.dataset.sbcpSeasonalStyles = '';
+    root.append(style);
     this.root = root;
     root.addEventListener('animationend', this._boundAnimationEnd);
     this.host.append(root);

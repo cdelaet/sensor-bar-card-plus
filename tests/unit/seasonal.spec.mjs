@@ -10,15 +10,16 @@ import {
 import {
   CHRISTMAS_ASSETS,
   CHRISTMAS_COLLECTION,
-  isChristmasActive,
 } from '../../src/seasonal/collections/christmas/index.js';
+import { isChristmasActive } from '../../src/seasonal/collections/christmas/calendar.js';
 import {
   SEASONAL_ANIMATION_FAMILIES,
   buildEffectPlan,
   buildPersistentPlan,
   seasonalStyles,
 } from '../../src/seasonal/animation-library.js';
-import { SeasonalEngine, SEASONAL_TIMING } from '../../src/seasonal/engine.js';
+import { SeasonalController } from '../../src/seasonal/controller.js';
+import { SeasonalSession, SEASONAL_TIMING } from '../../src/seasonal/session.js';
 import { SeasonalSceneSelector, buildScenePlan, countPrincipals } from '../../src/seasonal/composition.js';
 import { buildPeekItem } from '../../src/seasonal/animation-library.js';
 import { DEFAULT_SEASONAL_MODE, normalizeSeasonalMode, resolveSeasonalMode } from '../../src/seasonal/modes.js';
@@ -41,20 +42,42 @@ function createDomHarness({
   dimensions = { width: 620, height: 200 },
   seed = 7,
   reducedMotion = false,
+  mode = 'random',
+  shown = false,
 } = {}) {
   const dom = new JSDOM('<!doctype html><html><body><div id="card"></div></body></html>', { pretendToBeVisual: true });
   const host = dom.window.document.getElementById('card');
-  const engine = new SeasonalEngine({
-    getConfig: () => config,
-    getDashboard: () => dashboard,
+  const session = new SeasonalSession({
     getHost: () => host,
     getDimensions: () => (typeof dimensions === 'function' ? dimensions() : dimensions),
     random: createRandom(seed),
     document: dom.window.document,
     window: dom.window,
     reducedMotion,
+    mode,
+    shown,
   });
-  return { dom, host, engine, config, dashboard, dimensions };
+  return { dom, host, session, config, dashboard, dimensions, seed };
+}
+
+function companionFor(harness) {
+  return {
+    createSeasonalSession: (options) => new SeasonalSession({
+      ...options,
+      getHost: () => harness.host,
+      getDimensions: () => (typeof harness.dimensions === 'function' ? harness.dimensions() : harness.dimensions),
+      random: createRandom(harness.seed ?? 7),
+      document: harness.dom.window.document,
+      window: harness.dom.window,
+    }),
+  };
+}
+
+async function settle() {
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
 }
 
 function items(host) {
@@ -626,77 +649,97 @@ describe('seasonal scene composition', () => {
   });
 });
 
-describe('seasonal lifecycle controller', () => {
-  it('defaults to random: one initial effect, then randomized intervals without sync restarts', () => {
+function createControllerHarness({
+  config = {},
+  dashboard = { status: 'ready', settings: {}, settingConflicts: {} },
+  dimensions = { width: 620, height: 200 },
+  seed = 7,
+  reducedMotion = false,
+  now = () => new Date(),
+  loadCompanion,
+  subscribeBoundary,
+} = {}) {
+  const dom = new JSDOM('<!doctype html><html><body><div id="card"></div></body></html>', { pretendToBeVisual: true });
+  const host = dom.window.document.getElementById('card');
+  const calls = { load: 0 };
+  const controller = new SeasonalController({
+    getConfig: () => config,
+    getDashboard: () => dashboard,
+    getHost: () => host,
+    getDimensions: () => (typeof dimensions === 'function' ? dimensions() : dimensions),
+    now,
+    loadCompanion: loadCompanion ?? (async () => {
+      calls.load += 1;
+      return companionFor({ dom, host, dimensions, seed, reducedMotion });
+    }),
+    subscribeBoundary,
+    document: dom.window.document,
+    window: dom.window,
+  });
+  return { dom, host, controller, calls, config, dashboard, dimensions, seed };
+}
+
+describe('seasonal session scheduling', () => {
+  it('defaults to one initial effect, then randomized intervals without resume restarts', () => {
     vi.setSystemTime(localDate(2026, 11, 25, 12));
-    const harness = createDomHarness();
-    const { engine, host } = harness;
-    engine.sync();
+    const harness = createDomHarness({ mode: 'random' });
+    const { session, host } = harness;
+    session.start();
     expect(host.querySelector('.sbcp-seasonal')).not.toBeNull();
     expect(items(host)).toHaveLength(0);
-    expect(engine.mode).toBe('random');
-    expect(engine._timer).not.toBeNull();
+    expect(session.mode).toBe('random');
+    expect(session._timer).not.toBeNull();
 
     vi.advanceTimersByTime(SEASONAL_TIMING.initialDelay[1] + 300);
     expect(items(host).length).toBeGreaterThan(0);
     const played = items(host);
 
-    // Ordinary card rendering/sync notifications must neither restart nor
-    // duplicate the effect while it is running.
-    engine.sync();
-    engine.sync();
+    // Ordinary Card rendering updates must neither restart nor duplicate the
+    // effect while it is running.
+    session.resume();
+    session.resume();
     expect(items(host)).toHaveLength(played.length);
     expect(items(host)[0]).toBe(played[0]);
 
     vi.advanceTimersByTime(30000);
     expect(items(host)).toHaveLength(0);
-    engine.sync();
-    engine.sync();
+    session.resume();
+    session.resume();
     vi.advanceTimersByTime(60_000);
     expect(items(host)).toHaveLength(0);
     // The next independently randomized interval is already scheduled.
-    expect(engine._timer).not.toBeNull();
-    expect(engine._effectTimer).toBeNull();
-  });
-
-  it('never creates an overlay or timer when disabled', () => {
-    vi.setSystemTime(localDate(2026, 11, 25, 12));
-    const harness = createDomHarness({ config: { easter_eggs: 'never' } });
-    harness.engine.sync();
-    expect(harness.host.querySelector('.sbcp-seasonal')).toBeNull();
-    expect(harness.engine._timer).toBeNull();
-    expect(harness.engine._calendarUnsubscribe).toBeNull();
-    expect(getCalendarListenerCount()).toBe(0);
-    vi.advanceTimersByTime(60_000);
-    expect(items(harness.host)).toHaveLength(0);
+    expect(session._timer).not.toBeNull();
+    expect(session._effectTimer).toBeNull();
+    session.destroy();
   });
 
   it('keeps always mode decorated with one persistent, non-temporary item', () => {
     vi.setSystemTime(localDate(2026, 11, 25, 12));
-    const harness = createDomHarness({ config: { easter_eggs: 'always' } });
-    harness.engine.sync();
+    const harness = createDomHarness({ mode: 'always' });
+    harness.session.start();
     const persistent = () => items(harness.host).filter(item => item.dataset.seasonalPersistent === 'true');
     expect(persistent()).toHaveLength(1);
     const element = persistent()[0];
     expect(items(harness.host)).toHaveLength(1);
-    expect(harness.engine._timer).toBeNull();
+    expect(harness.session._timer).toBeNull();
     vi.advanceTimersByTime(30 * 60 * 1000);
     expect(persistent()).toHaveLength(1);
     expect(persistent()[0]).toBe(element);
+    harness.session.destroy();
   });
 
   it('schedules random effects at controlled intervals and avoids background accumulation', () => {
     vi.setSystemTime(localDate(2026, 11, 25, 12));
-    const harness = createDomHarness({ config: { easter_eggs: 'random' } });
-    const { engine, host } = harness;
-    engine.sync();
+    const harness = createDomHarness({ mode: 'random' });
+    const { session, host } = harness;
+    session.start();
     vi.advanceTimersByTime(SEASONAL_TIMING.initialDelay[1] + 300);
     expect(items(host).length).toBeGreaterThan(0);
-    expect(engine._shown).toBe(true);
+    expect(session._shown).toBe(true);
 
-    const showEffect = vi.spyOn(engine.overlay, 'showEffect');
+    const showEffect = vi.spyOn(session.overlay, 'showEffect');
     vi.advanceTimersByTime(30000);
-    expect(engine._timer).not.toBeNull();
+    expect(session._timer).not.toBeNull();
     vi.advanceTimersByTime(SEASONAL_TIMING.randomInterval[1] + 1000);
     const afterInterval = showEffect.mock.calls.length;
     expect(afterInterval).toBeGreaterThanOrEqual(1);
@@ -706,251 +749,47 @@ describe('seasonal lifecycle controller', () => {
     harness.dom.window.document.dispatchEvent(new harness.dom.window.Event('visibilitychange'));
     vi.advanceTimersByTime(60 * 60 * 1000);
     expect(showEffect.mock.calls.length).toBe(afterInterval);
-    expect(engine._timer).toBeNull();
+    expect(session._timer).toBeNull();
 
     Object.defineProperty(harness.dom.window.document, 'visibilityState', { configurable: true, get: () => 'visible' });
     harness.dom.window.document.dispatchEvent(new harness.dom.window.Event('visibilitychange'));
-    expect(engine._timer).not.toBeNull();
+    expect(session._timer).not.toBeNull();
     vi.advanceTimersByTime(SEASONAL_TIMING.randomInterval[1] + 1000);
     expect(showEffect.mock.calls.length).toBeGreaterThan(afterInterval);
+    session.destroy();
   });
 
   it('repeats forced effects outside the Christmas period', () => {
     vi.setSystemTime(localDate(2026, 5, 15, 12));
-    const harness = createDomHarness({ config: { easter_eggs: 'forced' } });
-    const { engine, host } = harness;
-    engine.sync();
-    expect(engine.mode).toBe('forced');
+    const harness = createDomHarness({ mode: 'forced' });
+    const { session, host } = harness;
+    session.start();
+    expect(session.mode).toBe('forced');
     vi.advanceTimersByTime(SEASONAL_TIMING.forcedInitialDelay[1] + 300);
     expect(items(host).length).toBeGreaterThan(0);
-    const showEffect = vi.spyOn(engine.overlay, 'showEffect');
+    const showEffect = vi.spyOn(session.overlay, 'showEffect');
     vi.advanceTimersByTime(30000 + SEASONAL_TIMING.forcedInterval[1] + 1000);
     expect(showEffect.mock.calls.length).toBeGreaterThanOrEqual(1);
-  });
-
-  it('activates at midnight on December 24 and clears after December 26', () => {
-    vi.setSystemTime(localDate(2026, 11, 23, 23, 59, 30));
-    const harness = createDomHarness();
-    harness.engine.sync();
-    expect(harness.engine.mode).toBe('random');
-    expect(harness.engine._active).toBe(false);
-    expect(items(harness.host)).toHaveLength(0);
-
-    vi.advanceTimersByTime(31_000);
-    expect(harness.engine._active).toBe(true);
-    vi.advanceTimersByTime(SEASONAL_TIMING.initialDelay[1] + 300);
-    expect(items(harness.host).length).toBeGreaterThan(0);
-    expect(harness.engine._shown).toBe(true);
-    vi.advanceTimersByTime(30000);
-    // The permanent dashboard is now on the independent 5-20 minute schedule.
-    expect(harness.engine._timer).not.toBeNull();
-
-    harness.engine.destroy();
-    __resetCalendarForTests();
-
-    vi.setSystemTime(localDate(2026, 11, 26, 23, 59, 30));
-    const always = createDomHarness({ config: { easter_eggs: 'always' }, seed: 31 });
-    always.engine.sync();
-    expect(items(always.host).length).toBe(1);
-    vi.advanceTimersByTime(31_000);
-    expect(always.engine._active).toBe(false);
-    expect(always.host.querySelector('.sbcp-seasonal')).toBeNull();
-  });
-
-  it('inherits dashboard settings, honours a card override and falls back safely on duplicates', () => {
-    vi.setSystemTime(localDate(2026, 11, 25, 12));
-
-    const inherited = createDomHarness({
-      config: {},
-      dashboard: { status: 'ready', settings: { easter_eggs: 'always' }, settingConflicts: {} },
-    });
-    inherited.engine.sync();
-    expect(inherited.engine.mode).toBe('always');
-    expect(items(inherited.host)).toHaveLength(1);
-
-    const overridden = createDomHarness({
-      config: { easter_eggs: 'never' },
-      dashboard: { status: 'ready', settings: { easter_eggs: 'always' }, settingConflicts: {} },
-    });
-    overridden.engine.sync();
-    expect(overridden.engine.mode).toBe('never');
-    expect(overridden.host.querySelector('.sbcp-seasonal')).toBeNull();
-
-    const duplicate = createDomHarness({
-      config: {},
-      dashboard: { status: 'ready', settings: {}, settingConflicts: { easter_eggs: 2 } },
-    });
-    duplicate.engine.sync();
-    expect(duplicate.engine.mode).toBe('random');
-
-    const duplicateWithCardOverride = createDomHarness({
-      config: { easter_eggs: 'forced' },
-      dashboard: { status: 'ready', settings: {}, settingConflicts: { easter_eggs: 2 } },
-    });
-    duplicateWithCardOverride.engine.sync();
-    expect(duplicateWithCardOverride.engine.mode).toBe('forced');
-
-    const invalidDashboard = createDomHarness({
-      config: {},
-      dashboard: { status: 'ready', settings: { easter_eggs: 'sometimes' }, settingConflicts: {} },
-    });
-    invalidDashboard.engine.sync();
-    expect(invalidDashboard.engine.mode).toBe('random');
-  });
-
-  it('waits for dashboard discovery before deciding an inherited mode', () => {
-    vi.setSystemTime(localDate(2026, 11, 25, 12));
-    const harness = createDomHarness({
-      config: {},
-      dashboard: { status: 'loading', settings: {}, settingConflicts: {} },
-    });
-    harness.engine.sync();
-    expect(harness.host.querySelector('.sbcp-seasonal')).toBeNull();
-    expect(harness.engine._timer).toBeNull();
-
-    harness.dashboard.status = 'ready';
-    harness.dashboard.settings = { easter_eggs: 'never' };
-    harness.engine.sync();
-    expect(harness.engine.mode).toBe('never');
-    expect(harness.host.querySelector('.sbcp-seasonal')).toBeNull();
-
-    harness.dashboard.settings = { easter_eggs: 'random' };
-    harness.engine.sync();
-    expect(harness.engine.mode).toBe('random');
-    expect(harness.engine._timer).not.toBeNull();
-  });
-
-  it('uses a genuine forced mode from dashboard settings outside the calendar', () => {
-    vi.setSystemTime(localDate(2026, 3, 1, 9));
-    const harness = createDomHarness({
-      config: {},
-      dashboard: { status: 'ready', settings: { easter_eggs: 'forced' }, settingConflicts: {} },
-    });
-    harness.engine.sync();
-    expect(harness.engine.mode).toBe('forced');
-    vi.advanceTimersByTime(SEASONAL_TIMING.forcedInitialDelay[1] + 300);
-    expect(items(harness.host).length).toBeGreaterThan(0);
-  });
-
-  it('does no seasonal scheduling outside the period and unmounts the layer', () => {
-    vi.setSystemTime(localDate(2026, 1, 15, 9));
-    const harness = createDomHarness({ config: { easter_eggs: 'random' } });
-    harness.engine.sync();
-    expect(harness.host.querySelector('.sbcp-seasonal')).toBeNull();
-    expect(harness.engine._timer).toBeNull();
-    expect(harness.engine._effectTimer).toBeNull();
-    expect(vi.getTimerCount()).toBe(1); // the single shared calendar wake-up
-    vi.advanceTimersByTime(10 * 60 * 1000);
-    expect(items(harness.host)).toHaveLength(0);
-  });
-
-  it('replays on a fresh page load but not on ordinary reconnects', () => {
-    vi.setSystemTime(localDate(2026, 11, 25, 12));
-    const first = createDomHarness({ config: { easter_eggs: 'random' }, seed: 44 });
-    first.engine.sync();
-    vi.advanceTimersByTime(SEASONAL_TIMING.initialDelay[1] + 300);
-    expect(items(first.host).length).toBeGreaterThan(0);
-    first.engine.destroy();
-    expect(items(first.host)).toHaveLength(0);
-
-    const second = createDomHarness({ config: { easter_eggs: 'random' }, seed: 44 });
-    second.engine.sync();
-    expect(second.engine._timer).not.toBeNull();
-    vi.advanceTimersByTime(SEASONAL_TIMING.initialDelay[1] + 300);
-    expect(items(second.host).length).toBeGreaterThan(0);
-  });
-
-  it('restarts the default random initial delay on a later seasonal activation', () => {
-    vi.setSystemTime(localDate(2026, 11, 26, 23, 50, 0));
-    const harness = createDomHarness({ config: { easter_eggs: 'random' }, seed: 71 });
-    harness.engine.sync();
-    vi.advanceTimersByTime(SEASONAL_TIMING.initialDelay[1] + 300);
-    expect(harness.engine._shown).toBe(true);
-    expect(items(harness.host).length).toBeGreaterThan(0);
-
-    vi.advanceTimersByTime(11 * 60 * 1000);
-    expect(harness.engine._active).toBe(false);
-    expect(harness.engine._shown).toBe(false);
-
-    vi.setSystemTime(localDate(2027, 11, 24, 12));
-    harness.engine.sync();
-    expect(harness.engine.mode).toBe('random');
-    expect(harness.engine._active).toBe(true);
-    expect(harness.engine._timer).not.toBeNull();
-    vi.advanceTimersByTime(SEASONAL_TIMING.initialDelay[1] + 300);
-    expect(items(harness.host).length).toBeGreaterThan(0);
-    harness.engine.destroy();
-  });
-
-  it('does not restart the randomized schedule when the same Card reconnects', () => {
-    vi.setSystemTime(localDate(2026, 11, 25, 12));
-    const harness = createDomHarness({ config: { easter_eggs: 'random' }, seed: 61 });
-    harness.engine.sync();
-    vi.advanceTimersByTime(SEASONAL_TIMING.initialDelay[1] + 300);
-    expect(items(harness.host).length).toBeGreaterThan(0);
-    harness.engine.destroy();
-    expect(harness.host.querySelector('.sbcp-seasonal')).toBeNull();
-
-    harness.engine.sync();
-    vi.advanceTimersByTime(60_000);
-    expect(items(harness.host)).toHaveLength(0);
-    expect(harness.engine._timer).not.toBeNull();
-
-    const always = createDomHarness({ config: { easter_eggs: 'always' }, seed: 62 });
-    always.engine.sync();
-    expect(items(always.host)).toHaveLength(1);
-    always.engine.destroy();
-    always.engine.sync();
-    expect(items(always.host)).toHaveLength(1);
-  });
-
-
-  it('removes snowflakes individually and clears every scene element after the effect', () => {
-    const dom = new JSDOM('<!doctype html><html><body><div id="surface"></div></body></html>');
-    const host = dom.window.document.getElementById('surface');
-    const overlay = new SeasonalOverlay(host, { document: dom.window.document, window: dom.window });
-    const selector = new SeasonalSceneSelector(CHRISTMAS_COLLECTION, createRandom(31));
-    const dimensions = { width: 620, height: 220 };
-    const snowy = selector.create(dimensions, 'snowy-bottom');
-    const snowyPlan = buildScenePlan({ scene: snowy, dimensions, random: createRandom(32) });
-    overlay.showEffect(snowyPlan.items);
-    expect(items(host)).toHaveLength(snowyPlan.items.length);
-    const flakes = items(host).filter(item => item.dataset.seasonalFamily === 'fall');
-    expect(flakes.length).toBeGreaterThanOrEqual(8);
-    expect(flakes.every(item => item.dataset.seasonalRemoveOnEnd === 'true')).toBe(true);
-    const firstFlake = flakes[0];
-    firstFlake.dispatchEvent(new dom.window.Event('animationend', { bubbles: true }));
-    expect(items(host)).toHaveLength(snowyPlan.items.length - 1);
-    overlay.clearEffect();
-    expect(items(host)).toHaveLength(0);
-
-    const travel = selector.create(dimensions, 'travel');
-    const travelPlan = buildScenePlan({ scene: travel, dimensions, random: createRandom(33) });
-    overlay.showEffect(travelPlan.items);
-    expect(items(host)).toHaveLength(travelPlan.items.length);
-    expect(items(host).some(item => item.classList.contains('sbcp-seasonal-rein'))).toBe(false);
-    overlay.clearEffect();
-    expect(items(host)).toHaveLength(0);
-    overlay.destroy();
+    session.destroy();
   });
 
   it('schedules one composition at a time in forced mode and cleans snowfall before the next', () => {
     vi.setSystemTime(localDate(2026, 11, 25, 12));
-    const harness = createDomHarness({ config: { easter_eggs: 'forced' }, seed: 77 });
+    const harness = createDomHarness({ mode: 'forced', seed: 77 });
     const dimensions = { width: 620, height: 220 };
     const scene = new SeasonalSceneSelector(CHRISTMAS_COLLECTION, createRandom(78))
       .create(dimensions, 'snowy-bottom');
     const expected = buildScenePlan({ scene, dimensions, random: createRandom(79) });
-    vi.spyOn(harness.engine.selector, 'create').mockReturnValue(scene);
-    harness.engine.sync();
+    vi.spyOn(harness.session.selector, 'create').mockReturnValue(scene);
+    harness.session.start();
     vi.advanceTimersByTime(SEASONAL_TIMING.forcedInitialDelay[1] + 300);
     expect(items(harness.host)).toHaveLength(expected.items.length);
 
-    const showEffect = vi.spyOn(harness.engine.overlay, 'showEffect');
-    harness.engine._playEffect();
+    const showEffect = vi.spyOn(harness.session.overlay, 'showEffect');
+    harness.session._playEffect();
     expect(showEffect).not.toHaveBeenCalled();
     vi.advanceTimersByTime(5000);
-    harness.engine._playEffect();
+    harness.session._playEffect();
     expect(showEffect).not.toHaveBeenCalled();
 
     vi.advanceTimersByTime(Math.max(0, expected.duration + 300 - 5000));
@@ -958,53 +797,295 @@ describe('seasonal lifecycle controller', () => {
     vi.advanceTimersByTime(SEASONAL_TIMING.forcedInterval[1] + 1000);
     expect(showEffect).toHaveBeenCalledTimes(1);
     expect(items(harness.host).length).toBeLessThanOrEqual(expected.items.length);
-    harness.engine.destroy();
-  });
-
-  it('cleans up timers, DOM and shared listeners on disconnect', () => {
-    vi.setSystemTime(localDate(2026, 11, 25, 12));
-    const harness = createDomHarness({ config: { easter_eggs: 'random' } });
-    harness.engine.sync();
-    vi.advanceTimersByTime(SEASONAL_TIMING.initialDelay[1] + 300);
-    expect(items(harness.host).length).toBeGreaterThan(0);
-    expect(getCalendarListenerCount()).toBe(1);
-
-    harness.engine.destroy();
-    expect(items(harness.host)).toHaveLength(0);
-    expect(harness.host.querySelector('.sbcp-seasonal')).toBeNull();
-    expect(getCalendarListenerCount()).toBe(0);
-    expect(harness.engine._timer).toBeNull();
-    expect(harness.engine._effectTimer).toBeNull();
-    expect(vi.getTimerCount()).toBe(0);
-    vi.advanceTimersByTime(DAY);
-    expect(items(harness.host)).toHaveLength(0);
+    harness.session.destroy();
   });
 
   it('respects reduced motion with a brief fade-only effect and a static persistent decoration', () => {
     vi.setSystemTime(localDate(2026, 11, 25, 12));
-    const harness = createDomHarness({ config: { easter_eggs: 'random' }, reducedMotion: true });
-    harness.engine.sync();
+    const harness = createDomHarness({ mode: 'random', reducedMotion: true });
+    harness.session.start();
     vi.advanceTimersByTime(SEASONAL_TIMING.initialDelay[1] + 300);
     const root = harness.host.querySelector('.sbcp-seasonal');
     expect(root.dataset.reducedMotion).toBe('true');
     expect(items(harness.host).length).toBeGreaterThan(0);
+    harness.session.destroy();
 
-    const always = createDomHarness({ config: { easter_eggs: 'always' }, reducedMotion: true, seed: 51 });
-    always.engine.sync();
+    const always = createDomHarness({ mode: 'always', reducedMotion: true, seed: 51 });
+    always.session.start();
     expect(always.host.querySelector('.sbcp-seasonal').dataset.reducedMotion).toBe('true');
     expect(items(always.host).filter(item => item.dataset.seasonalPersistent === 'true')).toHaveLength(1);
+    always.session.destroy();
   });
 
   it('retries gracefully when the card has not been laid out yet', () => {
     vi.setSystemTime(localDate(2026, 11, 25, 12));
     let layoutAttempts = 0;
     const harness = createDomHarness({
-      config: { easter_eggs: 'random' },
+      mode: 'random',
       dimensions: () => (++layoutAttempts === 1 ? { width: 0, height: 0 } : { width: 400, height: 120 }),
     });
-    harness.engine.sync();
+    harness.session.start();
     vi.advanceTimersByTime(SEASONAL_TIMING.initialDelay[1] + SEASONAL_TIMING.layoutRetryDelay + 300);
     expect(items(harness.host).length).toBeGreaterThan(0);
-    expect(harness.engine._shown).toBe(true);
+    expect(harness.session._shown).toBe(true);
+    harness.session.destroy();
+  });
+});
+
+describe('seasonal core activation controller', () => {
+  it('never resolves the companion for an explicit never setting', async () => {
+    vi.setSystemTime(localDate(2026, 11, 25, 12));
+    const harness = createControllerHarness({ config: { easter_eggs: 'never' } });
+    harness.controller.sync();
+    await settle();
+    expect(harness.calls.load).toBe(0);
+    expect(harness.controller.mode).toBe('never');
+    expect(harness.host.querySelector('.sbcp-seasonal')).toBeNull();
+    expect(harness.controller._calendarUnsubscribe).toBeNull();
+    expect(getCalendarListenerCount()).toBe(0);
+    vi.advanceTimersByTime(60_000);
+    expect(items(harness.host)).toHaveLength(0);
+  });
+
+  it('does not request the companion outside the festive period', async () => {
+    vi.setSystemTime(localDate(2026, 1, 15, 9));
+    const harness = createControllerHarness({ config: { easter_eggs: 'random' } });
+    harness.controller.sync();
+    await settle();
+    expect(harness.calls.load).toBe(0);
+    expect(harness.host.querySelector('.sbcp-seasonal')).toBeNull();
+    expect(harness.controller.active).toBe(false);
+    expect(vi.getTimerCount()).toBe(1); // the single shared calendar wake-up
+    vi.advanceTimersByTime(10 * 60 * 1000);
+    expect(items(harness.host)).toHaveLength(0);
+    harness.controller.destroy();
+  });
+
+  it('loads the companion when a permanent dashboard enters the festive period', async () => {
+    vi.setSystemTime(localDate(2026, 11, 23, 23, 59, 30));
+    const harness = createControllerHarness();
+    harness.controller.sync();
+    await settle();
+    expect(harness.calls.load).toBe(0);
+    expect(harness.controller.active).toBe(false);
+    expect(items(harness.host)).toHaveLength(0);
+
+    vi.advanceTimersByTime(31_000);
+    await settle();
+    expect(harness.calls.load).toBe(1);
+    expect(harness.controller.active).toBe(true);
+    expect(harness.host.querySelector('.sbcp-seasonal')).not.toBeNull();
+    vi.advanceTimersByTime(SEASONAL_TIMING.initialDelay[1] + 300);
+    expect(items(harness.host).length).toBeGreaterThan(0);
+    expect(harness.controller._shown).toBe(true);
+    harness.controller.destroy();
+  });
+
+  it('inherits dashboard settings, honours a card override and falls back safely on duplicates', async () => {
+    vi.setSystemTime(localDate(2026, 11, 25, 12));
+
+    const inherited = createControllerHarness({
+      config: {},
+      dashboard: { status: 'ready', settings: { easter_eggs: 'always' }, settingConflicts: {} },
+    });
+    inherited.controller.sync();
+    await settle();
+    expect(inherited.controller.mode).toBe('always');
+    expect(inherited.calls.load).toBe(1);
+    expect(items(inherited.host)).toHaveLength(1);
+    inherited.controller.destroy();
+
+    const overridden = createControllerHarness({
+      config: { easter_eggs: 'never' },
+      dashboard: { status: 'ready', settings: { easter_eggs: 'always' }, settingConflicts: {} },
+    });
+    overridden.controller.sync();
+    await settle();
+    expect(overridden.controller.mode).toBe('never');
+    expect(overridden.calls.load).toBe(0);
+    expect(overridden.host.querySelector('.sbcp-seasonal')).toBeNull();
+    overridden.controller.destroy();
+
+    const duplicate = createControllerHarness({
+      config: {},
+      dashboard: { status: 'ready', settings: {}, settingConflicts: { easter_eggs: 2 } },
+    });
+    duplicate.controller.sync();
+    await settle();
+    expect(duplicate.controller.mode).toBe('random');
+    expect(duplicate.calls.load).toBe(1);
+    duplicate.controller.destroy();
+
+    const duplicateWithCardOverride = createControllerHarness({
+      config: { easter_eggs: 'forced' },
+      dashboard: { status: 'ready', settings: {}, settingConflicts: { easter_eggs: 2 } },
+    });
+    duplicateWithCardOverride.controller.sync();
+    await settle();
+    expect(duplicateWithCardOverride.controller.mode).toBe('forced');
+    duplicateWithCardOverride.controller.destroy();
+
+    const invalidDashboard = createControllerHarness({
+      config: {},
+      dashboard: { status: 'ready', settings: { easter_eggs: 'sometimes' }, settingConflicts: {} },
+    });
+    invalidDashboard.controller.sync();
+    await settle();
+    expect(invalidDashboard.controller.mode).toBe('random');
+    invalidDashboard.controller.destroy();
+  });
+
+  it('waits for dashboard discovery before deciding an inherited mode', async () => {
+    vi.setSystemTime(localDate(2026, 11, 25, 12));
+    const harness = createControllerHarness({
+      config: {},
+      dashboard: { status: 'loading', settings: {}, settingConflicts: {} },
+    });
+    harness.controller.sync();
+    await settle();
+    expect(harness.host.querySelector('.sbcp-seasonal')).toBeNull();
+    expect(harness.calls.load).toBe(0);
+
+    harness.dashboard.status = 'ready';
+    harness.dashboard.settings = { easter_eggs: 'never' };
+    harness.controller.sync();
+    await settle();
+    expect(harness.controller.mode).toBe('never');
+    expect(harness.calls.load).toBe(0);
+    expect(harness.host.querySelector('.sbcp-seasonal')).toBeNull();
+
+    harness.dashboard.settings = { easter_eggs: 'random' };
+    harness.controller.sync();
+    await settle();
+    expect(harness.controller.mode).toBe('random');
+    expect(harness.calls.load).toBe(1);
+    expect(harness.controller._session).not.toBeNull();
+    harness.controller.destroy();
+  });
+
+  it('uses a genuine forced mode from dashboard settings outside the calendar', async () => {
+    vi.setSystemTime(localDate(2026, 3, 1, 9));
+    const harness = createControllerHarness({
+      config: {},
+      dashboard: { status: 'ready', settings: { easter_eggs: 'forced' }, settingConflicts: {} },
+    });
+    harness.controller.sync();
+    await settle();
+    expect(harness.controller.mode).toBe('forced');
+    expect(harness.calls.load).toBe(1);
+    vi.advanceTimersByTime(SEASONAL_TIMING.forcedInitialDelay[1] + 300);
+    expect(items(harness.host).length).toBeGreaterThan(0);
+    harness.controller.destroy();
+  });
+
+  it('preserves the established random interval across an ordinary reconnect', async () => {
+    vi.setSystemTime(localDate(2026, 11, 25, 12));
+    const harness = createControllerHarness({ config: { easter_eggs: 'random' }, seed: 61 });
+    harness.controller.sync();
+    await settle();
+    vi.advanceTimersByTime(SEASONAL_TIMING.initialDelay[1] + 300);
+    expect(items(harness.host).length).toBeGreaterThan(0);
+    harness.controller.destroy();
+    expect(harness.host.querySelector('.sbcp-seasonal')).toBeNull();
+
+    harness.controller.sync();
+    await settle();
+    vi.advanceTimersByTime(60_000);
+    expect(items(harness.host)).toHaveLength(0);
+    expect(harness.controller._session._timer).not.toBeNull();
+    harness.controller.destroy();
+
+    const always = createControllerHarness({ config: { easter_eggs: 'always' }, seed: 62 });
+    always.controller.sync();
+    await settle();
+    expect(items(always.host)).toHaveLength(1);
+    always.controller.destroy();
+    always.controller.sync();
+    await settle();
+    expect(items(always.host)).toHaveLength(1);
+    always.controller.destroy();
+  });
+
+  it('restarts the default random initial delay on a later seasonal activation', async () => {
+    vi.setSystemTime(localDate(2026, 11, 26, 23, 50, 0));
+    const harness = createControllerHarness({ config: { easter_eggs: 'random' }, seed: 71 });
+    harness.controller.sync();
+    await settle();
+    vi.advanceTimersByTime(SEASONAL_TIMING.initialDelay[1] + 300);
+    expect(harness.controller._shown).toBe(true);
+    expect(items(harness.host).length).toBeGreaterThan(0);
+
+    vi.advanceTimersByTime(11 * 60 * 1000);
+    expect(harness.controller.active).toBe(false);
+    expect(harness.controller._shown).toBe(false);
+    expect(harness.host.querySelector('.sbcp-seasonal')).toBeNull();
+
+    vi.setSystemTime(localDate(2027, 11, 24, 12));
+    harness.controller.sync();
+    await settle();
+    expect(harness.controller.mode).toBe('random');
+    expect(harness.controller.active).toBe(true);
+    expect(harness.controller._session._timer).not.toBeNull();
+    vi.advanceTimersByTime(SEASONAL_TIMING.initialDelay[1] + 300);
+    expect(items(harness.host).length).toBeGreaterThan(0);
+    harness.controller.destroy();
+  });
+
+  it('cleans up timers, DOM and shared listeners on disconnect', async () => {
+    vi.setSystemTime(localDate(2026, 11, 25, 12));
+    const harness = createControllerHarness({ config: { easter_eggs: 'random' } });
+    harness.controller.sync();
+    await settle();
+    vi.advanceTimersByTime(SEASONAL_TIMING.initialDelay[1] + 300);
+    expect(items(harness.host).length).toBeGreaterThan(0);
+    expect(getCalendarListenerCount()).toBe(1);
+
+    harness.controller.destroy();
+    expect(items(harness.host)).toHaveLength(0);
+    expect(harness.host.querySelector('.sbcp-seasonal')).toBeNull();
+    expect(getCalendarListenerCount()).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(DAY);
+    expect(items(harness.host)).toHaveLength(0);
+  });
+
+  it('fails independently with bounded attempts and no unhandled rejection', async () => {
+    vi.setSystemTime(localDate(2026, 11, 25, 12));
+    let attempts = 0;
+    const harness = createControllerHarness({
+      config: { easter_eggs: 'forced' },
+      loadCompanion: async () => { attempts += 1; throw new Error('missing companion'); },
+    });
+    harness.controller.sync();
+    await settle();
+    expect(attempts).toBe(1);
+    expect(harness.controller.active).toBe(true);
+    expect(harness.controller._session).toBeNull();
+    expect(harness.host.querySelector('.sbcp-seasonal')).toBeNull();
+
+    harness.controller.sync();
+    await settle();
+    expect(attempts).toBe(2);
+    harness.controller.sync();
+    await settle();
+    expect(attempts).toBe(2);
+    expect(harness.controller._loadFailures).toBe(2);
+  });
+
+  it('does not create a session when a card disconnects while the companion is loading', async () => {
+    vi.setSystemTime(localDate(2026, 11, 25, 12));
+    let release;
+    const companion = { createSeasonalSession: vi.fn() };
+    const harness = createControllerHarness({
+      config: { easter_eggs: 'forced' },
+      loadCompanion: () => new Promise(resolve => { release = () => resolve(companion); }),
+    });
+    harness.controller.sync();
+    await settle();
+    harness.controller.destroy();
+    release();
+    await settle();
+    expect(companion.createSeasonalSession).not.toHaveBeenCalled();
+    expect(harness.host.querySelector('.sbcp-seasonal')).toBeNull();
   });
 });

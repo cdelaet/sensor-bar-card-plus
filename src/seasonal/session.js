@@ -1,11 +1,8 @@
-import { subscribeCalendarBoundary } from './calendar.js';
-import { CHRISTMAS_COLLECTION } from './collections/christmas/index.js';
 import { buildPersistentPlan } from './animation-library.js';
 import { buildScenePlan, SeasonalSceneSelector } from './composition.js';
-import { hasOwnSeasonalMode, normalizeSeasonalMode, resolveSeasonalMode, DEFAULT_SEASONAL_MODE } from './modes.js';
+import { CHRISTMAS_COLLECTION } from './collections/christmas/index.js';
 import { SeasonalOverlay } from './overlay.js';
 import { createRandom, randomBetween } from './random.js';
-
 
 export const SEASONAL_TIMING = Object.freeze({
   initialDelay: Object.freeze([1000, 5000]),
@@ -17,56 +14,53 @@ export const SEASONAL_TIMING = Object.freeze({
 });
 
 /**
- * Lifecycle and scheduling controller for a seasonal collection.
+ * Active seasonal rendering session owned by the lazy seasonal companion.
  *
- * The engine never reads card contents. It only receives the card's available
- * width/height and appends a clipped decorative layer to the card surface.
+ * The core has already resolved the mode and calendar activation before this
+ * session exists. The session never reads Card contents; it only receives the
+ * Card's available width/height and appends a clipped decorative layer.
  */
-export class SeasonalEngine {
+export function createSeasonalSession(options = {}) {
+  return new SeasonalSession(options);
+}
+
+export class SeasonalSession {
   constructor({
-    getConfig = () => ({}),
-    getDashboard = () => ({ status: 'empty', settings: {}, settingConflicts: {} }),
     getHost = () => null,
     getDimensions = () => null,
+    mode = 'random',
+    shown = false,
+    onShown = () => {},
     collection = CHRISTMAS_COLLECTION,
     random = createRandom(),
-    now = () => new Date(),
     document: documentOption = null,
     window: windowOption = null,
     reducedMotion,
-    subscribeBoundary = subscribeCalendarBoundary,
   } = {}) {
-    this.getConfig = getConfig;
-    this.getDashboard = getDashboard;
     this.getHost = getHost;
     this.getDimensions = getDimensions;
+    this.mode = mode;
+    this.onShown = onShown;
     this.collection = collection;
     this.random = random;
-    this.now = now;
     this.document = documentOption;
     this.window = windowOption;
     this.reducedMotion = reducedMotion;
-    this.subscribeBoundary = subscribeBoundary;
 
     this.selector = new SeasonalSceneSelector(collection, random);
     this.overlay = null;
-    this._mode = null;
-    this._active = false;
+    this._shown = Boolean(shown);
+    this._started = false;
     this._destroyed = false;
-    this._shown = false;
+    this._active = false;
     this._effectActive = false;
     this._persistentActive = false;
     this._timer = null;
     this._effectTimer = null;
-    this._calendarUnsubscribe = null;
     this._visibilityAttached = false;
     this._layoutRetries = 0;
 
     this._boundVisibility = () => this._handleVisibilityChange();
-  }
-
-  get mode() {
-    return this._mode;
   }
 
   _doc() {
@@ -102,112 +96,44 @@ export class SeasonalEngine {
     return this.overlay;
   }
 
-  _ensureCalendar() {
-    if (this._calendarUnsubscribe || this._destroyed) return;
-    this._calendarUnsubscribe = this.subscribeBoundary(() => {
-      if (this._destroyed) return;
-      this.sync();
-    });
-  }
-
-  _releaseCalendar() {
-    this._calendarUnsubscribe?.();
-    this._calendarUnsubscribe = null;
-  }
-
-  _isCalendarActive() {
-    try {
-      return Boolean(this.collection?.isActive?.(this.now()));
-    } catch {
-      return false;
-    }
-  }
-
-  _resolveMode() {
-    const config = this.getConfig?.() ?? {};
-    const dashboard = this.getDashboard?.() ?? {};
-    const explicitCardMode = hasOwnSeasonalMode(config) ? normalizeSeasonalMode(config.easter_eggs) : null;
-    const dashboardMode = normalizeSeasonalMode(dashboard.settings?.easter_eggs);
-    const conflict = Number(dashboard.settingConflicts?.easter_eggs) > 1;
-    const inherits = !explicitCardMode;
-    return {
-      mode: resolveSeasonalMode({
-        cardMode: explicitCardMode,
-        dashboardMode,
-        dashboardConflict: conflict,
-        defaultMode: DEFAULT_SEASONAL_MODE,
-      }),
-      inherits,
-      dashboardStatus: dashboard.status ?? 'empty',
-    };
-  }
-
-  sync() {
-    this._destroyed = false;
-    const resolved = this._resolveMode();
-
-    if (resolved.mode === 'never') {
-      this._mode = 'never';
-      this._shown = false;
-      this._deactivate({ releaseCalendar: true });
-      return;
-    }
-
-    // Do not make an inheritance decision while the shared dashboard registry
-    // is still loading. A local explicit value is immediately authoritative.
-    if (resolved.inherits && resolved.dashboardStatus === 'loading') {
-      if (!this._calendarUnsubscribe) this._ensureCalendar();
-      this._deactivate({ releaseCalendar: false });
-      return;
-    }
-
-    const mode = resolved.mode;
-    if (mode === 'forced') this._releaseCalendar();
-    else this._ensureCalendar();
-    const active = mode === 'forced' || this._isCalendarActive();
-    if (!active) {
-      // A future seasonal activation starts again with the 1-5 second initial
-      // delay, even on a dashboard that stayed open since the previous year.
-      this._shown = false;
-      this._mode = mode;
-      this._deactivate({ releaseCalendar: false });
-      return;
-    }
-
-    const modeChanged = this._mode !== mode;
-    if (modeChanged) {
-      this._cancelTimer();
-      this._endEffect({ schedule: false });
-      this._stopPersistent();
-    }
-
-    this._mode = mode;
+  start() {
+    if (this._destroyed || this._started) return;
+    this._started = true;
     this._active = true;
+    this.resume();
+  }
+
+  resume() {
+    if (this._destroyed || !this._active) return;
+    if (this.mode === 'always') {
+      this._ensurePersistent();
+      return;
+    }
     if (!this._ensureOverlay()) {
       this._scheduleLayoutRetry();
       return;
     }
-
-    if (mode === 'always') {
-      this._ensurePersistent();
-      return;
-    }
-
-    this._stopPersistent();
     this._ensureVisibilityListener();
-
     if (this._effectActive || this._timer) return;
-    if (mode === 'random') {
-      if (!this._shown) this._scheduleInitial();
-      else this._scheduleNext();
+    if (this.mode === 'random') {
+      if (this._shown) this._scheduleNext();
+      else this._scheduleInitial();
       return;
     }
-    if (mode === 'forced') {
-      this._scheduleInitial(true);
-    }
+    if (this.mode === 'forced') this._scheduleInitial(true);
   }
 
-  _deactivate({ releaseCalendar }) {
+  setMode(mode) {
+    if (this._destroyed || mode === this.mode) return;
+    this._cancelTimer();
+    this._endEffect({ schedule: false });
+    this._stopPersistent();
+    this.mode = mode;
+    if (!this._active) return;
+    this.resume();
+  }
+
+  stop() {
     this._active = false;
     this._cancelTimer();
     this._endEffect({ schedule: false });
@@ -217,7 +143,6 @@ export class SeasonalEngine {
       this.overlay.destroy();
       this.overlay = null;
     }
-    if (releaseCalendar) this._releaseCalendar();
   }
 
   _ensureVisibilityListener() {
@@ -244,10 +169,10 @@ export class SeasonalEngine {
       return;
     }
     if (this._effectActive || this._timer) return;
-    if (this._mode === 'random') {
+    if (this.mode === 'random') {
       if (this._shown) this._scheduleNext();
       else this._scheduleInitial();
-    } else if (this._mode === 'forced') {
+    } else if (this.mode === 'forced') {
       this._scheduleInitial(true);
     }
   }
@@ -276,7 +201,7 @@ export class SeasonalEngine {
 
   _scheduleNext() {
     if (this._doc()?.visibilityState === 'hidden') return;
-    const range = this._mode === 'forced' ? SEASONAL_TIMING.forcedInterval : SEASONAL_TIMING.randomInterval;
+    const range = this.mode === 'forced' ? SEASONAL_TIMING.forcedInterval : SEASONAL_TIMING.randomInterval;
     this._schedule(() => this._playEffect(), randomBetween(this.random, ...range));
   }
 
@@ -284,7 +209,7 @@ export class SeasonalEngine {
     if (this._layoutRetries >= SEASONAL_TIMING.layoutRetryLimit) return;
     this._layoutRetries += 1;
     this._schedule(() => {
-      if (this._mode === 'always') this._ensurePersistent();
+      if (this.mode === 'always') this._ensurePersistent();
       else this._playEffect();
     }, SEASONAL_TIMING.layoutRetryDelay);
   }
@@ -310,6 +235,7 @@ export class SeasonalEngine {
     this.overlay.showEffect(plan.items);
     this._effectActive = true;
     this._shown = true;
+    this.onShown();
     this._effectTimer = setTimeout(() => {
       this._effectTimer = null;
       this._endEffect();
@@ -324,7 +250,7 @@ export class SeasonalEngine {
     this.overlay?.clearEffect();
     this._effectActive = false;
     if (!schedule || this._destroyed || !this._active) return;
-    if (this._mode === 'random' || this._mode === 'forced') this._scheduleNext();
+    if (this.mode === 'random' || this.mode === 'forced') this._scheduleNext();
   }
 
   _ensurePersistent() {
@@ -351,18 +277,9 @@ export class SeasonalEngine {
   }
 
   destroy() {
+    if (this._destroyed) return;
     this._destroyed = true;
-    this._active = false;
     this._layoutRetries = 0;
-    this._cancelTimer();
-    this._endEffect({ schedule: false });
-    this._stopPersistent();
-    this._detachVisibilityListener();
-    this._releaseCalendar();
-    if (this.overlay) {
-      this.overlay.destroy();
-      this.overlay = null;
-    }
-    this._mode = null;
+    this.stop();
   }
 }

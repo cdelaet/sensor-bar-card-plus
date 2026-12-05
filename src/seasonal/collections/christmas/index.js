@@ -1,4 +1,3 @@
-import { isDateWithin } from '../../calendar.js';
 import { CHRISTMAS_SVG } from './assets-data.js';
 
 /**
@@ -6,13 +5,9 @@ import { CHRISTMAS_SVG } from './assets-data.js';
  *
  * Derived from the approved private artwork collection v1.0 (20 SVGs, 89,106
  * bytes), including its viewBox, size and suspension-anchor metadata.
- * Calendar dates are annual and evaluated in the frontend's local time zone.
+ * The annual calendar rule lives in the core-only `calendar.js` module so this
+ * collection can be bundled in the seasonal companion without calendar code.
  */
-export const CHRISTMAS_CALENDAR = Object.freeze({ month: 11, days: Object.freeze([24, 25, 26]) });
-
-export function isChristmasActive(date = new Date()) {
-  return isDateWithin(date, CHRISTMAS_CALENDAR);
-}
 
 const ASSET_DEFINITIONS = [
   { id: 'santa-hat', label: 'Santa hat', family: 'peek', role: 'corner', aspect: 1, minWidth: 20, maxWidth: 56, minCardWidth: 84, minCardHeight: 64 },
@@ -47,8 +42,6 @@ export const CHRISTMAS_COLLECTION = Object.freeze({
   id: 'christmas',
   name: 'Christmas',
   occasion: 'christmas',
-  calendar: CHRISTMAS_CALENDAR,
-  isActive: isChristmasActive,
   assets: CHRISTMAS_ASSETS,
   /** Extra illustrations for families that place a small group of pieces. */
   familyCounts: Object.freeze({

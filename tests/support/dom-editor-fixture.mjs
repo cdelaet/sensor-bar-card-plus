@@ -35,7 +35,10 @@ export async function createDomEditorFixture(options = {}) {
     if (options[option]) window.customElements.define(tag, class extends window.HTMLElement {});
   }
   vm.runInContext(bundles.editor, context, { filename: 'editor-behavior-fixture.js' });
-  window.__loadEditorCompanion = async () => window.__editorCompanion;
+  vm.runInContext(bundles.seasonal, context, { filename: 'seasonal-behavior-fixture.js' });
+  window.__loadCompanion = async (url) => String(url).includes('sensor-bar-card-plus-seasonal.js')
+    ? window.__seasonalCompanion
+    : window.__editorCompanion;
   vm.runInContext(bundles.core, context, { filename: filePath });
   const tag = options.host === 'feature' ? 'sensor-bar-card-plus-feature' : 'sensor-bar-card-plus';
   editor = await window.customElements.get(tag).getConfigElement();

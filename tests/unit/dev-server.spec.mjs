@@ -43,6 +43,24 @@ describe('visual development server containment', () => {
     expect(source.body).toContain('sensor-bar-card-plus');
   });
 
+  it('stamps source provenance into the common loader and both companions', async () => {
+    const loader = await request('/src/companion-loader.js');
+    expect(loader.status).toBe(200);
+    expect(loader.body).toMatch(/const __SBCP_BUILD_ID__ = "source:[0-9a-f]{64}";/);
+
+    const editorLoader = await request('/src/editor-loader.js');
+    expect(editorLoader.body).toMatch(/const __SBCP_EDITOR_DIGEST__ = "source:[0-9a-f]{64}";/);
+
+    const seasonalLoader = await request('/src/seasonal-loader.js');
+    expect(seasonalLoader.body).toMatch(/const __SBCP_SEASONAL_DIGEST__ = "source:[0-9a-f]{64}";/);
+
+    for (const pathName of ['/src/sensor-bar-card-plus-editor.js', '/src/sensor-bar-card-plus-seasonal.js']) {
+      const companion = await request(pathName);
+      expect(companion.status).toBe(200);
+      expect(companion.body).toMatch(/const __SBCP_BUILD_ID__ = "source:[0-9a-f]{64}";/);
+    }
+  });
+
   it('does not serve paths outside the repository root', async () => {
     for (const pathName of ['/../package.json', '/%2e%2e/package.json', '/%2e%2e/%2e%2e/etc/passwd']) {
       const response = await request(pathName);
