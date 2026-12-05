@@ -28,10 +28,10 @@ function verifyDist(directory = distDirectory) {
     }
     for (const name of artifactNames) {
       if (!fs.readFileSync(path.join(directory, name)).equals(fs.readFileSync(path.join(temporaryDirectory, name)))) {
-        throw new Error(`Production artifact ${name} is stale or missing. Run npm run build and include both dist JavaScript files.`);
+        throw new Error(`Production artifact ${name} is stale or missing. Run npm run build and include all three dist JavaScript files.`);
       }
     }
-    console.log('Production artifact pair matches the current source and build configuration.');
+    console.log('Production artifact trio matches the current source and build configuration.');
   } finally {
     fs.rmSync(temporaryDirectory, { recursive: true, force: true });
   }

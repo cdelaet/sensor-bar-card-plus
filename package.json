@@ -1,6 +1,6 @@
 {
   "name": "sensor-bar-card-plus",
-  "version": "1.11.1",
+  "version": "1.11.2",
   "description": "[![GitHub release](https://img.shields.io/github/release/cdelaet/sensor-bar-card-plus.svg)](https://github.com/cdelaet/sensor-bar-card-plus/releases)  [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)",
   "main": "index.js",
   "directories": {
@@ -8,6 +8,7 @@
   },
   "scripts": {
     "build": "node tools/build-dist.cjs",
+    "seasonal:assets": "node tools/build-seasonal-assets.cjs",
     "verify-dist": "node tools/verify-dist.cjs",
     "deploy-local": "./deploy-ha.sh",
     "build-deploy-local": "npm run build && npm run deploy-local",
@@ -16,7 +17,7 @@
     "test:unit": "node tools/run-vitest.cjs",
     "test:visual": "playwright test",
     "test:visual:update": "playwright test --workers=1 --update-snapshots",
-    "test:visual:fast": "playwright test lazy-editor-loading.spec.js paint-editor.spec.js paint-destination-contract.spec.js acceptance/editor-acceptance.spec.js --project='' --project=webkit-lazy-editors --project=webkit-paint-destinations --project=webkit-visual --project=webkit-editor-acceptance --grep 'runtime rendering does not request or register editors|Card entity Paint navigation and editing at (240|360)px|Card target-(above|below) None preserves mounted controls, disclosures, focus and scroll|standalone: entity Paint is directly reachable by keyboard at 240px' --workers=2",
+    "test:visual:fast": "playwright test lazy-editor-loading.spec.js paint-editor.spec.js paint-destination-contract.spec.js acceptance/editor-acceptance.spec.js seasonal-companion-loading.spec.js --project='' --project=webkit-lazy-editors --project=webkit-paint-destinations --project=webkit-visual --project=webkit-editor-acceptance --project=webkit-seasonal-companions --grep 'runtime rendering does not request or register editors|Card entity Paint navigation and editing at (240|360)px|Card target-(above|below) None preserves mounted controls, disclosures, focus and scroll|standalone: entity Paint is directly reachable by keyboard at 240px|no seasonal companion request during ordinary non-festive operation|forced mode downloads the companion once outside the festive period' --workers=2",
     "test:visual:complete": "playwright test --workers=2 --update-snapshots=none",
     "test:acceptance": "playwright test acceptance",
     "test:acceptance:chromium": "playwright test acceptance --project=''",

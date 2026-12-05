@@ -61,6 +61,8 @@ import { resolveTargetAbovePaint, resolveTargetBelowPaint } from '../view-model/
 import * as barRenderModel from '../view-model/bar-render-model.js';
 import * as barRenderer from '../render/bar-renderer.js';
 import { attachRowActionHandlers, resolveRowAction } from '../actions/row-actions.js';
+import { SeasonalController } from '../seasonal/controller.js';
+import { hasOwnSeasonalMode, normalizeSeasonalMode } from '../seasonal/modes.js';
 
 /**
  * sensor-bar-card-plus - A polished, configurable sensor bar card for Home Assistant
@@ -216,6 +218,7 @@ export class SensorBarCard extends HTMLElement {
     this._paintPresetEntityTargetBelow = new WeakMap();
     this._paintPresetDiagnostics = [];
     this._lastDiagnosticsSignature = null;
+    this._seasonalController = null;
     this._hass = null;
     this._historicalRuntime = new HistoricalHostRuntime();
     this._historyDiagnostics = new Map();
@@ -259,6 +262,7 @@ export class SensorBarCard extends HTMLElement {
     if (this._config?.entities && this._hass) {
       this._attachRowActionHandlers(this.shadowRoot.querySelectorAll('.row[data-entity]'));
     }
+    this._syncSeasonal();
     this._schedulePostLayoutDensityPass();
   }
 
@@ -272,6 +276,7 @@ export class SensorBarCard extends HTMLElement {
     this._clearRowActionHandlers();
     window.removeEventListener('resize', this._boundWindowResize);
     this._clearMarkerHover();
+    this._seasonalController?.destroy();
     this._disconnectResizeObserver();
     if (this._densityPassFrame) {
       cancelAnimationFrame(this._densityPassFrame);
@@ -302,6 +307,7 @@ export class SensorBarCard extends HTMLElement {
     this._logDiagnostics();
     this._syncPaintPresetRegistry();
     this._render();
+    this._syncSeasonal();
   }
 
   _reconcileRowHistory(previousRows) {
@@ -544,6 +550,7 @@ export class SensorBarCard extends HTMLElement {
     
     if (!oldHass) {
       this._update();
+      this._syncSeasonal();
       return;
     }
     
@@ -688,7 +695,8 @@ export class SensorBarCard extends HTMLElement {
     const usesPreset = scopeUsesPaintPreset(this._actionConfig)
       || actionEntities.some(scopeUsesPaintPreset);
     const ownsPresetLibrary = Object.hasOwn(this._actionConfig ?? {}, 'preset_library');
-    if (!this.isConnected || !this._hass?.connection || !(usesPreset || ownsPresetLibrary)) {
+    const needsSeasonalSettings = this._seasonalNeedsDashboardRegistry();
+    if (!this.isConnected || !this._hass?.connection || !(usesPreset || ownsPresetLibrary || needsSeasonalSettings)) {
       if (this._paintPresetHandle) {
         releasePaintPresetConsumer(this);
         this._refreshPaintPresetResolutions();
@@ -698,9 +706,71 @@ export class SensorBarCard extends HTMLElement {
     syncPaintPresetConsumer(this, () => {
       this._refreshPaintPresetResolutions();
       this._logDiagnostics();
+      this._syncSeasonal();
       if (this._config?.entities && this._hass) this._update();
       else this._syncUniversalMessages();
     });
+  }
+
+  _seasonalNeedsDashboardRegistry() {
+    const raw = this._actionConfig;
+    if (!raw) return false;
+    if (Object.hasOwn(raw, 'dashboard_settings')) return true;
+    if (!hasOwnSeasonalMode(raw)) return true;
+    // A valid explicit mode is authoritative; only an invalid value still
+    // needs dashboard discovery because it falls back to inheritance.
+    return normalizeSeasonalMode(raw.easter_eggs) === null;
+  }
+
+  _seasonalDashboardSnapshot() {
+    const registry = this._paintPresetRegistry ?? {};
+    return {
+      status: this._paintPresetHandle ? (registry.status ?? 'loading') : 'unavailable',
+      settings: registry.dashboardSettings ?? {},
+      settingConflicts: registry.dashboardSettingConflicts ?? {},
+    };
+  }
+
+  _ensureSeasonalController() {
+    if (!this._seasonalController) {
+      this._seasonalController = new SeasonalController({
+        getConfig: () => this._config ?? {},
+        getDashboard: () => this._seasonalDashboardSnapshot(),
+        getHost: () => this.shadowRoot?.querySelector?.('ha-card') ?? null,
+        getDimensions: () => {
+          const rect = this.shadowRoot?.querySelector?.('ha-card')?.getBoundingClientRect?.();
+          return { width: rect?.width ?? 0, height: rect?.height ?? 0 };
+        },
+        document: this.ownerDocument ?? globalThis.document,
+        window: this.ownerDocument?.defaultView ?? globalThis.window,
+      });
+    }
+    return this._seasonalController;
+  }
+
+  _syncSeasonal() {
+    if (!this.isConnected || !this._hass || !this._config) return;
+    this._ensureSeasonalController().sync();
+  }
+
+  _seasonalDiagnostics() {
+    const diagnostics = [];
+    const ownerCount = Number(this._paintPresetRegistry?.dashboardSettingConflicts?.easter_eggs);
+    const rawSettings = this._actionConfig?.dashboard_settings;
+    if (Number.isInteger(ownerCount) && ownerCount > 1
+      && rawSettings && typeof rawSettings === 'object' && !Array.isArray(rawSettings)
+      && Object.hasOwn(rawSettings, 'easter_eggs')) {
+      diagnostics.push({
+        code: 'dashboard_settings.easter_eggs_duplicate_definition',
+        severity: 'warning',
+        path: 'dashboard_settings.easter_eggs',
+        area: 'Seasonal decorations',
+        reference: 'easter_eggs',
+        ownerCount,
+        message: `dashboard_settings.easter_eggs is defined by ${ownerCount} Cards in this dashboard and is ignored. Cards without an explicit easter_eggs value use the built-in random mode.`,
+      });
+    }
+    return diagnostics;
   }
 
   _getDefaultEntityIcon(stateObj, entityId = '') {
@@ -1842,7 +1912,11 @@ ${barMarkerStyles}
   _syncUniversalMessages() {
     const diagnostics = {
       ...this._diagnostics,
-      warnings: [...(this._diagnostics?.warnings ?? []), ...[...this._historyDiagnostics.values()].flat()],
+      warnings: [
+        ...(this._diagnostics?.warnings ?? []),
+        ...[...this._historyDiagnostics.values()].flat(),
+        ...this._seasonalDiagnostics(),
+      ],
     };
     syncUniversalMessageArea(this.shadowRoot.querySelector('.sbcp-messages'), diagnostics);
   }

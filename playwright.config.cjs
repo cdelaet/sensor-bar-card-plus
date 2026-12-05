@@ -19,6 +19,7 @@ module.exports = {
     { name: 'webkit-reference-identity', testMatch: /editor-reference-marker-identity\.spec\.js/, use: { browserName: 'webkit' } },
     { name: 'webkit-editor-disclosure-scroll', testMatch: /(?:editor-disclosure-scroll|editor-inherited-sync|external-editor-sync|editor-color-controls|paint-editor-ux|editor-paint-preset-library)\.spec\.js/, use: { browserName: 'webkit' } },
     { name: 'webkit-lazy-editors', testMatch: /lazy-editor-loading\.spec\.js/, use: { browserName: 'webkit' } },
+    { name: 'webkit-seasonal-companions', testMatch: /seasonal-companion-loading\.spec\.js/, use: { browserName: 'webkit' } },
     { name: 'webkit-history-loading-messages', testMatch: /(?:history-loading-messages|universal-message-icon-alignment)\.spec\.js/, use: { browserName: 'webkit' } },
     { name: 'webkit-editor-performance', testMatch: /editor-performance-lifecycle\.spec\.js/, use: { browserName: 'webkit' } },
     { name: 'firefox-editor-performance', testMatch: /editor-performance-lifecycle\.spec\.js/, use: { browserName: 'firefox' } },
@@ -28,7 +29,7 @@ module.exports = {
     { name: 'webkit-security-acceptance', testMatch: /acceptance\/security-hardening\.spec\.js/, use: { browserName: 'webkit' } },
     {
       name: 'webkit-visual',
-      testMatch: /(?:^|[/\\])(?:card-feature|locale|editor-(?:bar-appearance|extrema|infrastructure|needle-baseline|palettes|reference-markers|sections|target)|feature-editor(?:-(?:capabilities|extrema|needle-baseline|palettes|reference-markers|target|ux))?|feature-marker-label-colors|minimum-height|paint-editor|sbcp)\.spec\.js$/,
+      testMatch: /(?:^|[/\\])(?:card-feature|locale|editor-(?:bar-appearance|extrema|infrastructure|needle-baseline|palettes|reference-markers|sections|target)|feature-editor(?:-(?:capabilities|extrema|needle-baseline|palettes|reference-markers|target|ux))?|feature-marker-label-colors|minimum-height|paint-editor|sbcp|seasonal)\.spec\.js$/,
       use: { browserName: 'webkit' },
     },
   ],

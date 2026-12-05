@@ -1,0 +1,140 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Decorated Christmas tree">
+  <title>Decorated Christmas tree</title>
+  <defs>
+    <linearGradient id="sbcpTreeGreenBack" x1="18" y1="30" x2="48" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1b7652"/>
+      <stop offset="1" stop-color="#0a412e"/>
+    </linearGradient>
+    <linearGradient id="sbcpTreeGreenMid" x1="20" y1="26" x2="46" y2="51" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#29916a"/>
+      <stop offset="1" stop-color="#126146"/>
+    </linearGradient>
+    <linearGradient id="sbcpTreeGreenFront" x1="22" y1="20" x2="42" y2="42" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#46ac7e"/>
+      <stop offset="1" stop-color="#1b7755"/>
+    </linearGradient>
+    <linearGradient id="sbcpTreeGold" x1="26" y1="2" x2="38" y2="16" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fff5c2"/>
+      <stop offset=".45" stop-color="#ffd766"/>
+      <stop offset="1" stop-color="#c8851c"/>
+    </linearGradient>
+    <radialGradient id="sbcpTreeStarGlow" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#ffe9a1" stop-opacity=".52"/>
+      <stop offset="1" stop-color="#ffe9a1" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sbcpTreeTrunk" x1="29" y1="49" x2="35" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#a56d3f"/>
+      <stop offset="1" stop-color="#5c341d"/>
+    </linearGradient>
+    <radialGradient id="sbcpTreeOrnRed" cx=".35" cy=".28" r=".8">
+      <stop offset="0" stop-color="#ff9d86"/>
+      <stop offset=".45" stop-color="#e1394b"/>
+      <stop offset="1" stop-color="#8f0f28"/>
+    </radialGradient>
+    <radialGradient id="sbcpTreeOrnGold" cx=".35" cy=".28" r=".8">
+      <stop offset="0" stop-color="#fff4c0"/>
+      <stop offset=".45" stop-color="#f0bc4a"/>
+      <stop offset="1" stop-color="#9d6413"/>
+    </radialGradient>
+    <radialGradient id="sbcpTreeOrnBlue" cx=".35" cy=".28" r=".8">
+      <stop offset="0" stop-color="#c8ecff"/>
+      <stop offset=".45" stop-color="#4fa6d4"/>
+      <stop offset="1" stop-color="#1d5d8b"/>
+    </radialGradient>
+    <radialGradient id="sbcpTreeOrnCream" cx=".35" cy=".28" r=".8">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset=".6" stop-color="#f3dfba"/>
+      <stop offset="1" stop-color="#c5a570"/>
+    </radialGradient>
+  </defs>
+
+  <g id="sbcpTreeGlow">
+    <circle cx="32" cy="8" r="13" fill="url(#sbcpTreeStarGlow)"/>
+  </g>
+
+  <g id="sbcpTreeTrunkGroup">
+    <ellipse cx="32" cy="58" rx="13" ry="2.6" fill="#031b12" opacity=".2"/>
+    <path d="M28.7 48.5H35.4L36.2 57.5C36.3 58.2 35.7 58.8 35 58.8H29C28.3 58.8 27.7 58.2 27.8 57.5Z" fill="url(#sbcpTreeTrunk)" stroke="#4e2a16" stroke-width=".7"/>
+    <path d="M30.6 50.4C30.4 53 30.5 55.5 31 57.7M33.8 50.2C34 52.4 34 54.8 33.8 57.1" fill="none" stroke="#c08c5b" stroke-width=".6" stroke-linecap="round" opacity=".55"/>
+  </g>
+
+  <g id="sbcpTreeBranches">
+    <path d="M32 26.5 7.8 52.2C11.6 50.7 15.6 52.3 19.8 50.8C23.8 52.4 27.9 50.6 32 52.2C36.1 50.6 40.2 52.4 44.2 50.8C48.4 52.3 52.4 50.7 56.2 52.2Z" fill="url(#sbcpTreeGreenBack)" stroke="#073423" stroke-width=".8" stroke-linejoin="round"/>
+    <path d="M32 28.8 10.8 51C14.8 49.6 18.2 51.1 22.2 49.7C25.4 51.2 29.2 49.6 32 51C34.8 49.6 38.6 51.2 41.8 49.7C45.8 51.1 49.2 49.6 53.2 51Z" fill="url(#sbcpTreeGreenMid)"/>
+    <path d="M32 20.2 15 42.6C18.8 41.1 22 42.7 25.8 41.3C28.8 42.8 31 41.2 34 42.8C37 41.2 39.6 42.7 43.2 41.2C43.9 41.5 44.3 41.8 44.9 42.1Z" fill="url(#sbcpTreeGreenBack)" stroke="#073423" stroke-width=".7"/>
+    <path d="M32 22.2 17.2 41.6C20.6 40.3 23.6 41.7 26.8 40.5C29.4 41.9 31.6 40.4 34 41.8C36.4 40.4 38.8 41.8 41.4 40.4C41.9 40.7 42.4 40.9 42.9 41.2Z" fill="url(#sbcpTreeGreenFront)"/>
+    <path d="M32 14.4 22.1 30.9C24.5 29.9 27.1 31.1 29.5 30.1C30.8 30.6 31.7 30.7 32.9 30.4C34.6 31.2 36.3 31.1 38.2 30.2C40.2 31.1 41.5 31.1 42.2 31.2Z" fill="url(#sbcpTreeGreenMid)"/>
+    <path d="M32 16.4 23.6 30.2C25.8 29.3 28.1 30.4 30.3 29.5C31.2 29.9 31.9 30 32.8 29.8C34.4 30.6 35.9 30.5 37.5 29.8C38.9 30.4 40.1 30.4 40.7 30.5Z" fill="url(#sbcpTreeGreenFront)"/>
+  </g>
+
+  <g id="sbcpTreeSnow" fill="none" stroke="#e8fbff" stroke-linecap="round">
+    <path d="M9.5 51.4C13 50.1 16.5 51.4 19.5 50.5M22.1 48.4C25 49.6 28.1 48.4 31 49.4M35.8 49.1C38.6 48.1 41.4 49.5 44.3 48.4M48.5 50.6C51.4 51.4 53.7 50.4 55.4 50.9" stroke-width=".95" opacity=".7"/>
+    <path d="M16.9 41.2C19.9 40.2 22.5 41.2 25.4 40.3M29.8 39.2C32 40.2 34.6 39.2 37 40.1M39.9 40.6C41.4 40 42.9 40.2 44.3 40.7" stroke-width=".85" opacity=".6"/>
+    <path d="M23.8 30.1C25.8 29.4 27.7 30.1 29.6 29.5M34.5 29.1C36.1 29.8 37.7 29.6 39.4 29.2" stroke-width=".8" opacity=".55"/>
+  </g>
+
+  <g id="sbcpTreeLights">
+    <g fill="#ffe6a0">
+      <circle cx="18.9" cy="47.1" r="2.5" opacity=".13"/>
+      <circle cx="18.9" cy="47.1" r="1" opacity=".95"/>
+      <circle cx="35.8" cy="44.8" r="2.7" opacity=".14"/>
+      <circle cx="35.8" cy="44.8" r="1.1" opacity=".95"/>
+      <circle cx="46.2" cy="48.3" r="2.4" opacity=".12"/>
+      <circle cx="46.2" cy="48.3" r=".95" opacity=".9"/>
+      <circle cx="27.1" cy="41.8" r="2.3" opacity=".12"/>
+      <circle cx="27.1" cy="41.8" r=".9" opacity=".9"/>
+      <circle cx="39.3" cy="39.3" r="2.5" opacity=".13"/>
+      <circle cx="39.3" cy="39.3" r="1" opacity=".95"/>
+      <circle cx="23.6" cy="34.9" r="2.2" opacity=".11"/>
+      <circle cx="23.6" cy="34.9" r=".85" opacity=".88"/>
+      <circle cx="34.2" cy="32.7" r="2.2" opacity=".12"/>
+      <circle cx="34.2" cy="32.7" r=".9" opacity=".92"/>
+    </g>
+    <g stroke="#fff5c8" stroke-width=".65" stroke-linecap="round" opacity=".9">
+      <path d="M18.9 44.7V45.7M18.9 48.5V49.5M17.5 47.1H18.5M19.3 47.1H20.3"/>
+      <path d="M39.3 37.2V38.2M39.3 40.4V41.4M37.7 39.3H38.7M39.9 39.3H40.9"/>
+    </g>
+  </g>
+
+  <g id="sbcpTreeOrnaments">
+    <g>
+      <circle cx="22.7" cy="48.2" r="2.45" fill="url(#sbcpTreeOrnRed)" stroke="#7b0d22" stroke-width=".45"/>
+      <circle cx="21.8" cy="47.2" r=".7" fill="#ffd3c5" opacity=".85"/>
+    </g>
+    <g>
+      <circle cx="40.6" cy="46.9" r="2.25" fill="url(#sbcpTreeOrnGold)" stroke="#8b5611" stroke-width=".45"/>
+      <circle cx="39.8" cy="46" r=".62" fill="#fff5c8" opacity=".9"/>
+    </g>
+    <g>
+      <circle cx="31.6" cy="43.6" r="2.3" fill="url(#sbcpTreeOrnBlue)" stroke="#15496d" stroke-width=".45"/>
+      <circle cx="30.8" cy="42.7" r=".65" fill="#e2f7ff" opacity=".9"/>
+    </g>
+    <g>
+      <circle cx="37.1" cy="36.1" r="2.05" fill="url(#sbcpTreeOrnRed)" stroke="#7b0d22" stroke-width=".4"/>
+      <circle cx="36.4" cy="35.3" r=".58" fill="#ffd3c5" opacity=".85"/>
+    </g>
+    <g>
+      <circle cx="27.2" cy="38.3" r="1.95" fill="url(#sbcpTreeOrnCream)" stroke="#9c7b45" stroke-width=".4"/>
+      <circle cx="26.5" cy="37.6" r=".55" fill="#ffffff"/>
+    </g>
+    <g>
+      <circle cx="25.3" cy="32.4" r="1.75" fill="url(#sbcpTreeOrnGold)" stroke="#8b5611" stroke-width=".4"/>
+      <circle cx="24.7" cy="31.7" r=".5" fill="#fff5c8"/>
+    </g>
+    <g>
+      <circle cx="35.6" cy="28.4" r="1.6" fill="url(#sbcpTreeOrnBlue)" stroke="#15496d" stroke-width=".35"/>
+      <circle cx="35.1" cy="27.8" r=".45" fill="#e2f7ff"/>
+    </g>
+    <g>
+      <circle cx="45.7" cy="50.3" r="1.65" fill="url(#sbcpTreeOrnBlue)" stroke="#15496d" stroke-width=".35"/>
+      <circle cx="45.1" cy="49.7" r=".45" fill="#e2f7ff"/>
+    </g>
+  </g>
+
+  <g id="sbcpTreeStar">
+    <circle cx="32" cy="8" r="8.5" fill="url(#sbcpTreeStarGlow)"/>
+    <path d="M32 1.6 34.9 6.1 40.2 6.9 36.3 10.6 37.2 15.8 32 13.3 26.8 15.8 27.7 10.6 23.8 6.9 29.1 6.1Z" fill="url(#sbcpTreeGold)" stroke="#a66a18" stroke-width=".65" stroke-linejoin="round"/>
+    <path d="M32 4.1 33.6 7 36.7 7.5 34.4 9.7 34.9 12.7 32 11.3 29.1 12.7 29.6 9.7 27.3 7.5 30.4 7Z" fill="#fff4b8" opacity=".55"/>
+    <path d="M32 1.9V4.4" stroke="#fffbe2" stroke-width=".8" stroke-linecap="round"/>
+  </g>
+</svg>

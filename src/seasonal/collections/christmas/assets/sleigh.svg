@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 64" width="96" height="64" role="img" aria-label="Santa's sleigh">
+  <title>Santa's sleigh</title>
+  <defs>
+    <linearGradient id="sbcpSleighRed" x1="24" y1="18" x2="62" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f65b52"/>
+      <stop offset=".42" stop-color="#c92339"/>
+      <stop offset="1" stop-color="#7f0d22"/>
+    </linearGradient>
+    <linearGradient id="sbcpSleighGold" x1="10" y1="40" x2="88" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffe7a0"/>
+      <stop offset=".45" stop-color="#f0bd4c"/>
+      <stop offset="1" stop-color="#a96b17"/>
+    </linearGradient>
+    <linearGradient id="sbcpSleighGreen" x1="42" y1="22" x2="54" y2="39" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#48b47b"/>
+      <stop offset="1" stop-color="#12623f"/>
+    </linearGradient>
+    <linearGradient id="sbcpSleighBlue" x1="47" y1="30" x2="56" y2="39" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#71c7ef"/>
+      <stop offset="1" stop-color="#21628f"/>
+    </linearGradient>
+    <linearGradient id="sbcpSleighCream" x1="40" y1="16" x2="60" y2="42" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fff6df"/>
+      <stop offset="1" stop-color="#e4c791"/>
+    </linearGradient>
+    <clipPath id="sbcpSleighBodyClip">
+      <path d="M19 16.5C14 21.2 14.7 32.7 21.4 41.2C27.6 49.2 41.5 51.2 57.5 49.7C69.5 48.5 78.8 42.6 82.7 33.6L84.7 27.2C85 24.2 81.8 22.9 79.8 25.1L76.2 30.1C73.2 36.6 66.5 40.2 56 40.7L35.2 41.2C28.7 41.2 25.8 36.1 25.8 30.2V18.6C25.8 15.3 23.2 14.1 19 16.5Z"/>
+    </clipPath>
+  </defs>
+
+  <g id="sbcpSleighRunners">
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M17 50.8C14.2 52.3 14.7 55 18.5 56.4L63 56.4C74.5 56.4 82.5 50.2 83.7 42" stroke="#7b4a10" stroke-width="4.2" opacity=".62"/>
+      <path d="M17 50.8C14.2 52.3 14.7 55 18.5 56.4L63 56.4C74.5 56.4 82.5 50.2 83.7 42" stroke="#d9a338" stroke-width="2.4" opacity=".8"/>
+      <path d="M9.5 54.2C6.8 56.8 9.6 60 15.6 60L67 60C78.6 60 87.4 53.8 88.4 44.1" stroke="#7b4a10" stroke-width="5.2"/>
+      <path d="M9.5 54.2C6.8 56.8 9.6 60 15.6 60L67 60C78.6 60 87.4 53.8 88.4 44.1" stroke="url(#sbcpSleighGold)" stroke-width="3.3"/>
+      <path d="M8.2 53.7C6.2 55.5 7.3 57.6 10.9 58.1" stroke="#fff0b6" stroke-width="1" opacity=".8"/>
+      <path d="M88.4 44.1C88.8 41.2 86.7 39.2 84.3 40.1C81.9 41 82.5 44.2 85 44.5" stroke="#7b4a10" stroke-width="3.2"/>
+      <path d="M88.4 44.1C88.8 41.2 86.7 39.2 84.3 40.1C81.9 41 82.5 44.2 85 44.5" stroke="url(#sbcpSleighGold)" stroke-width="1.9"/>
+      <path d="M21 48.5 20 57.7M50.5 48.2 50.5 58.7M70.5 45.8 72.2 58.2" stroke="#7b4a10" stroke-width="3.4"/>
+      <path d="M21 48.5 20 57.7M50.5 48.2 50.5 58.7M70.5 45.8 72.2 58.2" stroke="url(#sbcpSleighGold)" stroke-width="1.9"/>
+    </g>
+  </g>
+
+  <g id="sbcpSleighPresents">
+    <g id="sbcpSleighGiftRed">
+      <rect x="29.5" y="27.5" width="13" height="12.5" rx="1.2" fill="url(#sbcpSleighRed)" stroke="#6c1020" stroke-width=".8"/>
+      <rect x="29.5" y="27.5" width="13" height="3.2" rx="1.2" fill="#ff8a72" opacity=".4"/>
+      <path d="M35.9 27.7V39.8M29.8 34.9H42.2" stroke="url(#sbcpSleighCream)" stroke-width="2"/>
+      <path d="M35.9 27.3C33.9 25.5 32.7 23.6 34.3 22.7C35.9 21.8 36.4 24.6 36.3 26.9C37.2 24.2 39.4 22.2 40.5 23.7C41.6 25.2 38.8 26.9 36.4 27.6" fill="url(#sbcpSleighCream)" stroke="#9e6a22" stroke-width=".6"/>
+    </g>
+    <g id="sbcpSleighGiftGreen">
+      <rect x="41.2" y="21.4" width="11.8" height="18.6" rx="1.2" fill="url(#sbcpSleighGreen)" stroke="#0c4a30" stroke-width=".8"/>
+      <rect x="41.2" y="21.4" width="11.8" height="3.4" rx="1.2" fill="#9ae2b8" opacity=".33"/>
+      <path d="M47.1 21.6V40.2M41.5 30.6H52.7" stroke="#f8ead0" stroke-width="1.9"/>
+      <path d="M47.1 21.2C45.1 19.4 44.1 17.3 45.6 16.4C47.1 15.5 47.7 18.5 47.5 20.7C48.4 18 50.7 16.3 51.7 17.8C52.7 19.3 49.9 20.9 47.6 21.5" fill="#f8ead0" stroke="#b28c54" stroke-width=".55"/>
+    </g>
+    <g id="sbcpSleighGiftBlue">
+      <rect x="47.4" y="30.2" width="9.4" height="9.8" rx="1" fill="url(#sbcpSleighBlue)" stroke="#16455f" stroke-width=".75"/>
+      <rect x="47.4" y="30.2" width="9.4" height="2.5" rx="1" fill="#b6eaff" opacity=".4"/>
+      <path d="M52.1 30.4V39.9M47.7 35.1H56.5" stroke="#f8e7c3" stroke-width="1.55"/>
+      <path d="M52.1 30C50.6 28.6 50 27 51.1 26.4C52.2 25.8 52.7 28 52.5 29.6C53.2 27.6 54.9 26.4 55.6 27.5C56.3 28.6 54.2 29.7 52.5 30.2" fill="#f8e7c3" stroke="#ad854c" stroke-width=".5"/>
+    </g>
+  </g>
+
+  <g id="sbcpSleighBodyGroup">
+    <path d="M19 16.5C14 21.2 14.7 32.7 21.4 41.2C27.6 49.2 41.5 51.2 57.5 49.7C69.5 48.5 78.8 42.6 82.7 33.6L84.7 27.2C85 24.2 81.8 22.9 79.8 25.1L76.2 30.1C73.2 36.6 66.5 40.2 56 40.7L35.2 41.2C28.7 41.2 25.8 36.1 25.8 30.2V18.6C25.8 15.3 23.2 14.1 19 16.5Z" fill="url(#sbcpSleighRed)" stroke="#5f0c1d" stroke-width="1.1" stroke-linejoin="round"/>
+    <g clip-path="url(#sbcpSleighBodyClip)">
+      <path d="M20.4 18.2C17.2 22.6 17.7 31.6 22.4 38.6" fill="none" stroke="#ff8a78" stroke-width="2" stroke-linecap="round" opacity=".5"/>
+      <path d="M28.6 42.6C42 47.6 60.5 46.4 76.3 37.5" fill="none" stroke="#7a0a20" stroke-width="4.8" stroke-linecap="round" opacity=".45"/>
+      <path d="M26 28.5C26 35.3 29.8 39.9 36.2 39.9" fill="none" stroke="#8b1026" stroke-width="1.4" opacity=".55"/>
+    </g>
+    <path d="M27.5 39.8C39.8 43.6 58.6 43.2 75.8 34.8" fill="none" stroke="url(#sbcpSleighGold)" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M23.8 46.6C37.4 50.4 60 49.6 73.4 44.6" fill="none" stroke="#f3c35c" stroke-width=".95" stroke-linecap="round" opacity=".65"/>
+    <path d="M31.2 44.1C34.1 40.7 39.6 39.8 42.3 42.8C44.8 45.7 42.4 49.1 38.6 48.6C35.7 48.2 34.3 46.1 35.5 44.3" fill="none" stroke="url(#sbcpSleighGold)" stroke-width="1.25" stroke-linecap="round"/>
+    <circle cx="43.1" cy="43.1" r="1" fill="#ffe6a1"/>
+    <path d="M18.5 20.8C17.1 24.6 17.6 29.8 19.8 33.4" fill="none" stroke="#ffb2a0" stroke-width="1.2" stroke-linecap="round" opacity=".55"/>
+  </g>
+
+  <g id="sbcpSleighCushion">
+    <path d="M27.8 39.3C35.2 36.4 48.2 36.2 57.6 38.3L58.9 41.4C48.4 39.5 38.2 39.7 29.2 42.4Z" fill="#671021" stroke="#4d0a18" stroke-width=".6"/>
+    <path d="M29.4 39.7C38 37.5 47.8 37.5 56.8 39.3" fill="none" stroke="#a9273c" stroke-width=".8" opacity=".65"/>
+  </g>
+</svg>

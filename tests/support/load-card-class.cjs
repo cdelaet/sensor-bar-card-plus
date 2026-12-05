@@ -183,22 +183,24 @@ function getCardClassBundles(options = {}) {
   if (!bundles) {
     // VM fixtures isolate behavior tests from native ESM mechanics. The browser
     // suite exercises the actual unmodified production and source loaders.
-    const bundle = (filename, editor = false) => buildSync({
+    const bundle = (filename, globalName = null) => buildSync({
       ...(options.source === 'dist'
         ? { stdin: { contents: fs.readFileSync(filename, 'utf8'), resolveDir: path.dirname(filename) } }
         : { entryPoints: [filename] }),
       bundle: true, format: 'iife', platform: 'browser', target: ['es2018'],
-      ...(editor ? { globalName: '__editorCompanion' } : {}),
+      ...(globalName ? { globalName } : {}),
       define: {
         'import.meta.url': JSON.stringify('https://unit.test/sensor-bar-card-plus.js'),
         __SBCP_BUILD_ID__: JSON.stringify('unit-fixture'),
         __SBCP_EDITOR_DIGEST__: JSON.stringify('unit-fixture'),
+        __SBCP_SEASONAL_DIGEST__: JSON.stringify('unit-fixture'),
       },
       write: false, logLevel: 'silent',
     }).outputFiles[0].text;
     bundles = {
-      core: bundle(filePath).replace(/\bimport\(/g, '__loadEditorCompanion('),
-      editor: bundle(path.join(path.dirname(filePath), 'sensor-bar-card-plus-editor.js'), true),
+      core: bundle(filePath).replace(/\bimport\(/g, '__loadCompanion('),
+      editor: bundle(path.join(path.dirname(filePath), 'sensor-bar-card-plus-editor.js'), '__editorCompanion'),
+      seasonal: bundle(path.join(path.dirname(filePath), 'sensor-bar-card-plus-seasonal.js'), '__seasonalCompanion'),
     };
     bundledSourceCache.set(cacheKey, bundles);
   }
@@ -266,7 +268,10 @@ function loadCardClass(options = {}) {
   };
 
   vm.runInNewContext(bundles.editor, sandbox, { filename: 'editor-behavior-fixture.js' });
-  sandbox.__loadEditorCompanion = async () => sandbox.__editorCompanion;
+  vm.runInNewContext(bundles.seasonal, sandbox, { filename: 'seasonal-behavior-fixture.js' });
+  sandbox.__loadCompanion = async (url) => String(url).includes('sensor-bar-card-plus-seasonal.js')
+    ? sandbox.__seasonalCompanion
+    : sandbox.__editorCompanion;
   vm.runInNewContext(bundles.core, sandbox, { filename: filePath });
   if (options.withEntityPicker) {
     registry.set('ha-entity-picker', class extends sandbox.HTMLElement {});

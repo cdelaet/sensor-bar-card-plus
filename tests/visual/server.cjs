@@ -54,11 +54,24 @@ function createServer() {
       if (resolved.requested === '/tests/visual/fixtures/harness.html' && source) {
         content = Buffer.from(content.toString().replace('/src/sensor-bar-card-plus.js', '/dist/sensor-bar-card-plus.js'));
       }
-      if (resolved.requested === '/src/editor-loader.js' || resolved.requested === '/src/sensor-bar-card-plus-editor.js') {
-        // Separate provenance from production; recompute so a changed source pair
+      if (resolved.requested === '/src/companion-loader.js') {
+        // Separate provenance from production; recompute so a changed source trio
         // cannot be accepted by an already-loaded source runtime.
         const identity = `source:${getBuildIdentity()}`;
-        content = Buffer.concat([Buffer.from(`const __SBCP_BUILD_ID__ = ${JSON.stringify(identity)};\nconst __SBCP_EDITOR_DIGEST__ = ${JSON.stringify(identity)};\n`), content]);
+        content = Buffer.concat([Buffer.from(`const __SBCP_BUILD_ID__ = ${JSON.stringify(identity)};\n`), content]);
+      }
+      if (resolved.requested === '/src/editor-loader.js') {
+        const identity = `source:${getBuildIdentity()}`;
+        content = Buffer.concat([Buffer.from(`const __SBCP_EDITOR_DIGEST__ = ${JSON.stringify(identity)};\n`), content]);
+      }
+      if (resolved.requested === '/src/seasonal-loader.js') {
+        const identity = `source:${getBuildIdentity()}`;
+        content = Buffer.concat([Buffer.from(`const __SBCP_SEASONAL_DIGEST__ = ${JSON.stringify(identity)};\n`), content]);
+      }
+      if (resolved.requested === '/src/sensor-bar-card-plus-editor.js'
+          || resolved.requested === '/src/sensor-bar-card-plus-seasonal.js') {
+        const identity = `source:${getBuildIdentity()}`;
+        content = Buffer.concat([Buffer.from(`const __SBCP_BUILD_ID__ = ${JSON.stringify(identity)};\n`), content]);
       }
       res.writeHead(200, { 'Content-Type': types[path.extname(resolved.filePath)] || 'application/octet-stream' });
       res.end(content);

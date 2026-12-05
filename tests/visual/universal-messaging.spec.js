@@ -304,9 +304,10 @@ test(`history status messages retain severity, deduplicate, recover, and match b
   }));
   for (const host of [card, feature]) {
     const area = host.locator('.sbcp-messages');
-    await expect(area.locator('.sbcp-message')).toHaveCount(2);
-    await expect(area.locator('.sbcp-message-count[data-severity="info"] span:last-child')).toHaveText('1');
+    await expect(area.locator('.sbcp-message')).toHaveCount(1);
+    await expect(area.locator('.sbcp-message-count[data-severity="info"] span:last-child')).toHaveText('0');
     await expect(area.locator('.sbcp-message-count[data-severity="error"] span:last-child')).toHaveText('1');
+    await expect(area).not.toContainText('Historical data is still loading');
     await expect(host.locator('.sbcp-disclosure-toggle')).toHaveAttribute('aria-expanded', 'true');
     await expect(area.locator('.sbcp-disclosure-panel')).toBeVisible();
   }

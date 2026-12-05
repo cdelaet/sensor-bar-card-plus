@@ -25,18 +25,18 @@ Starting with Home Assistant 2026.11, the built-in [Marketplace](https://www.hom
 3. Select **Install**, review the version, and confirm.
 4. Reload your browser to load the card.
 
-Marketplace installs the core bundle and its companion editor bundle together. It normally registers the dashboard resource automatically at `/local/community/sensor-bar-card-plus/sensor-bar-card-plus.js` with its own version query string. If dashboard resources are managed through YAML, use the complete resource URL shown in the Marketplace install dialog and add it to that YAML configuration. Existing HACS installations remain installed when upgrading Home Assistant to 2026.11 and move to Marketplace updates.
+Marketplace installs the core bundle and its two companion modules together: the Visual Editor companion and a lazy-loaded companion used by optional features. Only the core is registered as a dashboard resource. It normally registers that resource automatically at `/local/community/sensor-bar-card-plus/sensor-bar-card-plus.js` with its own version query string. If dashboard resources are managed through YAML, use the complete resource URL shown in the Marketplace install dialog and add it to that YAML configuration. Existing HACS installations remain installed when upgrading Home Assistant to 2026.11 and move to Marketplace updates.
 
 Manual installation remains available, including for Home Assistant versions before 2026.11. This does not change SBCP's supported Home Assistant versions.
 
 ### Manual
 
-1. Download both `sensor-bar-card-plus.js` and `sensor-bar-card-plus-editor.js` from the same [release](https://github.com/cdelaet/sensor-bar-card-plus/releases).
-2. Copy both files to the same directory, for example `/config/www/`.
+1. Download all three files from the same [release](https://github.com/cdelaet/sensor-bar-card-plus/releases): `sensor-bar-card-plus.js`, `sensor-bar-card-plus-editor.js` and `sensor-bar-card-plus-seasonal.js`.
+2. Copy all three files to the same directory, for example `/config/www/`.
 3. Under **Settings > Dashboards > Resources**, add only `/local/sensor-bar-card-plus.js` as a JavaScript Module resource. If resources are managed through YAML, add that same URL to the dashboard resource configuration.
 4. Refresh your browser.
 
-On upgrade, replace the editor file first, then the core file, and refresh Home Assistant. The filenames stay fixed; no manual stale-hash cleanup is required. The visual editors load when opened. If an update leaves a visual editor unavailable, refresh Home Assistant; if the problem persists, download both matching files again.
+The Visual Editor companion loads when an editor is opened. The third companion module is requested only when an optional feature that uses it is active, so ordinary use does not download it. On upgrade, replace both companion files first, then the core file, and refresh Home Assistant. The filenames stay fixed; no manual stale-hash cleanup is required. If you are upgrading from an older two-file installation, add the third companion file from the same release before or with the new core. If an update leaves a companion unavailable, refresh Home Assistant; if the problem persists, download all three matching files again.
 
 ## Your first card
 

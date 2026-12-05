@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Friendly Christmas snowman">
+  <title>Christmas snowman</title>
+  <defs>
+    <radialGradient id="sbcpSnowmanBodyFill" cx=".38" cy=".28" r=".82">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset=".55" stop-color="#f4fbff"/>
+      <stop offset=".82" stop-color="#d9edf8"/>
+      <stop offset="1" stop-color="#b6d9ea"/>
+    </radialGradient>
+    <radialGradient id="sbcpSnowmanHead" cx=".38" cy=".26" r=".8">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset=".6" stop-color="#f7fcff"/>
+      <stop offset="1" stop-color="#c8e5f2"/>
+    </radialGradient>
+    <linearGradient id="sbcpSnowmanHatFill" x1="24" y1="8" x2="40" y2="19" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#35404d"/>
+      <stop offset=".55" stop-color="#1b232d"/>
+      <stop offset="1" stop-color="#0b1016"/>
+    </linearGradient>
+    <linearGradient id="sbcpSnowmanScarfFill" x1="24" y1="29" x2="41" y2="38" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ff7370"/>
+      <stop offset=".55" stop-color="#df3445"/>
+      <stop offset="1" stop-color="#a9132b"/>
+    </linearGradient>
+    <radialGradient id="sbcpSnowmanCheek" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#ffb0a4" stop-opacity=".7"/>
+      <stop offset="1" stop-color="#ffb0a4" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <g id="sbcpSnowmanBodyGroup">
+    <ellipse cx="32" cy="61" rx="13" ry="2.2" fill="#2d5162" opacity=".18"/>
+    <circle cx="32" cy="50.5" r="10.5" fill="url(#sbcpSnowmanBodyFill)" stroke="#8eb9cd" stroke-width=".9"/>
+    <circle cx="32" cy="36.8" r="7.8" fill="url(#sbcpSnowmanBodyFill)" stroke="#8eb9cd" stroke-width=".8"/>
+    <circle cx="32" cy="24.4" r="6.4" fill="url(#sbcpSnowmanHead)" stroke="#8eb9cd" stroke-width=".8"/>
+    <path d="M24.8 44.4C27.2 42.7 30.4 42 32.4 44.5" fill="none" stroke="#c4e3f1" stroke-width=".8" stroke-linecap="round" opacity=".65"/>
+    <path d="M26.5 53.8C28.8 52.6 31.6 52.4 33.8 53.9" fill="none" stroke="#c4e3f1" stroke-width=".7" stroke-linecap="round" opacity=".55"/>
+  </g>
+
+  <g id="sbcpSnowmanArms">
+    <path d="M24.2 34.6 16.8 30.4M16.8 30.4l-3.1.5M16.8 30.4l-1.3-2.8" fill="none" stroke="#7b4a2a" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M39.8 34.6 47.2 30.4M47.2 30.4l3.1.5M47.2 30.4l1.3-2.8" fill="none" stroke="#7b4a2a" stroke-width="1.5" stroke-linecap="round"/>
+  </g>
+
+  <g id="sbcpSnowmanFace">
+    <ellipse cx="26.7" cy="26.7" rx="2.3" ry="1.5" fill="url(#sbcpSnowmanCheek)"/>
+    <ellipse cx="37.3" cy="26.7" rx="2.3" ry="1.5" fill="url(#sbcpSnowmanCheek)"/>
+    <circle cx="29.2" cy="23.1" r="1.05" fill="#1b2730"/>
+    <circle cx="34.8" cy="23.1" r="1.05" fill="#1b2730"/>
+    <circle cx="29.5" cy="22.8" r=".32" fill="#ffffff" opacity=".85"/>
+    <circle cx="35.1" cy="22.8" r=".32" fill="#ffffff" opacity=".85"/>
+    <path d="M32 24.7 38.6 27.2 32 29.1Z" fill="#f28c28" stroke="#b75d11" stroke-width=".45" stroke-linejoin="round"/>
+    <path d="M30.1 27.4c.4.5 1 .8 1.9.9M33.9 27.4c-.4.5-1 .8-1.9.9" fill="none" stroke="#56646c" stroke-width=".55" stroke-linecap="round" opacity=".65"/>
+    <g fill="#25323c">
+      <circle cx="27.8" cy="30.6" r=".55"/>
+      <circle cx="30.1" cy="31.4" r=".55"/>
+      <circle cx="32.4" cy="31.7" r=".55"/>
+      <circle cx="34.7" cy="31.4" r=".55"/>
+      <circle cx="37" cy="30.6" r=".55"/>
+    </g>
+  </g>
+
+  <g id="sbcpSnowmanScarfGroup">
+    <path d="M25.2 29.5c2.1 1.7 4.4 2.4 6.8 2.4s4.7-.7 6.8-2.4" fill="none" stroke="url(#sbcpSnowmanScarfFill)" stroke-width="2.7" stroke-linecap="round"/>
+    <path d="M38.4 30.2c1.2 2 1.6 3.6 1.5 5.1l-2.9-.5c.2-1.4-.1-2.5-.8-3.6Z" fill="url(#sbcpSnowmanScarfFill)" stroke="#8f0d24" stroke-width=".45" stroke-linejoin="round"/>
+    <path d="M38.3 34.4c.8-.1 1.7-.1 2.5.1" stroke="#ff9a8f" stroke-width=".55" stroke-linecap="round" opacity=".8"/>
+  </g>
+
+  <g id="sbcpSnowmanHatGroup">
+    <path d="M25.6 18.2c.2-4 1.4-6.9 3.4-8.6 1.8-1.5 4.2-1.5 6 0 2 1.7 3.2 4.6 3.4 8.6Z" fill="url(#sbcpSnowmanHatFill)" stroke="#0a0f14" stroke-width=".55"/>
+    <path d="M24.2 18.4h15.6c1 0 1.7.8 1.7 1.7s-.8 1.7-1.7 1.7H24.2c-1 0-1.7-.8-1.7-1.7s.8-1.7 1.7-1.7Z" fill="url(#sbcpSnowmanHatFill)" stroke="#0a0f14" stroke-width=".6"/>
+    <path d="M26.3 17.4h11.4" stroke="#df3445" stroke-width="1.5"/>
+    <path d="M28.7 11.2c1.8-1 4.8-1 6.6 0" fill="none" stroke="#566574" stroke-width=".55" stroke-linecap="round" opacity=".55"/>
+  </g>
+
+  <g id="sbcpSnowmanButtons" fill="#2a3741">
+    <circle cx="32" cy="36.2" r=".85"/>
+    <circle cx="32" cy="40.1" r=".85"/>
+    <circle cx="32" cy="44" r=".85"/>
+  </g>
+
+  <g id="sbcpSnowmanSnow" fill="#eef9ff" opacity=".9">
+    <circle cx="12.4" cy="52.8" r=".9"/>
+    <circle cx="50.2" cy="47.2" r=".75"/>
+    <circle cx="47.8" cy="56.2" r="1.05"/>
+    <circle cx="18.2" cy="21.4" r=".65"/>
+    <circle cx="15.8" cy="37.8" r=".55"/>
+  </g>
+</svg>

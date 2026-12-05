@@ -1,12 +1,12 @@
 const registriesByConnection = new WeakMap();
 const REGISTRY_PATH = 'sbcp_fragments.paint_presets';
 const MASTER_TYPE = 'custom:sensor-bar-card-plus';
+const DASHBOARD_SETTING_KEYS = Object.freeze(['easter_eggs']);
 
-function findMasters(config) {
-  const masters = [];
+function visitCards(config, visit) {
   const visitCard = card => {
     if (!isRecord(card)) return;
-    if (card.type === MASTER_TYPE && Object.hasOwn(card, 'preset_library')) masters.push(card);
+    visit(card);
     for (const key of ['cards', 'card', 'elements']) {
       const children = card[key];
       if (Array.isArray(children)) children.forEach(visitCard);
@@ -27,7 +27,46 @@ function findMasters(config) {
       view?.sidebar?.sections?.forEach(visitSection);
     }
   }
+}
+
+function findMasters(config) {
+  const masters = [];
+  visitCards(config, card => {
+    if (card.type === MASTER_TYPE && Object.hasOwn(card, 'preset_library')) masters.push(card);
+  });
   return masters;
+}
+
+/**
+ * Read dashboard-wide settings from standalone SBCP cards. This deliberately
+ * reuses the same dashboard discovery walk as shared Paint presets, but keeps
+ * the resulting registry data separate from Paint presets.
+ */
+function readDashboardSettings(config) {
+  const owners = new Map();
+  visitCards(config, card => {
+    if (card.type !== MASTER_TYPE) return;
+    const settings = card.dashboard_settings;
+    if (!isRecord(settings)) return;
+    for (const key of DASHBOARD_SETTING_KEYS) {
+      if (!Object.hasOwn(settings, key)) continue;
+      const definitions = owners.get(key) ?? [];
+      definitions.push(settings[key]);
+      owners.set(key, definitions);
+    }
+  });
+  const dashboardSettings = {};
+  const dashboardSettingConflicts = {};
+  for (const [key, definitions] of owners) {
+    // Duplicate definitions are never resolved arbitrarily. Per-property
+    // conflicts are exposed so a card can report them and fall back safely.
+    if (definitions.length > 1) {
+      Object.defineProperty(dashboardSettingConflicts, key, { value: definitions.length, enumerable: true });
+    } else {
+      Object.defineProperty(dashboardSettings, key, { value: definitions[0], enumerable: true });
+    }
+  }
+  return { dashboardSettings, dashboardSettingConflicts };
 }
 
 function isRecord(value) {
@@ -46,20 +85,26 @@ function freezeClone(value) {
   return Object.freeze(clone);
 }
 
-function freezeSnapshot({ dashboardPath, status, presets, conflicts = {}, libraryCount = 0, diagnostic, revision }) {
+function freezeSnapshot({
+  dashboardPath, status, presets, conflicts = {}, libraryCount = 0, diagnostic,
+  dashboardSettings = {}, dashboardSettingConflicts = {}, revision,
+}) {
   return Object.freeze({
     dashboardPath,
     status,
     presets: freezeClone(presets),
     conflicts: freezeClone(conflicts),
     libraryCount,
+    dashboardSettings: freezeClone(dashboardSettings),
+    dashboardSettingConflicts: freezeClone(dashboardSettingConflicts),
     diagnostic: diagnostic ? Object.freeze({ ...diagnostic }) : null,
     revision,
   });
 }
 
 function emptySnapshot(dashboardPath = null, code = 'registry_unavailable', message = 'Dashboard paint presets are unavailable.') {
-  return freezeSnapshot({ dashboardPath, status: 'empty', presets: {},
+  return freezeSnapshot({ dashboardPath, status: 'empty', presets: {}, conflicts: {},
+    dashboardSettings: {}, dashboardSettingConflicts: {},
     diagnostic: { code, path: REGISTRY_PATH, message }, revision: 0 });
 }
 
@@ -124,6 +169,8 @@ function publish(entry, result) {
     presets: result.presets,
     conflicts: result.conflicts ?? {},
     libraryCount: result.libraryCount ?? 0,
+    dashboardSettings: result.dashboardSettings ?? {},
+    dashboardSettingConflicts: result.dashboardSettingConflicts ?? {},
     diagnostic: result.diagnostic,
   };
   const current = entry.snapshot;
@@ -132,7 +179,9 @@ function publish(entry, result) {
     && current.diagnostic?.message === next.diagnostic?.message
     && current.libraryCount === next.libraryCount
     && stableValue(current.conflicts) === stableValue(next.conflicts)
-    && stableValue(current.presets) === stableValue(next.presets)) return;
+    && stableValue(current.presets) === stableValue(next.presets)
+    && stableValue(current.dashboardSettings) === stableValue(next.dashboardSettings)
+    && stableValue(current.dashboardSettingConflicts) === stableValue(next.dashboardSettingConflicts)) return;
   report(entry, freezeSnapshot({ ...next, revision: current.revision + 1 }));
 }
 
@@ -157,13 +206,14 @@ function requestRefresh(entry) {
         type: 'lovelace/config', url_path: entry.dashboardPath,
       });
       if (!entry.active || !entry.online || generation !== entry.refreshGeneration) return;
-      publish(entry, readPaintPresets(config));
+      publish(entry, { ...readPaintPresets(config), ...readDashboardSettings(config) });
     } catch (error) {
       if (!entry.active || !entry.online || generation !== entry.refreshGeneration) return;
-      publish(entry, { status: 'error', presets: {}, diagnostic: {
-        code: 'dashboard_config_unavailable', path: REGISTRY_PATH,
-        message: String(error?.message ?? error),
-      } });
+      publish(entry, { status: 'error', presets: {}, conflicts: {},
+        dashboardSettings: {}, dashboardSettingConflicts: {}, diagnostic: {
+          code: 'dashboard_config_unavailable', path: REGISTRY_PATH,
+          message: String(error?.message ?? error),
+        } });
     }
   })();
   entry.inflight = request.finally(() => {
@@ -242,7 +292,8 @@ function getRegistry(connection, dashboardPath, online) {
     connection, dashboardPath, consumers: new Set(), active: true, online,
     eventGeneration: 0, eventPending: false, eventUnsubscribe: null,
     refreshGeneration: 0, refreshQueued: false, inflight: null,
-    snapshot: freezeSnapshot({ dashboardPath, status: 'loading', presets: {}, diagnostic: null, revision: 0 }),
+    snapshot: freezeSnapshot({ dashboardPath, status: 'loading', presets: {}, conflicts: {},
+      dashboardSettings: {}, dashboardSettingConflicts: {}, diagnostic: null, revision: 0 }),
   };
   entry.onDisconnected = () => setOnline(entry, false);
   entry.onReady = () => setOnline(entry, true);
