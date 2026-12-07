@@ -30,6 +30,16 @@ For source-mode browser development, run `node tests/visual/server.cjs` and open
 
 Do not load regular and development SBCP resources together. The first registered runtime wins; unproven or mixed editor ownership fails with a refresh/conflict message. Custom elements cannot be replaced within a page. On manual upgrade, replace both companion files first, then the core, and refresh Home Assistant. Home Assistant Marketplace uses the `sensor-bar-card-plus.js` release asset as its Dashboard resource and installs the companion `sensor-bar-card-plus-editor.js` and `sensor-bar-card-plus-seasonal.js` alongside it; keep all three files in the release assets. The core requests the third companion only when a feature that uses it is active, so ordinary use does not download it. Fixed filenames need no stale-hash cleanup.
 
+## Architectural reuse
+
+Before implementing a change, consult [ARCHITECTURE.md](ARCHITECTURE.md) and verify the relevant ownership and callers in source. Identify the existing responsibilities and entry points the change will use. Record them in the implementation notes or change description, together with the affected hosts, visualization types, configuration scopes, editor destinations and test paths as applicable.
+
+Route each affected path through the established owner for shared product behavior. A host or visualization may supply its own inputs, geometry, layout or lifecycle when those responsibilities belong to that adapter. When existing infrastructure cannot meet the requirement, explain the specific limitation and propose a coherent extension or replacement before implementing it. Name the owner, the contract change and how affected callers will adopt it. **Introducing a parallel implementation of an existing reusable responsibility without prior architectural approval is a blocking acceptance defect.**
+
+Independent reviewers must trace the affected runtime, authoring or test paths from their entry points to their results and verify where each shared responsibility executes. Check affected scopes, fallbacks and lifecycle paths as applicable. Shared imports and helper calls count as reuse only when the owning path still decides the behavior. Reviewers must verify the proposed design and caller adoption when an owner is extended or replaced, and identify any responsibility still duplicated or bypassed.
+
+Changes to accepted reusable infrastructure require corresponding updates to [ARCHITECTURE.md](ARCHITECTURE.md) in the same change. The reference describes accepted implementations only. Keep experimental and rejected implementations out of the reference's reusable baseline.
+
 ## Tests and validation
 
 The package scripts in `package.json` are:
@@ -137,7 +147,7 @@ Run `npm run test:visual:complete` to compare against the canonical snapshots. A
 
 ## Review expectations
 
-Reviewers assess correctness, test effectiveness **and** test efficiency. Challenge, in particular:
+Reviewers assess [architectural reuse](#architectural-reuse), correctness, test effectiveness **and** test efficiency. Challenge, in particular:
 
 - tests that do not reproduce the claimed defect;
 - assertions that can pass despite incorrect behaviour;
@@ -187,8 +197,8 @@ README and documentation images are manually curated assets under `images/`. The
 
 ## Contribution workflow
 
-1. Make focused changes in `src/`. For behavior changes, follow [defect correction and test evidence](#defect-correction-and-test-evidence) and [test-suite efficiency](#test-suite-efficiency): extend existing coverage first, reproduce a defect before correcting it, and keep the validation tier proportionate to the change.
+1. Identify the reusable infrastructure before making focused changes. Follow [architectural reuse](#architectural-reuse), [defect correction and test evidence](#defect-correction-and-test-evidence) and [test-suite efficiency](#test-suite-efficiency). Extend existing coverage first, reproduce a defect before correcting it, and keep the validation tier proportionate to the change.
 2. Run the appropriate test commands and build the distributable when source changes require it.
 3. Check the Playground and screenshot board for user-facing layout or rendering changes.
 4. Update user documentation when behavior or configuration changes, keeping conceptual guidance in the README and exhaustive field detail in `docs/configuration.md`.
-5. Open a pull request with a concise description of the change, its validation commands, and — for defect fixes — the before/after evidence or the documented reproduction limitation.
+5. Open a pull request with a concise description of the change, the infrastructure reused or extended and the validation commands. Include before-and-after evidence or the documented reproduction limitation for defect fixes.

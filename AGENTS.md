@@ -6,6 +6,14 @@ Home Assistant Lovelace card ("Sensor Bar Card Plus") + native Tile Card Feature
 
 Before starting any assignment, read [`CONTRIBUTING.md`](CONTRIBUTING.md). It is the authoritative engineering policy, including evidence-based defect correction, test-suite efficiency and execution-time budgets. Do not keep a competing copy of those rules here; if this file and `CONTRIBUTING.md` disagree, `CONTRIBUTING.md` wins and this file should be corrected.
 
+Before implementing or independently reviewing a change, consult [`ARCHITECTURE.md`](ARCHITECTURE.md) and follow the mandatory [architectural reuse policy](CONTRIBUTING.md#architectural-reuse). Build agents identify and reuse the infrastructure that owns the affected behavior, or explain its limitation and propose a coherent extension or replacement before implementation. Independent reviewers trace the live execution paths to verify that established responsibilities still run through their owners.
+
+Introducing a parallel implementation of an existing reusable responsibility without prior architectural approval is a blocking acceptance defect. Changes to accepted reusable infrastructure require corresponding updates to `ARCHITECTURE.md`. The reference describes accepted implementations only. Keep experimental and rejected implementations out of the reference's reusable baseline.
+
+## Worktrees
+
+Do not create an additional Git worktree without Chris's explicit authorization for the current assignment.
+
 ## Build & dist (critical)
 
 - `src/` is source; `dist/sensor-bar-card-plus.js` (core + feature), `dist/sensor-bar-card-plus-editor.js` (lazy Visual Editor companion) and `dist/sensor-bar-card-plus-seasonal.js` (lazy seasonal companion) are the tracked production bundles. **Never edit dist by hand.**
@@ -45,7 +53,7 @@ Before starting any assignment, read [`CONTRIBUTING.md`](CONTRIBUTING.md). It is
 
 - Two registered custom elements, both from the core bundle: `sensor-bar-card-plus` (card) and `sensor-bar-card-plus-feature` (Tile feature). Only the core file is registered as a HA resource; the editor and seasonal companions are lazy-loaded through `src/companion-loader.js` and their thin wrappers (`src/editor-loader.js`, `src/seasonal-loader.js`).
 - `src/` layout: `card/` + `feature/` (runtime elements), `editor/` (standalone editor), `feature/SensorBarCardPlusFeatureEditor.js` (feature editor), `config/` (normalize/resolve/validate), `history/` (Recorder-backed Peak/Floor), `view-model/` + `render/` (paint/render model), `actions/`, `dashboard/`, `utils/`.
-- The core/editor/seasonal trio is integrity-locked: the core imports fixed companion filenames and validates a SHA-256 companion digest, exported build identity and companion API contract. Editor ownership is preflighted before tag registration. Mixed/duplicate SBCP resources fail with a refresh/conflict message (custom elements can't be replaced in-page). Each companion fails independently: editor failure leaves rendering and seasonal operation working, and seasonal failure leaves rendering and the Visual Editor working.
+- The core imports fixed companion filenames with build-generated SHA-256 cache keys and checks the exported build identity and companion contracts at runtime. Editor ownership is preflighted before tag registration. See the [companion build and loading contract](CONTRIBUTING.md#source-and-generated-bundles).
 
 ## Docs & conventions
 
