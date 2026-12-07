@@ -1,4 +1,5 @@
 import { getTargetSourceEntities } from '../config/directional-targets.js';
+import { buildBarDescriptors, LIVE_BAR_ROW_SELECTOR } from '../view-model/bar-descriptor.js';
 import { createConfigEditor } from '../editor-loader.js';
 import { barTrackStyles, barMarkerStyles, getBarAnimationStyles } from '../render/bar-styles.js';
 import { initializeUniversalMessageArea, renderUniversalMessageArea, syncUniversalMessageArea, universalMessageStyles } from '../render/universal-messages.js';
@@ -233,9 +234,14 @@ export class SensorBarCard extends HTMLElement {
     this._rowScales = new WeakMap();
     this._rowGeneration = 0;
     this._rowPresence = [];
+    this._bars = [];
+    this._barsByKey = new Map();
+    this._barsConfig = null;
+    this._barGeneration = 0;
+    this._rowNodes = new Map();
     this._leftModeResponsiveHistory = new WeakMap();
     this._rendered = false;
-    this._rowActionCleanup = [];
+    this._rowActionCleanup = new Map();
     this._resizeObserver = null;
     this._densityPassScheduled = false;
     this._densityPassDirty = false;
@@ -260,7 +266,9 @@ export class SensorBarCard extends HTMLElement {
     // Row action handlers are cleared while the card is detached. Reattach
     // them to the retained rows without disturbing marker and row identity.
     if (this._config?.entities && this._hass) {
-      this._attachRowActionHandlers(this.shadowRoot.querySelectorAll('.row[data-entity]'));
+      // Readings received while detached are already applied by the hass setter;
+      // reconnecting restores gestures without re-rendering.
+      this._attachRowActionHandlers(this.shadowRoot.querySelectorAll(LIVE_BAR_ROW_SELECTOR));
     }
     this._syncSeasonal();
     this._schedulePostLayoutDensityPass();
@@ -296,6 +304,7 @@ export class SensorBarCard extends HTMLElement {
     const previousConfig = this._config;
     this._actionConfig = config;
     this._config = this.normalizeCardConfig(config);
+    this._syncBarDescriptors(config);
     this._rowScales = new WeakMap();
     this._reconcileRowHistory(previousConfig?.entities ?? []);
     this._historicalRuntime.setConsumers(historicalMarkerConsumers(this._config.entities, this._hass), this._historicalUpdate);
@@ -369,41 +378,59 @@ export class SensorBarCard extends HTMLElement {
   }
 
   _clearRowActionHandlers() {
-    this._rowActionCleanup.forEach((cleanup) => cleanup());
-    this._rowActionCleanup = [];
+    for (const entry of this._rowActionCleanup.values()) entry.cleanup();
+    this._rowActionCleanup.clear();
+  }
+
+  _detachRowActions(key) {
+    const entry = this._rowActionCleanup.get(key);
+    if (!entry) return;
+    entry.cleanup();
+    this._rowActionCleanup.delete(key);
+  }
+
+  _bindRowActions(descriptor, row) {
+    if (!descriptor || !row) return;
+    const existing = this._rowActionCleanup.get(descriptor.key);
+    if (existing?.node === row) return;
+    existing?.cleanup();
+    const entityId = descriptor.config?.entity ?? row.dataset?.entity ?? null;
+    const resolveAction = (slot) => resolveRowAction(this._actionConfig, descriptor.raw ?? null, slot);
+    const cleanup = attachRowActionHandlers(row, {
+      resolveAction,
+      label: row.getAttribute?.('aria-label') ?? entityId,
+      dispatchAction: ({ config: actionConfig, action }) => {
+        const eventConfig = {
+          ...this._actionConfig,
+          entity: entityId,
+          [action === 'double_tap' ? 'double_tap_action' : `${action}_action`]: actionConfig,
+        };
+        const event = new CustomEvent('hass-action', {
+          bubbles: true,
+          composed: true,
+          detail: { config: eventConfig, action },
+        });
+        this.dispatchEvent(event);
+      },
+    });
+    this._rowActionCleanup.set(descriptor.key, { cleanup, node: row });
   }
 
   _attachRowActionHandlers(rows) {
-    // Guard repeated connection or render paths from accumulating listeners.
-    this._clearRowActionHandlers();
+    // Reconcile per key. Unaffected rows keep their bindings and any pending
+    // single-tap, double-tap or hold; only new or replaced rows are bound.
+    const seen = new Set();
     rows.forEach((row) => {
-      const entityIndex = Number(row.dataset.rowIndex);
-      const entityId = row.dataset.entity;
-      const resolveAction = (slot) => {
-        const rowConfig = Array.isArray(this._actionConfig?.entities)
-          ? this._actionConfig.entities[entityIndex]
-          : null;
-        return resolveRowAction(this._actionConfig, rowConfig, slot);
-      };
-      const cleanup = attachRowActionHandlers(row, {
-        resolveAction,
-        label: row.getAttribute?.('aria-label') ?? entityId,
-        dispatchAction: ({ config: actionConfig, action }) => {
-          const eventConfig = {
-            ...this._actionConfig,
-            entity: entityId,
-            [action === 'double_tap' ? 'double_tap_action' : `${action}_action`]: actionConfig,
-          };
-          const event = new CustomEvent('hass-action', {
-            bubbles: true,
-            composed: true,
-            detail: { config: eventConfig, action },
-          });
-          this.dispatchEvent(event);
-        },
-      });
-      this._rowActionCleanup.push(cleanup);
+      const descriptor = this._descriptorForRow(row);
+      if (!descriptor) return;
+      seen.add(descriptor.key);
+      this._bindRowActions(descriptor, row);
     });
+    for (const [key, entry] of [...this._rowActionCleanup]) {
+      if (seen.has(key) && entry.node?.isConnected !== false) continue;
+      entry.cleanup();
+      this._rowActionCleanup.delete(key);
+    }
   }
 
   _logDiagnostics() {
@@ -867,7 +894,7 @@ export class SensorBarCard extends HTMLElement {
   _repositionAllTargetLabels() {
     if (!this.shadowRoot) return;
     
-    this.shadowRoot.querySelectorAll('.row[data-entity]').forEach(row => {
+    this.shadowRoot.querySelectorAll(LIVE_BAR_ROW_SELECTOR).forEach(row => {
       this._positionTargetLabel(row);
       this._positionMarkerValueLabel(row, '.peak-value-label', '.peak-marker');
       this._positionMarkerValueLabel(row, '.floor-value-label', '.floor-marker');
@@ -1873,7 +1900,7 @@ ${barMarkerStyles}
         ${universalMessageStyles}
       </style>
 
-      <ha-card>
+      <ha-card tabindex="-1">
         <div class="card">
           <div class="card-title" style="display:none;"></div>
           <div class="rows"></div>
@@ -2699,7 +2726,7 @@ ${barMarkerStyles}
     const naturalWidth = this._measureTextWidthWithStyles(labelText, text) || labelText.scrollWidth || 0;
     const density = mainLine.dataset?.leftDensity || 'normal';
     const labelShares = { normal: 0.25, compact: 0.22, tight: 0.19, dense: 0.16, compressed: 0.14 };
-    const entityConfig = this._config?.entities?.find((item) => item.entity === row.dataset?.entity);
+    const entityConfig = this._descriptorForRow(row)?.config ?? null;
     const configuredWidth = entityConfig ? this._resolve(entityConfig)?.layout?.label?.width ?? 100 : 100;
     const maximumWidth = width > 0
       ? Math.min(configuredWidth, width * (labelShares[density] ?? labelShares.normal))
@@ -2828,7 +2855,7 @@ ${barMarkerStyles}
     if (!budget) return null;
     const minimumBarShare = this._getMinimumBarShare();
     const states = this._getLeftModeCandidateStates(budget);
-    const entityCfg = this._config.entities?.[Number(row?.dataset?.rowIndex)];
+    const entityCfg = this._descriptorForRow(row)?.config ?? null;
     const previousTopValue = entityCfg && this._leftModeResponsiveHistory.has(entityCfg)
       ? this._leftModeResponsiveHistory.get(entityCfg)
       : budget.rowStack?.dataset?.forceTopValue === 'true';
@@ -2851,7 +2878,7 @@ ${barMarkerStyles}
     const leftLabel = row?.querySelector('.label-left');
     if (!mainLine || !rowStack) return;
 
-    const entityCfg = this._config.entities?.[Number(row?.dataset?.rowIndex)];
+    const entityCfg = this._descriptorForRow(row)?.config ?? null;
     if (entityCfg) this._leftModeResponsiveHistory.set(entityCfg, state?.topValue === true);
     delete rowStack.dataset.forceTopValue;
     delete mainLine.dataset.hideLeftIcon;
@@ -2985,7 +3012,7 @@ ${barMarkerStyles}
 
   _ensureMinimumBarShare(rows = null, leftWidths = null) {
     if (!this.shadowRoot) return;
-    const targetRows = rows || this.shadowRoot.querySelectorAll('.row[data-entity]');
+    const targetRows = rows || this.shadowRoot.querySelectorAll(LIVE_BAR_ROW_SELECTOR);
     const minimumBarShare = this._getMinimumBarShare();
     targetRows.forEach((row) => {
       const mainLine = row.querySelector('.main-line');
@@ -3053,7 +3080,7 @@ ${barMarkerStyles}
 
   _applyAdaptiveRowHeight() {
     if (!this.shadowRoot) return;
-    this.shadowRoot.querySelectorAll('.row[data-entity]').forEach((row) => {
+    this.shadowRoot.querySelectorAll(LIVE_BAR_ROW_SELECTOR).forEach((row) => {
       const mainLine = row.querySelector('.main-line');
       const rowStack = row.querySelector('.row-stack');
       if (!mainLine) return;
@@ -3157,7 +3184,7 @@ ${barMarkerStyles}
         this._ensureMinimumBarShare(rows, leftWidths);
         this._applyTopRightValueLayout();
         this._applyLeftLabelUsefulness();
-        const targetRows = rows || this.shadowRoot?.querySelectorAll('.row[data-entity]') || [];
+        const targetRows = rows || this.shadowRoot?.querySelectorAll(LIVE_BAR_ROW_SELECTOR) || [];
         targetRows.forEach(row => {
           this._positionTargetLabel(row);
           this._positionMarkerValueLabel(row, '.peak-value-label', '.peak-marker');
@@ -3313,6 +3340,227 @@ ${barMarkerStyles}
     this._setStyleIfChanged(labelEl, '--marker-contrast-color', this._getMarkerContrastColor(markerColor));
   }
 
+  _syncBarDescriptors(rawConfig) {
+    this._bars = buildBarDescriptors(this._config, rawConfig);
+    this._barsByKey = new Map(this._bars.map((bar) => [bar.key, bar]));
+    this._barsConfig = this._config;
+    this._barGeneration += 1;
+    this._rowNodes = new Map();
+    this._rowPresence = [];
+    // A new generation cannot reuse markup that carries the previous one.
+    this._rendered = false;
+  }
+
+  /**
+   * The single authoritative row -> descriptor lookup.
+   *
+   * A row is accepted only when it belongs to the current configuration
+   * generation, carries the descriptor's key and kind, and is the node this
+   * card currently owns for that key. There is deliberately no positional
+   * fallback: a stale or foreign row must never select a bar.
+   */
+  _isOwnedNode(descriptor, node, { allowPlaceholder = false } = {}) {
+    if (!descriptor || !node) return false;
+    if (node.dataset?.barKey !== descriptor.key) return false;
+    if (this._rowNodes.get(descriptor.key) !== node) return false;
+    const kind = node.dataset?.barKind;
+    if (kind !== descriptor.kind && !(allowPlaceholder && kind === 'missing')) return false;
+    if (Number(node.dataset?.barGeneration) !== this._barGeneration) return false;
+    if (typeof node.getRootNode === 'function' && node.getRootNode() !== this.shadowRoot) return false;
+    return true;
+  }
+
+  /**
+   * Single authoritative ownership predicate used by live-row lookup and by
+   * presence reconciliation. Connectivity is irrelevant: a row inside a
+   * disconnected card is still owned, a row moved elsewhere is not.
+   */
+  _descriptorForRow(row) {
+    if (!row) return null;
+    const key = row.dataset?.barKey;
+    if (!key) return null;
+    const descriptor = this._barsByKey.get(key);
+    if (!descriptor) return null;
+    return this._isOwnedNode(descriptor, row) ? descriptor : null;
+  }
+
+  /**
+   * Reconciliation safety check: every bar must occupy its declared position
+   * with its registered, correctly stamped node (or an owned placeholder).
+   * Any anomaly falls back to a controlled full rebuild.
+   */
+  _domMatchesOwnership(bars, nodes) {
+    if (nodes.length !== bars.length) return false;
+    const seen = new Set();
+    for (let index = 0; index < bars.length; index += 1) {
+      const bar = bars[index];
+      const node = nodes[index];
+      if (bar.key !== node?.dataset?.barKey) return false;
+      if (seen.has(bar.key)) return false;
+      seen.add(bar.key);
+      if (!this._isOwnedNode(bar, node, { allowPlaceholder: true })) return false;
+    }
+    return true;
+  }
+
+  _bindRowNode(descriptor, row) {
+    if (!descriptor || !row) return;
+    // Controlled registration: normalise the identity metadata the lookup
+    // relies on. Never called for arbitrary existing DOM nodes.
+    if (row.dataset) {
+      row.dataset.barKey = descriptor.key;
+      // Preserve an explicit placeholder kind: a missing row is owned by the
+      // descriptor but is not a live bar row.
+      if (row.dataset.barKind == null) row.dataset.barKind = descriptor.kind;
+      row.dataset.barGeneration = String(this._barGeneration);
+    }
+    this._rowNodes.set(descriptor.key, row);
+  }
+
+  _missingRowHtml(bar, index) {
+    const entity = bar?.config?.entity;
+    return `<div class="row" data-bar-key="${bar.key}" data-bar-kind="missing" data-row-index="${index}"><span style="color:var(--error-color,red);font-size:12px;">Entity not found: ${escapeHtml(entity)}</span></div>`;
+  }
+
+  _buildBarHtml(bar, index) {
+    const entityCfg = bar.config;
+    const stateObj = bar.requiresState ? getKnownState(this._hass?.states, entityCfg.entity) : null;
+    if (bar.requiresState && !stateObj) return this._missingRowHtml(bar, index);
+    const ecfg = this._resolve(entityCfg);
+    const rowViewModel = this._buildRowViewModel(entityCfg, ecfg, stateObj);
+    const safeMin = rowViewModel.min;
+    const safeMax = rowViewModel.max;
+    const pct = rowViewModel.percent;
+    const color = this._getColor(pct, ecfg, safeMin, safeMax);
+    const display = rowViewModel.primaryPresentation.number;
+    const displayUnit = rowViewModel.primaryPresentation.unit;
+    const targetPct = rowViewModel.targetPercent;
+    const targetDisplay = rowViewModel.targetPresentation?.text ?? null;
+    const peakPct = rowViewModel.peakPercent;
+    const peakDisplay = rowViewModel.peakPresentation?.number ?? null;
+    return this._buildRow(entityCfg, display, displayUnit, pct, color, peakPct, peakDisplay, targetPct, targetDisplay,
+      ecfg.peak_marker.color, ecfg.target_marker.color, safeMin, safeMax, index, bar.key);
+  }
+
+  _createRowElement(html) {
+    const doc = this.ownerDocument ?? this.shadowRoot?.ownerDocument ?? globalThis.document ?? null;
+    if (!doc?.createElement) return null;
+    const template = doc.createElement('template');
+    template.innerHTML = String(html).trim();
+    return template.content?.firstElementChild ?? null;
+  }
+
+  _captureRowFocus() {
+    const active = this.shadowRoot?.activeElement;
+    if (!active) return null;
+    const row = typeof active.closest === 'function' ? active.closest('.row') : null;
+    if (!row?.dataset?.barKey) return null;
+    const descriptor = this._descriptorForRow(row);
+    if (!descriptor) return null;
+    const data = active.dataset ?? {};
+    const equivalent = [
+      ['dataField', 'data-field'], ['dataKind', 'data-kind'],
+      ['dataAction', 'data-action'], ['dataMarkerId', 'data-marker-id'],
+    ].filter(([property]) => data[property] != null)
+      .map(([property, attribute]) => `[${attribute}="${String(data[property])}"]`)
+      .join('');
+    return {
+      key: descriptor.key,
+      isRow: active === row,
+      tag: String(active.tagName ?? '').toLowerCase(),
+      equivalent,
+    };
+  }
+
+  /**
+   * Approved fallback order: equivalent interactive control, then the
+   * replacement row when focusable, then a card-level target. Applied only
+   * when the focused subtree was actually replaced.
+   */
+  _restoreRowFocus(focus, replacedKeys) {
+    if (!focus || !replacedKeys?.has(focus.key)) return;
+    const row = this._rowNodes.get(focus.key) ?? null;
+    if (row) {
+      const equivalent = !focus.isRow && focus.equivalent
+        ? row.querySelector(focus.equivalent) : null;
+      const sameTag = !focus.isRow && focus.tag ? row.querySelector(focus.tag) : null;
+      const target = equivalent ?? sameTag ?? (row.tabIndex >= 0 ? row : null);
+      if (target && typeof target.focus === 'function') {
+        target.focus({ preventScroll: true });
+        if (this.shadowRoot?.activeElement === target) return;
+      }
+    }
+    const fallback = this.shadowRoot?.querySelector?.('ha-card') ?? null;
+    if (fallback && typeof fallback.focus === 'function') fallback.focus({ preventScroll: true });
+  }
+
+  _syncRowPresence(bars, previousHass = null) {
+    const rowsEl = this.shadowRoot.querySelector('.rows');
+    if (!rowsEl) return { replacedKeys: new Set(), focus: null, replaced: false };
+    const focus = this._captureRowFocus();
+    const nodes = [...rowsEl.querySelectorAll('[data-bar-key]')];
+    // Exceptional DOM corruption (foreign, duplicate, stale or keyless nodes)
+    // is not repaired incrementally: a controlled rebuild restores declaration
+    // order and a consistent ownership registry. Normal presence changes never
+    // take this path and keep keyed replacement.
+    if (!this._domMatchesOwnership(bars, nodes)) {
+      this._renderAllBars(rowsEl, bars);
+      return { replacedKeys: new Set(bars.map((bar) => bar.key)), focus, replaced: true, rebuilt: true };
+    }
+    const replacedKeys = new Set();
+    for (let index = 0; index < bars.length; index += 1) {
+      const bar = bars[index];
+      const node = nodes[index];
+      const stateObj = bar.requiresState ? getKnownState(this._hass?.states, bar.config.entity) : null;
+      const kind = bar.requiresState && !stateObj ? 'missing' : 'entity';
+      if (node.dataset?.barKind === kind) {
+        if (stateObj) this._patchRow(node, bar.config, stateObj, previousHass);
+        continue;
+      }
+      const replacement = this._createRowElement(this._buildBarHtml(bar, index));
+      // Harnesses without a document cannot build nodes; the caller falls
+      // back to a full render, which never happens in a browser.
+      if (!replacement) return { replacedKeys, focus, replaced: false };
+      this._detachRowActions(bar.key);
+      node.replaceWith(replacement);
+      this._bindRowNode(bar, replacement);
+      replacedKeys.add(bar.key);
+      if (stateObj) {
+        // Same initialisation contract as a freshly rendered row: build the
+        // markup, then patch values, transitions, Paint and markers.
+        this._patchRow(replacement, bar.config, stateObj, previousHass);
+        this._bindRowActions(bar, replacement);
+      }
+    }
+    if (this._markerHover
+      && (this._markerHover.marker?.isConnected === false || this._markerHover.label?.isConnected === false)) {
+      this._clearMarkerHover();
+    }
+    return { replacedKeys, focus, replaced: true };
+  }
+
+  _renderAllBars(rowsEl, bars) {
+    rowsEl.innerHTML = bars.map((bar, index) => this._buildBarHtml(bar, index)).join('');
+    this._rendered = true;
+    this._clearMarkerHover();
+    this._clearRowActionHandlers();
+    this._rowNodes = new Map();
+    // Register every owned node, including missing placeholders. Registration
+    // is keyed, never positional; after this the strict lookup is the only way
+    // a live row can select a descriptor.
+    rowsEl.querySelectorAll('[data-bar-key]').forEach((row) => {
+      const bar = this._barsByKey.get(row.dataset?.barKey ?? '');
+      if (bar) this._bindRowNode(bar, row);
+    });
+    const builtRows = rowsEl.querySelectorAll(LIVE_BAR_ROW_SELECTOR);
+    builtRows.forEach((row) => {
+      const bar = this._descriptorForRow(row);
+      const stateObj = bar?.requiresState ? getKnownState(this._hass.states, bar.config.entity) : null;
+      if (bar && stateObj) this._patchRow(row, bar.config, stateObj);
+    });
+    return builtRows;
+  }
+
   _buildRowViewModel(entityCfg, ecfg, stateObj) {
     const rowViewModel = buildRowViewModel({
       hass: this._hass,
@@ -3336,7 +3584,7 @@ ${barMarkerStyles}
     return rowViewModel;
   }
 
-  _buildRow(entityCfg, stateDisplay, unit, pct, color, peakPct, peakDisplay, targetPct, targetDisplay, peakColor, targetColor, minValue, maxValue, rowIndex = this._config.entities?.indexOf(entityCfg) ?? -1) {
+  _buildRow(entityCfg, stateDisplay, unit, pct, color, peakPct, peakDisplay, targetPct, targetDisplay, peakColor, targetColor, minValue, maxValue, rowIndex = this._config.entities?.indexOf(entityCfg) ?? -1, barKey = null) {
     const ecfg = this._resolve(entityCfg);
     const stateObj = getKnownState(this._hass?.states, entityCfg.entity);
     const rowViewModel = stateObj
@@ -3427,7 +3675,7 @@ ${barMarkerStyles}
       ? `<div class="icon-wrap"><ha-icon icon="${escapedIcon}"></ha-icon></div>`
       : '';
     return `
-      <div class="row" data-row-index="${rowIndex}" data-entity="${escapedEntityId}" data-base-height="${h}" data-height-explicit="${(rowViewModel?.attributes?.heightExplicit ?? layout.height_explicit) ? 'true' : 'false'}" data-bar-animated="${(rowViewModel?.attributes?.barAnimated ?? bar.animated) ? 'true' : 'false'}" data-marker-label-lane-above="${markerLabelLaneOccupancy.above ? 'true' : 'false'}" data-marker-label-lane-below="${markerLabelLaneOccupancy.below ? 'true' : 'false'}">
+      <div class="row" data-row-index="${rowIndex}" data-bar="true" data-bar-key="${barKey ?? `entity:${rowIndex}`}" data-bar-kind="entity" data-bar-generation="${this._barGeneration}" data-entity="${escapedEntityId}" data-base-height="${h}" data-height-explicit="${(rowViewModel?.attributes?.heightExplicit ?? layout.height_explicit) ? 'true' : 'false'}" data-bar-animated="${(rowViewModel?.attributes?.barAnimated ?? bar.animated) ? 'true' : 'false'}" data-marker-label-lane-above="${markerLabelLaneOccupancy.above ? 'true' : 'false'}" data-marker-label-lane-below="${markerLabelLaneOccupancy.below ? 'true' : 'false'}">
         <div class="row-stack" style="--sbcp-row-height:${h}px;">
           ${aboveLabel}
           ${heroHeader}
@@ -3579,74 +3827,60 @@ ${barMarkerStyles}
 
   _update(previousHass = null) {
     if (!this._hass || !this._config) return;
+    // Descriptors are derived state. Rebuild whenever the normalized config
+    // object changes, including internal callers that assign it directly.
+    if (this._barsConfig !== this._config) this._syncBarDescriptors(this._actionConfig);
     this._historyDiagnostics.clear();
     const rowsEl = this.shadowRoot.querySelector('.rows');
     if (!rowsEl) return;
 
-    const entities = this._config.entities;
-    const presence = entities.map(entityCfg => !!getKnownState(this._hass.states, entityCfg.entity));
-    const presenceChanged = presence.some((present, index) => present !== this._rowPresence[index]);
+    const bars = this._bars ?? [];
+    const presence = bars.map((bar) => (bar.requiresState
+      ? !!getKnownState(this._hass.states, bar.config.entity)
+      : true));
+    const presenceChanged = presence.length !== this._rowPresence.length
+      || presence.some((present, index) => present !== this._rowPresence[index]);
 
-    // First render: build all rows from scratch
-    if (!this._rendered || presenceChanged) {
-      // Reconstruct DOM association only. Configured row ownership and runtime
-      // histories survive primary-entity appearance/disappearance.
+    // First render: build the ordered bar list from descriptors.
+    if (!this._rendered) {
       this._rowGeneration += 1;
       this._rowPresence = presence;
-      let html = '';
-      for (let entityIndex = 0; entityIndex < entities.length; entityIndex++) {
-        const entityCfg = entities[entityIndex];
-        const stateObj = getKnownState(this._hass.states, entityCfg.entity);
-        if (!stateObj) {
-          html += `<div class="row" data-row-index="${entityIndex}"><span style="color:var(--error-color,red);font-size:12px;">Entity not found: ${escapeHtml(entityCfg.entity)}</span></div>`;
-          continue;
-        }
-        const ecfg      = this._resolve(entityCfg);
-        const rowViewModel = this._buildRowViewModel(entityCfg, ecfg, stateObj);
-        const safeMin   = rowViewModel.min;
-        const safeMax   = rowViewModel.max;
-        const pct       = rowViewModel.percent;
-        const color     = this._getColor(pct, ecfg, safeMin, safeMax);
-        const display   = rowViewModel.primaryPresentation.number;
-        const displayUnit = rowViewModel.primaryPresentation.unit;
-        const targetPct = rowViewModel.targetPercent;
-        const targetDisplay = rowViewModel.targetPresentation?.text ?? null;
-        const peakPct = rowViewModel.peakPercent;
-        const peakDisplay = rowViewModel.peakPresentation?.number ?? null;
-        html += this._buildRow(entityCfg, display, displayUnit, pct, color, peakPct, peakDisplay, targetPct, targetDisplay, ecfg.peak_marker.color, ecfg.target_marker.color, safeMin, safeMax, entityIndex);
-      }
-      this._clearMarkerHover();
-      this._clearRowActionHandlers();
-      rowsEl.innerHTML = html;
-      this._rendered = true;
-
-      const builtRows = rowsEl.querySelectorAll('.row[data-entity]');
-      builtRows.forEach((row) => {
-        const entityCfg = entities[Number(row.dataset.rowIndex)];
-        const stateObj = entityCfg ? getKnownState(this._hass.states, entityCfg.entity) : null;
-        if (entityCfg && stateObj) {
-          this._patchRow(row, entityCfg, stateObj);
-        }
-      });
+      const builtRows = this._renderAllBars(rowsEl, bars);
       this._runPostLayoutPasses(builtRows);
-      
-      // Attach the row gesture adapter after rebuilding present rows. Missing
+
+      // Attach the row gesture adapter after building present rows. Missing
       // entity warning rows are deliberately absent from this selector.
       this._attachRowActionHandlers(builtRows);
       this._syncUniversalMessages();
       return;
     }
 
-    // Subsequent renders: patch only what changed, preserving DOM for smooth transitions
-    const rows = rowsEl.querySelectorAll('.row[data-entity]');
-    for (const row of rows) {
-      const entityCfg = entities[Number(row.dataset.rowIndex)];
-      if (!entityCfg) continue;
-      const stateObj = getKnownState(this._hass.states, entityCfg.entity);
-      if (!stateObj) continue;
-      this._patchRow(row, entityCfg, stateObj, previousHass);
+    // Presence changed: replace only the affected placeholders. Unaffected
+    // bars keep their DOM node, bindings, focus, reveal state and hysteresis.
+    if (presenceChanged) {
+      this._rowGeneration += 1;
+      this._rowPresence = presence;
+      const result = this._syncRowPresence(bars, previousHass);
+      const liveRows = result.replaced
+        ? rowsEl.querySelectorAll(LIVE_BAR_ROW_SELECTOR)
+        : this._renderAllBars(rowsEl, bars);
+      this._runPostLayoutPasses(liveRows);
+      this._attachRowActionHandlers(liveRows);
+      // Restore focus only after the replacement is initialised and bound.
+      this._restoreRowFocus(result.focus, result.replacedKeys);
+      this._syncUniversalMessages();
+      return;
     }
-    this._runPostLayoutPasses(rows);
+
+    // Subsequent renders: patch only what changed, preserving DOM for smooth transitions.
+    for (const row of rowsEl.querySelectorAll(LIVE_BAR_ROW_SELECTOR)) {
+      const bar = this._descriptorForRow(row);
+      if (!bar) continue;
+      const stateObj = getKnownState(this._hass.states, bar.config.entity);
+      if (!stateObj) continue;
+      this._patchRow(row, bar.config, stateObj, previousHass);
+    }
+    this._runPostLayoutPasses(rowsEl.querySelectorAll(LIVE_BAR_ROW_SELECTOR));
     this._syncUniversalMessages();
   }
 }
