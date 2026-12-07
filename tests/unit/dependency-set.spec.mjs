@@ -1,0 +1,234 @@
+import { describe, expect, it } from 'vitest';
+import { normalizeCardConfig } from '../../src/config/normalize.js';
+import { buildBarDescriptors } from '../../src/view-model/bar-descriptor.js';
+import { compileBarDependencies, dependenciesChanged } from '../../src/view-model/dependency-set.js';
+import { createCard } from '../support/load-card-class.cjs';
+
+const compile = (raw) => {
+  const config = normalizeCardConfig(raw);
+  return { config, compiled: compileBarDependencies(buildBarDescriptors(config, raw)) };
+};
+
+const state = (value, attributes = {}) => ({ state: String(value), attributes });
+
+describe('compiled dependency set (M3)', () => {
+  it('reproduces the entity watch set without walking configuration', () => {
+    const { compiled } = compile({
+      entities: [{
+        entity: 'sensor.a',
+        attribute: 'value',
+        min: 0,
+        max_entity: 'sensor.max',
+        baseline: { at: { entity: 'sensor.baseline' } },
+        target: { at: { entity: 'sensor.target' } },
+        peak: { window_entity: 'input_select.window' },
+        markers: [{ at: { entity: 'sensor.marker' }, label: { show: true, entity: 'sensor.label' } }],
+      }],
+    });
+    expect([...compiled.stateIds.keys()].sort()).toEqual([
+      'input_select.window',
+      'sensor.a',
+      'sensor.baseline',
+      'sensor.label',
+      'sensor.marker',
+      'sensor.max',
+      'sensor.target',
+    ]);
+    expect(compiled.usesDynamicScale).toBe(true);
+    expect([...compiled.attributeIds.get('sensor.a').keys()]).toEqual(['value']);
+  });
+
+  it('inherits dynamic scale so an entity-only card keeps its previous behaviour', () => {
+    const { compiled } = compile({
+      min_entity: 'sensor.min',
+      max: 100,
+      entities: [{ entity: 'sensor.a' }],
+    });
+    expect(compiled.stateIds.has('sensor.min')).toBe(true);
+    expect(compiled.usesDynamicScale).toBe(true);
+  });
+
+  it('compares state references and ignores unrelated snapshots', () => {
+    const { compiled } = compile({ entities: [{ entity: 'sensor.a' }] });
+    const snapshot = { states: { 'sensor.a': state(10) } };
+    const unrelated = { states: { 'sensor.a': snapshot.states['sensor.a'], 'sensor.other': state(1) } };
+    expect(dependenciesChanged(compiled, snapshot, snapshot)).toBe(false);
+    expect(dependenciesChanged(compiled, snapshot, unrelated)).toBe(false);
+    expect(dependenciesChanged(compiled, snapshot, { states: { 'sensor.a': state(11) } })).toBe(true);
+    expect(dependenciesChanged(compiled, snapshot, { states: {} })).toBe(true);
+  });
+
+  it('captures stack component, capacity, generic marker and unit metadata sources', () => {
+    const { compiled } = compile({
+      stacks: [{
+        mode: 'actual',
+        min_entity: 'sensor.stack_min',
+        max: 100,
+        components: [
+          { name: 'App', value: { entity: { id: 'sensor.app', attribute: 'power' } } },
+          { name: 'Wired', value: { entity: 'sensor.wired' } },
+        ],
+        capacity: {
+          positive: { entity: 'sensor.budget' },
+          negative: { fixed: 0 },
+        },
+        markers: [{ at: { entity: 'sensor.marker' } }],
+      }],
+    });
+    expect(compiled.stateIds.has('sensor.stack_min')).toBe(true);
+    expect(compiled.stateIds.has('sensor.app')).toBe(true);
+    expect(compiled.stateIds.has('sensor.wired')).toBe(true);
+    expect(compiled.stateIds.has('sensor.budget')).toBe(true);
+    expect(compiled.unitIds.has('sensor.app')).toBe(true);
+    expect(compiled.unitIds.has('sensor.wired')).toBe(true);
+    expect(compiled.unitIds.has('sensor.budget')).toBe(true);
+    expect([...compiled.attributeIds.get('sensor.app').keys()].sort())
+      .toEqual(['power', 'unit_of_measurement']);
+    expect(compiled.usesDynamicScale).toBe(true);
+  });
+
+  it('invalidates on a unit-metadata-only change with no configuration edit (Q27)', () => {
+    const { compiled } = compile({
+      stacks: [{ mode: 'actual', components: [{ name: 'App', value: { entity: 'sensor.app' } }] }],
+    });
+    const oldHass = { states: { 'sensor.app': state(10, { unit_of_measurement: 'kWh' }) } };
+    const newHass = { states: { 'sensor.app': state(10, { unit_of_measurement: 'kW' }) } };
+    expect(dependenciesChanged(compiled, oldHass, oldHass)).toBe(false);
+    expect(dependenciesChanged(compiled, oldHass, newHass)).toBe(true);
+  });
+});
+
+describe('Card update gating', () => {
+  const mount = (raw) => {
+    const card = createCard();
+    card.setConfig(raw);
+    card._hass = { states: { 'sensor.a': state(10) } };
+    return card;
+  };
+
+  it('compiles one watch set per configuration generation and drives _shouldUpdate', () => {
+    const card = mount({
+      entities: [{ entity: 'sensor.a' }],
+      stacks: [{ mode: 'actual', components: [{ name: 'App', value: { entity: 'sensor.app' } }] }],
+    });
+    expect(card._dependencySet).toBeTruthy();
+    expect(card._dependencySet.stateIds.has('sensor.app')).toBe(true);
+
+    let configReads = 0;
+    for (const key of ['entities', 'stacks']) {
+      const value = card._config[key];
+      Object.defineProperty(card._config, key, {
+        configurable: true,
+        get() {
+          configReads += 1;
+          return value;
+        },
+      });
+    }
+
+    const snapshot = { states: { 'sensor.a': state(10), 'sensor.app': state(5) } };
+    expect(card._shouldUpdate(snapshot, snapshot)).toBe(false);
+    const unrelated = { states: { ...snapshot.states, 'sensor.other': state(1) } };
+    expect(card._shouldUpdate(snapshot, unrelated)).toBe(false);
+    const relevant = { states: { ...snapshot.states, 'sensor.app': state(6) } };
+    expect(card._shouldUpdate(snapshot, relevant)).toBe(true);
+    expect(configReads).toBe(0);
+  });
+
+  it('replaces the compiled set when the configuration generation changes', () => {
+    const card = mount({ entities: [{ entity: 'sensor.a' }] });
+    const first = card._dependencySet;
+    card.setConfig({ entities: [{ entity: 'sensor.b' }] });
+    expect(card._dependencySet).not.toBe(first);
+    expect(card._dependencySet.stateIds.has('sensor.b')).toBe(true);
+    expect(card._dependencySet.stateIds.has('sensor.a')).toBe(false);
+  });
+
+  it('updates for a unit-metadata-only change without a config edit', () => {
+    const card = mount({
+      stacks: [{ mode: 'actual', components: [{ name: 'App', value: { entity: 'sensor.app' } }] }],
+    });
+    const before = { states: { 'sensor.app': state(5, { unit_of_measurement: 'kWh' }) } };
+    const after = { states: { 'sensor.app': state(5, { unit_of_measurement: 'kW' }) } };
+    expect(card._shouldUpdate(before, after)).toBe(true);
+  });
+
+  it('records Paint preset demand for a stack-only card without rendering stack Paint', () => {
+    const preset = mount({ stacks: [{ mode: 'actual', paint: { preset: 'shared' } }] });
+    expect(preset._configDependencies?.usesPaintPreset).toBe(true);
+    const plain = mount({ stacks: [{ mode: 'actual', paint: { color: '#123456' } }] });
+    expect(plain._configDependencies?.usesPaintPreset).toBe(false);
+  });
+
+  it('registers a dashboard preset consumer for stack-only demand when seasonal discovery is disabled', () => {
+    const connected = (raw) => {
+      const card = createCard();
+      Object.defineProperty(card, 'isConnected', { configurable: true, value: true });
+      card._hass = { connection: {}, states: {} };
+      card.setConfig({ easter_eggs: 'never', ...raw });
+      return card;
+    };
+    const preset = connected({ stacks: [{ mode: 'actual', paint: { preset: 'shared' } }] });
+    expect(preset._paintPresetHandle).toBeTruthy();
+    const plain = connected({ stacks: [{ mode: 'actual', paint: { color: '#123456' } }] });
+    expect(plain._paintPresetHandle).toBeNull();
+  });
+
+  it('does not read configuration through the public hass setter', () => {
+    const card = createCard();
+    card.setConfig({
+      entities: [{ entity: 'sensor.a' }],
+      stacks: [{ mode: 'actual', components: [{ name: 'App', value: { entity: 'sensor.app' } }] }],
+    });
+    const initialStates = { 'sensor.a': state(10), 'sensor.app': state(5) };
+    card._hass = { states: initialStates };
+
+    let configReads = 0;
+    const track = (object) => new Proxy(object, {
+      get(target, property, receiver) {
+        if (typeof property === 'string') configReads += 1;
+        return Reflect.get(target, property, receiver);
+      },
+    });
+    card._config = track(card._config);
+    card._actionConfig = track(card._actionConfig);
+    card._barsConfig = card._config;
+    card._dependencySet = compileBarDependencies(
+      buildBarDescriptors(card._config, card._actionConfig)
+    );
+
+    let updates = 0;
+    card._update = () => { updates += 1; };
+    configReads = 0;
+
+    card.hass = { states: { ...initialStates, 'sensor.unrelated': state(1) } };
+    expect(updates).toBe(0);
+    expect(configReads).toBe(0);
+
+    card.hass = { states: { ...initialStates, 'sensor.a': state(11) } };
+    expect(updates).toBe(1);
+    expect(configReads).toBe(0);
+  });
+
+  it('rebuilds Recorder consumers only when the window-helper selection changes', () => {
+    const card = createCard();
+    card.setConfig({
+      entities: [{
+        entity: 'sensor.a',
+        peak: { enabled: true, window: 'today', window_entity: 'input_select.window' },
+      }],
+    });
+    const helper = (value) => ({ state: value, attributes: {} });
+    card.hass = { states: { 'sensor.a': state(10), 'input_select.window': helper('today') } };
+    const first = card._historyConsumers;
+    expect(first).toHaveLength(1);
+
+    card.hass = { states: { 'sensor.a': state(11), 'input_select.window': helper('today') } };
+    expect(card._historyConsumers).toBe(first);
+
+    card.hass = { states: { 'sensor.a': state(11), 'input_select.window': helper('this_week') } };
+    const second = card._historyConsumers;
+    expect(second).not.toBe(first);
+    expect(JSON.stringify(second[0].spec.window)).not.toBe(JSON.stringify(first[0].spec.window));
+  });
+});

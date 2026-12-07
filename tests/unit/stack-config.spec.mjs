@@ -1,0 +1,482 @@
+import { describe, expect, it } from 'vitest';
+import {
+  STACK_QUANTITIES,
+  normalizeStackSource,
+  stackFiniteNumber,
+} from '../../src/config/stack.js';
+import { normalizeCardConfig } from '../../src/config/normalize.js';
+import { validateNormalizedConfig } from '../../src/config/validate.js';
+import { buildBarDescriptors } from '../../src/view-model/bar-descriptor.js';
+import { getEntityNumericValue } from '../../src/config/resolve.js';
+import { getFiniteNumber } from '../../src/config/values.js';
+import { createCard } from '../support/load-card-class.cjs';
+
+const warnings = (config) => validateNormalizedConfig(config).warnings ?? [];
+const codes = (config) => warnings(config).map((warning) => warning.code);
+
+const stackCard = (stack, extra = {}) => normalizeCardConfig({ stacks: [stack], ...extra });
+
+describe('stack strict numeric parsing (CONTRACT §1.4)', () => {
+  it('accepts finite numbers and numeric strings only', () => {
+    expect(stackFiniteNumber(12)).toBe(12);
+    expect(stackFiniteNumber('12')).toBe(12);
+    expect(stackFiniteNumber(' 12.5 ')).toBe(12.5);
+    expect(stackFiniteNumber('1e3')).toBe(1000);
+    expect(stackFiniteNumber('12 kWh')).toBeNull();
+    expect(stackFiniteNumber('12,5')).toBeNull();
+    expect(stackFiniteNumber('')).toBeNull();
+    expect(stackFiniteNumber(Infinity)).toBeNull();
+    expect(stackFiniteNumber(null)).toBeNull();
+  });
+
+  it('leaves ordinary entity-bar parsing on parseFloat', () => {
+    const hass = { states: { 'sensor.a': { state: '12 kWh', attributes: {} } } };
+    expect(getEntityNumericValue(hass, 'sensor.a')).toBe(12);
+    expect(stackFiniteNumber(hass.states['sensor.a'].state)).toBeNull();
+  });
+
+  it('reuses the shared strict helper', () => {
+    expect(stackFiniteNumber).toBe(getFiniteNumber);
+  });
+});
+
+describe('stack source normalisation (CONTRACT §1.3, §2.1–§2.4)', () => {
+  it('uses entity → fixed → percent precedence without cross-kind values', () => {
+    const source = normalizeStackSource({ entity: 'sensor.a', fixed: 5, percent: 50 });
+    expect(source.kind).toBe('entity');
+    expect(source.entity).toBe('sensor.a');
+    expect(source.ambiguous).toBe(true);
+    expect(source.fixed).toBeNull();
+    expect(source.percent).toBeNull();
+  });
+
+  it('accepts fixed, attribute, percent and bare shorthand forms', () => {
+    expect(normalizeStackSource({ fixed: 12 }).kind).toBe('fixed');
+    expect(normalizeStackSource({ value: '12' }).fixed).toBe(12);
+    expect(normalizeStackSource('sensor.a').kind).toBe('entity');
+    expect(normalizeStackSource('25%').percent).toBe(25);
+    expect(normalizeStackSource({ percent: '25' }).percent).toBe(25);
+    const attribute = normalizeStackSource({ entity: { id: 'sensor.a', attribute: 'max' } });
+    expect(attribute.entity).toBe('sensor.a');
+    expect(attribute.attribute).toBe('max');
+  });
+
+  it('treats a bare decimal numeric string as fixed, not an entity ID', () => {
+    const source = normalizeStackSource('12.5');
+    expect(source.kind).toBe('fixed');
+    expect(source.fixed).toBe(12.5);
+    expect(source.entity).toBeNull();
+  });
+
+  it('decides precedence from authored source keys before validating values', () => {
+    const entityNull = normalizeStackSource({ entity: null, fixed: 12 });
+    expect(entityNull.kind).toBe('entity');
+    expect(entityNull.entity_invalid).toBe(true);
+    expect(entityNull.fixed).toBeNull();
+    const fixedNull = normalizeStackSource({ fixed: null, percent: 25 });
+    expect(fixedNull.kind).toBe('fixed');
+    expect(fixedNull.fixed_invalid).toBe(true);
+    expect(fixedNull.percent).toBeNull();
+  });
+
+  it('stops a failed parse instead of coercing it to zero', () => {
+    const fixed = normalizeStackSource('12 kWh');
+    expect(fixed.kind).toBe('fixed');
+    expect(fixed.fixed).toBeNull();
+    expect(fixed.fixed_invalid).toBe(true);
+    const percent = normalizeStackSource({ percent: '50%' });
+    expect(percent.percent).toBeNull();
+    expect(percent.percent_invalid).toBe(true);
+  });
+
+  it('keeps numeric-looking non-finite strings on the static fixed path', () => {
+    const source = normalizeStackSource('1.0e999');
+    expect(source.kind).toBe('fixed');
+    expect(source.entity).toBeNull();
+    expect(source.fixed).toBeNull();
+    expect(source.fixed_invalid).toBe(true);
+    expect(normalizeStackSource('1.0e999', { capacity: true }).static_fallback).toBe(true);
+    const config = stackCard({ mode: 'actual', capacity: { positive: '1.0e999' } });
+    expect(config.stacks[0].capacity.positive.source.static_fallback).toBe(true);
+    expect(codes(config)).toContain('stacks.capacity.invalid_static');
+  });
+
+  it('treats explicit empty and whitespace-only strings as invalid static values', () => {
+    for (const value of ['', '   ']) {
+      const source = normalizeStackSource(value, { capacity: true });
+      expect(source.configured).toBe(true);
+      expect(source.kind).toBe('fixed');
+      expect(source.fixed_invalid).toBe(true);
+      expect(source.static_fallback).toBe(true);
+    }
+    expect(normalizeStackSource('').fixed_invalid).toBe(true);
+    const config = stackCard({ mode: 'actual', capacity: { positive: '' } });
+    expect(config.stacks[0].capacity.positive.configured).toBe(true);
+    expect(codes(config)).toContain('stacks.capacity.invalid_static');
+  });
+
+  it('keeps negative fixed and percent component literals signed', () => {
+    expect(normalizeStackSource({ fixed: -5 }).fixed).toBe(-5);
+    expect(normalizeStackSource('-25%').percent).toBe(-25);
+  });
+
+  it('rejects the unreleased sibling attribute form', () => {
+    const source = normalizeStackSource({ entity: 'sensor.a', attribute: 'max' });
+    expect(source.entity_invalid).toBe(true);
+    expect(source.entity).toBeNull();
+  });
+
+  it('marks a capacity override static-invalid only for capacity', () => {
+    const component = normalizeStackSource({ percent: -50 });
+    expect(component.static_fallback).toBe(false);
+    const capacity = normalizeStackSource({ percent: -50 }, { capacity: true });
+    expect(capacity.static_fallback).toBe(true);
+    expect(normalizeStackSource({ fixed: 'abc' }, { capacity: true }).static_fallback).toBe(true);
+    expect(normalizeStackSource('sensor.budget', { capacity: true }).static_fallback).toBe(false);
+  });
+});
+
+describe('stack components, Available and display', () => {
+  it('applies Available default side, invalid side and one-per-side cardinality', () => {
+    const config = stackCard({
+      mode: 'actual',
+      components: [
+        { name: 'Available', available: true },
+        { name: 'Other available', available: true },
+        { name: 'Ignored', available: true, side: 'negative' },
+        { name: 'Second negative', available: true, side: 'negative' },
+        { name: 'Bad side', available: true, side: 'up' },
+      ],
+    });
+    const stack = config.stacks[0];
+    expect(stack.components.map((component) => component.name)).toEqual(['Available', 'Ignored']);
+    expect(stack.components.map((component) => component.side)).toEqual(['positive', 'negative']);
+    expect(stack.components_duplicate_available).toEqual([
+      { index: 1, side: 'positive', side_invalid: false },
+      { index: 3, side: 'negative', side_invalid: false },
+      { index: 4, side: 'positive', side_invalid: true },
+    ]);
+    expect(codes(config)).toEqual(expect.arrayContaining([
+      'stacks.component.duplicate_available',
+      'stacks.component.invalid_available_side',
+    ]));
+  });
+
+  it('warns for an invalid Available side that does not collide', () => {
+    const config = stackCard({
+      mode: 'actual',
+      components: [{ name: 'Available', available: true, side: 'up' }],
+    });
+    expect(config.stacks[0].components[0].side).toBe('positive');
+    expect(config.stacks[0].components[0].side_invalid).toBe(true);
+    expect(codes(config)).toContain('stacks.component.invalid_available_side');
+  });
+
+  it('diagnoses a value component without a usable source', () => {
+    const config = stackCard({
+      mode: 'actual',
+      components: [{ name: 'Missing' }, { name: 'Null', value: null }],
+    });
+    expect(config.stacks[0].components.map((component) => component.source.invalid_source))
+      .toEqual([true, true]);
+    expect(codes(config).filter((code) => code === 'stacks.component.invalid_source')).toHaveLength(2);
+  });
+
+  it('ignores side on a non-Available component and value on Available', () => {
+    const config = stackCard({
+      mode: 'actual',
+      components: [
+        { name: 'App', value: { fixed: 5 }, side: 'negative' },
+        { name: 'Available', available: true, value: 12 },
+      ],
+    });
+    const [app, available] = config.stacks[0].components;
+    expect(app.side_not_applicable).toBe(true);
+    expect(app.side).toBeNull();
+    expect(available.available_ignores_value).toBe(true);
+    expect(codes(config)).toEqual(expect.arrayContaining([
+      'stacks.component.side_not_applicable',
+      'stacks.component.available_ignores_value',
+    ]));
+  });
+
+  it('parses all twelve display quantities and falls back to value', () => {
+    for (const quantity of STACK_QUANTITIES) {
+      const config = stackCard({ mode: 'actual', display: { quantity } });
+      expect(config.stacks[0].display).toEqual({ quantity, quantity_invalid: false });
+      expect(codes(config)).not.toContain('stacks.display.invalid_quantity');
+    }
+    const invalid = stackCard({ mode: 'actual', display: { quantity: 'average' } });
+    expect(invalid.stacks[0].display).toEqual({ quantity: 'value', quantity_invalid: true });
+    expect(codes(invalid)).toContain('stacks.display.invalid_quantity');
+  });
+
+  it('requires an explicit valid mode', () => {
+    const missing = stackCard({ components: [] });
+    expect(missing.stacks[0].mode).toBeNull();
+    expect(codes(missing)).toContain('stacks.mode.missing');
+    const invalid = stackCard({ mode: 'relative' });
+    expect(codes(invalid)).toContain('stacks.mode.invalid');
+    const valid = stackCard({ mode: 'proportional' });
+    expect(valid.stacks[0].mode).toBe('proportional');
+  });
+
+  it('replaces the inherited marker list wholly', () => {
+    const inherited = normalizeCardConfig({
+      markers: [{ at: 25, label: { show: true, text: 'Low' } }],
+      stacks: [{ mode: 'actual' }],
+    });
+    expect(inherited.stacks[0].generic_markers).toHaveLength(1);
+    const cleared = normalizeCardConfig({
+      markers: [{ at: 25 }],
+      stacks: [{ mode: 'actual', markers: [] }],
+    });
+    expect(cleared.stacks[0].generic_markers).toHaveLength(0);
+  });
+});
+
+describe('stack capacity overrides', () => {
+  it('normalises independent sides and reports static fallbacks', () => {
+    const config = stackCard({
+      mode: 'actual',
+      capacity: {
+        positive: { percent: -5 },
+        negative: { entity: { id: 'sensor.limit', attribute: 'max' } },
+      },
+    });
+    const capacity = config.stacks[0].capacity;
+    expect(capacity.positive.source.percent).toBe(-5);
+    expect(capacity.positive.source.static_fallback).toBe(true);
+    expect(capacity.negative.source.kind).toBe('entity');
+    expect(capacity.negative.source.entity).toBe('sensor.limit');
+    expect(codes(config)).toContain('stacks.capacity.invalid_static');
+    expect(codes(config)).not.toContain('stacks.capacity.invalid_entity');
+  });
+
+  it('flags a malformed structure and an invalid entity override', () => {
+    const structure = stackCard({ mode: 'actual', capacity: [] });
+    expect(structure.stacks[0].capacity.invalid_structure).toBe(true);
+    expect(codes(structure)).toContain('stacks.capacity.invalid_structure');
+    const entity = stackCard({ mode: 'actual', capacity: { positive: { entity: 'not an id' } } });
+    expect(entity.stacks[0].capacity.positive.source.entity_invalid).toBe(true);
+    expect(entity.stacks[0].capacity.positive.source.static_fallback).toBe(true);
+    expect(codes(entity)).toEqual(expect.arrayContaining([
+      'stacks.capacity.invalid_entity',
+      'stacks.capacity.invalid_static',
+    ]));
+  });
+
+  it('treats an empty capacity side as a silent Scale default', () => {
+    const config = stackCard({
+      mode: 'actual',
+      capacity: { positive: {}, negative: { fixed: 5 } },
+    });
+    const capacity = config.stacks[0].capacity;
+    expect(capacity.positive.configured).toBe(false);
+    expect(capacity.positive.source.kind).toBeNull();
+    expect(capacity.negative.configured).toBe(true);
+    expect(codes(config)).not.toContain('stacks.capacity.invalid_static');
+  });
+});
+
+describe('stack formatting units', () => {
+  it('warns and clears a non-string formatting unit', () => {
+    const config = stackCard({ mode: 'actual', formatting: { unit: 42 } });
+    expect(config.stacks[0].formatting.unit).toBeNull();
+    expect(codes(config)).toContain('stacks.formatting.invalid_unit');
+  });
+
+  it('trims a valid stack unit without affecting entity rows', () => {
+    const config = normalizeCardConfig({
+      entities: [{ entity: 'sensor.a', formatting: { unit: ' W ' } }],
+      stacks: [{ mode: 'actual', formatting: { unit: ' kWh ' } }],
+    });
+    expect(config.stacks[0].formatting.unit).toBe('kWh');
+    expect(config.entities[0].formatting.unit).toBe(' W ');
+  });
+});
+
+describe('stack shape retention (DESIGN §3.3)', () => {
+  it('retains every approved key for the owning stages', () => {
+    const raw = {
+      stacks: [{
+        name: ' System ',
+        icon: 'mdi:memory',
+        mode: 'actual',
+        order: 120,
+        position: 'first',
+        sort: { by: 'value' },
+        paint: { color: '#123456' },
+        target: { at: { fixed: 60 } },
+        peak: { entity: 'sensor.peak' },
+        floor: { entity: 'sensor.floor' },
+        ranges: [{ name: 'band', start: { percent: 10 }, end: { percent: 20 } }],
+        markers: [],
+        display: { quantity: 'magnitude' },
+        tap_action: { action: 'none' },
+        hold_action: { action: 'more-info' },
+        double_tap_action: { action: 'none' },
+      }],
+    };
+    const stack = normalizeCardConfig(raw).stacks[0];
+    expect(stack.name).toBe('System');
+    expect(stack.icon).toBe('mdi:memory');
+    expect(stack.mode).toBe('actual');
+    expect(stack.order).toBe(120);
+    expect(stack.position).toBe('first');
+    expect(stack.sort).toEqual({ by: 'value' });
+    expect(stack.paint).toEqual({ color: '#123456' });
+    expect(stack.target).toEqual({ at: { fixed: 60 } });
+    expect(stack.peak).toEqual({ entity: 'sensor.peak' });
+    expect(stack.floor).toEqual({ entity: 'sensor.floor' });
+    expect(stack.ranges).toEqual([{ name: 'band', start: { percent: 10 }, end: { percent: 20 } }]);
+    expect(stack.ranges_inherited).toBe(false);
+    expect(stack.generic_markers).toHaveLength(0);
+    expect(stack.display.quantity).toBe('magnitude');
+    expect(stack.tap_action).toEqual({ action: 'none' });
+    expect(stack.hold_action).toEqual({ action: 'more-info' });
+    expect(stack.double_tap_action).toEqual({ action: 'none' });
+  });
+
+  it('marks omitted ranges as inherited and retains a legacy scalar target', () => {
+    const stack = normalizeCardConfig({ stacks: [{ mode: 'actual', target: 60 }] }).stacks[0];
+    expect(stack.ranges).toBeNull();
+    expect(stack.ranges_inherited).toBe(true);
+    expect(stack.target).toBe(60);
+  });
+
+  it('does not require a card-scope ranges list', () => {
+    const config = normalizeCardConfig({ stacks: [{ mode: 'actual' }] });
+    expect(config.ranges).toBeNull();
+    expect(validateNormalizedConfig(config).warnings ?? []).toHaveLength(0);
+  });
+
+  it('retains positive-integer position slots for entities, stacks and components', () => {
+    const config = normalizeCardConfig({
+      entities: [{ entity: 'sensor.a', position: 2 }],
+      stacks: [{
+        mode: 'actual',
+        position: 3,
+        components: [{ name: 'App', value: { fixed: 1 }, position: 4 }],
+      }],
+    });
+    expect(config.entities[0].position).toBe(2);
+    expect(config.stacks[0].position).toBe(3);
+    expect(config.stacks[0].components[0].position).toBe(4);
+    expect(codes(config)).not.toContain('position.invalid');
+  });
+
+  it('rejects a non-positive position slot', () => {
+    const config = stackCard({ mode: 'actual', position: 0 });
+    expect(config.stacks[0].position).toBeNull();
+    expect(config.stacks[0].position_invalid).toBe(true);
+    expect(codes(config)).toContain('position.invalid');
+  });
+});
+
+describe('stack bar descriptors and display order', () => {
+  it('builds one stack descriptor with a stable key and no entity requirement', () => {
+    const raw = {
+      stacks: [{
+        name: 'Memory',
+        mode: 'actual',
+        components: [{ name: 'App', value: { entity: 'sensor.app' } }],
+      }],
+    };
+    const config = normalizeCardConfig(raw);
+    const bars = buildBarDescriptors(config, raw);
+    expect(bars).toHaveLength(1);
+    expect(bars[0].kind).toBe('stack');
+    expect(bars[0].key).toBe('stack:0');
+    expect(bars[0].requiresState).toBe(false);
+    expect(bars[0].renderable).toBe(false);
+    expect(bars[0].effectiveOrder).toBe(100);
+  });
+
+  it('orders entities before stacks by default and honours explicit order gaps', () => {
+    const base = normalizeCardConfig({
+      entities: [{ entity: 'sensor.a' }, { entity: 'sensor.b' }],
+      stacks: [{ mode: 'actual' }],
+    });
+    expect(buildBarDescriptors(base, {}).map((bar) => bar.key))
+      .toEqual(['entity:0', 'entity:1', 'stack:0']);
+
+    const interleaved = normalizeCardConfig({
+      entities: [{ entity: 'sensor.a' }, { entity: 'sensor.b' }],
+      stacks: [{ mode: 'actual', order: 150 }],
+    });
+    expect(buildBarDescriptors(interleaved, {}).map((bar) => bar.key))
+      .toEqual(['entity:0', 'stack:0', 'entity:1']);
+  });
+
+  it('keeps keys independent of visual position', () => {
+    const config = normalizeCardConfig({
+      entities: [{ entity: 'sensor.a' }],
+      stacks: [{ mode: 'actual', order: 50 }],
+    });
+    const bars = buildBarDescriptors(config, {});
+    expect(bars.map((bar) => bar.key)).toEqual(['stack:0', 'entity:0']);
+    expect(bars.map((bar) => bar.declarationIndex)).toEqual([0, 0]);
+  });
+
+  it('derives implicit stack order from the original declaration index', () => {
+    const config = normalizeCardConfig({
+      entities: [{ entity: 'sensor.a' }, { entity: 'sensor.b' }],
+      stacks: [null, { mode: 'actual' }],
+    });
+    const bars = buildBarDescriptors(config, {});
+    expect(bars.map((bar) => bar.key)).toEqual(['entity:0', 'entity:1', 'stack:1']);
+    expect(bars.find((bar) => bar.kind === 'stack').effectiveOrder).toBe(400);
+  });
+
+  it('warns for invalid and duplicate order values', () => {
+    const config = normalizeCardConfig({
+      entities: [{ entity: 'sensor.a', order: 100 }, { entity: 'sensor.b', order: 'x' }],
+      stacks: [{ mode: 'actual', order: 100 }],
+    });
+    const found = codes(config);
+    expect(found).toContain('order.invalid');
+    expect(found).toContain('order.duplicate');
+  });
+});
+
+describe('configuration outcome matrix (DESIGN §3.2)', () => {
+  it('throws only when no collection or legacy entity is present', () => {
+    const card = createCard();
+    expect(() => card.setConfig({})).toThrow();
+    expect(() => card.setConfig({ entities: null })).toThrow();
+    expect(() => card.setConfig({ entities: [] })).not.toThrow();
+    expect(() => card.setConfig({ stacks: [] })).not.toThrow();
+    expect(() => card.setConfig({ stacks: [{ mode: 'actual' }] })).not.toThrow();
+    expect(() => card.setConfig({ entities: [], stacks: [{ mode: 'actual' }] })).not.toThrow();
+    // A malformed stacks list is a present collection: diagnose, do not throw.
+    expect(() => card.setConfig({ stacks: false })).not.toThrow();
+    expect(() => card.setConfig({ stacks: null })).not.toThrow();
+  });
+
+  it('keeps empty collections silent', () => {
+    const config = normalizeCardConfig({ entities: [], stacks: [] });
+    expect(config.entities).toHaveLength(0);
+    expect(config.stacks).toHaveLength(0);
+    expect(warnings(config)).toHaveLength(0);
+    expect(buildBarDescriptors(config, {})).toHaveLength(0);
+  });
+
+  it('diagnoses a malformed stacks collection and non-object entries only', () => {
+    const malformed = normalizeCardConfig({ entities: [], stacks: {} });
+    expect(malformed.stacks).toHaveLength(0);
+    expect(codes(malformed)).toContain('stacks.invalid_structure');
+
+    for (const value of [false, null]) {
+      const config = normalizeCardConfig({ entities: [], stacks: value });
+      expect(config.stacks).toHaveLength(0);
+      expect(codes(config)).toContain('stacks.invalid_structure');
+    }
+
+    const entries = normalizeCardConfig({ entities: [], stacks: [null, { mode: 'actual' }] });
+    expect(entries.stacks).toHaveLength(1);
+    expect(entries.stacks[0].stack_index).toBe(1);
+    expect(codes(entries)).toContain('stacks.invalid_item');
+    expect(buildBarDescriptors(entries, {}).map((bar) => bar.key)).toEqual(['stack:1']);
+  });
+});

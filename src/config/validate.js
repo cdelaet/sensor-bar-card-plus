@@ -381,6 +381,160 @@ function validateSeasonalSettings(diagnostics, config) {
   }
 }
 
+function validateStackComponent(diagnostics, component, path) {
+  if (component.available_invalid) {
+    addWarning(diagnostics, 'stacks.component.invalid_available',
+      '`available` must be a boolean; the component is treated as a normal value component.', path);
+  }
+  if (component.available_ignores_value) {
+    addWarning(diagnostics, 'stacks.component.available_ignores_value',
+      'A computed Available component ignores its `value` source.', path);
+  }
+  if (component.side_invalid) {
+    addWarning(diagnostics, 'stacks.component.invalid_available_side',
+      'Available side must be `positive` or `negative`; the positive side is used.', path);
+  }
+  if (component.available_position_ignored) {
+    addWarning(diagnostics, 'stacks.component.available_position_ignored',
+      'Available is always placed at the outer end of its side; `position` is ignored.', path);
+  }
+  if (component.side_not_applicable) {
+    addWarning(diagnostics, 'stacks.component.side_not_applicable',
+      '`side` applies only to Available components; the configured side is ignored.', path);
+  }
+  if (component.position_invalid) {
+    addWarning(diagnostics, 'position.invalid',
+      'Component position must be `first` or `last`; the position is ignored.', `${path}.position`);
+  }
+  const source = component.source;
+  if (!source || component.available) return;
+  if (source.invalid_source) {
+    addWarning(diagnostics, 'stacks.component.invalid_source',
+      'A component needs one value source: `fixed`, `entity` or `percent`.', `${path}.value`);
+  }
+  if (source.ambiguous) {
+    addWarning(diagnostics, 'stacks.component.ambiguous_source',
+      'More than one value source is configured; `entity` takes precedence over `fixed` and `percent`.', `${path}.value`);
+  }
+  if (source.entity_invalid) {
+    addWarning(diagnostics, 'stacks.component.invalid_entity',
+      'Entity source must be an entity ID or `{ id, attribute }`; sibling `attribute` is not supported.',
+      `${path}.value`);
+  }
+  if (source.fixed_invalid) {
+    addWarning(diagnostics, 'stacks.component.invalid_fixed',
+      'Fixed component value must be a finite number; the component stays unknown until corrected.',
+      `${path}.value`);
+  }
+  if (source.percent_invalid) {
+    addWarning(diagnostics, 'stacks.component.invalid_percent',
+      'Component percent must be a finite number; the component stays unknown until corrected.',
+      `${path}.value`);
+  }
+}
+
+function validateStackConfig(diagnostics, stack, path, config) {
+  if (stack.mode_missing) {
+    addWarning(diagnostics, 'stacks.mode.missing',
+      'A stack requires an explicit `mode`: `actual` or `proportional`.', `${path}.mode`);
+  } else if (stack.mode_invalid) {
+    addWarning(diagnostics, 'stacks.mode.invalid',
+      'Stack mode must be `actual` or `proportional`; no stack quantities are produced for this bar.',
+      `${path}.mode`);
+  }
+  if (stack.display?.quantity_invalid) {
+    addWarning(diagnostics, 'stacks.display.invalid_quantity',
+      'Unknown `display.quantity`; `value` is used.', `${path}.display.quantity`);
+  }
+  if (stack.formatting_unit_invalid) {
+    addWarning(diagnostics, 'stacks.formatting.invalid_unit',
+      'Stack unit must be a string; no unit is used until corrected.', `${path}.formatting.unit`);
+  }
+  if (stack.order_invalid) {
+    addWarning(diagnostics, 'order.invalid',
+      '`order` must be a positive integer; the implicit order is used.', `${path}.order`);
+  }
+  if (stack.position_invalid) {
+    addWarning(diagnostics, 'position.invalid',
+      '`position` must be `first` or `last`; the position is ignored.', `${path}.position`);
+  }
+  if (stack.components_invalid_list) {
+    addWarning(diagnostics, 'stacks.component.invalid_list',
+      '`components` must be a list; no components were loaded.', `${path}.components`);
+  }
+  for (const index of stack.components_invalid_items ?? []) {
+    addWarning(diagnostics, 'stacks.component.invalid_item',
+      'A component must be an object; this entry is ignored.', `${path}.components[${index}]`);
+  }
+  for (const duplicate of stack.components_duplicate_available ?? []) {
+    addWarning(diagnostics, 'stacks.component.duplicate_available',
+      `Only one Available component is allowed per side; this ${duplicate.side} entry is ignored.`,
+      `${path}.components[${duplicate.index}]`);
+    if (duplicate.side_invalid) {
+      addWarning(diagnostics, 'stacks.component.invalid_available_side',
+        'Available side must be `positive` or `negative`; the positive side is used.',
+        `${path}.components[${duplicate.index}]`);
+    }
+  }
+  for (const component of stack.components ?? []) {
+    validateStackComponent(diagnostics, component, `${path}.components[${component.index}]`);
+  }
+  const capacity = stack.capacity;
+  if (capacity?.invalid_structure) {
+    addWarning(diagnostics, 'stacks.capacity.invalid_structure',
+      '`capacity` must be an object; both sides use the Scale-derived capacity.', `${path}.capacity`);
+  }
+  for (const side of ['positive', 'negative']) {
+    const entry = capacity?.[side];
+    if (!entry?.configured) continue;
+    const source = entry.source;
+    const sidePath = `${path}.capacity.${side}`;
+    if (source.ambiguous) {
+      addWarning(diagnostics, 'stacks.capacity.ambiguous_source',
+        'More than one capacity source is configured; `entity` takes precedence over `fixed` and `percent`.',
+        sidePath);
+    }
+    if (source.entity_invalid) {
+      addWarning(diagnostics, 'stacks.capacity.invalid_entity',
+        'Capacity entity source must be an entity ID or `{ id, attribute }`; the Scale-derived capacity is used.',
+        sidePath);
+    }
+    if (source.invalid_source || source.static_fallback) {
+      addWarning(diagnostics, 'stacks.capacity.invalid_static',
+        'Capacity override is invalid; the Scale-derived capacity is used for this side.', sidePath);
+    }
+  }
+  if (stack.ranges_invalid) {
+    addWarning(diagnostics, 'stacks.ranges.invalid_structure',
+      '`ranges` must be a list; no ranges were loaded.', `${path}.ranges`);
+  }
+  if (stack.markers_inherited) {
+    const inheritedOverflow = (stack.generic_markers ?? []).filter((marker) =>
+      marker.valid && !marker.accepted && config.generic_markers?.[marker.index]?.accepted === true
+    );
+    if (inheritedOverflow.length) {
+      validateGenericMarkers(diagnostics, inheritedOverflow, false, `${path}.markers`);
+    }
+  } else {
+    validateGenericMarkers(diagnostics, stack.generic_markers, stack.generic_markers_invalid,
+      `${path}.markers`);
+  }
+}
+
+function validateOrderUniqueness(diagnostics, entries) {
+  const seen = new Map();
+  for (const entry of entries) {
+    if (entry.invalid || !Number.isFinite(entry.order)) continue;
+    if (seen.has(entry.order)) {
+      addWarning(diagnostics, 'order.duplicate',
+        `Order ${entry.order} is also used by ${seen.get(entry.order)}; the tie is resolved deterministically by collection and declaration order.`,
+        `${entry.path}.order`);
+    } else {
+      seen.set(entry.order, entry.path);
+    }
+  }
+}
+
 export function validateNormalizedConfig(config) {
   const diagnostics = {
     warnings: [],
@@ -419,6 +573,14 @@ export function validateNormalizedConfig(config) {
     }
 
     validateConfigScope(diagnostics, entityConfig, path, entityId, config);
+    if (entityConfig.order_invalid) {
+      addWarning(diagnostics, 'order.invalid',
+        '`order` must be a positive integer; the implicit order is used.', `${path}.order`, entityId);
+    }
+    if (entityConfig.position_invalid) {
+      addWarning(diagnostics, 'position.invalid',
+        '`position` must be `first` or `last`; the position is ignored.', `${path}.position`, entityId);
+    }
     if (Object.prototype.hasOwnProperty.call(entityConfig, 'markers')) {
       validateGenericMarkers(
         diagnostics,
@@ -436,6 +598,32 @@ export function validateNormalizedConfig(config) {
       }
     }
   }
+
+  if (config.stacks_invalid === true) {
+    addWarning(diagnostics, 'stacks.invalid_structure',
+      'Stacks must be a list; no stack bars were loaded.', 'stacks');
+  }
+  for (const index of config.stacks_invalid_items ?? []) {
+    addWarning(diagnostics, 'stacks.invalid_item',
+      'A stack must be an object; this entry is ignored.', `stacks[${index}]`);
+  }
+  const stacks = Array.isArray(config.stacks) ? config.stacks : [];
+  for (const stack of stacks) {
+    validateStackConfig(diagnostics, stack, `stacks[${stack.stack_index}]`, config);
+  }
+
+  validateOrderUniqueness(diagnostics, [
+    ...entities.map((entityConfig, index) => ({
+      order: entityConfig.order,
+      invalid: entityConfig.order_invalid === true,
+      path: `entities[${index}]`,
+    })),
+    ...stacks.map((stack) => ({
+      order: stack.order,
+      invalid: stack.order_invalid === true,
+      path: `stacks[${stack.stack_index}]`,
+    })),
+  ]);
 
   return diagnostics;
 }

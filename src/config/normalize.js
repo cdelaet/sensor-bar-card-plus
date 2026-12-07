@@ -3,6 +3,14 @@ import { getOverlayPaintDefaults } from './paint-defaults.js';
 import { canonicalizeHistoricalWindow, parseHistoricalWindow, isEligibleHistoricalWindow } from '../history/time-window.js';
 import { isSafeCssColorValue } from '../utils/css-values.js';
 import { normalizeSeasonalMode } from '../seasonal/modes.js';
+import { getFiniteNumber, looksLikeEntityId, parsePercentLiteral } from './values.js';
+import {
+  normalizeOrderValue,
+  normalizePositionValue,
+  normalizeStackShape,
+} from './stack.js';
+
+export { getFiniteNumber, looksLikeEntityId, parsePercentLiteral } from './values.js';
 
 export const UNSUPPORTED_EXTREMA_ALIASES = Symbol.for('sensor-bar-card-plus.unsupported-extrema-aliases');
 export const INVALID_PAINT_OPACITY = Symbol.for('sensor-bar-card-plus.invalid-paint-opacity');
@@ -54,31 +62,6 @@ export function normalizeResolvableValue(value, entityValue, percentValue = null
   if (normalizedAttribute !== null) normalized.attribute = normalizedAttribute;
   if (hasInvalidAttribute(attribute)) normalized.attribute_invalid = true;
   return normalized;
-}
-
-export function looksLikeEntityId(value) {
-  return typeof value === 'string' && /^[a-z0-9_]+\.[a-z0-9_]+$/i.test(value.trim());
-}
-
-export function parsePercentLiteral(value) {
-  if (typeof value !== 'string') return null;
-  const match = value.match(/^\s*([+-]?(?:\d+(?:\.\d+)?|\.\d+))\s*%\s*$/);
-  if (!match) return null;
-  const percent = parseFloat(match[1]);
-  return Number.isFinite(percent) ? percent : null;
-}
-
-export function getFiniteNumber(value) {
-  if (typeof value === 'number') {
-    return Number.isFinite(value) ? value : null;
-  }
-  if (typeof value === 'string') {
-    const trimmed = value.trim();
-    if (!trimmed) return null;
-    const num = Number(trimmed);
-    return Number.isFinite(num) ? num : null;
-  }
-  return null;
 }
 
 export function normalizeStructuredResolvableValue(input, inheritedResolvable = null, defaultValue = null, options = {}) {
@@ -1321,6 +1304,14 @@ export function normalizeEntityConfig(entityConfig, cardConfig) {
     && (typeof rawEntity !== 'string' || !looksLikeEntityId(rawEntity))) {
     normalizedEntity.entity_invalid = true;
   }
+  const order = normalizeOrderValue(entityConfig.order);
+  const position = normalizePositionValue(entityConfig.position);
+  normalizedEntity.order = order.order;
+  if (order.invalid) normalizedEntity.order_invalid = true;
+  else delete normalizedEntity.order_invalid;
+  normalizedEntity.position = position.position;
+  if (position.invalid) normalizedEntity.position_invalid = true;
+  else delete normalizedEntity.position_invalid;
   recordUnsupportedExtremaAliases(normalizedEntity, entityConfig);
 
   if (entityConfig.attribute !== undefined) {
@@ -1384,6 +1375,55 @@ export function normalizeEntityConfig(entityConfig, cardConfig) {
   normalizedEntity.peak_color = normalizedEntity.peak_marker.color;
 
   return normalizedEntity;
+}
+
+export function normalizeStackConfig(stackConfig, cardConfig, index) {
+  const normalized = {
+    ...normalizeStackShape(stackConfig),
+    _normalized: true,
+    stack_index: index,
+  };
+  normalized.scale = normalizeScaleConfig(stackConfig, cardConfig);
+  normalized.formatting = normalizeFormattingConfig(stackConfig, cardConfig);
+  // Stack units are trimmed and compared exactly (CONTRACT §8). A non-string
+  // effective unit is invalid and behaves as "no unit"; entity rows keep their
+  // released formatting behaviour.
+  const rawUnit = normalized.formatting.unit;
+  normalized.formatting_unit_invalid = rawUnit !== null && rawUnit !== undefined
+    && typeof rawUnit !== 'string';
+  normalized.formatting.unit = typeof rawUnit === 'string' ? (rawUnit.trim() || null) : null;
+  normalized.min = normalized.scale.min.fixed;
+  normalized.max = normalized.scale.max.fixed;
+  normalized.decimal = normalized.formatting.decimal;
+  normalized.unit = normalized.formatting.unit;
+
+  // Generic markers follow the existing whole-list replacement rule: an own
+  // list replaces the inherited card list, including an explicit empty list.
+  // Target/Peak/Floor marker config is owned by their later stages.
+  const normalizedMarkers = stackConfig.markers === undefined
+    ? {
+      markers: (cardConfig?.generic_markers ?? []).map((marker) => ({ ...marker })),
+      invalidList: cardConfig?.generic_markers_invalid === true,
+    }
+    : normalizeGenericMarkerList(stackConfig.markers, normalized);
+  normalized.generic_markers = normalizedMarkers.markers;
+  normalized.generic_markers_invalid = normalizedMarkers.invalidList;
+  normalized.markers_inherited = stackConfig.markers === undefined;
+
+  // Ranges are retained for the ranges branch, which owns the endpoint model.
+  // A bar list replaces the card list; `null` means "inherit".
+  if (stackConfig.ranges === undefined) {
+    normalized.ranges = null;
+    normalized.ranges_inherited = true;
+  } else if (Array.isArray(stackConfig.ranges)) {
+    normalized.ranges = stackConfig.ranges.slice();
+    normalized.ranges_inherited = false;
+  } else {
+    normalized.ranges = null;
+    normalized.ranges_inherited = false;
+    normalized.ranges_invalid = true;
+  }
+  return normalized;
 }
 
 export function normalizeCardConfig(rawConfig) {
@@ -1489,6 +1529,32 @@ export function normalizeCardConfig(rawConfig) {
   normalizedCard.entities = baseConfig.entities.map((entityCfg) =>
     normalizeEntityConfig(entityCfg, normalizedCard)
   );
+
+  const stacksInput = rawConfig?.stacks;
+  normalizedCard.stacks_invalid = stacksInput !== undefined && !Array.isArray(stacksInput);
+  normalizedCard.stacks_invalid_items = [];
+  normalizedCard.stacks = [];
+  if (Array.isArray(stacksInput)) {
+    stacksInput.forEach((rawStack, index) => {
+      if (!rawStack || typeof rawStack !== 'object' || Array.isArray(rawStack)) {
+        normalizedCard.stacks_invalid_items.push(index);
+        return;
+      }
+      normalizedCard.stacks.push(normalizeStackConfig(rawStack, normalizedCard, index));
+    });
+  }
+
+  // Card-scope ranges are retained for the ranges branch. The endpoint model,
+  // suppression rules and geometry are owned there.
+  if (rawConfig?.ranges === undefined) {
+    normalizedCard.ranges = null;
+  } else if (Array.isArray(rawConfig.ranges)) {
+    normalizedCard.ranges = rawConfig.ranges.slice();
+    normalizedCard.ranges_invalid = false;
+  } else {
+    normalizedCard.ranges = null;
+    normalizedCard.ranges_invalid = true;
+  }
 
   return normalizedCard;
 }

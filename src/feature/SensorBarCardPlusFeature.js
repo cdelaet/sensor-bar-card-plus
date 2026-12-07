@@ -26,6 +26,24 @@ export function supportsSensorBarFeature(_hass, context) {
     || typeof context?.area_id === 'string' && context.area_id.trim().length > 0;
 }
 
+// v1.12 defers stacks and the Legend to v1.13 for the Feature and treats ranges
+// as conditional (DESIGN-v1.12 §11, D21). Unknown capability keys are diagnosed
+// instead of being silently normalised away.
+const UNSUPPORTED_FEATURE_CAPABILITIES = [
+  ['stacks', 'Stacks are not supported by the Tile feature; use the card.'],
+  ['legend', 'The Legend is not supported by the Tile feature; use the card.'],
+  ['ranges', 'Ranges are not supported by the Tile feature yet; use the card.'],
+];
+
+export function addUnsupportedFeatureDiagnostics(diagnostics, config) {
+  const warnings = [...(diagnostics?.warnings ?? [])];
+  for (const [key, message] of UNSUPPORTED_FEATURE_CAPABILITIES) {
+    if (config?.[key] === undefined) continue;
+    warnings.push({ code: `feature.unsupported.${key}`, message, path: key, entity: null });
+  }
+  return { ...diagnostics, warnings };
+}
+
 export class SensorBarCardPlusFeature extends HTMLElement {
   constructor() {
     super();
@@ -137,13 +155,24 @@ export class SensorBarCardPlusFeature extends HTMLElement {
       this._previousRow = null;
       this._structureKey = null;
       // Keep inheritance transient: never write context.entity_id into raw config.
+      // Unsupported v1.12 capabilities are diagnosed by
+      // `addUnsupportedFeatureDiagnostics` and are not normalised as card data.
+      const {
+        stacks: _unsupportedStacks,
+        legend: _unsupportedLegend,
+        ranges: _unsupportedRanges,
+        ...featureConfig
+      } = this._config ?? {};
       this._normalized = this._config ? normalizeCardConfig({
-        ...this._config,
+        ...featureConfig,
         type: 'custom:sensor-bar-card-plus',
         entity: undefined,
         entities: entity ? [{ entity, ...(this._config.attribute !== undefined ? { attribute: this._config.attribute } : {}) }] : [],
       }) : null;
-      this._baseDiagnostics = validateNormalizedConfig(this._normalized);
+      this._baseDiagnostics = addUnsupportedFeatureDiagnostics(
+        validateNormalizedConfig(this._normalized),
+        this._config
+      );
       this._diagnostics = this._baseDiagnostics;
       this._historicalRuntime.setConsumers(historicalMarkerConsumers(this._normalized?.entities ?? [], this._hass), () => this._requestUpdate());
     }

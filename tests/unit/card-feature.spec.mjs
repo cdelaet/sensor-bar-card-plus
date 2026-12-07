@@ -424,6 +424,24 @@ describe('independent input reconciliation', () => {
       expect(() => element.setConfig(config)).toThrow();
     }
   });
+  it('diagnoses unsupported stack, legend and range capabilities instead of ignoring them', async () => {
+    const element = feature({
+      entity,
+      stacks: [{ mode: 'actual' }],
+      legend: { mode: 'compact' },
+      ranges: [{ start: 10, end: 20 }],
+    });
+    await update(element, 42);
+    const codes = element._diagnostics.warnings.map((warning) => warning.code);
+    expect(codes).toEqual(expect.arrayContaining([
+      'feature.unsupported.stacks',
+      'feature.unsupported.legend',
+      'feature.unsupported.ranges',
+    ]));
+    // Unsupported capability keys are not normalised into the Feature's card model.
+    expect(element._normalized.stacks).toHaveLength(0);
+    expect(element._normalized.ranges).toBeNull();
+  });
   it('reuses normalized canonical and legacy config without mutating the input', async () => {
     const raw = {
       scale: { min: { fixed: -20 }, max: { fixed: 20 } },

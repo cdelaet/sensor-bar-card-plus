@@ -1,5 +1,5 @@
-import { getTargetSourceEntities } from '../config/directional-targets.js';
 import { buildBarDescriptors, LIVE_BAR_ROW_SELECTOR } from '../view-model/bar-descriptor.js';
+import { compileBarDependencies, dependenciesChanged, configUsesPaintPreset, compileHistoryDependencies } from '../view-model/dependency-set.js';
 import { createConfigEditor } from '../editor-loader.js';
 import { barTrackStyles, barMarkerStyles, getBarAnimationStyles } from '../render/bar-styles.js';
 import { initializeUniversalMessageArea, renderUniversalMessageArea, syncUniversalMessageArea, universalMessageStyles } from '../render/universal-messages.js';
@@ -56,7 +56,7 @@ import { HistoricalHostRuntime } from '../history/host-runtime.js';
 import { historicalMarkerConsumers, historicalMarkerResults } from '../history/marker-consumers.js';
 import { releasePaintPresetConsumer, syncPaintPresetConsumer } from '../dashboard/paint-preset-consumer.js';
 import { authoredPaintProperties, resolveScopedPaintPreset } from '../view-model/paint-preset-resolver.js';
-import { resolveDestinationPaint, scopeUsesPaintPreset } from '../view-model/paint-destinations.js';
+import { resolveDestinationPaint } from '../view-model/paint-destinations.js';
 import { resolveBaselinePaints } from '../view-model/baseline-paint-resolver.js';
 import { resolveTargetAbovePaint, resolveTargetBelowPaint } from '../view-model/target-above-paint-resolver.js';
 import * as barRenderModel from '../view-model/bar-render-model.js';
@@ -295,8 +295,12 @@ export class SensorBarCard extends HTMLElement {
   }
 
   setConfig(config) {
-    if (!config.entities && !config.entity) {
-      throw new Error('You must define entities or entity');
+    // A present but malformed `stacks` key is a collection: it is diagnosed by
+    // normalization, not treated as "no collection defined".
+    const hasStacksCollection = config != null
+      && Object.prototype.hasOwnProperty.call(config, 'stacks');
+    if (!config?.entities && !config?.entity && !hasStacksCollection) {
+      throw new Error('You must define entities, entity or stacks');
     }
     this._rendered = false; // force full rebuild on config change
     this._clearRowActionHandlers();
@@ -307,7 +311,7 @@ export class SensorBarCard extends HTMLElement {
     this._syncBarDescriptors(config);
     this._rowScales = new WeakMap();
     this._reconcileRowHistory(previousConfig?.entities ?? []);
-    this._historicalRuntime.setConsumers(historicalMarkerConsumers(this._config.entities, this._hass), this._historicalUpdate);
+    this._historicalRuntime.setConsumers(historicalMarkerConsumers(this._historyRows ?? [], this._hass), this._historicalUpdate);
     this._targetDiagnostics = new Map();
     this._historyDiagnostics.clear();
     this._baseDiagnostics = validateNormalizedConfig(this._config);
@@ -570,20 +574,41 @@ export class SensorBarCard extends HTMLElement {
     const oldHass = this._hass;
     this._hass = hass;
     this._syncPaintPresetRegistry();
-    const rows = this._config?.entities ?? [];
-    const hasWindowHelper = rows.some(row => row.peak_marker?.window_entity || row.floor_marker?.window_entity);
-    this._historicalRuntime.setHass(hass, hasWindowHelper ? historicalMarkerConsumers(rows, hass) : null, this._historicalUpdate);
-    if (!this._config.entities) return;
-    
+    this._syncHistoryRuntime(hass);
+    if (!this._hasEntityCollection) return;
+
     if (!oldHass) {
       this._update();
       this._syncSeasonal();
       return;
     }
-    
+
     if (this._shouldUpdate(oldHass, hass)) {
       this._update(oldHass);
     }
+  }
+
+  /**
+   * Recorder consumers depend on configuration (shown Peak/Floor markers) and
+   * on the selected `window_entity` value. Rebuild the consumer map only when
+   * that selection changes; every other snapshot just updates the runtime.
+   */
+  _syncHistoryRuntime(hass) {
+    const rows = this._historyRows ?? [];
+    const helperIds = this._historyHelperIds ?? [];
+    if (!helperIds.length) {
+      this._historicalRuntime.setHass(hass, null, this._historicalUpdate);
+      return;
+    }
+    const signature = JSON.stringify(helperIds
+      .map((entityId) => [entityId, hass?.states?.[entityId]?.state ?? '']));
+    if (signature === this._historySignature) {
+      this._historicalRuntime.setHass(hass, null, this._historicalUpdate);
+      return;
+    }
+    this._historySignature = signature;
+    this._historyConsumers = historicalMarkerConsumers(rows, hass);
+    this._historicalRuntime.setHass(hass, this._historyConsumers, this._historicalUpdate);
   }
 
   // Merge global config with per-entity overrides
@@ -718,11 +743,10 @@ export class SensorBarCard extends HTMLElement {
   }
 
   _syncPaintPresetRegistry() {
-    const actionEntities = Array.isArray(this._actionConfig?.entities) ? this._actionConfig.entities : [];
-    const usesPreset = scopeUsesPaintPreset(this._actionConfig)
-      || actionEntities.some(scopeUsesPaintPreset);
-    const ownsPresetLibrary = Object.hasOwn(this._actionConfig ?? {}, 'preset_library');
-    const needsSeasonalSettings = this._seasonalNeedsDashboardRegistry();
+    const dependencies = this._configDependencies;
+    const usesPreset = dependencies?.usesPaintPreset === true;
+    const ownsPresetLibrary = dependencies?.ownsPresetLibrary === true;
+    const needsSeasonalSettings = dependencies?.needsSeasonalSettings === true;
     if (!this.isConnected || !this._hass?.connection || !(usesPreset || ownsPresetLibrary || needsSeasonalSettings)) {
       if (this._paintPresetHandle) {
         releasePaintPresetConsumer(this);
@@ -836,35 +860,18 @@ export class SensorBarCard extends HTMLElement {
   }
 
   _shouldUpdate(oldHass, newHass) {
-    if (!this._config || !this._config.entities) return true;
+    if (!this._config) return true;
 
     if (oldHass?.locale?.number_format !== newHass?.locale?.number_format
       || oldHass?.locale?.language !== newHass?.locale?.language) return true;
-    
-    for (const entityCfg of this._config.entities) {
-      const ecfg = this._resolve(entityCfg);
-      const entitiesToWatch = [
-        entityCfg.entity,
-        ecfg.scale?.min?.entity,
-        ecfg.scale?.max?.entity,
-        ecfg.baseline?.at?.entity,
-        ...getTargetSourceEntities(ecfg),
-        ecfg.peak_marker?.window_entity,
-        ecfg.floor_marker?.window_entity,
-        ...(ecfg.generic_markers ?? [])
-          .filter((marker) => marker.accepted)
-          .flatMap((marker) => [marker.source?.entity, marker.label?.entity])
-      ].filter(Boolean);
-      
-      for (const ent of entitiesToWatch) {
-        const oldState = getKnownState(oldHass?.states, ent);
-        const newState = getKnownState(newHass?.states, ent);
-        if (oldState !== newState) {
-          return true;
-        }
-      }
+
+    // Descriptors are derived state (internal callers may assign `_config`
+    // directly); refresh only when the generation changed.
+    if (this._barsConfig !== this._config || !this._dependencySet) {
+      this._syncBarDescriptors(this._actionConfig);
     }
-    return false;
+    // Compiled once per configuration generation; no configuration walk here.
+    return dependenciesChanged(this._dependencySet, oldHass, newHass);
   }
 
   _setStyleIfChanged(el, prop, value) {
@@ -3342,7 +3349,24 @@ ${barMarkerStyles}
 
   _syncBarDescriptors(rawConfig) {
     this._bars = buildBarDescriptors(this._config, rawConfig);
+    // Stack descriptors carry configuration and dependencies; their DOM is
+    // delivered by the quantity and geometry stages.
+    this._renderBars = this._bars.filter((bar) => bar.renderable !== false);
     this._barsByKey = new Map(this._bars.map((bar) => [bar.key, bar]));
+    this._dependencySet = compileBarDependencies(this._bars);
+    // Configuration-derived host demands. Compiled once per generation so the
+    // public `hass` setter never re-walks configuration.
+    this._configDependencies = {
+      usesPaintPreset: configUsesPaintPreset(this._actionConfig),
+      ownsPresetLibrary: Object.hasOwn(this._actionConfig ?? {}, 'preset_library'),
+      needsSeasonalSettings: this._seasonalNeedsDashboardRegistry(),
+    };
+    const history = compileHistoryDependencies(this._config.entities ?? []);
+    this._historyRows = history.rows;
+    this._historyHelperIds = history.helperIds;
+    this._historyConsumers = null;
+    this._historySignature = null;
+    this._hasEntityCollection = Array.isArray(this._config?.entities);
     this._barsConfig = this._config;
     this._barGeneration += 1;
     this._rowNodes = new Map();
@@ -3834,7 +3858,7 @@ ${barMarkerStyles}
     const rowsEl = this.shadowRoot.querySelector('.rows');
     if (!rowsEl) return;
 
-    const bars = this._bars ?? [];
+    const bars = this._renderBars ?? this._bars ?? [];
     const presence = bars.map((bar) => (bar.requiresState
       ? !!getKnownState(this._hass.states, bar.config.entity)
       : true));
