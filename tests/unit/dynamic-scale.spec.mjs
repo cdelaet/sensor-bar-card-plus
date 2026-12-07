@@ -38,7 +38,7 @@ function setup(config = {}, initial = snapshot(50, 0, 100)) {
     elements['.bar-fill-reveal'] = createPaintLayerContainer();
     const generic = element({ markerId: 'generic-0' });
     return {
-      dataset: { rowIndex: String(index) },
+      dataset: { rowIndex: String(index), barKey: `entity:${index}`, barKind: 'entity' },
       elements,
       generic,
       querySelector: (selector) => elements[selector] ?? elements[selector.split('[')[0]] ?? null,

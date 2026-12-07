@@ -1,0 +1,144 @@
+import { describe, expect, it } from 'vitest';
+import {
+  LIVE_BAR_ROW_SELECTOR,
+  buildBarDescriptors,
+  entityBarKey,
+} from '../../src/view-model/bar-descriptor.js';
+import { normalizeCardConfig } from '../../src/config/normalize.js';
+import { validateNormalizedConfig } from '../../src/config/validate.js';
+import { createCard } from '../support/load-card-class.cjs';
+
+const normalized = (raw) => normalizeCardConfig(raw);
+
+describe('bar descriptors', () => {
+  it('derives one descriptor per normalized entity in declaration order', () => {
+    const raw = { entities: [{ entity: 'sensor.a' }, { entity: 'sensor.b' }] };
+    const bars = buildBarDescriptors(normalized(raw), raw);
+    expect(bars.map(bar => bar.key)).toEqual(['entity:0', 'entity:1']);
+    expect(bars.map(bar => bar.declarationIndex)).toEqual([0, 1]);
+    expect(bars.map(bar => bar.effectiveOrder)).toEqual([100, 200]);
+    expect(bars.every(bar => bar.kind === 'entity' && bar.requiresState)).toBe(true);
+    expect(bars[1].config.entity).toBe('sensor.b');
+  });
+
+  it('keeps duplicate entity definitions independently addressable', () => {
+    const raw = { entities: [{ entity: 'sensor.a' }, { entity: 'sensor.a' }] };
+    const bars = buildBarDescriptors(normalized(raw), raw);
+    expect(bars).toHaveLength(2);
+    expect(bars[0].key).not.toBe(bars[1].key);
+    expect(bars[1].config.entity).toBe('sensor.a');
+  });
+
+  it('retains the raw authoring entry for action resolution', () => {
+    const raw = { entities: [{ entity: 'sensor.a', tap_action: { action: 'none' } }] };
+    const bars = buildBarDescriptors(normalized(raw), raw);
+    expect(bars[0].raw.tap_action).toEqual({ action: 'none' });
+  });
+
+  it('falls back to the normalized row when no raw list exists', () => {
+    const bars = buildBarDescriptors(normalized({ entity: 'sensor.a' }), {});
+    expect(bars).toHaveLength(1);
+    expect(bars[0].raw.entity).toBe('sensor.a');
+  });
+
+  it('builds generation-scoped keys', () => {
+    expect(entityBarKey(3)).toBe('entity:3');
+  });
+
+  it('exposes the live-row selector without matching missing placeholders', () => {
+    expect(LIVE_BAR_ROW_SELECTOR).toBe('.row[data-bar]');
+  });
+});
+
+describe('released configuration outcomes (foundation contract)', () => {
+  it('accepts an empty entity list silently', () => {
+    const raw = { entities: [] };
+    const config = normalized(raw);
+    expect(config.entities).toHaveLength(0);
+    expect(validateNormalizedConfig(config).warnings ?? []).toHaveLength(0);
+  });
+
+  it('ignores the legacy singular entity when an entities array is present', () => {
+    const config = normalized({ entities: [], entity: 'sensor.a' });
+    expect(config.entities).toHaveLength(0);
+  });
+
+  it('synthesises the legacy singular entity', () => {
+    const config = normalized({ entity: 'sensor.a', attribute: 'value' });
+    expect(config.entities).toHaveLength(1);
+    expect(config.entities[0].entity).toBe('sensor.a');
+    expect(config.entities[0].attribute).toBe('value');
+  });
+
+  it('accepts a string entity entry', () => {
+    const config = normalized({ entities: ['sensor.a'] });
+    expect(config.entities[0].entity).toBe('sensor.a');
+  });
+
+  it('warns for a malformed entity collection and renders no rows', () => {
+    const config = normalized({ entities: {} });
+    expect(config.entities).toHaveLength(0);
+    expect((validateNormalizedConfig(config).warnings ?? []).map(w => w.code))
+      .toContain('entities.invalid_structure');
+  });
+
+  it('keeps a null entry as a diagnosed missing entity', () => {
+    const config = normalized({ entities: [null] });
+    expect(config.entities).toHaveLength(1);
+    expect((validateNormalizedConfig(config).warnings ?? []).map(w => w.code))
+      .toContain('entities.missing_entity');
+  });
+});
+
+describe('authoritative row lookup', () => {
+  const build = () => {
+    const card = createCard();
+    card._config = normalizeCardConfig({ entities: [{ entity: 'sensor.a' }] });
+    card._syncBarDescriptors({});
+    return card;
+  };
+  const row = (dataset, isConnected = true) => ({ dataset, isConnected });
+
+  it('accepts the owned node for the current generation', () => {
+    const card = build();
+    const descriptor = card._barsByKey.get('entity:0');
+    const node = row({ barKey: 'entity:0', barKind: 'entity', barGeneration: String(card._barGeneration) });
+    card._bindRowNode(descriptor, node);
+    expect(card._descriptorForRow(node)).toBe(descriptor);
+  });
+
+  it('rejects a stale node that carries a valid key', () => {
+    const card = build();
+    const descriptor = card._barsByKey.get('entity:0');
+    const node = row({ barKey: 'entity:0', barKind: 'entity' });
+    card._bindRowNode(descriptor, node);
+    expect(card._descriptorForRow(row({ barKey: 'entity:0', barKind: 'entity' }))).toBeNull();
+  });
+
+  it('rejects detached, invalid, wrong-kind and wrong-generation rows', () => {
+    const card = build();
+    expect(card._descriptorForRow(row({ barKey: 'entity:0' }, false))).toBeNull();
+    expect(card._descriptorForRow(row({ barKey: 'stack:0' }))).toBeNull();
+    expect(card._descriptorForRow(row({ barKey: 'entity:0', barKind: 'stack' }))).toBeNull();
+    expect(card._descriptorForRow(row({ barKey: 'entity:0', barKind: 'entity', barGeneration: '0' }))).toBeNull();
+    expect(card._descriptorForRow(null)).toBeNull();
+  });
+
+  it('does not recover an unknown key through position', () => {
+    const card = build();
+    const legacy = row({ rowIndex: '0' });
+    expect(card._descriptorForRow(legacy)).toBeNull();
+  });
+
+  it('changes generation when the configuration generation changes', () => {
+    const card = build();
+    const first = card._barGeneration;
+    const descriptor = card._barsByKey.get('entity:0');
+    const node = row({ barKey: 'entity:0', barKind: 'entity' });
+    card._bindRowNode(descriptor, node);
+    card._config = normalizeCardConfig({ entities: [{ entity: 'sensor.a' }, { entity: 'sensor.b' }] });
+    card._syncBarDescriptors({});
+    expect(card._barGeneration).toBeGreaterThan(first);
+    expect(card._descriptorForRow(node)).toBeNull();
+  });
+});

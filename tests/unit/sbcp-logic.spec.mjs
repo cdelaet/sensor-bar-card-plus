@@ -4149,6 +4149,8 @@ describe('Sensor Bar Card Plus logic', () => {
     card._config = card.normalizeCardConfig({
       entities: [{ entity: 'sensor.left-fixture', label_width: labelWidth }],
     });
+    // Descriptor-backed width resolution requires a registered row.
+    card._syncBarDescriptors({ entities: [{ entity: 'sensor.left-fixture', label_width: labelWidth }] });
     card._measureVisibleLabelCharacters = (_el, _text, availableWidth) => (
       availableWidth >= labelWidth
         ? visibleChars
@@ -4220,6 +4222,8 @@ describe('Sensor Bar Card Plus logic', () => {
           : null
       ),
     };
+
+    card._bindRowNode(card._barsByKey.get('entity:0'), row);
 
     return { card, row, mainLine, rowStack, leftLabel, leftLabelText, valueEl, iconWrap, topValue };
   };
@@ -4888,7 +4892,7 @@ describe('Sensor Bar Card Plus logic', () => {
     card._positionTargetLabel = () => {};
     card.shadowRoot = {
       querySelectorAll: (selector) => (
-        selector === '.row[data-entity]' ? [row]
+        selector === '.row[data-bar]' ? [row]
           : selector === '.main-line.left-mode' ? [mainLine]
           : []
       ),
@@ -4974,7 +4978,7 @@ describe('Sensor Bar Card Plus logic', () => {
     };
     card.shadowRoot = {
       querySelectorAll: (selector) => (
-        selector === '.row[data-entity]' ? [row]
+        selector === '.row[data-bar]' ? [row]
           : selector === '.main-line.left-mode' ? [mainLine]
           : selector === '.value-right' ? [valueEl]
           : []
@@ -5059,7 +5063,7 @@ describe('Sensor Bar Card Plus logic', () => {
     };
     card.shadowRoot = {
       querySelectorAll: (selector) => (
-        selector === '.row[data-entity]' ? [row]
+        selector === '.row[data-bar]' ? [row]
           : selector === '.main-line.left-mode' ? [mainLine]
           : selector === '.value-right' ? [valueEl]
           : []
@@ -5301,7 +5305,7 @@ describe('Sensor Bar Card Plus logic', () => {
     };
     card.shadowRoot = {
       querySelectorAll: (selector) => {
-        if (selector === '.row[data-entity]') return [row];
+        if (selector === '.row[data-bar]') return [row];
         if (selector === '.main-line.left-mode') return [mainLine];
         return [];
       },
@@ -5352,7 +5356,7 @@ describe('Sensor Bar Card Plus logic', () => {
       ),
     };
     card.shadowRoot = {
-      querySelectorAll: (selector) => selector === '.row[data-entity]' ? [row] : [],
+      querySelectorAll: (selector) => selector === '.row[data-bar]' ? [row] : [],
       querySelector: () => null,
     };
 

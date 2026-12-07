@@ -1,0 +1,667 @@
+const { test, expect } = require('./visual-test.cjs');
+
+const harness = source => `/tests/visual/fixtures/harness.html?source=${source}`;
+
+// The identity, focus and gesture contracts are runtime behaviour, so each
+// journey runs against source and the built distribution in both engines.
+function scenario(name, fn) {
+  for (const source of ['src', 'dist']) {
+    test(`${name} (${source})`, async ({ page }) => fn({ page, source }));
+  }
+}
+
+const state = (value, unit = 'u') => ({ state: String(value), attributes: { unit_of_measurement: unit } });
+
+async function mountCard(page, source, config, states) {
+  await page.goto(harness(source));
+  return page.evaluate(async ({ config, states }) => {
+    await customElements.whenDefined('sensor-bar-card-plus');
+    const card = document.createElement('sensor-bar-card-plus');
+    card.setConfig(config);
+    card.hass = { states };
+    document.querySelector('#mount').append(card);
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    window.__card = card;
+    return true;
+  }, { config, states });
+}
+
+scenario('bar descriptors keep duplicate entities independently addressable', async ({ page, source }) => {
+  await page.goto(harness(source));
+  const result = await page.evaluate(async () => {
+    await customElements.whenDefined('sensor-bar-card-plus');
+    const states = { 'sensor.a': { state: '10', attributes: {} }, 'sensor.b': { state: '20', attributes: {} } };
+    const card = document.createElement('sensor-bar-card-plus');
+    card.setConfig({ entities: [{ entity: 'sensor.a' }, { entity: 'sensor.b' }, { entity: 'sensor.a' }] });
+    card.hass = { states };
+    document.querySelector('#mount').append(card);
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const before = [...card.shadowRoot.querySelectorAll('.row[data-bar]')];
+    const keys = before.map(row => row.dataset.barKey);
+    const entities = before.map(row => row.dataset.entity);
+    card.hass = { states: { ...states, 'sensor.unrelated': { state: '1', attributes: {} } } };
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const after = [...card.shadowRoot.querySelectorAll('.row[data-bar]')];
+    return {
+      keys,
+      entities,
+      count: before.length,
+      sameNodes: after.length === before.length && after.every((row, index) => row === before[index]),
+      distinctKeys: new Set(keys).size === keys.length,
+    };
+  });
+  expect(result.count).toBe(3);
+  expect(result.keys).toEqual(['entity:0', 'entity:1', 'entity:2']);
+  expect(result.entities).toEqual(['sensor.a', 'sensor.b', 'sensor.a']);
+  expect(result.distinctKeys).toBe(true);
+  expect(result.sameNodes).toBe(true);
+});
+
+scenario('a missing entity replaces only its own bar and recovery restores it', async ({ page, source }) => {
+  await page.goto(harness(source));
+  const result = await page.evaluate(async () => {
+    await customElements.whenDefined('sensor-bar-card-plus');
+    const states = {
+      'sensor.a': { state: '10', attributes: {} },
+      'sensor.b': { state: '20', attributes: {} },
+      'sensor.c': { state: '30', attributes: {} },
+    };
+    const card = document.createElement('sensor-bar-card-plus');
+    card.setConfig({ entities: [{ entity: 'sensor.a' }, { entity: 'sensor.b' }, { entity: 'sensor.c' }] });
+    card.hass = { states };
+    document.querySelector('#mount').append(card);
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+    const rowFor = key => card.shadowRoot.querySelector(`[data-bar-key="${key}"]`);
+    const first = rowFor('entity:0');
+    const third = rowFor('entity:2');
+    third.focus();
+    const focusedBefore = card.shadowRoot.activeElement === third;
+
+    const withoutB = { ...states };
+    delete withoutB['sensor.b'];
+    card.hass = { states: withoutB };
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+    const placeholder = rowFor('entity:1');
+    const afterMissing = {
+      placeholderKind: placeholder?.dataset.barKind ?? null,
+      placeholderHasBar: placeholder?.hasAttribute('data-bar') ?? null,
+      aIsCurrentNode: rowFor('entity:0') === first,
+      cIsCurrentNode: rowFor('entity:2') === third,
+      focusPreserved: card.shadowRoot.activeElement === third && focusedBefore,
+    };
+
+    card.hass = { states };
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const recovered = rowFor('entity:1');
+    const reveal = recovered?.querySelector('.bar-fill-reveal');
+    return {
+      afterMissing,
+      recoveredKind: recovered?.dataset.barKind ?? null,
+      recoveredHasBar: recovered?.hasAttribute('data-bar') ?? null,
+      recoveredGeneration: recovered?.dataset.barGeneration ?? null,
+      recoveredRevealDuration: reveal?.style?.getPropertyValue?.('--sbcp-reveal-duration')
+        ?? reveal?.getAttribute?.('style') ?? null,
+      aStillCurrentNode: rowFor('entity:0') === first,
+      cStillCurrentNode: rowFor('entity:2') === third,
+      rowCount: card.shadowRoot.querySelectorAll('.row[data-bar]').length,
+    };
+  });
+
+  expect(result.afterMissing.placeholderKind).toBe('missing');
+  expect(result.afterMissing.placeholderHasBar).toBe(false);
+  expect(result.afterMissing.aIsCurrentNode).toBe(true);
+  expect(result.afterMissing.cIsCurrentNode).toBe(true);
+  expect(result.afterMissing.focusPreserved).toBe(true);
+  expect(result.recoveredKind).toBe('entity');
+  expect(result.recoveredHasBar).toBe(true);
+  expect(result.recoveredGeneration).toBe('1');
+  // Recovered rows use the same build-then-patch initialisation as fresh rows,
+  // so the inline reveal duration must match a first render.
+  expect(String(result.recoveredRevealDuration)).toContain('600ms');
+  expect(result.aStillCurrentNode).toBe(true);
+  expect(result.cStillCurrentNode).toBe(true);
+  expect(result.rowCount).toBe(3);
+});
+
+scenario('focus on a removed row falls back to the card-level target', async ({ page, source }) => {
+  await page.goto(harness(source));
+  const result = await page.evaluate(async () => {
+    await customElements.whenDefined('sensor-bar-card-plus');
+    const states = { 'sensor.a': { state: '10', attributes: {} }, 'sensor.b': { state: '20', attributes: {} } };
+    const card = document.createElement('sensor-bar-card-plus');
+    card.setConfig({ entities: [{ entity: 'sensor.a' }, { entity: 'sensor.b' }] });
+    card.hass = { states };
+    document.querySelector('#mount').append(card);
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const rowA = card.shadowRoot.querySelector('[data-bar-key="entity:0"]');
+    rowA.focus();
+    const before = card.shadowRoot.activeElement === rowA;
+    const withoutA = { ...states };
+    delete withoutA['sensor.a'];
+    card.hass = { states: withoutA };
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const active = card.shadowRoot.activeElement;
+    return {
+      before,
+      activeTag: active?.tagName?.toLowerCase() ?? null,
+      focusInsideCard: active != null && card.shadowRoot.contains(active),
+      cardStillHasTabStops: [...card.shadowRoot.querySelectorAll('[tabindex="0"]')].length,
+    };
+  });
+  expect(result.before).toBe(true);
+  expect(result.activeTag).toBe('ha-card');
+  expect(result.focusInsideCard).toBe(true);
+  // The card fallback is programmatic only; it must not add a tab stop.
+  expect(result.cardStillHasTabStops).toBe(1);
+});
+
+scenario('empty and malformed collections render without throwing', async ({ page, source }) => {
+  await page.goto(harness(source));
+  const result = await page.evaluate(async () => {
+    await customElements.whenDefined('sensor-bar-card-plus');
+    const mount = document.querySelector('#mount');
+    const out = {};
+    for (const [name, config] of Object.entries({ empty: { entities: [] }, malformed: { entities: {} } })) {
+      mount.innerHTML = '';
+      const card = document.createElement('sensor-bar-card-plus');
+      card.setConfig(config);
+      card.hass = { states: {} };
+      mount.append(card);
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      out[name] = card.shadowRoot.querySelectorAll('.row').length;
+    }
+    return out;
+  });
+  expect(result.empty).toBe(0);
+  expect(result.malformed).toBe(0);
+});
+
+scenario('row actions dispatch the correct entity and payload after a presence change', async ({ page, source }) => {
+  await page.goto(harness(source));
+  const result = await page.evaluate(async () => {
+    await customElements.whenDefined('sensor-bar-card-plus');
+    const states = { 'sensor.a': { state: '10', attributes: {} }, 'sensor.b': { state: '20', attributes: {} } };
+    const card = document.createElement('sensor-bar-card-plus');
+    card.setConfig({
+      entities: [
+        { entity: 'sensor.a', tap_action: { action: 'navigate', navigation_path: '/a' } },
+        { entity: 'sensor.b', tap_action: { action: 'navigate', navigation_path: '/b' } },
+      ],
+    });
+    card.hass = { states };
+    document.querySelector('#mount').append(card);
+    const events = [];
+    card.addEventListener('hass-action', event => events.push(event.detail));
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+    const withoutA = { ...states };
+    delete withoutA['sensor.a'];
+    card.hass = { states: withoutA };
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+    card.shadowRoot.querySelector('[data-bar-key="entity:1"]').click();
+    await new Promise(resolve => setTimeout(resolve, 50));
+    return events;
+  });
+  expect(result).toHaveLength(1);
+  expect(result[0].action).toBe('tap');
+  expect(result[0].config.entity).toBe('sensor.b');
+  expect(result[0].config.tap_action).toEqual({ action: 'navigate', navigation_path: '/b' });
+});
+
+scenario('a pending tap on an unaffected row survives a presence change', async ({ page, source }) => {
+  await page.goto(harness(source));
+  const result = await page.evaluate(async () => {
+    await customElements.whenDefined('sensor-bar-card-plus');
+    const states = { 'sensor.a': { state: '10', attributes: {} }, 'sensor.b': { state: '20', attributes: {} } };
+    const card = document.createElement('sensor-bar-card-plus');
+    card.setConfig({
+      entities: [
+        { entity: 'sensor.a', tap_action: { action: 'navigate', navigation_path: '/a' } },
+        { entity: 'sensor.b', tap_action: { action: 'navigate', navigation_path: '/b' } },
+      ],
+    });
+    card.hass = { states };
+    document.querySelector('#mount').append(card);
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+    const events = [];
+    card.addEventListener('hass-action', event => events.push(event.detail));
+    const rowB = card.shadowRoot.querySelector('[data-bar-key="entity:1"]');
+    const pointer = { pointerId: 7, pointerType: 'mouse', button: 0, buttons: 1, isPrimary: true, bubbles: true, cancelable: true };
+    rowB.dispatchEvent(new PointerEvent('pointerdown', pointer));
+
+    const withoutA = { ...states };
+    delete withoutA['sensor.a'];
+    card.hass = { states: withoutA };
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+    rowB.dispatchEvent(new PointerEvent('pointerup', { ...pointer, buttons: 0 }));
+    await new Promise(resolve => setTimeout(resolve, 50));
+    return { events, sameNode: card.shadowRoot.querySelector('[data-bar-key="entity:1"]') === rowB };
+  });
+  expect(result.sameNode).toBe(true);
+  expect(result.events).toHaveLength(1);
+  expect(result.events[0].config.entity).toBe('sensor.b');
+  expect(result.events[0].config.tap_action.navigation_path).toBe('/b');
+});
+
+scenario('a removed row releases its gesture binding', async ({ page, source }) => {
+  await page.goto(harness(source));
+  const result = await page.evaluate(async () => {
+    await customElements.whenDefined('sensor-bar-card-plus');
+    const states = { 'sensor.a': { state: '10', attributes: {} }, 'sensor.b': { state: '20', attributes: {} } };
+    const card = document.createElement('sensor-bar-card-plus');
+    card.setConfig({
+      entities: [
+        { entity: 'sensor.a', tap_action: { action: 'navigate', navigation_path: '/a' } },
+        { entity: 'sensor.b', tap_action: { action: 'navigate', navigation_path: '/b' } },
+      ],
+    });
+    card.hass = { states };
+    document.querySelector('#mount').append(card);
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+    const events = [];
+    card.addEventListener('hass-action', event => events.push(event.detail));
+    const rowA = card.shadowRoot.querySelector('[data-bar-key="entity:0"]');
+    const pointer = { pointerId: 9, pointerType: 'mouse', button: 0, buttons: 1, isPrimary: true, bubbles: true, cancelable: true };
+    rowA.dispatchEvent(new PointerEvent('pointerdown', pointer));
+
+    const withoutA = { ...states };
+    delete withoutA['sensor.a'];
+    card.hass = { states: withoutA };
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+    // The detached node must no longer own a handler.
+    rowA.dispatchEvent(new PointerEvent('pointerup', { ...pointer, buttons: 0 }));
+    rowA.click();
+    await new Promise(resolve => setTimeout(resolve, 560));
+    return { events, detached: !rowA.isConnected };
+  });
+  expect(result.detached).toBe(true);
+  expect(result.events).toHaveLength(0);
+});
+
+scenario('duplicate entities keep independent responsive label widths', async ({ page, source }) => {
+  await mountCard(page, source, {
+    entities: [
+      { entity: 'sensor.a', name: 'A', layout: { label: { position: 'left', width: 25 } } },
+      { entity: 'sensor.a', name: 'B', layout: { label: { position: 'left', width: 150 } } },
+    ],
+  }, { 'sensor.a': state(50) });
+  const widths = await page.evaluate(() => {
+    const card = window.__card;
+    return [...card.shadowRoot.querySelectorAll('.row[data-bar]')].map(row => ({
+      inline: row.querySelector('.label-left')?.getAttribute('style') ?? '',
+      // Exercise the responsive width calculation itself (row width 800 px,
+      // normal density cap 25%) rather than only the initial inline style.
+      responsive: card._getStableLeftLabelMetrics(row, 800)?.labelWidth ?? null,
+      configured: card._descriptorForRow(row)?.config?.layout?.label?.width ?? null,
+    }));
+  });
+  expect(widths).toHaveLength(2);
+  expect(widths.map(entry => entry.configured)).toEqual([25, 150]);
+  expect(widths.map(entry => entry.responsive)).toEqual([25, 150]);
+  expect(widths[0].inline).toContain('min(25px');
+  expect(widths[1].inline).toContain('min(150px');
+});
+
+scenario('a relevant update patches rows without rebuilding and renders the new value', async ({ page, source }) => {
+  await mountCard(page, source, { entities: [{ entity: 'sensor.a' }, { entity: 'sensor.b' }] }, {
+    'sensor.a': state(10), 'sensor.b': state(20),
+  });
+  const result = await page.evaluate(async () => {
+    const card = window.__card;
+    const rows = [...card.shadowRoot.querySelectorAll('.row[data-bar]')];
+    let builds = 0;
+    const original = card._buildRow.bind(card);
+    card._buildRow = (...args) => { builds += 1; return original(...args); };
+    const before = card.shadowRoot.querySelector('[data-bar-key="entity:0"]').textContent;
+    card.hass = {
+      states: {
+        'sensor.a': { state: '55', attributes: { unit_of_measurement: 'u' } },
+        'sensor.b': { state: '20', attributes: { unit_of_measurement: 'u' } },
+      },
+    };
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const after = [...card.shadowRoot.querySelectorAll('.row[data-bar]')];
+    const text = card.shadowRoot.querySelector('[data-bar-key="entity:0"]').textContent;
+    return {
+      builds,
+      sameNodes: after.length === rows.length && after.every((row, index) => row === rows[index]),
+      before,
+      text,
+    };
+  });
+  expect(result.builds).toBe(0);
+  expect(result.sameNodes).toBe(true);
+  expect(result.before).toContain('10');
+  expect(result.text).toContain('55');
+  expect(result.text).not.toContain('10');
+});
+
+scenario('readings received while detached appear on reconnect', async ({ page, source }) => {
+  await page.goto(harness(source));
+  const result = await page.evaluate(async () => {
+    await customElements.whenDefined('sensor-bar-card-plus');
+    const mount = document.querySelector('#mount');
+    const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const state = v => ({ state: String(v), attributes: { unit_of_measurement: 'u' } });
+    const reading = card => {
+      const text = card.shadowRoot.querySelector('[data-bar-key="entity:0"]')?.textContent ?? '';
+      const match = text.match(/(\d+(?:[.,]\d+)?)\s*u/);
+      return match ? match[1] : null;
+    };
+
+    mount.innerHTML = '';
+    const card = document.createElement('sensor-bar-card-plus');
+    card.setConfig({ entities: [{ entity: 'sensor.a' }] });
+    let hass = { states: { 'sensor.a': state(10) } };
+    card.hass = hass;
+    mount.append(card);
+    await frame();
+    const firstRow = card.shadowRoot.querySelector('[data-bar-key="entity:0"]');
+    const initial = reading(card);
+
+    // Two readings while detached: the latest must win.
+    card.remove();
+    hass = { states: { 'sensor.a': state(23) } }; card.hass = hass;
+    hass = { states: { 'sensor.a': state(79) } }; card.hass = hass;
+    await frame();
+    const whileDetached = reading(card);
+    mount.append(card);
+    await frame();
+    const afterReconnect = reading(card);
+    const sameNode = card.shadowRoot.querySelector('[data-bar-key="entity:0"]') === firstRow;
+
+    // Repeated reconnect without an intervening unrelated update.
+    card.remove();
+    hass = { states: { 'sensor.a': state(41) } }; card.hass = hass;
+    mount.append(card);
+    await frame();
+    const secondReconnect = reading(card);
+
+    // Presence change while detached.
+    card.remove();
+    card.hass = { states: {} };
+    await frame();
+    mount.append(card);
+    await frame();
+    const missingWhileDetached = !!card.shadowRoot.querySelector('[data-bar-kind="missing"]');
+
+    // Recovery while detached.
+    card.remove();
+    hass = { states: { 'sensor.a': state(64) } }; card.hass = hass;
+    await frame();
+    mount.append(card);
+    await frame();
+    const recoveredWhileDetached = reading(card);
+    const sameRowAfterRecovery = card.shadowRoot.querySelector('[data-bar-key="entity:0"]');
+
+    // Configuration replacement while detached.
+    card.remove();
+    card.setConfig({ entities: [{ entity: 'sensor.b' }] });
+    card.hass = { states: { 'sensor.b': state(12) } };
+    await frame();
+    mount.append(card);
+    await frame();
+    const reconfigured = {
+      entity: card.shadowRoot.querySelector('[data-bar-key="entity:0"]')?.dataset.entity ?? null,
+      hasTwelve: (card.shadowRoot.querySelector('[data-bar-key="entity:0"]')?.textContent ?? '').includes('12'),
+    };
+
+    return {
+      initial, whileDetached, afterReconnect, sameNode, secondReconnect,
+      missingWhileDetached, recoveredWhileDetached, rowAfterRecovery: !!sameRowAfterRecovery,
+      reconfigured,
+    };
+  });
+  expect(result.initial).toBe('10');
+  expect(result.whileDetached).toBe('79');
+  expect(result.afterReconnect).toBe('79');
+  expect(result.sameNode).toBe(true);
+  expect(result.secondReconnect).toBe('41');
+  expect(result.missingWhileDetached).toBe(true);
+  expect(result.recoveredWhileDetached).toBe('64');
+  expect(result.rowAfterRecovery).toBe(true);
+  expect(result.reconfigured.entity).toBe('sensor.b');
+  expect(result.reconfigured.hasTwelve).toBe(true);
+});
+
+scenario('authoritative lookup requires metadata, ownership and card containment', async ({ page, source }) => {
+  await page.goto(harness(source));
+  const result = await page.evaluate(async () => {
+    await customElements.whenDefined('sensor-bar-card-plus');
+    const mount = document.querySelector('#mount');
+    const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    mount.innerHTML = '';
+    const card = document.createElement('sensor-bar-card-plus');
+    card.setConfig({ entities: [{ entity: 'sensor.a' }, { entity: 'sensor.b' }] });
+    card.hass = { states: { 'sensor.a': { state: '10', attributes: {} }, 'sensor.b': { state: '20', attributes: {} } } };
+    mount.append(card);
+    await frame();
+
+    const row = card.shadowRoot.querySelector('[data-bar-key="entity:1"]');
+    const lookup = node => card._descriptorForRow(node)?.key ?? null;
+    const original = lookup(row);
+
+    const kind = row.getAttribute('data-bar-kind');
+    row.removeAttribute('data-bar-kind');
+    const kindRemoved = lookup(row);
+    row.setAttribute('data-bar-kind', kind);
+
+    const generation = row.getAttribute('data-bar-generation');
+    row.removeAttribute('data-bar-generation');
+    const generationRemoved = lookup(row);
+    row.setAttribute('data-bar-generation', generation);
+
+    // A stale generation number is rejected even with every attribute present.
+    row.setAttribute('data-bar-generation', String(Number(generation) - 1));
+    const staleGeneration = lookup(row);
+    row.setAttribute('data-bar-generation', generation);
+
+    // Moving the owned node into another tree must invalidate ownership.
+    const holder = document.createElement('div');
+    document.body.append(holder);
+    holder.append(row);
+    const moved = lookup(row);
+    card.shadowRoot.querySelector('.rows').append(row);
+    holder.remove();
+
+    // A detached card still owns its rows.
+    card.remove();
+    const detachedOwned = lookup(row);
+    mount.append(card);
+
+    // A removed row is no longer owned.
+    row.remove();
+    const removed = lookup(row);
+    card.shadowRoot.querySelector('.rows').append(row);
+
+    // A foreign node carrying our metadata is not owned.
+    const clone = row.cloneNode(true);
+    card.shadowRoot.querySelector('.rows').append(clone);
+    const foreignClone = lookup(clone);
+    clone.remove();
+
+    const restored = lookup(row);
+
+    // --- Presence reconciliation must apply the same ownership contract. ---
+    const state = v => ({ state: String(v), attributes: { unit_of_measurement: 'u' } });
+    const makeCard = async () => {
+      mount.innerHTML = '';
+      const next = document.createElement('sensor-bar-card-plus');
+      next.setConfig({ entities: [{ entity: 'sensor.a' }, { entity: 'sensor.b' }, { entity: 'sensor.c' }] });
+      next.hass = { states: { 'sensor.a': state(10), 'sensor.b': state(20), 'sensor.c': state(30) } };
+      mount.append(next);
+      await frame();
+      return next;
+    };
+    const snapshot = target => {
+      const keyed = [...target.shadowRoot.querySelectorAll('[data-bar-key]')];
+      const text = key => (target.shadowRoot.querySelector(`[data-bar-key="${key}"]`)?.textContent ?? '').replace(/\s+/g, ' ').trim();
+      return {
+        keys: keyed.map(node => node.dataset.barKey),
+        registryMatches: ['entity:0', 'entity:1', 'entity:2'].every(key => (
+          target._rowNodes.get(key) === target.shadowRoot.querySelector(`[data-bar-key="${key}"]`)
+        )),
+        duplicates: target.shadowRoot.querySelectorAll('[data-bar-key="entity:1"]').length,
+        bReading: text('entity:1'),
+        cReading: text('entity:2'),
+      };
+    };
+    const presenceStates = { 'sensor.b': state(77), 'sensor.c': state(88) };
+
+    // A. Owned row whose key metadata is removed.
+    let challenge = await makeCard();
+    const keyless = challenge.shadowRoot.querySelector('[data-bar-key="entity:1"]');
+    keyless.removeAttribute('data-bar-key');
+    challenge.hass = { states: presenceStates };
+    await frame();
+    const keylessAfter = snapshot(challenge);
+    const keylessRejected = challenge._descriptorForRow(keyless) === null;
+
+    // B. Owned middle row replaced by a foreign clone.
+    challenge = await makeCard();
+    const replaced = challenge.shadowRoot.querySelector('[data-bar-key="entity:1"]');
+    replaced.replaceWith(replaced.cloneNode(true));
+    challenge.hass = { states: presenceStates };
+    await frame();
+    const replacedAfter = snapshot(challenge);
+
+    // C. Duplicate foreign clone inserted before its legitimate row.
+    challenge = await makeCard();
+    const legitimate = challenge.shadowRoot.querySelector('[data-bar-key="entity:1"]');
+    legitimate.before(legitimate.cloneNode(true));
+    challenge.hass = { states: presenceStates };
+    await frame();
+    const duplicateAfter = snapshot(challenge);
+
+    return {
+      original, kindRemoved, generationRemoved, staleGeneration, moved, detachedOwned, removed, foreignClone,
+      restored,
+      reconciliation: { keylessRejected, keylessAfter, replacedAfter, duplicateAfter },
+    };
+  });
+  expect(result.original).toBe('entity:1');
+  expect(result.kindRemoved).toBeNull();
+  expect(result.generationRemoved).toBeNull();
+  expect(result.staleGeneration).toBeNull();
+  expect(result.moved).toBeNull();
+  expect(result.detachedOwned).toBe('entity:1');
+  expect(result.removed).toBeNull();
+  expect(result.foreignClone).toBeNull();
+  expect(result.restored).toBe('entity:1');
+
+  // Reconciliation applies the same ownership predicate as lookup.
+  const expectedKeys = ['entity:0', 'entity:1', 'entity:2'];
+  expect(result.reconciliation.keylessRejected).toBe(true);
+  for (const [name, snapshot] of Object.entries({
+    keyless: result.reconciliation.keylessAfter,
+    replaced: result.reconciliation.replacedAfter,
+    duplicate: result.reconciliation.duplicateAfter,
+  })) {
+    expect(snapshot.keys, `${name}: declaration order`).toEqual(expectedKeys);
+    expect(snapshot.registryMatches, `${name}: registry matches current nodes`).toBe(true);
+    expect(snapshot.duplicates, `${name}: no duplicate key`).toBe(1);
+    expect(snapshot.bReading, `${name}: row b reading`).toContain('77');
+    expect(snapshot.cReading, `${name}: row c reading`).toContain('88');
+  }
+});
+
+function gestureConfig() {
+  return {
+    entities: [
+      { entity: 'sensor.a', tap_action: { action: 'navigate', navigation_path: '/a' } },
+      {
+        entity: 'sensor.b',
+        tap_action: { action: 'navigate', navigation_path: '/b-tap' },
+        double_tap_action: { action: 'navigate', navigation_path: '/b-double' },
+        hold_action: { action: 'navigate', navigation_path: '/b-hold' },
+      },
+    ],
+  };
+}
+
+async function mountGestureCard(page, source) {
+  await page.goto(harness(source));
+  return page.evaluate(async config => {
+    await customElements.whenDefined('sensor-bar-card-plus');
+    const mount = document.querySelector('#mount');
+    mount.innerHTML = '';
+    const card = document.createElement('sensor-bar-card-plus');
+    card.setConfig(config);
+    const states = { 'sensor.a': { state: '10', attributes: {} }, 'sensor.b': { state: '20', attributes: {} } };
+    card.hass = { states };
+    mount.append(card);
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    window.__card = card;
+    window.__events = [];
+    card.addEventListener('hass-action', event => window.__events.push(event.detail));
+    return true;
+  }, gestureConfig());
+}
+
+const pointer = (id, buttons) => ({
+  pointerId: id, pointerType: 'mouse', button: 0, buttons, isPrimary: true, bubbles: true, cancelable: true,
+});
+
+scenario('an already-queued single tap survives a presence change', async ({ page, source }) => {
+  await mountGestureCard(page, source);
+  const events = await page.evaluate(async () => {
+    const card = window.__card;
+    const rowB = card.shadowRoot.querySelector('[data-bar-key="entity:1"]');
+    rowB.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 11, pointerType: 'mouse', button: 0, buttons: 1, isPrimary: true, bubbles: true, cancelable: true }));
+    rowB.dispatchEvent(new PointerEvent('pointerup', { pointerId: 11, pointerType: 'mouse', button: 0, buttons: 0, isPrimary: true, bubbles: true, cancelable: true }));
+    card.hass = { states: { 'sensor.b': { state: '20', attributes: {} } } };
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    await new Promise(r => setTimeout(r, 320));
+    return window.__events;
+  });
+  expect(events).toHaveLength(1);
+  expect(events[0].action).toBe('tap');
+  expect(events[0].config.entity).toBe('sensor.b');
+  expect(events[0].config.tap_action.navigation_path).toBe('/b-tap');
+});
+
+scenario('a double tap spanning a presence change dispatches once', async ({ page, source }) => {
+  await mountGestureCard(page, source);
+  const events = await page.evaluate(async () => {
+    const card = window.__card;
+    const rowB = card.shadowRoot.querySelector('[data-bar-key="entity:1"]');
+    const down = () => rowB.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 12, pointerType: 'mouse', button: 0, buttons: 1, isPrimary: true, bubbles: true, cancelable: true }));
+    const up = () => rowB.dispatchEvent(new PointerEvent('pointerup', { pointerId: 12, pointerType: 'mouse', button: 0, buttons: 0, isPrimary: true, bubbles: true, cancelable: true }));
+    down(); up();
+    card.hass = { states: { 'sensor.b': { state: '21', attributes: {} } } };
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    down(); up();
+    await new Promise(r => setTimeout(r, 320));
+    return window.__events;
+  });
+  expect(events).toHaveLength(1);
+  expect(events[0].action).toBe('double_tap');
+  expect(events[0].config.entity).toBe('sensor.b');
+  expect(events[0].config.double_tap_action.navigation_path).toBe('/b-double');
+});
+
+scenario('a hold spanning a presence change dispatches once', async ({ page, source }) => {
+  await mountGestureCard(page, source);
+  const events = await page.evaluate(async () => {
+    const card = window.__card;
+    const rowB = card.shadowRoot.querySelector('[data-bar-key="entity:1"]');
+    rowB.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 13, pointerType: 'mouse', button: 0, buttons: 1, isPrimary: true, bubbles: true, cancelable: true }));
+    card.hass = { states: { 'sensor.b': { state: '22', attributes: {} } } };
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    await new Promise(r => setTimeout(r, 560));
+    rowB.dispatchEvent(new PointerEvent('pointerup', { pointerId: 13, pointerType: 'mouse', button: 0, buttons: 0, isPrimary: true, bubbles: true, cancelable: true }));
+    await new Promise(r => setTimeout(r, 60));
+    return window.__events;
+  });
+  expect(events).toHaveLength(1);
+  expect(events[0].action).toBe('hold');
+  expect(events[0].config.entity).toBe('sensor.b');
+  expect(events[0].config.hold_action.navigation_path).toBe('/b-hold');
+});
