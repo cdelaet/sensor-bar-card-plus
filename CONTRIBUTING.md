@@ -11,6 +11,8 @@ npm install
 npx playwright install chromium
 ~~~
 
+`npm run test:unit` includes the legacy-config converter spec, which shells out to Python. The spec uses `PYTHON` when set, otherwise a repository-local `.venv` interpreter when present, otherwise `python3`; that interpreter needs `ruamel.yaml==0.19.1`. Without it the unit suite fails. The full browser matrix also needs WebKit and Firefox: `npx playwright install webkit firefox`.
+
 ## Source and generated bundles
 
 Implement card changes in `src/`. `npm run build` uses three independent esbuild builds to generate the tracked, self-contained ESM artifacts `dist/sensor-bar-card-plus.js`, `dist/sensor-bar-card-plus-editor.js` and `dist/sensor-bar-card-plus-seasonal.js`. Install all three in the same directory; register only the core as a Home Assistant JavaScript Module resource. Card and Card Feature runtimes load immediately. Their async `getConfigElement()` factories share one lazy editor companion and return fresh editor instances. The third companion owns optional rendering and is requested only when the core decides it applies. When source or build inputs change, regenerate and include all three files. Do not edit generated bundles by hand.
@@ -41,21 +43,111 @@ npm run verify-dist
 npm test
 ~~~
 
-`npm run test:visual:fast` runs high-value Chromium and WebKit browser journeys for lazy editor loading, companion loading and failure isolation, source/dist Paint editing, Target Paint lifecycle, and keyboard navigation. Use it during everyday development. `npm run test:visual:complete` runs the complete Chromium/WebKit suite with two workers and snapshot updates disabled. Run this once locally before release candidates. `npm test` retains the build, unit, and complete visual sequence.
+`npm run test:visual:fast` runs high-value Chromium and WebKit browser journeys for lazy editor loading, companion loading and failure isolation, source/dist Paint editing, Target Paint lifecycle, and keyboard navigation. Use it during everyday development. `npm run test:visual:complete` runs the complete local matrix — Chromium, WebKit and the configured Firefox projects — with two workers and snapshot updates disabled; run it once locally before release candidates. `npm test` runs the build, the unit suite and `test:visual` (`playwright test`) using Playwright's default worker count; it is not identical to the explicit two-worker `test:visual:complete` command.
 
 The visual harness gives every test its normal fresh Playwright context and page. To contain WebKit's long-run process leak, its worker fixture recycles the local WebKit browser after 50 completed contexts when none are active. Tracing remains on Playwright's normal test lifecycle; Chromium and remote `connectOptions` browsers are not recycled. The fixture reads Playwright's internal `_browserOptions` worker fixture so launch settings and trace directories stay consistent. A unit test asserts this fixture is still registered by the pinned Playwright version; review the compatibility assertion when upgrading Playwright.
 
 The companion loading spec deliberately controls the page clock and network routes. It verifies that ordinary Pages request only the core, an explicit activation requests the companion once, a disabled feature does not request it, automatic activation works on a permanently open dashboard, many Cards share one import, pending-load disconnection is safe, and each companion fails independently.
 
-GitHub's **Fast Validation** (`.github/workflows/validate.yml`) runs HACS, verifies committed dist reproducibility and ESM syntax, runs the complete unit suite, and runs the focused Chromium/WebKit browser regression on pushes to `main` and pull requests. Scheduled runs only perform HACS validation and cannot qualify a release. The browser smoke job checks both source and dist where the journey covers both. The exhaustive browser suite remains available as an optional manually dispatched workflow.
+GitHub's **Fast Validation** (`.github/workflows/validate.yml`) runs HACS, verifies committed dist reproducibility and ESM syntax, runs the complete unit suite, and runs the focused Chromium/WebKit browser regression on pushes to `main` and pull requests. Firefox projects are not part of Fast Validation. Scheduled runs only perform HACS validation and cannot qualify a release. The browser smoke job checks both source and dist where the journey covers both. The exhaustive browser suite remains available as an optional manually dispatched workflow. It installs Chromium and WebKit and then invokes all configured Playwright projects, including the Firefox projects; because Firefox is not installed, those projects cannot execute correctly. This is a **known workflow mismatch recorded for a separate correction** and is not changed by this documentation.
 
 The developer's MacBook is the primary environment for complete visual regression testing. Release preparation requires successful Fast Validation for the exact current `main` SHA; the manual Full Validation workflow is optional and is not a release prerequisite.
+
+## Defect correction and test evidence
+
+Every reproducible defect follows this sequence. A test that passes after the fix is **not**, by itself, evidence that the defect is closed.
+
+1. **Reproduce the defect** against the current implementation and record the failing behaviour: command, build mode (source or dist), configuration, entity values and browser.
+2. **Find the existing coverage** that can express the defect. Strengthen or extend that test before adding a new case or file. A new test needs a reason the existing coverage cannot carry the assertion.
+3. **Run the strengthened test against the uncorrected implementation** and confirm it fails for the intended reason — not because of an unrelated error, timeout or missing fixture.
+4. **Correct the implementation.**
+5. **Run the same test against the corrected implementation** and confirm it passes on the intended assertion.
+6. **Record the before-and-after evidence** in the change description or the private qualification record: command, test name, observed failure and observed pass.
+7. **The independent reviewer verifies** that the test exercises the defective code path and asserts contract-level or user-visible behaviour. A test that passes because it exercises an adjacent path, or that could still pass with the defect present, does not close a finding.
+
+If a defect cannot be reproduced deterministically (timing, environment, third-party behaviour), document the limitation and the alternative evidence used — probes, logs, instrumentation, recordings — and state explicitly what remains unproven. Do not silently waive the requirement.
+
+## Test-suite efficiency
+
+Regression coverage is mandatory; a new test case is not necessarily mandatory.
+
+- Extend existing tests before adding new ones.
+- Prefer the lowest appropriate testing level: unit tests before browser tests, browser tests before visual snapshots.
+- Use browser tests for behaviour that genuinely depends on browser execution — layout, focus, gestures, DOM identity, companion loading, Paint composition.
+- Use visual snapshots only for genuinely visual requirements.
+- Avoid redundant or substantially overlapping cases.
+- Avoid unnecessary multiplication across browsers, themes, directions, configuration variants and source/dist modes. Choose the smallest matrix that can catch the defect, and state why any additional dimension is required.
+- Consolidate overlapping tests where meaningful assertions and coverage can be preserved.
+- Reuse expensive fixtures and setup where test isolation permits.
+- Keep execution deterministic and tests independent.
+
+Never weaken existing coverage or a mandatory validation gate to shorten a run. A slow test that uniquely covers a release gate stays.
+
+## Proportionate validation
+
+Validation must be proportionate to the nature, scope and risk of the change.
+
+- Documentation-only changes do not require production regression testing unless they affect executable configuration, build processes or validation infrastructure.
+- Reuse existing validation evidence when the relevant implementation and test conditions remain unchanged.
+- Collect non-critical baseline measurements during the next scheduled applicable validation run rather than starting an additional run only to record them for a documentation change.
+- Independent reviewers apply the same principles: they may accept reused evidence and deferred measurements when the conditions are stated, and must not demand a run that adds no coverage.
+- No mandatory validation gate may be skipped under the pretext of efficiency.
+
+Implementation and review assignments must distinguish:
+
+| Category | Meaning |
+|---|---|
+| **Mandatory validation** | Required by an applicable gate — Fast Validation, the release tier, or the tier the change actually touches. |
+| **Reusable evidence** | Existing results whose implementation, toolchain and test conditions are unchanged. Name the run and commit they came from. |
+| **Deferred measurement** | A non-critical baseline recorded at the next scheduled applicable run, with the deferral and its reason stated. |
+
+A deferred measurement is never a deferred test. Deferral applies to optional baseline numbers, not to a gate a change is required to pass.
+
+## Execution-time budgets
+
+Initial planning targets. They are engineering targets, not permission to skip mandatory validation.
+
+| Validation level | Target |
+|---|---:|
+| Focused development validation | under 5 minutes |
+| Full unit suite | under 2 minutes |
+| Feature branch qualification | under 15 minutes |
+| Complete release qualification | under 45 minutes |
+| Complete qualification investigation threshold | 60 minutes |
+
+These are planning targets, not hard acceptance gates. Exceeding a target requires an explanation in the change description or checkpoint record. Exceeding the 60-minute complete-qualification investigation threshold requires an efficiency investigation and explicit approval before accepting further growth. Never skip tests or weaken coverage to satisfy a budget.
+
+**What the tiers cover.**
+
+- *Focused development validation* is the focused browser tier (`npm run test:visual:fast`) and/or the affected spec or unit filter.
+- *Feature branch qualification* is the mandatory tier for the change: the full unit suite, the focused Chromium/WebKit source/dist journeys affected by the change, and distribution verification when source or build inputs changed.
+- *Complete release qualification* covers the automated release-candidate set: `npm run build`, `npm run verify-dist`, the three ESM syntax checks, the full unit suite, and the complete Playwright matrix (Chromium, WebKit and Firefox, including the acceptance specs). Manual Home Assistant journeys and release-draft preparation are outside the timed budget.
+
+A measured baseline for one tier is not a baseline for another. The recorded 22 min 29 s for the complete tier is the **browser-suite component only**; the automated set as a whole has not been measured as one composite. Build, unit and verification add roughly two minutes from the separately recorded component timings (the unit timing is reported, not independently verified), but no composite measurement exists. **Compliance with the 60-minute threshold is not assessed** until the complete qualification sequence is timed; a browser-suite measurement alone cannot establish it.
+
+Establish actual baselines on the documented hardware, browser and worker configuration before assessing compliance, or defer a non-critical baseline to the next scheduled applicable run under [proportionate validation](#proportionate-validation); the measured baselines for the pinned toolchain are kept with the private release records. Record test counts and durations at integration checkpoints and investigate material growth rather than accepting progressively longer execution times. Re-measure when the hardware, browser set, worker configuration or suite composition changes materially.
+
+The complete browser matrix is a release activity, not a per-commit gate. Use focused selections during development (`npm run test:visual:fast` and the affected spec or unit filter), feature-branch qualification before integration, and the complete matrix once per release candidate.
 
 ## Visual regression snapshots
 
 The single canonical Playwright snapshot set is stored under `tests/visual/snapshots/`, without an OS-version suffix. Snapshots cover SBCP-rendered bars, gradients, markers, labels, feature output and responsive composition. Editor controls use state/configuration, keyboard and geometry/containment assertions instead of pixel comparisons, since checkbox and select appearance is controlled by the OS. The visual harness pins locale and accent color.
 
 Run `npm run test:visual:complete` to compare against the canonical snapshots. After an intentional rendering change, generate snapshots locally with `npm run test:visual:update`, inspect every changed image, and commit only reviewed baselines. CI uses updates disabled and never generates or uploads replacement baselines. The comparator keeps its existing 50-pixel, 0.2 threshold for small rasterization differences; it is not raised to absorb layout or appearance changes.
+
+## Review expectations
+
+Reviewers assess correctness, test effectiveness **and** test efficiency. Challenge, in particular:
+
+- tests that do not reproduce the claimed defect;
+- assertions that can pass despite incorrect behaviour;
+- redundant or substantially overlapping coverage;
+- unnecessary browser, theme, direction, configuration or source/dist matrix expansion;
+- excessively expensive fixtures;
+- unjustified increases in suite execution time;
+- consolidation proposals that inadvertently reduce coverage.
+
+A defect fix is not approved without before-and-after evidence, or without a documented reproduction limitation and the alternative evidence that replaces it.
 
 ## Release preparation
 
@@ -95,8 +187,8 @@ README and documentation images are manually curated assets under `images/`. The
 
 ## Contribution workflow
 
-1. Make focused changes in `src/` and update or add relevant tests for behavior changes.
+1. Make focused changes in `src/`. For behavior changes, follow [defect correction and test evidence](#defect-correction-and-test-evidence) and [test-suite efficiency](#test-suite-efficiency): extend existing coverage first, reproduce a defect before correcting it, and keep the validation tier proportionate to the change.
 2. Run the appropriate test commands and build the distributable when source changes require it.
 3. Check the Playground and screenshot board for user-facing layout or rendering changes.
 4. Update user documentation when behavior or configuration changes, keeping conceptual guidance in the README and exhaustive field detail in `docs/configuration.md`.
-5. Open a pull request with a concise description of the change and its validation.
+5. Open a pull request with a concise description of the change, its validation commands, and — for defect fixes — the before/after evidence or the documented reproduction limitation.
