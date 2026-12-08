@@ -113,20 +113,39 @@ function renderNeedle(needleState) {
       </div>` : '';
 }
 
+function separatorStyle(separator) {
+  const position = separator?.positionPercent ?? separator?.percent;
+  if (!separator?.configured || !Number.isFinite(position)) return 'display:none;';
+  const lineColor = safeCssColor(separator.lineColor, 'rgba(255,255,255,0.96)');
+  const leftGlow = safeCssColor(separator.leftGlow, 'transparent');
+  const rightGlow = safeCssColor(separator.rightGlow, 'transparent');
+  return `left:${position}%;display:block;--sbcp-separator-line-color:${lineColor};--sbcp-separator-left-glow:${leftGlow};--sbcp-separator-right-glow:${rightGlow};`;
+}
+
+function renderSeparator(separator) {
+  if (!separator?.configured) return '';
+  return `<div class="baseline-indicator" data-separator-kind="${escapeHtml(separator.kind ?? 'baseline')}" aria-hidden="true" style="${escapeHtml(separatorStyle(separator))}"></div>`;
+}
+
 /** Patch persistent bar nodes. The adapter supplies transition timing. */
 export function patchBar(root, model, { revealDuration = 600 } = {}) {
   const fillReveal = root.querySelector('.bar-fill-reveal');
-  const baselineIndicator = root.querySelector('.baseline-indicator');
+  let baselineIndicator = root.querySelector('.baseline-indicator');
   if (fillReveal) {
     setStyleTextIfChanged(fillReveal, `${model.fill.revealStyle};--sbcp-reveal-duration:${revealDuration}ms`);
     setClassNameIfChanged(fillReveal, `bar-fill-reveal${model.fill.needleMode ? ' needle-mode' : ''}${model.animated ? '' : ' no-anim'}`);
     reconcilePaintLayers(fillReveal, model.fill.paintLayers);
   }
-  if (baselineIndicator) {
-    const baselinePosition = model.baseline.positionPercent ?? model.baseline.percent;
-    setStyleIfChanged(baselineIndicator, 'display', Number.isFinite(baselinePosition) ? 'block' : 'none');
-    if (Number.isFinite(baselinePosition)) {
-      setStyleIfChanged(baselineIndicator, 'left', `${baselinePosition}%`);
+  if (!model.baseline.configured) {
+    if (typeof baselineIndicator?.remove === 'function') baselineIndicator.remove();
+  } else {
+    if (!baselineIndicator && typeof fillReveal?.insertAdjacentHTML === 'function') {
+      fillReveal.insertAdjacentHTML('afterend', renderSeparator(model.baseline));
+      baselineIndicator = root.querySelector('.baseline-indicator');
+    }
+    if (baselineIndicator) {
+      setDatasetIfChanged(baselineIndicator, 'separatorKind', model.baseline.kind ?? 'baseline');
+      setStyleTextIfChanged(baselineIndicator, separatorStyle(model.baseline));
     }
   }
   let needleEl = root.querySelector('.needle-marker');
@@ -171,11 +190,8 @@ export function patchBar(root, model, { revealDuration = 600 } = {}) {
 /** The optional inside content is rendered and owned by the card adapter. */
 export function renderBar(model, { insideContent = '' } = {}) {
   const fillState = model.fill;
-  const baselinePct = model.baseline.positionPercent ?? model.baseline.percent;
   const needleState = model.needle;
-  const baselineIndicator = model.baseline.configured
-    ? `<div class="baseline-indicator" aria-hidden="true" style="${Number.isFinite(baselinePct) ? `left:${baselinePct}%;display:block;` : 'display:none;'}"></div>`
-    : '';
+  const baselineIndicator = renderSeparator(model.baseline);
   const getMarker = (type) => model.markers.find(marker => marker.id === type || marker.type === type) ?? null;
   const peakMarker = renderMarker(getMarker('peak'));
   const targetMarker = model.markers.filter(marker => marker.type === 'target').map(renderMarker).join('');

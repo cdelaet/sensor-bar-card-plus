@@ -189,9 +189,11 @@ describe('Sensor Bar Card Plus logic', () => {
       },
     };
     const fillReveal = createPaintLayerContainer();
+    const indicator = { dataset: {}, style: { cssText: '' } };
     const row = {
       dataset: {},
-      querySelector: (selector) => (selector === '.bar-fill-reveal' ? fillReveal : null),
+      querySelector: (selector) => (selector === '.bar-fill-reveal' ? fillReveal
+        : selector === '.baseline-indicator' ? indicator : null),
       querySelectorAll: () => [],
     };
 
@@ -5404,8 +5406,12 @@ describe('Sensor Bar Card Plus logic', () => {
     const percentageBaseline = render({ baseline: { at: '25%' }, min: -100, max: 300, value: 0 });
     const noBaseline = render({ min: 0, max: 100, value: 50 });
 
-    expect(nonzeroBaseline).toContain('class="baseline-indicator" aria-hidden="true" style="left:25%;display:block;"');
-    expect(percentageBaseline).toContain('class="baseline-indicator" aria-hidden="true" style="left:25%;display:block;"');
+    expect(nonzeroBaseline).toContain('class="baseline-indicator"');
+    expect(nonzeroBaseline).toContain('data-separator-kind="baseline"');
+    expect(nonzeroBaseline).toContain('style="left:25%;display:block;--sbcp-separator-line-color:rgba(255,255,255,0.96);');
+    expect(nonzeroBaseline).toContain('--sbcp-separator-left-glow:');
+    expect(nonzeroBaseline).toContain('--sbcp-separator-right-glow:');
+    expect(percentageBaseline).toContain('style="left:25%;display:block;--sbcp-separator-line-color:rgba(255,255,255,0.96);');
     expect(noBaseline).not.toContain('baseline-indicator');
     expect(nonzeroBaseline).toContain('data-marker-lane-above="false" data-marker-lane-below="false"');
   });
@@ -5421,31 +5427,37 @@ describe('Sensor Bar Card Plus logic', () => {
     const rowState = { state: '100', attributes: {} };
     card._hass.states['sensor.row'] = rowState;
     const html = card._buildRow(entity, '100', 'W', 25, '#22c55e', null, null, null, null, '#888', '#888', 0, 400);
-    const indicator = { style: { left: '', display: '' } };
+
+    expect(html).toContain('class="baseline-indicator"');
+    expect(html).toContain('data-separator-kind="baseline"');
+    expect(html).toContain('style="display:none;"');
+    const indicator = { style: { cssText: '' } };
     const row = {
       dataset: {},
       querySelector: (selector) => selector === '.baseline-indicator' ? indicator : null,
       querySelectorAll: () => [],
     };
 
-    expect(html).toContain('class="baseline-indicator" aria-hidden="true" style="display:none;"');
     card._patchRow(row, entity, rowState);
-    expect(indicator.style.display).toBe('none');
+    expect(indicator.style.cssText).toContain('display:none');
 
     card._hass.states['sensor.dynamic_baseline'] = { state: '100', attributes: {} };
     card._patchRow(row, entity, rowState);
-    expect(indicator.style).toMatchObject({ left: '25%', display: 'block' });
+    expect(indicator.style.cssText).toContain('left:25%');
+    expect(indicator.style.cssText).toContain('display:block');
 
     card._hass.states['sensor.dynamic_baseline'] = { state: 'unavailable', attributes: {} };
     card._patchRow(row, entity, rowState);
-    expect(indicator.style.display).toBe('none');
+    expect(indicator.style.cssText).toContain('display:none');
   });
 
   it('keeps the Baseline indicator structural and separate from marker and Reveal Fill timing', () => {
     const source = readCardStyles();
 
     expect(source).toContain('.baseline-indicator {\n          position: absolute;\n          top: 0;\n          bottom: 0;\n          width: 1px;');
-    expect(source).toContain('background-color: var(--primary-text-color, currentColor);\n          opacity: 0.6;');
+    expect(source).toContain('background-color: var(--sbcp-separator-line-color, rgba(255, 255, 255, 0.96));');
+    expect(source).toContain('--sbcp-separator-left-glow');
+    expect(source).toContain('--sbcp-separator-right-glow');
     expect(source).toContain('transition: left 0.6s cubic-bezier(0.4,0,0.2,1);\n          z-index: 3;');
     expect(source).toContain('transition: clip-path var(--sbcp-reveal-duration, 600ms) cubic-bezier(0.4,0,0.2,1);');
     expect(source).toContain('.target-marker {\n          z-index: 6;');

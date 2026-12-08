@@ -2,6 +2,19 @@ import * as paintCompiler from './paint-compiler.js';
 import { parseColorToRgb, safeCssColor } from '../utils/css-values.js';
 import { projectScaleInterval, projectScalePercent, toScalePct } from './scale-projection.js';
 
+// The track radius is shared by ordinary fills and assembled stack composition
+// ends so both bar kinds expose the same outer radius.
+export const TRACK_CORNER_RADIUS = '6px';
+
+// Both ordinary Baseline separators and actual Stack zero separators use this
+// shared 1 px line and per-side glow contract.
+export const SEPARATOR_LINE_COLOR = 'rgba(255,255,255,0.96)';
+export const TRACK_SEPARATOR_GLOW = 'color-mix(in srgb, var(--primary-text-color, #111111) 52%, transparent)';
+
+export function getSeparatorGlow(color) {
+  return `color-mix(in srgb, ${getMarkerContrastColor(color)} 58%, transparent)`;
+}
+
 export {
   inferSegmentEndValues,
   hexToRgb,
@@ -137,8 +150,8 @@ export function getEndpointSemantics(geometry) {
 export function getRevealCornerRadii(geometry) {
   const endpoints = getEndpointSemantics(geometry);
   const isRounded = (endpointType) => endpointType === 'value' || endpointType === 'range' || endpointType === 'scale';
-  const leftRadius = isRounded(endpoints.left) ? '6px' : '0';
-  const rightRadius = isRounded(endpoints.right) ? '6px' : '0';
+  const leftRadius = isRounded(endpoints.left) ? TRACK_CORNER_RADIUS : '0';
+  const rightRadius = isRounded(endpoints.right) ? TRACK_CORNER_RADIUS : '0';
   return `${leftRadius} ${rightRadius} ${rightRadius} ${leftRadius}`;
 }
 
@@ -248,11 +261,14 @@ export function getRevealShapeStyle(geometry, h) {
   return `display:block;height:${heightValue};clip-path:inset(${topInset} ${rightInset} ${bottomInset} ${leftInset} round ${radii});`;
 }
 
-export function getStaticLayerRevealStyle(geometry) {
+export function getStaticLayerRevealStyle(geometry, cornerRadii = null) {
   if (!geometry?.hidden && Number.isFinite(geometry?.start) && Number.isFinite(geometry?.end) && geometry.end > geometry.start) {
     const start = Math.min(100, Math.max(0, geometry.start));
     const end = Math.min(100, Math.max(0, geometry.end));
-    return `display:block;clip-path:inset(0 ${Math.max(0, 100 - end)}% 0 ${start}% round 0);`;
+    const round = cornerRadii
+      ? `round ${cornerRadii.left ?? '0'} ${cornerRadii.right ?? '0'} ${cornerRadii.right ?? '0'} ${cornerRadii.left ?? '0'}`
+      : 'round 0';
+    return `display:block;clip-path:inset(0 ${Math.max(0, 100 - end)}% 0 ${start}% ${round});`;
   }
   return 'display:none;clip-path:inset(0 100% 0 0 round 0);';
 }
@@ -465,8 +481,10 @@ export function rgbToHsl({ r, g, b }) {
 }
 
 export function getMarkerContrastColor(color) {
-  const rgb = parseColorToRgb(color);
-  if (!rgb) return '#f3f4f6';
+  const rgb = typeof color === 'string' ? parseColorToRgb(color) : color;
+  if (!rgb || !Number.isFinite(rgb.r) || !Number.isFinite(rgb.g) || !Number.isFinite(rgb.b)) {
+    return '#f3f4f6';
+  }
 
   const { h, s, l } = rgbToHsl(rgb);
   const contrastL = Math.abs(l - 90) >= Math.abs(l - 10) ? 90 : 10;
@@ -480,6 +498,27 @@ export function getEffectiveMarkerColor(marker) {
 
 export function getNeedleBorderColor(color) {
   return getMarkerContrastColor(color);
+}
+
+function getBaselineSeparatorGlows(row, appearance, baselinePercent) {
+  const below = appearance?.baseline?.below;
+  const above = appearance?.baseline?.above;
+  const belowColor = below?.paint === null ? null : below?.color ?? null;
+  const aboveColor = above?.paint === null ? null : above?.color ?? null;
+  const valuePercent = Number.isFinite(row?.percent) ? row.percent : null;
+  const fillOnLeft = valuePercent !== null && valuePercent < baselinePercent;
+  const fillOnRight = valuePercent !== null && valuePercent > baselinePercent;
+  const needsFillColor = (!belowColor && fillOnLeft) || (!aboveColor && fillOnRight);
+  const fillColor = needsFillColor
+    ? getColor(baselinePercent, appearance, row.min, row.max)
+    : null;
+  const belowGlow = belowColor ? getSeparatorGlow(belowColor)
+    : fillOnLeft && fillColor ? getSeparatorGlow(fillColor) : TRACK_SEPARATOR_GLOW;
+  const aboveGlow = aboveColor ? getSeparatorGlow(aboveColor)
+    : fillOnRight && fillColor ? getSeparatorGlow(fillColor) : TRACK_SEPARATOR_GLOW;
+  return appearance?.scale?.direction === 'reverse'
+    ? { leftGlow: aboveGlow, rightGlow: belowGlow }
+    : { leftGlow: belowGlow, rightGlow: aboveGlow };
 }
 
 /** Build physical-bar presentation from resolved row data and normalized appearance.
@@ -496,6 +535,9 @@ export function buildBarRenderModel(row, appearance, { height, color = getColor(
     || baselineAt?.fixed !== null && baselineAt?.fixed !== undefined
     || Number.isFinite(baselineAt?.percent)
   );
+  const baselineGlows = baselineConfigured && Number.isFinite(baselinePercent)
+    ? getBaselineSeparatorGlows(row, appearance, baselinePercent)
+    : { leftGlow: TRACK_SEPARATOR_GLOW, rightGlow: TRACK_SEPARATOR_GLOW };
   return {
     animated: appearance.bar.animated,
     fill: getFillRenderState(
@@ -511,6 +553,9 @@ export function buildBarRenderModel(row, appearance, { height, color = getColor(
       percent: baselinePositionPercent,
       positionPercent: baselinePositionPercent,
       scalePercent: baselinePercent,
+      kind: 'baseline',
+      lineColor: SEPARATOR_LINE_COLOR,
+      ...baselineGlows,
     },
     needle: {
       ...row.needle,

@@ -165,6 +165,61 @@ scenario('actual stack geometry respects reverse, clipping, overflow, off-zero a
   expect(result.messages).toContain('Scale-derived default');
 });
 
+scenario('actual stack zero separator follows the Scale and adjacent backgrounds', async ({ page, source }) => {
+  await mountCard(page, source, {
+    stacks: [
+      {
+        name: 'Bipolar', mode: 'actual',
+        scale: { min: -20, max: 80 },
+        capacity: { positive: { fixed: 80 }, negative: { fixed: 20 } },
+        components: [
+          { name: 'Positive', value: { fixed: 30 }, paint: { color: '#ff0000' } },
+          { name: 'Negative', value: { fixed: -10 }, paint: { color: '#0000ff' } },
+        ],
+      },
+      {
+        name: 'Reversed', mode: 'actual',
+        scale: { min: -20, max: 80, direction: 'reverse' },
+        capacity: { positive: { fixed: 80 }, negative: { fixed: 20 } },
+        components: [{ name: 'Positive', value: { fixed: 30 } }],
+      },
+      {
+        name: 'No zero', mode: 'actual',
+        scale: { min: 0, max: 100 },
+        capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+        components: [{ name: 'Positive', value: { fixed: 30 } }],
+      },
+    ],
+  }, {});
+  const result = await page.evaluate(() => {
+    const card = window.__card;
+    const zero = key => card.shadowRoot.querySelector(
+      `[data-bar-key="${key}"] .baseline-indicator[data-separator-kind="zero"]`,
+    );
+    const read = node => node ? {
+      left: node.style.left,
+      lineColor: getComputedStyle(node).getPropertyValue('--sbcp-separator-line-color').trim(),
+      leftGlow: getComputedStyle(node).getPropertyValue('--sbcp-separator-left-glow').trim(),
+      rightGlow: getComputedStyle(node).getPropertyValue('--sbcp-separator-right-glow').trim(),
+      zIndex: getComputedStyle(node).zIndex,
+      boxShadow: getComputedStyle(node).boxShadow,
+    } : null;
+    return {
+      bipolar: read(zero('stack:0')),
+      reversed: read(zero('stack:1')),
+      noZero: zero('stack:2'),
+    };
+  });
+  expect(result.bipolar.left).toBe('20%');
+  expect(result.bipolar.lineColor).toBe('rgba(255,255,255,0.96)');
+  expect(result.bipolar.leftGlow).toContain('hsl(240 100% 90%)');
+  expect(result.bipolar.rightGlow).toContain('hsl(0 100% 90%)');
+  expect(result.bipolar.zIndex).toBe('3');
+  expect(result.bipolar.boxShadow).not.toBe('none');
+  expect(result.reversed.left).toBe('80%');
+  expect(result.noZero).toBeNull();
+});
+
 scenario('actual stack Paint, palette, separators and markers are applied', async ({ page, source }) => {
   await mountCard(page, source, {
     entities: [{ entity: 'sensor.row' }],
@@ -322,15 +377,25 @@ scenario('Stack Paint samples modern colours synchronously during sensor updates
 });
 
 scenario('mixed card keeps entity bars and interleaves actual stacks in declaration order', async ({ page, source }) => {
-  await mountCard(page, source, {
-    entities: [{ entity: 'sensor.row' }],
+  const mixedConfig = {
+    entities: [
+      { entity: 'sensor.row' },
+      { entity: 'sensor.row2', icon: false },
+    ],
     stacks: [{
       name: 'Only stack',
+      icon: 'mdi:memory',
+      mode: 'actual',
+      capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+      components: [{ name: 'App', value: { fixed: 30 } }],
+    }, {
+      name: 'Plain stack',
       mode: 'actual',
       capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
       components: [{ name: 'App', value: { fixed: 30 } }],
     }],
-  }, { 'sensor.row': state(50) });
+  };
+  await mountCard(page, source, mixedConfig, { 'sensor.row': state(50), 'sensor.row2': state(50) });
   const result = await page.evaluate(() => {
     const card = window.__card;
     const rows = [...card.shadowRoot.querySelectorAll('.row[data-bar]')];
@@ -338,12 +403,152 @@ scenario('mixed card keeps entity bars and interleaves actual stacks in declarat
       key: row.dataset.barKey,
       kind: row.dataset.barKind,
       entity: row.dataset.entity ?? null,
+      trackLeft: row.querySelector('.bar-track').getBoundingClientRect().left,
+      labelLeft: row.querySelector('.label-left')?.getBoundingClientRect().left ?? null,
     }));
   });
-  expect(result).toEqual([
+  expect(result.map(({ key, kind, entity }) => ({ key, kind, entity }))).toEqual([
     { key: 'entity:0', kind: 'entity', entity: 'sensor.row' },
+    { key: 'entity:1', kind: 'entity', entity: 'sensor.row2' },
     { key: 'stack:0', kind: 'stack', entity: null },
+    { key: 'stack:1', kind: 'stack', entity: null },
   ]);
+  expect(new Set(result.map(({ trackLeft }) => Math.round(trackLeft))).size).toBe(1);
+  expect(new Set(result.map(({ labelLeft }) => Math.round(labelLeft))).size).toBe(1);
+
+  const above = await page.evaluate(async config => {
+    window.__card.setConfig({ ...config, layout: { label: { position: 'above' } } });
+    await new Promise(resolve => {
+      requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+    return [...window.__card.shadowRoot.querySelectorAll('.row[data-bar]')].map(row => ({
+      trackLeft: row.querySelector('.bar-track').getBoundingClientRect().left,
+      labelLeft: row.querySelector('.above-bar-label-name')?.getBoundingClientRect().left ?? null,
+    }));
+  }, mixedConfig);
+  expect(new Set(above.map(({ trackLeft }) => Math.round(trackLeft))).size).toBe(1);
+  expect(new Set(above.map(({ labelLeft }) => Math.round(labelLeft))).size).toBe(1);
+});
+
+scenario('mixed card reconciles shared gutters when an icon-bearing entity arrives', async ({ page, source }) => {
+  const config = {
+    entities: [
+      { entity: 'sensor.plain', name: 'Plain', icon: false },
+      { entity: 'sensor.arrives', name: 'Arrives', icon: 'mdi:memory' },
+    ],
+    stacks: [{
+      name: 'Plain stack', mode: 'actual',
+      capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+      components: [{ name: 'App', value: { fixed: 30 } }],
+    }],
+  };
+  const initial = { 'sensor.plain': state(50) };
+  const arrived = { ...initial, 'sensor.arrives': state(50) };
+  await mountCard(page, source, config, initial);
+  const before = await page.evaluate(() => {
+    const card = window.__card;
+    const rows = [...card.shadowRoot.querySelectorAll('.row[data-bar]')];
+    return {
+      nodes: rows.map(row => row.dataset.barKey),
+      tracks: rows.map(row => row.querySelector('.bar-track').getBoundingClientRect().left),
+      gutters: rows.map(row => !!row.querySelector('.label-gutter')),
+    };
+  });
+  expect(before.tracks.length).toBe(2);
+
+  const after = await page.evaluate(async ({ arrived, config }) => {
+    const card = window.__card;
+    const rowsBefore = [...card.shadowRoot.querySelectorAll('.row[data-bar]')];
+    card.hass = { states: arrived };
+    await new Promise(resolve => {
+      requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+    const rows = [...card.shadowRoot.querySelectorAll('.row[data-bar]')];
+    const fresh = document.createElement('sensor-bar-card-plus');
+    fresh.setConfig(config);
+    fresh.hass = { states: arrived };
+    document.querySelector('#mount').append(fresh);
+    await new Promise(resolve => {
+      requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+    const track = row => row.querySelector('.bar-track').getBoundingClientRect().left;
+    const nodesAfter = new Map(rows.map(row => [row.dataset.barKey, row]));
+    return {
+      retained: rowsBefore.map(row => nodesAfter.get(row.dataset.barKey) === row),
+      tracks: rows.map(track),
+      freshTrack: track(fresh.shadowRoot.querySelector('.row[data-bar]')),
+      gutters: rows.map(row => !!row.querySelector('.label-gutter')),
+    };
+  }, { arrived, config });
+
+  expect(after.retained).toEqual([true, true]);
+  expect(new Set(after.tracks.map(Math.round)).size).toBe(1);
+  expect(after.tracks[0]).toBeCloseTo(after.freshTrack, 1);
+  expect(after.gutters).toEqual([true, false, true]);
+
+  const removed = await page.evaluate(async initial => {
+    const card = window.__card;
+    card.hass = { states: initial };
+    await new Promise(resolve => {
+      requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+    const rows = [...card.shadowRoot.querySelectorAll('.row[data-bar]')];
+    return {
+      tracks: rows.map(row => row.querySelector('.bar-track').getBoundingClientRect().left),
+      gutters: rows.map(row => !!row.querySelector('.label-gutter')),
+    };
+  }, initial);
+  expect(new Set(removed.tracks.map(Math.round)).size).toBe(1);
+  expect(removed.gutters).toEqual([false, false]);
+});
+
+scenario('actual stack zero separator keeps its track sample when a component shares the theme expression', async ({ page, source }) => {
+  await page.goto(harness(source));
+  const result = await page.evaluate(async () => {
+    const root = document.documentElement.style;
+    root.setProperty('--secondary-background-color', '#ffffff');
+    await customElements.whenDefined('sensor-bar-card-plus');
+    const mount = document.querySelector('#mount');
+    mount.innerHTML = '';
+    const card = document.createElement('sensor-bar-card-plus');
+    card.setConfig({
+      stacks: [{
+        name: 'Shared expression', mode: 'actual',
+        scale: { min: -50, max: 50 },
+        capacity: { positive: { fixed: 50 }, negative: { fixed: 50 } },
+        components: [{
+          name: 'Positive', value: { entity: 'sensor.part' },
+          paint: { color: 'var(--secondary-background-color, #e8e8e8)' },
+        }],
+      }],
+    });
+    card.hass = { states: { 'sensor.part': { state: '10', attributes: {} } } };
+    mount.append(card);
+    const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await frame();
+    const indicator = card.shadowRoot.querySelector('.baseline-indicator');
+    const read = () => {
+      const style = getComputedStyle(indicator);
+      return {
+        left: style.getPropertyValue('--sbcp-separator-left-glow').trim(),
+        right: style.getPropertyValue('--sbcp-separator-right-glow').trim(),
+      };
+    };
+    const before = read();
+    root.setProperty('--secondary-background-color', '#000000');
+    card.hass = { states: { 'sensor.part': { state: '20', attributes: {} } } };
+    await new Promise(resolve => {
+      requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 30))));
+    });
+    const after = read();
+    root.removeProperty('--secondary-background-color');
+    return { before, after, observer: !!card._themeObserver };
+  });
+  expect(result.observer).toBe(true);
+  expect(result.before.left).toContain('hsl(0 40% 10%)');
+  expect(result.before.right).toContain('hsl(0 40% 10%)');
+  expect(result.after.left).toContain('hsl(0 40% 90%)');
+  expect(result.after.right).toContain('hsl(0 40% 90%)');
 });
 
 scenario('actual stack Paint presets resolve and update through the dashboard registry', async ({ page, source }) => {
@@ -517,6 +722,34 @@ scenario('clip and capacity-overflow cues stay visible over full fills', async (
         capacity: { positive: { fixed: 50 }, negative: { fixed: 0 } },
         components: [{ name: 'Big', value: { fixed: 120 } }],
       },
+      {
+        name: 'Amber', mode: 'actual', scale: { min: 0, max: 100 },
+        capacity: { positive: { fixed: 50 }, negative: { fixed: 0 } },
+        components: [{ name: 'Amber fill', value: { fixed: 120 }, paint: { color: '#ffb300' } }],
+      },
+      {
+        name: 'Scale only', mode: 'actual', scale: { min: 0, max: 100 },
+        capacity: { positive: { fixed: 200 }, negative: { fixed: 0 } },
+        components: [{ name: 'Big', value: { fixed: 120 } }],
+      },
+      {
+        name: 'Reverse scale only', mode: 'actual',
+        scale: { min: 0, max: 100, direction: 'reverse' },
+        capacity: { positive: { fixed: 200 }, negative: { fixed: 0 } },
+        components: [{ name: 'Big', value: { fixed: 120 } }],
+      },
+      {
+        name: 'Both edges', mode: 'actual',
+        scale: { min: 20, max: 100 },
+        capacity: { positive: { fixed: 110 }, negative: { fixed: 0 } },
+        components: [{ name: 'Big', value: { fixed: 120 } }],
+      },
+      {
+        name: 'Both edges reverse', mode: 'actual',
+        scale: { min: 20, max: 100, direction: 'reverse' },
+        capacity: { positive: { fixed: 110 }, negative: { fixed: 0 } },
+        components: [{ name: 'Big', value: { fixed: 120 } }],
+      },
     ],
   }, {});
   const result = await page.evaluate(() => {
@@ -524,21 +757,59 @@ scenario('clip and capacity-overflow cues stay visible over full fills', async (
     const row = (key) => card.shadowRoot.querySelector(`[data-bar-key="${key}"]`);
     const offset = row('stack:0');
     const clipped = row('stack:1');
+    const amber = row('stack:2');
+    const scaleOnly = row('stack:3');
+    const reverseScaleOnly = row('stack:4');
+    const bothEdges = row('stack:5');
+    const bothEdgesReverse = row('stack:6');
     const shadow = (rowEl) => getComputedStyle(rowEl.querySelector('.bar-track'), '::after').boxShadow;
+    const cueStyle = (rowEl, id) => rowEl.querySelector(`[data-layer="${id}"]`)?.getAttribute('style') ?? '';
     return {
       offsetClipped: offset.dataset.stackClipped,
       offsetCue: !!offset.querySelector('[data-layer="clip-cue:left"]'),
+      offsetCueStyle: cueStyle(offset, 'clip-cue:left'),
       offsetOverflow: offset.dataset.stackOverflow,
       clippedCue: !!clipped.querySelector('[data-layer="clip-cue:right"]'),
+      clippedCueStyle: cueStyle(clipped, 'clip-cue:right'),
       clippedShadow: shadow(clipped),
       clippedOverflow: clipped.dataset.stackOverflow,
+      amberCueStyle: cueStyle(amber, 'clip-cue:right'),
+      amberShadow: shadow(amber),
+      amberOverflow: amber.dataset.stackOverflow,
+      scaleOnlyCueStyle: cueStyle(scaleOnly, 'clip-cue:right'),
+      scaleOnlyOverflow: scaleOnly.dataset.stackOverflow,
+      reverseScaleOnlyCueStyle: cueStyle(reverseScaleOnly, 'clip-cue:left'),
+      reverseScaleOnlyOverflow: reverseScaleOnly.dataset.stackOverflow,
+      bothEdgesLeft: cueStyle(bothEdges, 'clip-cue:left'),
+      bothEdgesRight: cueStyle(bothEdges, 'clip-cue:right'),
+      bothEdgesOverflow: bothEdges.dataset.stackOverflow,
+      bothEdgesReverseLeft: cueStyle(bothEdgesReverse, 'clip-cue:left'),
+      bothEdgesReverseRight: cueStyle(bothEdgesReverse, 'clip-cue:right'),
+      bothEdgesReverseOverflow: bothEdgesReverse.dataset.stackOverflow,
     };
   });
   expect(result.offsetClipped).toBe('positive');
   expect(result.offsetCue).toBe(true);
+  expect(result.offsetCueStyle).toContain('left:0px');
   expect(result.clippedCue).toBe(true);
+  expect(result.clippedCueStyle).toContain('right:3px');
   expect(result.clippedShadow).not.toBe('none');
   expect(result.clippedOverflow).toBe('positive');
+  expect(result.amberCueStyle).toContain('right:3px');
+  expect(result.amberShadow).not.toBe('none');
+  expect(result.amberShadow).toContain('2px');
+  expect(result.amberShadow).toContain('3px');
+  expect(result.amberOverflow).toBe('positive');
+  expect(result.scaleOnlyCueStyle).toContain('right:0px');
+  expect(result.scaleOnlyOverflow).toBe('none');
+  expect(result.reverseScaleOnlyCueStyle).toContain('left:0px');
+  expect(result.reverseScaleOnlyOverflow).toBe('none');
+  expect(result.bothEdgesLeft).toContain('left:3px');
+  expect(result.bothEdgesRight).toContain('right:3px');
+  expect(result.bothEdgesOverflow).toBe('positive');
+  expect(result.bothEdgesReverseLeft).toContain('left:3px');
+  expect(result.bothEdgesReverseRight).toContain('right:3px');
+  expect(result.bothEdgesReverseOverflow).toBe('positive');
 });
 
 scenario('explicit stack actions dispatch while implicit more-info stays disabled', async ({ page, source }) => {

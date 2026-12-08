@@ -461,7 +461,7 @@ test('theme changes remain inherited and passive glyphs leave parent interaction
       clicks, controls: root.querySelectorAll('#labels button, #labels input, #labels [tabindex]').length,
     };
   });
-  expect(result).toEqual({ changed: true, baseline: 'rgb(0, 0, 0)', radius: '4px', assignedColor: '#00ff00', inheritedColor: '#ff0000', pointerEvents: 'none', clicks: 1, controls: 0 });
+  expect(result).toEqual({ changed: true, baseline: 'rgba(255, 255, 255, 0.96)', radius: '4px', assignedColor: '#00ff00', inheritedColor: '#ff0000', pointerEvents: 'none', clicks: 1, controls: 0 });
 });
 
 test('reloading the resource in the browser preserves elements and discovery entries', async ({ page }) => {

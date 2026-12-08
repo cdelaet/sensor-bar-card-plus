@@ -120,7 +120,7 @@ describe('dynamic scale through the card update path', () => {
     card.hass = snapshot(140, 100, 300, 220);
     expect(model()).toMatchObject({ min: 100, max: 300, numericValue: 140, percent: 20,
       baseline: 220, baselinePercent: 60 });
-    expect(rows[0].elements['.baseline-indicator'].style.left).toBe('60%');
+    expect(rows[0].elements['.baseline-indicator'].style.cssText).toContain('left:60%');
     expect(rows[0].elements['.bar-fill-reveal'].style.cssText)
       .toContain('inset(0 40% 0 20% round 6px 0 0 6px)');
     expectGeometry(model(), rows[0]);

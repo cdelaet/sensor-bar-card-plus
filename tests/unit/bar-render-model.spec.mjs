@@ -99,6 +99,23 @@ describe('shared bar presentation without a card instance', () => {
       .toBe('#4a9eff');
   });
 
+  it('projects Baseline glows onto physical sides under reversed Scales', () => {
+    const build = direction => {
+      const appearance = normalizeCardConfig({ entities: [{
+        entity,
+        scale: { min: 0, max: 100, direction },
+        baseline: { at: 50, below: '#ffffff', above: '#000000' },
+      }] }).entities[0];
+      return buildBarRenderModel(resolvedRow(appearance, 75), appearance, { height: 28 });
+    };
+    const normal = build('normal');
+    const reverse = build('reverse');
+    expect(reverse.baseline.leftGlow).toBe(normal.baseline.rightGlow);
+    expect(reverse.baseline.rightGlow).toBe(normal.baseline.leftGlow);
+    expect(normal.baseline.leftGlow).toContain('hsl(0 40% 10%)');
+    expect(normal.baseline.rightGlow).toContain('hsl(0 40% 90%)');
+  });
+
   it.each(['solid', 'bands', 'soft_bands', 'gradient', 'band_gradient'])('%s uses resolved rows without changing input or retaining previous values', fillStyle => {
     const appearance = normalizeCardConfig({ entities: [{
       entity,
@@ -112,7 +129,7 @@ describe('shared bar presentation without a card instance', () => {
     const row = resolvedRow(appearance, 10);
     const before = JSON.stringify({ row, appearance });
     const model = buildBarRenderModel(row, appearance, { height: 28 });
-    expect(model.baseline).toEqual({ configured: true, percent: 50, positionPercent: 50, scalePercent: 50 });
+    expect(model.baseline).toMatchObject({ configured: true, percent: 50, positionPercent: 50, scalePercent: 50 });
     expect(model.fill.geometry).toMatchObject({ start: 50, end: 75 });
     expect(model.fill.revealStyle).toContain('height:28px');
     const html = renderBar(model);

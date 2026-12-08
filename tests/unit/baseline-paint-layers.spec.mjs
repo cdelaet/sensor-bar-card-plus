@@ -136,7 +136,11 @@ describe('independent Baseline paint layers', () => {
       .map(([, id, style]) => ({ id, style }));
     const initial = modelFor(80, 25);
     const fillReveal = createPaintLayerContainer(renderedPaints(initial));
-    const root = { querySelector: selector => selector === '.bar-fill-reveal' ? fillReveal : null };
+    const indicator = { dataset: {}, style: { cssText: '' } };
+    const root = {
+      querySelector: selector => selector === '.bar-fill-reveal' ? fillReveal
+        : selector === '.baseline-indicator' ? indicator : null,
+    };
     for (const [value, baseline] of [[10, 70], [80, 'unknown'], [80, 25]]) {
       const model = modelFor(value, baseline);
       patchBar(root, model);

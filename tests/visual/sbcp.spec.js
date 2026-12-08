@@ -384,7 +384,9 @@ test('left responsive layout converges across config rebuilds and fresh renderin
         entityId,
         top: row.querySelector('.row-stack').dataset.forceTopValue === 'true',
         mainWidth: mainLine.getBoundingClientRect().width,
+        trackLeft: track.getBoundingClientRect().left,
         trackWidth: track.getBoundingClientRect().width,
+        gutter: !!row.querySelector('.label-gutter'),
         labelWidth: budget.labelWidth,
         iconWidth: budget.iconWidth,
         valueWidth: budget.valueWidth,
@@ -439,6 +441,7 @@ test('left responsive layout converges across config rebuilds and fresh renderin
     .toEqual([['sensor.power', false], ['sensor.small', false]]);
   const afterRelevantChange = await readRows();
   expect(afterRelevantChange[0].iconWidth).toBe(0);
+  expect(afterRelevantChange[0].gutter).toBe(false);
   expect(afterRelevantChange[0].inlineShare).toBeGreaterThan(0.52);
 
   const onlyPowerConfig = { ...noIconConfig, entities: [noIconConfig.entities[0]] };
@@ -460,6 +463,34 @@ test('left responsive layout converges across config rebuilds and fresh renderin
   await expect.poll(async () => (await readRows())[0]?.top).toBe(beforeNeedle[0].top);
   expect((await readRows())[0].inlineShare).toBeCloseTo(0.4878, 3);
   expect((await readRows())[0]).toEqual(beforeNeedle[0]);
+});
+
+test('ordinary-only cards preserve the released iconless row rail', async ({ page }) => {
+  await render(page, {
+    width: 720,
+    config: {
+      layout: { label: { position: 'left' } },
+      scale: { min: 0, max: 100 },
+      entities: [
+        { entity: 'sensor.icon_row', name: 'Icon row' },
+        { entity: 'sensor.noicon_row', name: 'No icon row', icon: false },
+      ],
+    },
+    states: {
+      'sensor.icon_row': sensor(50, { friendly_name: 'Icon row', icon: 'mdi:memory' }),
+      'sensor.noicon_row': sensor(50, { friendly_name: 'No icon row' }),
+    },
+  });
+  const result = await page.evaluate(() => [...document.querySelector('sensor-bar-card-plus').shadowRoot.querySelectorAll('.row[data-bar]')]
+    .map(row => ({
+      track: row.querySelector('.bar-track').getBoundingClientRect().left,
+      gutter: !!row.querySelector('.label-gutter'),
+      icon: !!row.querySelector('.icon-wrap'),
+    })));
+  expect(result.map(({ gutter }) => gutter)).toEqual([false, false]);
+  expect(result[0].icon).toBe(true);
+  expect(result[1].icon).toBe(false);
+  expect(result[0].track).toBeGreaterThan(result[1].track);
 });
 
 test('marker editor keeps focused inputs mounted and disclosures usable at narrow width', async ({ page }) => {
@@ -3141,7 +3172,7 @@ for (const scenario of scenarios) {
   });
 }
 
-test('Baseline indicator follows the themed foreground and dynamic Baseline without moving markers', async ({ page }) => {
+test('Baseline indicator uses the shared line and theme-aware glows with dynamic Baseline without moving markers', async ({ page }) => {
   const config = {
     type: 'custom:sensor-bar-card-plus',
     min: 0,
@@ -3179,9 +3210,10 @@ test('Baseline indicator follows the themed foreground and dynamic Baseline with
     ];
 
     card.style.setProperty('--primary-text-color', 'rgb(248, 250, 252)');
-    const darkColor = getComputedStyle(indicator).backgroundColor;
+    const darkShadow = getComputedStyle(indicator).boxShadow;
     card.style.setProperty('--primary-text-color', 'rgb(31, 41, 55)');
-    const lightColor = getComputedStyle(indicator).backgroundColor;
+    const lightShadow = getComputedStyle(indicator).boxShadow;
+    const lineColor = getComputedStyle(indicator).backgroundColor;
     const beforeMarkers = readMarkerPositions();
     const before = {
       display: getComputedStyle(indicator).display,
@@ -3206,8 +3238,9 @@ test('Baseline indicator follows the themed foreground and dynamic Baseline with
       },
     };
     return {
-      darkColor,
-      lightColor,
+      lineColor,
+      darkShadow,
+      lightShadow,
       before,
       afterLeft: indicator.style.left,
       afterDisplay: getComputedStyle(indicator).display,
@@ -3216,13 +3249,13 @@ test('Baseline indicator follows the themed foreground and dynamic Baseline with
     };
   });
 
-  expect(result.darkColor).toBe('rgb(248, 250, 252)');
-  expect(result.lightColor).toBe('rgb(31, 41, 55)');
+  expect(result.lineColor).toBe('rgba(255, 255, 255, 0.96)');
+  expect(result.darkShadow).not.toBe(result.lightShadow);
   expect(result.before).toMatchObject({
     display: 'block',
     left: '25%',
     width: '1px',
-    opacity: '0.6',
+    opacity: '1',
     transitionDuration: '0.6s',
     zIndex: '3',
     fillDuration: '0.6s',

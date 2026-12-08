@@ -15,8 +15,13 @@ import {
   formatDisplayWithUnit,
   formatNumericDisplay,
 } from '../utils/format.js';
-import { getStaticLayerRevealStyle } from './bar-render-model.js';
-import { compilePaintLayer, sampleCompiledPaint } from './paint-compiler.js';
+import {
+  getSeparatorGlow,
+  getStaticLayerRevealStyle,
+  SEPARATOR_LINE_COLOR,
+  TRACK_CORNER_RADIUS,
+} from './bar-render-model.js';
+import { compilePaintLayer, paintOpacityFraction, sampleCompiledPaint } from './paint-compiler.js';
 import { concreteColorToRgba, resolveConcreteColor } from '../utils/css-values.js';
 import {
   buildMarkerModels,
@@ -38,6 +43,33 @@ import {
 } from './stack-quantities.js';
 
 const COLOR_DISTANCE_THRESHOLD = 42;
+const ZERO_EDGE_SAMPLE_EPSILON = 1e-4;
+const TRACK_BACKGROUND_EXPRESSION = 'var(--secondary-background-color, #e8e8e8)';
+
+function samePercent(first, second) {
+  return Number.isFinite(first) && Number.isFinite(second) && Math.abs(first - second) < 1e-6;
+}
+
+function blendOver(base, color, opacity) {
+  const alpha = Math.min(1, Math.max(0, (color?.alpha ?? 1) * (Number.isFinite(opacity) ? opacity : 1)));
+  return {
+    r: (color?.r ?? 0) * alpha + base.r * (1 - alpha),
+    g: (color?.g ?? 0) * alpha + base.g * (1 - alpha),
+    b: (color?.b ?? 0) * alpha + base.b * (1 - alpha),
+    alpha: 1,
+  };
+}
+
+/**
+ * The assembled stack exposes the ordinary track radius only at its painted
+ * composition ends. Component boundaries stay square.
+ */
+function getCompositionCornerRadii(segment, paintedStart, paintedEnd) {
+  return {
+    left: samePercent(segment.startPct, paintedStart) ? TRACK_CORNER_RADIUS : '0',
+    right: samePercent(segment.endPct, paintedEnd) ? TRACK_CORNER_RADIUS : '0',
+  };
+}
 
 function colorDistance(first, second) {
   if (!first || !second) return Infinity;
@@ -215,7 +247,13 @@ export function buildStackRenderModel({
   }
 
   const paintInfo = new Map();
+  const segmentPaintInfo = new Map();
   const paintLayers = [];
+  const paintedSegments = geometry.segments.filter(segment => segment.painted);
+  const paintedStart = paintedSegments.length
+    ? Math.min(...paintedSegments.map(segment => segment.startPct)) : null;
+  const paintedEnd = paintedSegments.length
+    ? Math.max(...paintedSegments.map(segment => segment.endPct)) : null;
   for (const segment of geometry.segments) {
     if (!segment.painted) continue;
     const record = componentPaints.get(segment.componentIndex);
@@ -223,13 +261,62 @@ export function buildStackRenderModel({
     const samplePercent = toScalePct(segment.midValue, min, max);
     const options = { ...scale, samplePercent, ...(paint.solid_fill ? { resolveColor } : {}) };
     const { paintStyle, color } = compilePaintLayer(paint, options);
+    segmentPaintInfo.set(segment.id, { paint, samplePercent, color });
     if (record.authored) paintInfo.set(segment.id, { paint, samplePercent, color });
     paintLayers.push({
       id: segment.id,
       zIndex: 1,
       paintStyle,
-      revealStyle: getStaticLayerRevealStyle({ start: segment.startPct, end: segment.endPct, hidden: false }),
+      revealStyle: getStaticLayerRevealStyle({
+        start: segment.startPct,
+        end: segment.endPct,
+        hidden: false,
+      }, getCompositionCornerRadii(segment, paintedStart, paintedEnd)),
     });
+  }
+
+  const zeroScalePct = toScalePct(0, min, max);
+  const zeroInside = min < 0 && max > 0
+    && Number.isFinite(zeroScalePct) && zeroScalePct > 0 && zeroScalePct < 100;
+  let zeroSeparator = null;
+  if (zeroInside) {
+    let trackColor = palette.trackColor;
+    if (trackColor === undefined) {
+      trackColor = resolveColor(TRACK_BACKGROUND_EXPRESSION);
+      palette.trackColor = trackColor;
+      palette.trackThemeRead = [TRACK_BACKGROUND_EXPRESSION, trackColor];
+    }
+    if (palette.trackRgba === undefined) {
+      palette.trackRgba = concreteColorToRgba(trackColor ?? '#e8e8e8', resolveColor)
+        ?? { r: 232, g: 232, b: 232, alpha: 1 };
+    }
+    const trackRgba = palette.trackRgba;
+    const sideBackground = (side) => {
+      const segment = paintedSegments.find(item =>
+        item.side === side && samePercent(item.valueStart, 0));
+      const info = segment ? segmentPaintInfo.get(segment.id) : null;
+      if (!info) return trackRgba;
+      const endScalePct = toScalePct(segment.valueEnd, min, max);
+      const edgeInset = Math.min(ZERO_EDGE_SAMPLE_EPSILON,
+        Math.abs(endScalePct - zeroScalePct) / 2);
+      const edgeSamplePercent = side === 'positive'
+        ? Math.min(endScalePct, zeroScalePct + edgeInset)
+        : Math.max(endScalePct, zeroScalePct - edgeInset);
+      const samplePercent = info.paint.solid_fill ? info.samplePercent : edgeSamplePercent;
+      const sampled = info.paint.solid_fill && info.color
+        ? info.color
+        : sampleCompiledPaint(info.paint, { ...scale, samplePercent, resolveColor });
+      const rgba = concreteColorToRgba(sampled, resolveColor);
+      return rgba
+        ? blendOver(trackRgba, rgba, paintOpacityFraction(info.paint.opacity))
+        : trackRgba;
+    };
+    zeroSeparator = {
+      scalePercent: zeroScalePct,
+      positionPercent: projectScalePercent(zeroScalePct, direction),
+      leftGlow: getSeparatorGlow(sideBackground(direction === 'reverse' ? 'positive' : 'negative')),
+      rightGlow: getSeparatorGlow(sideBackground(direction === 'reverse' ? 'negative' : 'positive')),
+    };
   }
 
   // Subtle separators only between adjacent painted segments with similar
@@ -263,11 +350,14 @@ export function buildStackRenderModel({
     }
   }
 
+  const overflow = geometry.overflow ?? model.overflow;
+  const overflowing = overflow?.positive === true || overflow?.negative === true;
   for (const edge of geometry.clipEdges ?? []) {
+    const inset = overflowing ? 3 : 0;
     paintLayers.push({
       id: `clip-cue:${edge}`,
       zIndex: 3,
-      paintStyle: `display:block;left:${edge === 'left' ? 5 : 'auto'};right:${edge === 'right' ? 5 : 'auto'};top:0;bottom:0;width:3px;opacity:0.78;background:repeating-linear-gradient(180deg,#ffffff 0 4px,#111111 4px 8px);`,
+      paintStyle: `display:block;left:${edge === 'left' ? `${inset}px` : 'auto'};right:${edge === 'right' ? `${inset}px` : 'auto'};top:0;bottom:0;width:3px;opacity:0.78;background:repeating-linear-gradient(180deg,var(--card-background-color, #ffffff) 0 4px,var(--primary-text-color, #111111) 4px 8px);`,
       revealStyle: '',
     });
   }
@@ -295,7 +385,25 @@ export function buildStackRenderModel({
         paintStyle: paintLayers[0]?.paintStyle ?? 'display:none;',
         revealStyle: 'display:block;',
       },
-      baseline: { configured: false, percent: null, positionPercent: null, scalePercent: null },
+      baseline: zeroSeparator ? {
+        configured: true,
+        percent: zeroSeparator.positionPercent,
+        positionPercent: zeroSeparator.positionPercent,
+        scalePercent: zeroSeparator.scalePercent,
+        kind: 'zero',
+        lineColor: SEPARATOR_LINE_COLOR,
+        leftGlow: zeroSeparator.leftGlow,
+        rightGlow: zeroSeparator.rightGlow,
+      } : {
+        configured: false,
+        percent: null,
+        positionPercent: null,
+        scalePercent: null,
+        kind: 'zero',
+        lineColor: SEPARATOR_LINE_COLOR,
+        leftGlow: null,
+        rightGlow: null,
+      },
       needle: {
         configured: false, show: false, percent: null, pct: null, edge: 'middle',
         color: '#ffffff', borderColor: '#f3f4f6',
@@ -308,7 +416,11 @@ export function buildStackRenderModel({
     layout,
     // Keep both samples when an explicit layer and a reused palette read
     // the same expression at different times.
-    themeReads: [...palette.themeReads, ...themeReads],
+    themeReads: [
+      ...palette.themeReads,
+      ...themeReads,
+      ...(palette.trackThemeRead ? [palette.trackThemeRead] : []),
+    ],
     palette,
     attributes: {
       baseHeight: layout.height ?? 38,

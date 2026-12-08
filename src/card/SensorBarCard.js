@@ -248,6 +248,7 @@ export class SensorBarCard extends HTMLElement {
       });
     };
     this._rowScales = new WeakMap();
+    this._iconGutterCache = null;
     this._rowGeneration = 0;
     this._rowPresence = [];
     this._bars = [];
@@ -337,6 +338,7 @@ export class SensorBarCard extends HTMLElement {
     this._paintInventory = createPaintInventory(this._config);
     this._syncBarDescriptors(config);
     this._rowScales = new WeakMap();
+    this._iconGutterCache = null;
     this._reconcileRowHistory(previousConfig?.entities ?? []);
     this._historicalRuntime.setConsumers(historicalMarkerConsumers(this._historyRows ?? [], this._hass), this._historicalUpdate);
     this._targetDiagnostics = new Map();
@@ -1297,14 +1299,21 @@ export class SensorBarCard extends HTMLElement {
           --sbcp-value-width: 40px;
         }
         .main-line.off-mode[data-row-density="compressed"] .icon-wrap,
-        .main-line.above-mode[data-row-density="compressed"] .icon-wrap {
+        .main-line.off-mode[data-row-density="compressed"] .label-gutter,
+        .main-line.above-mode[data-row-density="compressed"] .icon-wrap,
+        .main-line.above-mode[data-row-density="compressed"] .label-gutter {
           display: none;
         }
         .main-line.left-mode[data-hide-left-icon="true"] .icon-wrap,
+        .main-line.left-mode[data-hide-left-icon="true"] .label-gutter,
         .main-line.above-mode[data-hide-above-icon="true"] .icon-wrap,
+        .main-line.above-mode[data-hide-above-icon="true"] .label-gutter,
         .main-line.inside-mode[data-hide-inside-icon="true"] .icon-wrap,
+        .main-line.inside-mode[data-hide-inside-icon="true"] .label-gutter,
         .main-line.inside-mode[data-priority-hide-inside-icon="true"] .icon-wrap,
-        .main-line.off-mode[data-hide-off-icon="true"] .icon-wrap {
+        .main-line.inside-mode[data-priority-hide-inside-icon="true"] .label-gutter,
+        .main-line.off-mode[data-hide-off-icon="true"] .icon-wrap,
+        .main-line.off-mode[data-hide-off-icon="true"] .label-gutter {
           display: none;
         }
         .main-line.left-mode[data-left-density="normal"] {
@@ -1337,6 +1346,14 @@ export class SensorBarCard extends HTMLElement {
           min-height: var(--sbcp-row-height);
           color: var(--primary-text-color, #333);
           line-height: 1;
+        }
+        /* A row without an icon keeps the shared icon rail so its bar starts
+           at the same x position as icon rows in the same label mode. */
+        .label-gutter {
+          flex: 0 0 var(--sbcp-icon-width);
+          width: var(--sbcp-icon-width);
+          height: var(--sbcp-row-height);
+          min-height: var(--sbcp-row-height);
         }
         ha-icon {
           --mdc-icon-size: 20px;
@@ -2138,9 +2155,10 @@ ${barMarkerStyles}
         ? this._classifyRowDensity(rowWidth, mainLine?.dataset?.rowDensity)
         : (mainLine?.dataset?.rowDensity || 'normal');
       const iconWrap = mainLine?.querySelector?.('.icon-wrap') ?? null;
+      const gutter = mainLine?.querySelector?.('.label-gutter') ?? null;
       const iconReserve = iconWrap
         ? this._getLeftModeIconWidth(iconWrap, mainLine) + this._getLeftModeGap(mainLine)
-        : 0;
+        : gutter ? this._getLeftModeIconWidth(gutter, mainLine) + this._getLeftModeGap(mainLine) : 0;
       const minimum = this._getLeftModeBarMinWidth(mainLine);
       const withIconWidth = this._isReliableWidth(rowWidth)
         ? Math.max(minimum, rowWidth - iconReserve)
@@ -2268,8 +2286,20 @@ ${barMarkerStyles}
         && iconStyle?.display !== 'none'
         && (iconRect?.width ?? 0) > 0
         && (iconRect?.height ?? 0) > 0;
+      const gutter = mainLine?.querySelector?.('.label-gutter') ?? null;
+      const gutterRect = gutter?.getBoundingClientRect?.();
+      const gutterStyle = gutter && typeof getComputedStyle === 'function'
+        ? getComputedStyle(gutter)
+        : null;
+      const gutterVisible = !!gutter
+        && rowDensity !== 'compressed'
+        && gutterStyle?.display !== 'none'
+        && (gutterRect?.width ?? 0) > 0
+        && (gutterRect?.height ?? 0) > 0;
+      const reservedSpacer = !!aboveLine.querySelector?.('.above-icon-spacer[data-gutter="true"]');
+      const columnVisible = mainIconVisible || (gutterVisible && reservedSpacer);
       let hideName = density === 'dense' || density === 'compressed';
-      let hideSpacer = !mainIconVisible;
+      let hideSpacer = !columnVisible;
 
       if (labelText && valueEl && display) {
         const rowStack = aboveLine.closest?.('.row-stack');
@@ -2277,13 +2307,14 @@ ${barMarkerStyles}
           ?? aboveLine.getBoundingClientRect?.().width
           ?? width;
         const spacerEl = typeof aboveLine.querySelector === 'function' ? aboveLine.querySelector('.above-icon-spacer') : null;
-        const spacerWidth = mainIconVisible ? iconRect.width : 0;
+        const gutterWidth = gutterVisible ? this._getLeftModeIconWidth(gutter, mainLine) : 0;
+        const spacerWidth = mainIconVisible ? iconRect.width : (reservedSpacer ? gutterWidth : 0);
         const lineGap = spacerEl ? this._getNumericStyleValue(aboveLine, 'gap', 0) : 0;
         const labelGap = this._getNumericStyleValue(aboveLine, '--sbcp-main-gap', this._getLeftModeGap(aboveLine));
         const fullValueWidth = Math.ceil(this._measureValueMarkupWidth(valueEl, display, unit, false) + 2);
         const valueOnlyWidth = Math.ceil(this._measureValueMarkupWidth(valueEl, display, unit, true) + 2);
         const text = (labelText.textContent || '').trim();
-        const spacerReserve = mainIconVisible && spacerWidth > 0 ? spacerWidth + lineGap : 0;
+        const spacerReserve = columnVisible && spacerWidth > 0 ? spacerWidth + lineGap : 0;
         const nameWidth = this._measureTextWidthWithStyles(labelText, text) || labelText.scrollWidth || 0;
         const withNameBudget = Math.max(0, lineWidth - spacerReserve - labelGap);
         const fitsWithName = (valueWidth, budget = withNameBudget) => {
@@ -2296,7 +2327,7 @@ ${barMarkerStyles}
         let hideUnit = false;
         if (fullValueWidth <= withNameBudget && fitsWithName(fullValueWidth)) {
           hideName = false;
-          hideSpacer = !mainIconVisible;
+          hideSpacer = !columnVisible;
         } else if (fullValueWidth <= availableValueOnly) {
           // Header alignment and name yield before a unit that fits the full header.
           hideName = !fitsWithName(fullValueWidth, lineWidth - labelGap);
@@ -2304,7 +2335,7 @@ ${barMarkerStyles}
         } else if (valueOnlyWidth <= withNameBudget && fitsWithName(valueOnlyWidth)) {
           hideName = false;
           hideUnit = !!unit;
-          hideSpacer = !mainIconVisible;
+          hideSpacer = !columnVisible;
         } else if (fitsWithName(valueOnlyWidth, lineWidth - labelGap)) {
           hideName = false;
           hideSpacer = true;
@@ -2607,17 +2638,25 @@ ${barMarkerStyles}
       if (mainLine?.classList.contains('off-mode')) {
         const barWrap = mainLine.querySelector('.bar-wrap');
         const iconWrap = mainLine.querySelector('.icon-wrap');
+        const gutter = mainLine.querySelector('.label-gutter');
         mainLine.dataset.hideOffIcon = 'false';
         const gap = parseFloat(getStyle(mainLine).gap) || 0;
         const rowWidth = mainLine.getBoundingClientRect?.().width ?? 0;
         const minimumRail = parseFloat(getStyle(barWrap).minWidth) || 0;
         const iconVisible = iconWrap && getStyle(iconWrap).display !== 'none';
+        const gutterVisible = gutter && getStyle(gutter).display !== 'none';
         const iconWidth = iconVisible ? this._getLeftModeIconWidth(iconWrap, mainLine) : 0;
+        const gutterWidth = gutterVisible ? this._getLeftModeIconWidth(gutter, mainLine) : 0;
+        const columnVisible = iconVisible || gutterVisible;
+        const columnWidth = iconVisible ? iconWidth : gutterWidth;
         const withoutIcon = Math.max(0, rowWidth - minimumRail - gap);
-        const withIcon = withoutIcon - (iconVisible ? iconWidth + gap : 0);
+        const withIcon = Math.max(0, columnVisible
+          ? rowWidth - columnWidth - minimumRail - 2 * gap
+          : withoutIcon);
         const numberWidth = Math.ceil(this._measureValueMarkupWidth(valueEl, display, unit, true) + 2);
-        const hideIcon = iconVisible && (
-          (fullWidth > withIcon && fullWidth <= withoutIcon)
+        const hideIcon = columnVisible && (
+          rowWidth < columnWidth + minimumRail + 2 * gap
+          || (fullWidth > withIcon && fullWidth <= withoutIcon)
           || (numberWidth > withIcon && numberWidth <= withoutIcon)
         );
         mainLine.dataset.hideOffIcon = hideIcon ? 'true' : 'false';
@@ -2743,6 +2782,99 @@ ${barMarkerStyles}
     return Math.max(reservedWidth, fullMarkupWidth);
   }
 
+  /**
+   * Icon columns are a shared horizontal rail. When any row in a label mode
+   * displays an icon, rows without one reserve the same gutter so entity and
+   * stack bars start at the same x position.
+   */
+  _getIconGutterModes() {
+    const config = this._config;
+    const hass = this._hass;
+    if (this._iconGutterCache?.config === config && this._iconGutterCache.hass === hass) {
+      return this._iconGutterCache.modes;
+    }
+    const modes = new Set();
+    // Ordinary-only cards keep their released per-row icon layout. The shared
+    // rail is only needed when an actual Stack row must align with entity rows.
+    const hasActualStack = (config?.stacks ?? []).some(stack => stack?.mode === 'actual');
+    if (!hasActualStack) {
+      this._iconGutterCache = { config, hass, modes };
+      return modes;
+    }
+    const stackPosition = config?.layout?.label?.position ?? 'left';
+    if ((config?.stacks ?? []).some(stack =>
+      stack?.mode === 'actual' && stack.icon && stack.icon !== false)) {
+      modes.add(stackPosition);
+    }
+    for (const entity of config?.entities ?? []) {
+      if (entity.icon === false) continue;
+      const stateObj = getKnownState(hass?.states, entity.entity);
+      if (!stateObj) continue;
+      if (entity.icon || stateObj?.attributes?.icon
+        || this._getDefaultEntityIcon(stateObj, entity.entity)) {
+        modes.add(entity.layout?.label?.position ?? 'left');
+      }
+    }
+    this._iconGutterCache = { config, hass, modes };
+    return modes;
+  }
+
+  _hasIconGutter(labelPosition) {
+    if (!['left', 'above', 'inside', 'off'].includes(labelPosition)) return false;
+    return this._getIconGutterModes().has(labelPosition);
+  }
+
+  /**
+   * Presence and configuration changes can enable or disable the shared rail.
+   * Add or remove only the presentational gutter nodes so retained rows keep
+   * their DOM, focus, reveal state and bindings.
+   */
+  _reconcileIconGutters(rows) {
+    let changed = false;
+    const document = this.ownerDocument;
+    (rows ?? []).forEach(row => {
+      const mainLine = row.querySelector?.('.main-line');
+      if (!mainLine) return;
+      const labelPosition = mainLine.classList?.contains('above-mode') ? 'above'
+        : mainLine.classList?.contains('inside-mode') ? 'inside'
+          : mainLine.classList?.contains('off-mode') ? 'off'
+            : mainLine.classList?.contains('left-mode') ? 'left' : 'hero';
+      const needs = this._hasIconGutter(labelPosition);
+      const iconWrap = mainLine.querySelector('.icon-wrap');
+      let gutter = mainLine.querySelector('.label-gutter');
+      if (iconWrap && gutter) {
+        gutter.remove();
+        gutter = null;
+        changed = true;
+      }
+      if (needs && !iconWrap && !gutter && document) {
+        gutter = document.createElement('div');
+        gutter.className = 'label-gutter';
+        gutter.setAttribute('aria-hidden', 'true');
+        mainLine.insertBefore(gutter, mainLine.firstElementChild);
+        changed = true;
+      } else if (!needs && gutter) {
+        gutter.remove();
+        changed = true;
+      }
+      if (labelPosition !== 'above') return;
+      const aboveLine = row.querySelector?.('.above-line');
+      if (!aboveLine) return;
+      let spacer = aboveLine.querySelector('.above-icon-spacer[data-gutter="true"]');
+      if (needs && !iconWrap && !spacer && document) {
+        spacer = document.createElement('div');
+        spacer.className = 'above-icon-spacer';
+        spacer.dataset.gutter = 'true';
+        aboveLine.insertBefore(spacer, aboveLine.firstElementChild);
+        changed = true;
+      } else if (!needs && spacer) {
+        spacer.remove();
+        changed = true;
+      }
+    });
+    return changed;
+  }
+
   _getStableLeftLabelMetrics(row, rowWidth = null) {
     const mainLine = row?.querySelector('.main-line');
     const labelWrap = row?.querySelector('.label-left');
@@ -2770,18 +2902,21 @@ ${barMarkerStyles}
 
     const labelWrap = row.querySelector('.label-left');
     const iconWrap = row.querySelector('.icon-wrap');
+    const gutter = row.querySelector('.label-gutter');
     const valueEl = row.querySelector('.value-right');
     const labelMetrics = this._getStableLeftLabelMetrics(row, rowWidth);
     const labelWidth = labelMetrics?.labelWidth ?? 0;
     const iconWidth = iconWrap ? this._getLeftModeIconWidth(iconWrap, mainLine) : 0;
+    const gutterWidth = gutter ? this._getLeftModeIconWidth(gutter, mainLine) : 0;
     const valueWidth = this._getReservedInlineValueWidth(valueEl);
     const gap = this._getLeftModeGap(mainLine);
     const barMinWidth = this._getLeftModeBarMinWidth(mainLine);
     const baseLabelVisible = !!labelWrap;
     const hasIcon = !!iconWrap;
-    const labelGapCount = hasIcon ? 2 : 1;
+    const fixedGutterWidth = hasIcon ? iconWidth : gutterWidth;
+    const labelGapCount = hasIcon || gutterWidth > 0 ? 2 : 1;
     const labelAvailableWidth = Math.max(0,
-      rowWidth - (hasIcon ? iconWidth : 0) - barMinWidth - (labelGapCount * gap));
+      rowWidth - fixedGutterWidth - barMinWidth - (labelGapCount * gap));
     const candidateLabelWidth = Math.min(labelWidth, labelAvailableWidth);
     const labelSacrificial = !labelMetrics || this._shouldHideLeftLabel(
       labelMetrics.text,
@@ -2790,7 +2925,7 @@ ${barMarkerStyles}
       this._measureVisibleLabelCharacters(labelMetrics.labelText, labelMetrics.text, candidateLabelWidth),
     );
 
-    const withoutIconLabelWidth = Math.min(labelWidth, Math.max(0, rowWidth - barMinWidth - gap));
+    const withoutIconLabelWidth = Math.min(labelWidth, Math.max(0, rowWidth - gutterWidth - barMinWidth - gap));
     const labelSacrificialWithoutIcon = !labelMetrics || this._shouldHideLeftLabel(
       labelMetrics.text, labelMetrics.naturalWidth, withoutIconLabelWidth,
       this._measureVisibleLabelCharacters(labelMetrics.labelText, labelMetrics.text, withoutIconLabelWidth),
@@ -2803,6 +2938,7 @@ ${barMarkerStyles}
       labelSacrificialWithoutIcon,
       labelWidth: this._isReliableWidth(labelWidth, 0) ? labelWidth : 0,
       iconWidth: this._isReliableWidth(iconWidth, 0) ? iconWidth : 0,
+      gutterWidth: this._isReliableWidth(gutterWidth, 0) ? gutterWidth : 0,
       valueWidth: this._isReliableWidth(valueWidth, 0) ? valueWidth : 0,
       baseLabelVisible,
       labelSacrificial,
@@ -2821,10 +2957,11 @@ ${barMarkerStyles}
     const showLabel = effectiveBudget.baseLabelVisible && !state.hideLabel;
     const showIcon = effectiveBudget.hasIcon && !state.hideIcon;
     const showInlineValue = !state.topValue;
-    const visibleItems = 1 + (showIcon ? 1 : 0) + (showLabel ? 1 : 0) + (showInlineValue ? 1 : 0);
+    const showColumn = (effectiveBudget.hasIcon || effectiveBudget.gutterWidth > 0) && !state.hideIcon;
+    const visibleItems = 1 + (showColumn ? 1 : 0) + (showLabel ? 1 : 0) + (showInlineValue ? 1 : 0);
     const gapCount = Math.max(0, visibleItems - 1);
     const reservedWidth =
-      (showIcon ? effectiveBudget.iconWidth : 0) +
+      (showColumn ? (effectiveBudget.hasIcon ? effectiveBudget.iconWidth : effectiveBudget.gutterWidth) : 0) +
       (showLabel ? effectiveBudget.labelWidth : 0) +
       (showInlineValue ? effectiveBudget.valueWidth : 0) +
       (gapCount * effectiveBudget.gap);
@@ -2920,6 +3057,18 @@ ${barMarkerStyles}
     if (state?.hideIcon) {
       mainLine.dataset.hideLeftIcon = 'true';
     }
+  }
+
+  _getVisibleRowColumn(mainLine) {
+    for (const selector of ['.icon-wrap', '.label-gutter']) {
+      const node = mainLine?.querySelector?.(selector);
+      if (!node) continue;
+      const style = typeof getComputedStyle === 'function' ? getComputedStyle(node) : null;
+      if (style?.display === 'none' || style?.visibility === 'hidden') continue;
+      const width = node.getBoundingClientRect?.().width ?? 0;
+      if (width > 0) return { node, width };
+    }
+    return null;
   }
 
   _getMeasuredBarShare(row) {
@@ -3061,7 +3210,24 @@ ${barMarkerStyles}
         return;
       }
 
+      const hadColumnHidden = mainLine.dataset.hideAboveIcon === 'true'
+        || mainLine.dataset.priorityHideInsideIcon === 'true';
       this._clearMinimumBarShareOverrides(row);
+
+      // A reserved icon rail can exceed the row even while the bar's own
+      // share looks acceptable. Drop the rail before it can overflow.
+      const column = this._getVisibleRowColumn(mainLine);
+      if (column) {
+        const rowWidth = mainLine.getBoundingClientRect?.().width ?? 0;
+        const minimumRail = this._getLeftModeBarMinWidth(mainLine);
+        const gap = this._getLeftModeGap(mainLine);
+        if (this._isReliableWidth(rowWidth)
+          && rowWidth < column.width + minimumRail + gap) {
+          this._hideMinimumBarShareIcon(row, mode);
+          if (!hadColumnHidden) this._schedulePostLayoutDensityPass();
+          return;
+        }
+      }
 
       let measurement = this._getMeasuredBarShare(row);
       if (!measurement || measurement.share >= minimumBarShare) return;
@@ -3123,6 +3289,11 @@ ${barMarkerStyles}
       if (iconWrap) {
         iconWrap.style.height = `${effectiveHeight}px`;
         iconWrap.style.minHeight = `${effectiveHeight}px`;
+      }
+      const gutter = mainLine.querySelector('.label-gutter');
+      if (gutter) {
+        gutter.style.height = `${effectiveHeight}px`;
+        gutter.style.minHeight = `${effectiveHeight}px`;
       }
       const track = mainLine.querySelector('.bar-track');
       if (track) track.style.height = `${effectiveHeight}px`;
@@ -3736,7 +3907,8 @@ ${barMarkerStyles}
       .join('');
     const aboveLabel = lp === 'above' ? `
       <div class="above-line">
-        ${ecfg.icon && ecfg.icon !== false ? `<div class="above-icon-spacer"></div>` : ''}
+        ${ecfg.icon && ecfg.icon !== false ? `<div class="above-icon-spacer"></div>`
+          : this._hasIconGutter(lp) ? '<div class="above-icon-spacer" data-gutter="true"></div>' : ''}
         <div class="above-bar-label">
           <span class="above-bar-label-name label-left-text">${escapedName}</span>
           ${this._formatAboveValueMarkup(stateDisplay, unit, false)}
@@ -3771,6 +3943,9 @@ ${barMarkerStyles}
     const mainIcon = escapedIcon && lp !== 'hero'
       ? `<div class="icon-wrap"><ha-icon icon="${escapedIcon}"></ha-icon></div>`
       : '';
+    const iconGutter = !mainIcon && this._hasIconGutter(lp)
+      ? '<div class="label-gutter" aria-hidden="true"></div>'
+      : '';
     return `
       <div class="row" data-row-index="${rowIndex}" data-bar="true" data-bar-key="${barKey ?? `entity:${rowIndex}`}" data-bar-kind="entity" data-bar-generation="${this._barGeneration}" data-entity="${escapedEntityId}" data-base-height="${h}" data-height-explicit="${(rowViewModel?.attributes?.heightExplicit ?? layout.height_explicit) ? 'true' : 'false'}" data-bar-animated="${(rowViewModel?.attributes?.barAnimated ?? bar.animated) ? 'true' : 'false'}" data-marker-label-lane-above="${markerLabelLaneOccupancy.above ? 'true' : 'false'}" data-marker-label-lane-below="${markerLabelLaneOccupancy.below ? 'true' : 'false'}">
         <div class="row-stack" style="--sbcp-row-height:${h}px;">
@@ -3778,7 +3953,7 @@ ${barMarkerStyles}
           ${heroHeader}
           ${topRightValue}
           <div class="main-line ${lp}-mode" data-marker-lane-above="${markerLaneOccupancy.above ? 'true' : 'false'}" data-marker-lane-below="${markerLaneOccupancy.below ? 'true' : 'false'}" style="height:${h}px;">
-            ${mainIcon}
+            ${mainIcon}${iconGutter}
             ${leftLabel}
             <div class="bar-wrap">
               ${barRenderer.renderBar(barModel, { insideContent: innerLabel })}
@@ -3861,7 +4036,8 @@ ${barMarkerStyles}
 
     const aboveLabel = lp === 'above' ? `
       <div class="above-line">
-        ${view.icon && view.icon !== false ? `<div class="above-icon-spacer"></div>` : ''}
+        ${view.icon && view.icon !== false ? `<div class="above-icon-spacer"></div>`
+          : this._hasIconGutter(lp) ? '<div class="above-icon-spacer" data-gutter="true"></div>' : ''}
         <div class="above-bar-label">
           <span class="above-bar-label-name label-left-text">${escapedName}</span>
           ${this._formatAboveValueMarkup(display, unit, false)}
@@ -3894,6 +4070,9 @@ ${barMarkerStyles}
     const mainIcon = escapedIcon && lp !== 'hero'
       ? `<div class="icon-wrap"><ha-icon icon="${escapedIcon}"></ha-icon></div>`
       : '';
+    const iconGutter = !mainIcon && this._hasIconGutter(lp)
+      ? '<div class="label-gutter" aria-hidden="true"></div>'
+      : '';
     const overflow = stackOverflowState(view.geometry.overflow ?? view.model.overflow);
     const clipped = stackClippedState(view.geometry.clipped);
 
@@ -3904,7 +4083,7 @@ ${barMarkerStyles}
           ${heroHeader}
           ${topRightValue}
           <div class="main-line ${lp}-mode" data-marker-lane-above="${markerLaneOccupancy.above ? 'true' : 'false'}" data-marker-lane-below="${markerLaneOccupancy.below ? 'true' : 'false'}" style="height:${h}px;">
-            ${mainIcon}
+            ${mainIcon}${iconGutter}
             ${leftLabel}
             <div class="bar-wrap">
               ${barRenderer.renderBar(view.barModel, { insideContent: innerLabel })}
@@ -4134,6 +4313,7 @@ ${barMarkerStyles}
     if (this._barsConfig !== this._config) this._syncBarDescriptors(this._actionConfig);
     const rowsEl = this.shadowRoot.querySelector('.rows');
     if (!rowsEl) return;
+    this._iconGutterCache = null;
 
     const bars = this._renderBars ?? this._bars ?? [];
     const presence = bars.map((bar) => (bar.requiresState
@@ -4193,6 +4373,7 @@ ${barMarkerStyles}
           if (bar && !result.replacedKeys.has(bar.key) && shouldPatch(bar)) patchBarRow(row, bar);
         });
       }
+      this._reconcileIconGutters(liveRows);
       this._runPostLayoutPasses(liveRows);
       this._attachRowActionHandlers(liveRows);
       // Restore focus only after the replacement is initialised and bound.
@@ -4208,6 +4389,7 @@ ${barMarkerStyles}
       if (!bar || !shouldPatch(bar)) continue;
       patchBarRow(row, bar);
     }
+    this._reconcileIconGutters(rowsEl.querySelectorAll(LIVE_BAR_ROW_SELECTOR));
     this._runPostLayoutPasses(rowsEl.querySelectorAll(LIVE_BAR_ROW_SELECTOR));
     this._syncUniversalMessages();
   }

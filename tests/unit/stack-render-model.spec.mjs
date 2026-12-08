@@ -41,6 +41,175 @@ describe('S3 actual stack render model', () => {
     expect(view.geometry.state).toBe('eligible');
   });
 
+  it('renders a zero separator only when zero is strictly inside the Scale', () => {
+    const bipolar = build({
+      mode: 'actual',
+      scale: { min: -20, max: 80 },
+      capacity: { positive: { fixed: 80 }, negative: { fixed: 20 } },
+      components: [
+        { name: 'Positive', value: { fixed: 30 }, paint: { color: '#ff0000' } },
+        { name: 'Negative', value: { fixed: -10 }, paint: { color: '#0000ff' } },
+      ],
+    });
+    expect(bipolar.barModel.baseline).toMatchObject({
+      configured: true,
+      kind: 'zero',
+      positionPercent: 20,
+      scalePercent: 20,
+      lineColor: 'rgba(255,255,255,0.96)',
+    });
+    expect(bipolar.barModel.baseline.leftGlow).toContain('hsl(240 100% 90%)');
+    expect(bipolar.barModel.baseline.rightGlow).toContain('hsl(0 100% 90%)');
+    expect(layerById(bipolar, 'zero-separator')).toBeUndefined();
+
+    const reverse = build({
+      mode: 'actual',
+      scale: { min: -20, max: 80, direction: 'reverse' },
+      capacity: { positive: { fixed: 80 }, negative: { fixed: 20 } },
+      components: [{ name: 'Positive', value: { fixed: 30 } }],
+    });
+    expect(reverse.barModel.baseline).toMatchObject({
+      configured: true,
+      kind: 'zero',
+      positionPercent: 80,
+    });
+
+    for (const scale of [{ min: 0, max: 100 }, { min: -100, max: 0 }]) {
+      const noZero = build({
+        mode: 'actual',
+        scale,
+        capacity: { positive: { fixed: 100 }, negative: { fixed: 100 } },
+        components: [{ name: 'Value', value: { fixed: 30 } }],
+      });
+      expect(noZero.barModel.baseline.configured).toBe(false);
+    }
+  });
+
+  it('samples each side just inside a hard Stack zero edge', () => {
+    const bands = {
+      fill_style: 'bands',
+      segments: [
+        { from: -50, to: 0, color: '#000000' },
+        { from: 0, to: 50, color: '#ffffff' },
+      ],
+    };
+    const view = build({
+      mode: 'actual',
+      scale: { min: -50, max: 50 },
+      capacity: { positive: { fixed: 50 }, negative: { fixed: 50 } },
+      components: [
+        { name: 'Positive', value: { fixed: 10 }, paint: bands },
+        { name: 'Negative', value: { fixed: -10 }, paint: bands },
+      ],
+    });
+    expect(view.barModel.baseline.leftGlow).toContain('hsl(0 40% 90%)');
+    expect(view.barModel.baseline.rightGlow).toContain('hsl(0 40% 10%)');
+  });
+
+  it('reuses the resolved track colour when the Scale, Paint and theme are unchanged', () => {
+    const config = normalizeCardConfig({
+      stacks: [{
+        mode: 'actual',
+        scale: { min: -50, max: 50 },
+        capacity: { positive: { fixed: 50 }, negative: { fixed: 50 } },
+        components: [
+          { name: 'Positive', value: { fixed: 10 }, paint: { color: '#ff0000' } },
+          { name: 'Negative', value: { fixed: -10 }, paint: { color: '#0000ff' } },
+        ],
+      }],
+    });
+    const stackConfig = config.stacks[0];
+    const paintState = preparePaintState(createPaintInventory(config));
+    let trackProbes = 0;
+    let conversionProbes = 0;
+    const trackExpression = 'var(--secondary-background-color, #e8e8e8)';
+    const document = {
+      createElement: () => ({
+        style: {
+          cssText: '',
+          _background: '',
+          get backgroundColor() { return this._background; },
+          set backgroundColor(value) {
+            this._background = value;
+            if (value === trackExpression) trackProbes += 1;
+            else if (/color\(from|color-mix/.test(value)) conversionProbes += 1;
+          },
+        },
+        remove() {},
+      }),
+      defaultView: {
+        getComputedStyle: probe => ({
+          backgroundColor: probe.style.backgroundColor === trackExpression
+            ? 'oklch(0.5 0.1 200)'
+            : 'color(srgb 0.2 0.4 0.6 / 1)',
+        }),
+      },
+    };
+    const host = {
+      ownerDocument: document,
+      shadowRoot: { querySelector: () => null },
+      isConnected: true,
+      appendChild() {},
+    };
+    const first = buildStackRenderModel({
+      hass: { states: {} },
+      stackConfig,
+      cardConfig: config,
+      host,
+      paintState,
+    });
+    expect(trackProbes).toBe(1);
+    expect(conversionProbes).toBe(1);
+    expect(first.barModel.baseline.configured).toBe(true);
+
+    buildStackRenderModel({
+      hass: { states: {} },
+      stackConfig,
+      cardConfig: config,
+      host,
+      paintState,
+      previousPalette: first.palette,
+    });
+    expect(trackProbes).toBe(1);
+    expect(conversionProbes).toBe(1);
+  });
+
+  it('rounds exposed composition ends while leaving internal boundaries square', () => {
+    const normal = build({
+      mode: 'actual',
+      capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+      components: [
+        { name: 'A', value: { fixed: 30 } },
+        { name: 'B', value: { fixed: 20 } },
+      ],
+    });
+    expect(layerById(normal, 'component:0').revealStyle).toContain('round 6px 0 0 6px');
+    expect(layerById(normal, 'component:1').revealStyle).toContain('round 0 6px 6px 0');
+
+    const bipolar = build({
+      mode: 'actual',
+      scale: { min: -50, max: 50 },
+      capacity: { positive: { fixed: 50 }, negative: { fixed: 50 } },
+      components: [
+        { name: 'Positive', value: { fixed: 20 } },
+        { name: 'Negative', value: { fixed: -15 } },
+      ],
+    });
+    expect(layerById(bipolar, 'component:0').revealStyle).toContain('round 0 6px 6px 0');
+    expect(layerById(bipolar, 'component:1').revealStyle).toContain('round 6px 0 0 6px');
+
+    const available = build({
+      mode: 'actual',
+      capacity: { positive: { fixed: 50 }, negative: { fixed: 0 } },
+      components: [
+        { name: 'Used', value: { fixed: 20 } },
+        { name: 'Available', available: true },
+      ],
+    });
+    expect(layerById(available, 'component:0').revealStyle).toContain('round 6px 0 0 6px');
+    expect(layerById(available, 'available:1').revealStyle).toContain('round 0 6px 6px 0');
+  });
+
   it('uses explicit component Paint, opacity and separators only for similar colours', () => {
     const similar = build({
       mode: 'actual',
@@ -325,6 +494,25 @@ describe('S3 actual stack render model', () => {
       components: [{ name: 'App', value: { fixed: 10 } }],
     });
     expect(offScale.barModel.fill.paintLayers.map((layer) => layer.id)).toEqual(['clip-cue:left']);
+    expect(layerById(offScale, 'clip-cue:left').paintStyle).toContain('left:0px');
+
+    const scaleOnly = build({
+      mode: 'actual',
+      scale: { min: 0, max: 100 },
+      capacity: { positive: { fixed: 200 }, negative: { fixed: 0 } },
+      components: [{ name: 'App', value: { fixed: 120 } }],
+    });
+    expect(layerById(scaleOnly, 'clip-cue:right').paintStyle).toContain('right:0px');
+    expect(scaleOnly.model.overflow.positive).toBe(false);
+
+    const reverseScaleOnly = build({
+      mode: 'actual',
+      scale: { min: 0, max: 100, direction: 'reverse' },
+      capacity: { positive: { fixed: 200 }, negative: { fixed: 0 } },
+      components: [{ name: 'App', value: { fixed: 120 } }],
+    });
+    expect(layerById(reverseScaleOnly, 'clip-cue:left').paintStyle).toContain('left:0px');
+    expect(reverseScaleOnly.model.overflow.positive).toBe(false);
 
     const clipped = build({
       mode: 'actual',
@@ -334,8 +522,27 @@ describe('S3 actual stack render model', () => {
     });
     expect(layerById(clipped, 'component:0').revealStyle).toMatch(/inset\(0 0% 0 0%/);
     expect(clipped.barModel.fill.paintLayers.some((layer) => layer.id === 'clip-cue:right')).toBe(true);
+    expect(layerById(clipped, 'clip-cue:right').paintStyle).toContain('right:3px');
     expect(clipped.geometry.clipped.positive).toBe(true);
     expect(clipped.model.overflow.positive).toBe(true);
+
+    const bothEdges = build({
+      mode: 'actual',
+      scale: { min: 20, max: 100 },
+      capacity: { positive: { fixed: 110 }, negative: { fixed: 0 } },
+      components: [{ name: 'App', value: { fixed: 120 } }],
+    });
+    expect(layerById(bothEdges, 'clip-cue:left').paintStyle).toContain('left:3px');
+    expect(layerById(bothEdges, 'clip-cue:right').paintStyle).toContain('right:3px');
+
+    const bothEdgesReverse = build({
+      mode: 'actual',
+      scale: { min: 20, max: 100, direction: 'reverse' },
+      capacity: { positive: { fixed: 110 }, negative: { fixed: 0 } },
+      components: [{ name: 'App', value: { fixed: 120 } }],
+    });
+    expect(layerById(bothEdgesReverse, 'clip-cue:left').paintStyle).toContain('left:3px');
+    expect(layerById(bothEdgesReverse, 'clip-cue:right').paintStyle).toContain('right:3px');
   });
 
   it('builds applicable Target and generic markers with effective units', () => {

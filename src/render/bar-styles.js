@@ -4,11 +4,12 @@ const markerTransition = '0.6s cubic-bezier(0.4,0,0.2,1)';
 
 export const barTrackStyles = `
         .bar-track {
+          --sbcp-track-background: var(--secondary-background-color, #e8e8e8);
           position: relative;
           width: 100%;
           height: var(--sbcp-row-height);
           border-radius: 6px;
-          background: var(--secondary-background-color, #e8e8e8);
+          background: var(--sbcp-track-background);
           overflow: hidden;
         }
         .bar-fill-reveal {
@@ -40,7 +41,12 @@ export const barTrackStyles = `
           border-radius: inherit;
           pointer-events: none;
           z-index: 4;
-          box-shadow: inset 0 0 0 2px var(--warning-color, #e0a000);
+          /* Amber outline plus a 1 CSS px inner keyline in the effective track
+             colour. The same two-ring treatment can serve future Range
+             outlines without changing this Stack cue. */
+          box-shadow:
+            inset 0 0 0 2px var(--sbcp-overflow-color, var(--warning-color, #e0a000)),
+            inset 0 0 0 3px var(--sbcp-outline-keyline-color, var(--sbcp-track-background, var(--secondary-background-color, #e8e8e8)));
         }
         .bar-paint-layer[data-layer="above-target"],
         .bar-paint-layer[data-layer="below-target"] {
@@ -59,8 +65,10 @@ export const barTrackStyles = `
           bottom: 0;
           width: 1px;
           transform: translateX(-50%);
-          background-color: var(--primary-text-color, currentColor);
-          opacity: 0.6;
+          background-color: var(--sbcp-separator-line-color, rgba(255, 255, 255, 0.96));
+          box-shadow:
+            -1px 0 3px var(--sbcp-separator-left-glow, transparent),
+            1px 0 3px var(--sbcp-separator-right-glow, transparent);
           pointer-events: none;
           transition: left ${markerTransition};
           z-index: 3;
