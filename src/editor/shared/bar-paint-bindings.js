@@ -46,7 +46,7 @@ export function readBarPaintProperty(context, scope, property) {
     const local = context.read(scope, []) ?? {};
     const inheritedConfig = scope?.type === 'entity' ? context.read({ type: 'card' }, []) : null;
     const resolved = resolveConfiguredDestination(local, inheritedConfig, BAR_PAINT, context.paintPresetRegistry);
-    if (resolved.normalized.preset !== undefined || resolved.inheritedPaint?.preset !== undefined) {
+    if (resolved.presetReference !== undefined) {
       return cloneDeep(resolved.paint[property]);
     }
   }

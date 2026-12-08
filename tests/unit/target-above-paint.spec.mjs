@@ -1,11 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { normalizeCardConfig, BAR_PAINT_DIAGNOSTICS, PAINT_PROPERTY_SOURCES } from '../../src/config/normalize.js';
 import { validateNormalizedConfig } from '../../src/config/validate.js';
-import { resolveTargetAbovePaint } from '../../src/view-model/target-above-paint-resolver.js';
 import { buildRowViewModel } from '../../src/view-model/row-view-model.js';
 import { buildBarRenderModel } from '../../src/view-model/bar-render-model.js';
 import { compilePaint } from '../../src/view-model/paint-compiler.js';
-import { TARGET_ABOVE_PAINT } from '../../src/view-model/paint-destinations.js';
+import { TARGET_ABOVE_PAINT, createPaintInventory, preparePaintState } from '../../src/view-model/paint-destinations.js';
 import { setDestinationEnabled, setDestinationProperty, resetDestinationPaint } from '../../src/editor/shared/paint-destination.js';
 import { loadCardClass } from '../support/load-card-class.cjs';
 
@@ -14,11 +13,12 @@ const registry = { status: 'ready', presets: { warm: { fill_style: 'gradient', o
   gradient_stops: [{ pos: 0, color: '#000000' }, { pos: 100, color: '#ffffff' }] } } };
 function model(config, value = 80, states = {}, presets = registry) {
   const card = normalizeCardConfig({ entities: [{ entity }], ...config });
-  const appearance = { ...card.entities[0], target_above: resolveTargetAbovePaint(card.entities[0].target_above, card.target_above, presets) };
+  const paint = preparePaintState(createPaintInventory(card), presets);
+  const { appearance } = paint.scopes.get(card.entities[0]);
   const state = { state: String(value), attributes: {} };
   const row = buildRowViewModel({ entityConfig: appearance, entityState: state, hass: { states: { [entity]: state, ...states } } });
   const bar = buildBarRenderModel(row, appearance, { height: 30 });
-  return { card, appearance, row, bar, layer: bar.fill.paintLayers.find(layer => layer.id === 'above-target') };
+  return { card, appearance, row, bar, diagnostics: paint.diagnostics, layer: bar.fill.paintLayers.find(layer => layer.id === 'above-target') };
 }
 
 describe('Above Target Stage 1 normalization and compatibility', () => {
@@ -90,7 +90,9 @@ describe('Above Target Stage 1 normalization and compatibility', () => {
     expect(ready.appearance.target_above.paint).toMatchObject({ fill_style: 'gradient', opacity: 0 });
     const missing = model(config, 80, {}, { status: 'ready', presets: {} });
     expect(missing.appearance.target_above.paint).toMatchObject({ fill_style: 'solid', opacity: 0 });
-    expect(missing.appearance.target_above.diagnostics).not.toHaveLength(0);
+    expect(missing.diagnostics).toContainEqual(expect.objectContaining({
+      code: 'paint_preset_missing', entity, path: `entities.${entity}.target.when_above.paint.preset`,
+    }));
     expect(missing.layer.paintStyle).not.toContain('#ffffff');
   });
 });

@@ -1,13 +1,14 @@
-import { normalizeBarConfig, normalizeBaselineDirectionConfig, normalizeTargetAboveConfig, normalizeTargetBelowConfig, getPaintExplicitness, BAR_PAINT_ALIASES } from '../config/normalize.js';
-import { resolveScopedPaintPreset } from './paint-preset-resolver.js';
+import { normalizeBarConfig, normalizeBaselineDirectionConfig, normalizeTargetAboveConfig, normalizeTargetBelowConfig, getPaintExplicitness, BAR_PAINT_ALIASES, LEGACY_BASELINE_PAINT } from '../config/normalize.js';
+import { resolvePaintScope } from './paint-preset-resolver.js';
 
 export const BAR_PAINT = {
   id: 'bar', path: ['bar', 'paint'],
   aliases: BAR_PAINT_ALIASES,
-  normalize(config, parent) {
-    return normalizeBarConfig(config, parent ? { ...parent, bar: normalizeBarConfig(parent, null) } : null, {
+  readNormalized(config) { return config.bar; },
+  normalize(config, parent, inherited) {
+    return normalizeBarConfig(config, parent ? { ...parent, bar: inherited } : null, {
       isCardScope: !parent, inheritedExplicitness: getPaintExplicitness(parent),
-    }).paint;
+    });
   },
 };
 
@@ -15,12 +16,9 @@ export const BASELINE_PAINTS = ['above', 'below'].map(side => ({
   id: `baseline-${side}`, path: ['baseline', side, 'paint'],
   aliases: { color: [['baseline', side, 'color']] },
   shorthands: [{ path: ['baseline'], property: 'at' }, { path: ['baseline', side], property: 'color' }],
-  normalize(config, parent) {
-    const inherited = normalizeBaselineDirectionConfig(parent?.baseline?.[side]);
-    const direction = normalizeBaselineDirectionConfig(config?.baseline?.[side], inherited);
-    if (direction.paint !== undefined) return direction.paint;
-    return direction.color
-      ? normalizeBaselineDirectionConfig({ paint: {}, color: direction.color }).paint : undefined;
+  readNormalized(config) { return config.baseline?.[side]; },
+  normalize(config, _parent, inherited) {
+    return normalizeBaselineDirectionConfig(config.baseline?.[side], inherited);
   },
 }));
 
@@ -28,49 +26,159 @@ export const TARGET_ABOVE_PAINT = {
   id: 'target-above', path: ['target', 'when_above', 'paint'],
   aliases: { color: [['target', 'when_exceeded', 'fill_color'], ['above_target_color']] },
   shorthands: [{ path: ['target'], property: 'at', entityPath: ['target_entity'] }],
-  normalize(config, parent) { return normalizeTargetAboveConfig(config, parent).paint; },
+  readNormalized(config) { return config.target_above; },
+  normalize(config, parent, inherited) {
+    return normalizeTargetAboveConfig(config, parent ? { _normalized: true, target_above: inherited } : null);
+  },
 };
 
 export const TARGET_BELOW_PAINT = {
   id: 'target-below', path: ['target', 'when_below', 'paint'],
   aliases: {},
   shorthands: [{ path: ['target'], property: 'at', entityPath: ['target_entity'] }],
-  normalize(config, parent) { return normalizeTargetBelowConfig(config, parent).paint; },
+  readNormalized(config) { return config.target_below; },
+  normalize(config, parent, inherited) {
+    return normalizeTargetBelowConfig(config, parent ? { _normalized: true, target_below: inherited } : null);
+  },
 };
 
-// Runtime hosts use this shared descriptor list to decide whether the
-// dashboard Paint registry is needed. Keeping the gate on the same contracts
-// prevents a newly integrated destination from resolving only after another
-// destination happens to trigger a subscription.
 export const PAINT_DESTINATIONS = [BAR_PAINT, ...BASELINE_PAINTS, TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT];
 
-function valueAtPath(value, path) {
-  return path.reduce((current, key) => current?.[key], value);
+export const STACK_PAINT = {
+  id: 'stack', path: ['paint'], parentId: 'bar', repeated: true,
+  readNormalized(config) { return config; },
+};
+
+export const COMPONENT_PAINT = {
+  id: 'component', path: ['paint'], parentId: 'stack', repeated: true,
+  readNormalized(config) { return config; },
+};
+
+function normalizedPaint(container) {
+  return container?.paint === undefined ? container?.[LEGACY_BASELINE_PAINT] : container.paint;
 }
 
-export function scopeUsesPaintPreset(config) {
-  return PAINT_DESTINATIONS.some(destination => {
-    const reference = valueAtPath(config, destination.path)?.preset;
-    return typeof reference === 'string' && reference.trim() !== '';
+function createScope({
+  type, config, destinations = PAINT_DESTINATIONS, validationPath, runtimePath = '',
+  appearance = null, entity = null, parent = null,
+}) {
+  const entries = destinations.map(destination => {
+    const container = destination.readNormalized(config);
+    const parentEntry = parent?.destinations.find(entry =>
+      entry.destination.id === (destination.parentId ?? destination.id));
+    const path = destination.path.slice(0, -1);
+    return {
+      config, destination, container, paint: normalizedPaint(container), parent: parentEntry,
+      validationPath: [validationPath, ...path].join('.'),
+      runtimePath: [runtimePath, ...path].filter(Boolean).join('.'),
+    };
   });
+  return { type, config, entity, appearance, destinations: entries };
 }
 
-/** Resolve a normalized destination using the same scope/preset ordering in
- * editors and runtime hosts. Activation belongs to normalization, never Bar. */
-export function resolveDestinationPaint(paint, inheritedPaint, registry) {
-  if (paint == null) return { paint, diagnostics: [] };
-  if (paint.preset === undefined && inheritedPaint?.preset === undefined) return { paint, diagnostics: [] };
-  const inheritedScope = inheritedPaint && inheritedPaint !== paint;
-  const resolved = resolveScopedPaintPreset({
-    inheritedPaint: inheritedPaint ?? paint,
-    paint: inheritedScope ? paint : {}, registry,
-  });
-  return { ...resolved, diagnostics: resolved.diagnostics.map(diagnostic => !inheritedScope && diagnostic.fallback === 'inherited'
-    ? { ...diagnostic, fallback: 'default' } : diagnostic) };
+/** Retain typed scopes and normalized destination inputs at configuration time. */
+export function createPaintInventory(config, { feature = false } = {}) {
+  if (!config) return { scopes: [], usesPreset: false };
+  const root = createScope({ type: feature ? 'feature' : 'card', config, validationPath: 'card' });
+  const scopes = [root];
+  if (!feature) {
+    for (const [index, row] of (config.entities ?? []).entries()) {
+      const path = `entities[${index}]`;
+      const entity = row.entity ?? null;
+      scopes.push(createScope({
+        type: 'entity', config: row, appearance: row, entity, validationPath: path,
+        runtimePath: entity ? `entities.${entity}` : path, parent: root,
+      }));
+    }
+    for (const stack of config.stacks ?? []) {
+      const path = `stacks[${stack.stack_index}]`;
+      const stackScope = createScope({
+        type: 'stack', config: stack, destinations: [STACK_PAINT],
+        validationPath: path, runtimePath: path, parent: root,
+      });
+      scopes.push(stackScope);
+      for (const component of stack.components) {
+        const componentPath = `${path}.components[${component.index}]`;
+        scopes.push(createScope({
+          type: 'component', config: component, destinations: [COMPONENT_PAINT],
+          validationPath: componentPath, runtimePath: componentPath, parent: stackScope,
+        }));
+      }
+    }
+  }
+  const usesPreset = scopes.some(scope => scope.destinations.some(({ paint, parent }) =>
+    paint !== parent?.paint && typeof paint?.preset === 'string' && paint.preset.trim() !== ''));
+  return { scopes, usesPreset };
 }
 
+function defaultFallback(diagnostic) {
+  return diagnostic.fallback === 'inherited' ? { ...diagnostic, fallback: 'default' } : diagnostic;
+}
+
+function qualifyDiagnostics(record, entry, scope) {
+  // Preserve root overlay fallback reporting and the released Bar policy.
+  const usesDefault = !entry.destination.repeated && entry.destination !== BAR_PAINT
+    && (!entry.parent?.container?.paint || entry.parent.paint === entry.paint);
+  return (entry.destination.repeated ? record.ownDiagnostics : record.diagnostics).map(diagnostic => ({
+    ...(usesDefault ? defaultFallback(diagnostic) : diagnostic),
+    path: `${entry.runtimePath}.${diagnostic.path}`,
+    entity: scope.entity,
+  }));
+}
+
+export function applyPreparedPaint(appearance, records) {
+  if (!appearance) return null;
+  const bar = records.get('bar');
+  const baseline = appearance.baseline;
+  const above = baseline.above.paint === undefined ? undefined : records.get('baseline-above').paint;
+  const below = baseline.below.paint === undefined ? undefined : records.get('baseline-below').paint;
+  return {
+    ...appearance,
+    bar: bar.paint === appearance.bar.paint ? appearance.bar : { ...appearance.bar, paint: bar.paint },
+    baseline: above === baseline.above.paint && below === baseline.below.paint
+      ? baseline
+      : {
+        ...baseline,
+        above: { ...baseline.above, paint: above },
+        below: { ...baseline.below, paint: below },
+      },
+    target_above: { ...appearance.target_above, paint: records.get('target-above').paint },
+    target_below: { ...appearance.target_below, paint: records.get('target-below').paint },
+  };
+}
+
+/** Resolve the retained inventory once for a registry snapshot. */
+export function preparePaintState(inventory, registry) {
+  let root = null;
+  const scopes = new WeakMap();
+  const diagnostics = [];
+  for (const scope of inventory?.scopes ?? []) {
+    const records = new Map();
+    for (const entry of scope.destinations) {
+      const parent = entry.parent;
+      const parentRecord = parent && scopes.get(parent.config).records.get(parent.destination.id);
+      const record = resolvePaintScope({ normalized: entry.paint, parent: parentRecord, registry });
+      if (entry.destination.repeated) {
+        record.authored = entry.paint !== parent?.paint;
+        record.path = `${entry.runtimePath}.paint`;
+      }
+      records.set(entry.destination.id, record);
+      diagnostics.push(...qualifyDiagnostics(record, entry, scope));
+    }
+    const prepared = { records, appearance: applyPreparedPaint(scope.appearance, records) };
+    scopes.set(scope.config, prepared);
+    root ??= prepared;
+  }
+  return { root, scopes, diagnostics };
+}
+
+/** The editor normalizes its current draft, then uses the same record builder. */
 export function resolveConfiguredDestination(config, parent, destination, registry) {
-  const normalized = destination.normalize(config, parent);
-  const inheritedPaint = parent ? destination.normalize(parent, null) : null;
-  return { ...resolveDestinationPaint(normalized, inheritedPaint, registry), normalized, inheritedPaint };
+  const inherited = parent ? destination.normalize(parent) : null;
+  const normalized = destination.normalize(config, parent, inherited);
+  const inheritedPaint = normalizedPaint(inherited);
+  const parentRecord = inherited ? resolvePaintScope({ normalized: inheritedPaint, registry }) : null;
+  const record = resolvePaintScope({ normalized: normalizedPaint(normalized), parent: parentRecord, registry });
+  if (!inheritedPaint) record.diagnostics = record.diagnostics.map(defaultFallback);
+  return record;
 }

@@ -12,40 +12,9 @@
 // (D26, Q27).
 
 import { getTargetSourceEntities } from '../config/directional-targets.js';
+import { normalizeDirectionalTargets, normalizeTargetMarkerConfig } from '../config/normalize.js';
 import { looksLikeEntityId } from '../config/values.js';
-import { scopeUsesPaintPreset } from './paint-destinations.js';
-
 const UNIT_METADATA_ATTRIBUTE = 'unit_of_measurement';
-
-function paintHasPreset(paint) {
-  return typeof paint?.preset === 'string' && paint.preset.trim() !== '';
-}
-
-/**
- * Paint preset demand for one authored stack entry. S1 knows the stack-level
- * Paint and its component destinations; ranges and stack marker Paint belong to
- * their later stages. This is an explicit enumeration, not a recursive search.
- */
-export function stackConfigUsesPaintPreset(stack) {
-  if (!stack || typeof stack !== 'object' || Array.isArray(stack)) return false;
-  if (scopeUsesPaintPreset(stack) || paintHasPreset(stack.paint)) return true;
-  return Array.isArray(stack.components)
-    && stack.components.some((component) => paintHasPreset(component?.paint));
-}
-
-/**
- * True when any authored destination on the raw card asks for a shared Paint
- * preset. Compiled once per configuration; the `hass` setter must not re-walk
- * configuration to decide whether the dashboard registry is needed.
- */
-export function configUsesPaintPreset(rawConfig) {
-  if (!rawConfig || typeof rawConfig !== 'object' || Array.isArray(rawConfig)) return false;
-  if (scopeUsesPaintPreset(rawConfig)) return true;
-  const entities = Array.isArray(rawConfig.entities) ? rawConfig.entities : [];
-  if (entities.some((entity) => entity && scopeUsesPaintPreset(entity))) return true;
-  const stacks = Array.isArray(rawConfig.stacks) ? rawConfig.stacks : [];
-  return stacks.some(stackConfigUsesPaintPreset);
-}
 
 /**
  * Config-derived Recorder dependencies: only rows whose Peak/Floor marker is
@@ -118,7 +87,29 @@ function compileEntityBar(compiled, bar) {
   }
 }
 
-function compileStackBar(compiled, bar) {
+function addResolvableSource(compiled, source, barKey) {
+  if (!source) return;
+  const entity = source.entity;
+  if (typeof entity === 'string') {
+    addKeyed(compiled.stateIds, entity, barKey);
+  } else if (entity && typeof entity === 'object' && !Array.isArray(entity)) {
+    addKeyed(compiled.stateIds, entity.id, barKey);
+    addAttribute(compiled.attributeIds, entity.id, entity.attribute, barKey);
+  }
+}
+
+function addStackTargetSources(compiled, config, cardConfig, barKey) {
+  // Use the same normalized sources the renderer consumes: shared and
+  // directional Target sources, including Card inheritance.
+  const marker = normalizeTargetMarkerConfig(config, cardConfig);
+  addResolvableSource(compiled, marker.source, barKey);
+  const directions = normalizeDirectionalTargets(config, cardConfig);
+  for (const side of ['above', 'below']) {
+    addResolvableSource(compiled, directions?.[side]?.source, barKey);
+  }
+}
+
+function compileStackBar(compiled, bar, cardConfig) {
   const config = bar.config ?? {};
   addKeyed(compiled.stateIds, config.scale?.min?.entity, bar.key);
   addKeyed(compiled.stateIds, config.scale?.max?.entity, bar.key);
@@ -129,6 +120,8 @@ function compileStackBar(compiled, bar) {
   for (const side of ['positive', 'negative']) {
     addEntitySource(compiled, config.capacity?.[side]?.source, bar.key, { unitMetadata: true });
   }
+  // Target markers are applicable to actual stacks and may read an entity.
+  addStackTargetSources(compiled, config, cardConfig, bar.key);
   for (const marker of config.generic_markers ?? []) {
     // Watch every valid stack marker: inherited marker `accepted` flags are
     // computed for the card scope, and stack marker slots are resolved with the
@@ -148,7 +141,7 @@ function compileStackBar(compiled, bar) {
  * `stateIds` and `attributeIds` are the comparison tables; `unitIds` records
  * the sources whose unit metadata the stack stage will compare (D26).
  */
-export function compileBarDependencies(bars = []) {
+export function compileBarDependencies(bars = [], cardConfig = null) {
   const compiled = {
     stateIds: new Map(),
     attributeIds: new Map(),
@@ -157,7 +150,7 @@ export function compileBarDependencies(bars = []) {
   };
   for (const bar of bars) {
     if (bar?.kind === 'entity') compileEntityBar(compiled, bar);
-    else if (bar?.kind === 'stack') compileStackBar(compiled, bar);
+    else if (bar?.kind === 'stack') compileStackBar(compiled, bar, cardConfig);
   }
   return compiled;
 }
@@ -165,6 +158,34 @@ export function compileBarDependencies(bars = []) {
 function stateFor(states, entityId) {
   if (!states || typeof entityId !== 'string') return undefined;
   return Object.prototype.hasOwnProperty.call(states, entityId) ? states[entityId] : undefined;
+}
+
+/**
+ * Return the bar keys whose watched state/attribute changed.
+ *
+ * An empty set means no compiled dependency changed; callers still handle
+ * global invalidation (locale, Paint registry, theme) separately.
+ */
+export function dirtyBarKeys(compiled, oldHass, newHass) {
+  const keys = new Set();
+  if (!compiled) return keys;
+  const oldStates = oldHass?.states;
+  const newStates = newHass?.states;
+  for (const [entityId, barKeys] of compiled.stateIds) {
+    if (stateFor(oldStates, entityId) !== stateFor(newStates, entityId)) {
+      for (const key of barKeys) keys.add(key);
+    }
+  }
+  for (const [entityId, attributes] of compiled.attributeIds) {
+    const before = stateFor(oldStates, entityId);
+    const after = stateFor(newStates, entityId);
+    for (const attribute of attributes.keys()) {
+      if ((before?.attributes?.[attribute] ?? null) !== (after?.attributes?.[attribute] ?? null)) {
+        for (const key of attributes.get(attribute)) keys.add(key);
+      }
+    }
+  }
+  return keys;
 }
 
 /**

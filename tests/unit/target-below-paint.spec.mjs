@@ -3,7 +3,7 @@ import { normalizeCardConfig, PAINT_PROPERTY_SOURCES, BAR_PAINT_DIAGNOSTICS } fr
 import { validateNormalizedConfig } from '../../src/config/validate.js';
 import { buildRowViewModel } from '../../src/view-model/row-view-model.js';
 import { buildBarRenderModel } from '../../src/view-model/bar-render-model.js';
-import { TARGET_BELOW_PAINT, resolveConfiguredDestination } from '../../src/view-model/paint-destinations.js';
+import { createPaintInventory, preparePaintState } from '../../src/view-model/paint-destinations.js';
 import { compilePaint } from '../../src/view-model/paint-compiler.js';
 
 const entity = 'sensor.power';
@@ -12,7 +12,8 @@ const registry = { status: 'ready', presets: { warm: { fill_style: 'gradient', o
 
 function model(config, value = 20, presets = registry) {
   const card = normalizeCardConfig({ entities: [{ entity }], ...config });
-  const appearance = { ...card.entities[0], target_below: resolveConfiguredDestination(card.entities[0], card, TARGET_BELOW_PAINT, presets) };
+  const paint = preparePaintState(createPaintInventory(card), presets);
+  const { appearance } = paint.scopes.get(card.entities[0]);
   const state = { state: String(value), attributes: {} };
   const row = buildRowViewModel({ entityConfig: appearance, entityState: state, hass: { states: { [entity]: state } } });
   const bar = buildBarRenderModel(row, appearance, { height: 30 });
@@ -36,13 +37,11 @@ describe('Below Target Stage 2 destination and runtime', () => {
   });
 
   it('uses only Below Paint and resolves presets with independent opacity', () => {
-    const card = normalizeCardConfig({ target: { at: 40, when_above: { paint: { color: 'blue' } },
-      when_below: { paint: { preset: 'warm' } } }, entities: [{ entity }] });
-    const below = resolveConfiguredDestination(card.entities[0], card, TARGET_BELOW_PAINT, registry).paint;
+    const below = model({ target: { at: 40, when_above: { paint: { color: 'blue' } },
+      when_below: { paint: { preset: 'warm' } } } }).appearance.target_below.paint;
     expect(below).toMatchObject({ fill_style: 'gradient', opacity: 35 });
-    const local = normalizeCardConfig({ target: { at: 40, when_below: { paint: { preset: 'warm' } } },
-      entities: [{ entity, target: { when_below: { paint: { opacity: 0 } } } }] });
-    const resolved = resolveConfiguredDestination(local.entities[0], local, TARGET_BELOW_PAINT, registry).paint;
+    const resolved = model({ target: { at: 40, when_below: { paint: { preset: 'warm' } } },
+      entities: [{ entity, target: { when_below: { paint: { opacity: 0 } } } }] }).appearance.target_below.paint;
     expect(resolved).toMatchObject({ fill_style: 'gradient', opacity: 0 });
     expect(resolved.color).not.toBe('blue');
   });

@@ -1,4 +1,4 @@
-import { compilePaint } from '../../view-model/paint-compiler.js';
+import { compilePaint, paintOpacityFraction } from '../../view-model/paint-compiler.js';
 import { escapeAttribute } from './editor-controls.js';
 import { setStyleIfChanged } from '../../utils/dom.js';
 
@@ -30,8 +30,8 @@ function swatchStyle(paint, scale = { minValue: 0, maxValue: 100, scaleDirection
   // Invalid/incomplete authored palettes must not prevent opening the editor.
   try { backgroundImage = compilePaint(paint, { ...getPaintPreviewScale(paint, scale), samplePercent: 50 }).gradient ?? 'none'; }
   catch { /* Keep malformed palettes editable. */ }
-  const opacity = Number.isFinite(Number(paint.opacity)) ? Math.max(0, Math.min(100, Number(paint.opacity))) : 100;
-  return { backgroundColor: 'var(--card-background-color, #fff)', backgroundImage, opacity: String(opacity / 100) };
+  return { backgroundColor: 'var(--card-background-color, #fff)', backgroundImage,
+    opacity: String(paintOpacityFraction(paint.opacity)) };
 }
 
 export function renderPaintSwatch(className, paint, scale) {

@@ -39,11 +39,16 @@ it('Feature reconciliation reports a conflicting preset with its normal default 
   element.hass = hass(42);
   await element.updateComplete;
 
-  expect(element._paintPresetDiagnostics).toContainEqual(expect.objectContaining({
-    code: 'paint_preset_conflict', reference: 'Thermal', fallback: 'inherited', entity,
-  }));
+  expect.soft(element._paintPresetDiagnostics).toEqual([expect.objectContaining({
+    code: 'paint_preset_conflict', reference: 'Thermal', fallback: 'inherited', path: 'bar.paint.preset', entity,
+  })]);
   expect(element._diagnostics.warnings.some(warning => warning.code === 'paint_preset_duplicate_definition')).toBe(false);
   expect(element._resolvedAppearance.bar.paint.opacity).toBe(45);
+
+  element._paintPresetRegistry = { status: 'ready', presets: {} };
+  await update(element, 43);
+  expect.soft(element._diagnostics.warnings.filter(issue => issue.code === 'paint_preset_missing'))
+    .toEqual([expect.objectContaining({ reference: 'Thermal', path: 'bar.paint.preset', entity })]);
 });
 
 it.each(['Card', 'Tile Feature'])('%s applies preset opacity once to the base layer and refreshes registry values', async host => {
@@ -195,7 +200,7 @@ describe('Card preset authoring diagnostics', () => {
     expect(cards[0]._paintPresetDiagnostics.map(issue => issue.code)).toEqual(['paint_preset_duplicate_definition']);
     expect(cards[3]._paintPresetDiagnostics.map(issue => issue.code)).toContain('paint_preset_conflict');
     expect(cards[4]._paintPresetDiagnostics).toEqual([]);
-    expect(cards[4]._paintPresetEntityPaints.get(cards[4]._config.entities[0]).color).toBe('green');
+    expect(cards[4]._paintState.scopes.get(cards[4]._config.entities[0]).records.get('bar').paint.color).toBe('green');
   });
 
   it('reports separate duplicate names and counts even for identical library definitions', () => {

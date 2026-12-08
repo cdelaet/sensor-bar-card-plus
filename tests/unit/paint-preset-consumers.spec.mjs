@@ -46,7 +46,7 @@ it('shares runtime subscriptions while preserving Card master and entity eligibi
   expect(card._paintPresetRegistry.status).toBe('loading');
   expect(feature._paintPresetHandle).toBeNull();
 
-  feature.setConfig({ entity, ...preset });
+  feature.setConfig(preset);
   expect(feature._paintPresetRegistry).toBe(card._paintPresetRegistry);
   await settle();
   const ready = card._paintPresetRegistry;
@@ -55,6 +55,14 @@ it('shares runtime subscriptions while preserving Card master and entity eligibi
   expect(hass.connection.sendMessagePromise).toHaveBeenCalledOnce();
   expect(hass.connection.subscribeEvents).toHaveBeenCalledOnce();
   expect(hass.connection.addEventListener).toHaveBeenCalledTimes(2);
+
+  const inventory = feature._paintInventory;
+  const paint = feature._paintState;
+  feature.context = { entity_id: entity };
+  await feature.updateComplete;
+  expect(feature._paintInventory).toBe(inventory);
+  expect(feature._paintState).toBe(paint);
+  expect(feature._resolvedAppearance.bar.paint.color).toBe('red');
 
   resolvePaint.mockClear();
   card._syncPaintPresetRegistry();

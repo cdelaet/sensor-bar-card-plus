@@ -1,5 +1,5 @@
 import { buildBarDescriptors, LIVE_BAR_ROW_SELECTOR } from '../view-model/bar-descriptor.js';
-import { compileBarDependencies, dependenciesChanged, configUsesPaintPreset, compileHistoryDependencies } from '../view-model/dependency-set.js';
+import { compileBarDependencies, dependenciesChanged, dirtyBarKeys, compileHistoryDependencies } from '../view-model/dependency-set.js';
 import { createConfigEditor } from '../editor-loader.js';
 import { barTrackStyles, barMarkerStyles, getBarAnimationStyles } from '../render/bar-styles.js';
 import { initializeUniversalMessageArea, renderUniversalMessageArea, syncUniversalMessageArea, universalMessageStyles } from '../render/universal-messages.js';
@@ -40,13 +40,14 @@ import {
 } from '../config/resolve.js';
 import { validateNormalizedConfig } from '../config/validate.js';
 import { buildRowViewModel } from '../view-model/row-view-model.js';
+import { buildStackRenderModel } from '../view-model/stack-render-model.js';
 import {
   buildMarkerModels,
   getMarkerLabelLaneOccupancy,
   getMarkerLaneOccupancy,
 } from '../view-model/marker-view-model.js';
 import { escapeHtml, setStyleIfChanged, setStyleTextIfChanged, setDatasetIfChanged, setClassNameIfChanged } from '../utils/dom.js';
-import { safeCssColor } from '../utils/css-values.js';
+import { parseColorToRgb, resolveConcreteColor, safeCssColor } from '../utils/css-values.js';
 import {
   formatDisplayWithUnit,
   formatNumericDisplay,
@@ -55,10 +56,7 @@ import {
 import { HistoricalHostRuntime } from '../history/host-runtime.js';
 import { historicalMarkerConsumers, historicalMarkerResults } from '../history/marker-consumers.js';
 import { releasePaintPresetConsumer, syncPaintPresetConsumer } from '../dashboard/paint-preset-consumer.js';
-import { authoredPaintProperties, resolveScopedPaintPreset } from '../view-model/paint-preset-resolver.js';
-import { resolveDestinationPaint } from '../view-model/paint-destinations.js';
-import { resolveBaselinePaints } from '../view-model/baseline-paint-resolver.js';
-import { resolveTargetAbovePaint, resolveTargetBelowPaint } from '../view-model/target-above-paint-resolver.js';
+import { createPaintInventory, preparePaintState } from '../view-model/paint-destinations.js';
 import * as barRenderModel from '../view-model/bar-render-model.js';
 import * as barRenderer from '../render/bar-renderer.js';
 import { attachRowActionHandlers, resolveRowAction } from '../actions/row-actions.js';
@@ -198,6 +196,27 @@ function getKnownState(states, entityId) {
   return Object.prototype.hasOwnProperty.call(states, key) ? states[key] : null;
 }
 
+function stackOverflowState(overflow) {
+  const positive = overflow?.positive === true;
+  const negative = overflow?.negative === true;
+  if (positive && negative) return 'both';
+  if (positive) return 'positive';
+  if (negative) return 'negative';
+  if (overflow?.positive === null || overflow?.negative === null) return 'unknown';
+  return 'none';
+}
+
+function stackClippedState(clipped) {
+  const positive = clipped?.positive === true;
+  const negative = clipped?.negative === true;
+  if (positive && negative) return 'both';
+  if (positive) return 'positive';
+  if (negative) return 'negative';
+  return 'none';
+}
+
+
+
 export class SensorBarCard extends HTMLElement {
   static async getConfigElement() {
     return createConfigEditor('sensor-bar-card-plus-editor');
@@ -213,10 +232,7 @@ export class SensorBarCard extends HTMLElement {
     this._baseDiagnostics = this._diagnostics;
     this._paintPresetHandle = null;
     this._paintPresetRegistry = { status: 'loading', presets: {} };
-    this._paintPresetEntityPaints = new WeakMap();
-    this._paintPresetEntityBaselinePaints = new WeakMap();
-    this._paintPresetEntityTargetAbove = new WeakMap();
-    this._paintPresetEntityTargetBelow = new WeakMap();
+    this._paintState = null;
     this._paintPresetDiagnostics = [];
     this._lastDiagnosticsSignature = null;
     this._seasonalController = null;
@@ -243,6 +259,9 @@ export class SensorBarCard extends HTMLElement {
     this._rendered = false;
     this._rowActionCleanup = new Map();
     this._resizeObserver = null;
+    this._themeObserver = null;
+    this._themeFrame = null;
+    this._stackThemeReads = new Map();
     this._densityPassScheduled = false;
     this._densityPassDirty = false;
     this._densityPassFrame = null;
@@ -263,6 +282,10 @@ export class SensorBarCard extends HTMLElement {
     this._tooltipController = attachTooltips(this.shadowRoot);
     window.addEventListener('resize', this._boundWindowResize, { passive: true });
     this._setupResizeObserver();
+    this._updateThemeObserverState();
+    // Let the composed tree settle before checking retained samples. Changes
+    // while detached and styles established on attachment may have no mutation.
+    this._scheduleThemeRefresh();
     // Row action handlers are cleared while the card is detached. Reattach
     // them to the retained rows without disturbing marker and row identity.
     if (this._config?.entities && this._hass) {
@@ -283,6 +306,7 @@ export class SensorBarCard extends HTMLElement {
     this._rowGeneration += 1;
     this._clearRowActionHandlers();
     window.removeEventListener('resize', this._boundWindowResize);
+    this._updateThemeObserverState();
     this._clearMarkerHover();
     this._seasonalController?.destroy();
     this._disconnectResizeObserver();
@@ -305,16 +329,19 @@ export class SensorBarCard extends HTMLElement {
     this._rendered = false; // force full rebuild on config change
     this._clearRowActionHandlers();
     this._rowGeneration += 1;
+    this._stackThemeReads.clear();
+    this._updateThemeObserverState();
     const previousConfig = this._config;
     this._actionConfig = config;
     this._config = this.normalizeCardConfig(config);
+    this._paintInventory = createPaintInventory(this._config);
     this._syncBarDescriptors(config);
     this._rowScales = new WeakMap();
     this._reconcileRowHistory(previousConfig?.entities ?? []);
     this._historicalRuntime.setConsumers(historicalMarkerConsumers(this._historyRows ?? [], this._hass), this._historicalUpdate);
     this._targetDiagnostics = new Map();
     this._historyDiagnostics.clear();
-    this._baseDiagnostics = validateNormalizedConfig(this._config);
+    this._baseDiagnostics = validateNormalizedConfig(this._config, this._paintInventory);
     this._diagnostics = this._baseDiagnostics;
     this._refreshPaintPresetResolutions();
     this._logDiagnostics();
@@ -399,14 +426,20 @@ export class SensorBarCard extends HTMLElement {
     if (existing?.node === row) return;
     existing?.cleanup();
     const entityId = descriptor.config?.entity ?? row.dataset?.entity ?? null;
-    const resolveAction = (slot) => resolveRowAction(this._actionConfig, descriptor.raw ?? null, slot);
+    const resolveAction = (slot) => {
+      const rowHasAction = descriptor.raw && Object.prototype.hasOwnProperty.call(descriptor.raw, slot);
+      const cardHasAction = Object.prototype.hasOwnProperty.call(this._actionConfig ?? {}, slot);
+      // A stack has no entity and therefore no implicit more-info target.
+      if (descriptor.kind === 'stack' && !rowHasAction && !cardHasAction) return { action: 'none' };
+      return resolveRowAction(this._actionConfig, descriptor.raw ?? null, slot);
+    };
     const cleanup = attachRowActionHandlers(row, {
       resolveAction,
       label: row.getAttribute?.('aria-label') ?? entityId,
       dispatchAction: ({ config: actionConfig, action }) => {
         const eventConfig = {
           ...this._actionConfig,
-          entity: entityId,
+          entity: actionConfig?.entity ?? entityId,
           [action === 'double_tap' ? 'double_tap_action' : `${action}_action`]: actionConfig,
         };
         const event = new CustomEvent('hass-action', {
@@ -611,109 +644,29 @@ export class SensorBarCard extends HTMLElement {
     this._historicalRuntime.setHass(hass, this._historyConsumers, this._historicalUpdate);
   }
 
-  // Merge global config with per-entity overrides
+  // Merge global config with per-entity overrides. Paint is read from the
+  // configuration-time prepared state; this path never resolves or normalizes.
   _resolve(entityCfg) {
     const ecfg = entityCfg?._normalized ? entityCfg : this.normalizeEntityConfig(entityCfg, this._config);
     const stateObj = getKnownState(this._hass?.states, ecfg.entity);
-    const resolvedBaselinePaints = this._paintPresetEntityBaselinePaints.get(entityCfg);
-    const targetAbove = this._paintPresetEntityTargetAbove.get(entityCfg)
-      ?? resolveTargetAbovePaint(ecfg.target_above, this._config.target_above, this._paintPresetRegistry);
-    const targetBelow = this._paintPresetEntityTargetBelow.get(entityCfg)
-      ?? resolveTargetBelowPaint(ecfg.target_below, this._config.target_below, this._paintPresetRegistry);
-    const baseline = resolvedBaselinePaints ? { ...ecfg.baseline } : ecfg.baseline;
-    if (resolvedBaselinePaints) for (const side of ['above', 'below']) {
-      if (Object.prototype.hasOwnProperty.call(resolvedBaselinePaints, side)) {
-        baseline[side] = { ...ecfg.baseline?.[side], paint: resolvedBaselinePaints[side] };
-      }
-    }
+    const appearance = this._paintState?.scopes.get(ecfg)?.appearance ?? ecfg;
     return {
-      ...ecfg,
-      ...(this._paintPresetEntityPaints.get(entityCfg) ? {
-        bar: { ...ecfg.bar, paint: this._paintPresetEntityPaints.get(entityCfg) },
-      } : {}),
-      ...(resolvedBaselinePaints ? { baseline } : {}),
-      target_above: targetAbove,
-      target_below: targetBelow,
+      ...appearance,
       icon: ecfg.icon === false ? false : (ecfg.icon ?? stateObj?.attributes?.icon ?? this._getDefaultEntityIcon(stateObj, ecfg.entity)),
       name: ecfg.name ?? null,
     };
   }
 
   _refreshPaintPresetResolutions() {
-    this._paintPresetEntityPaints = new WeakMap();
-    this._paintPresetEntityBaselinePaints = new WeakMap();
-    this._paintPresetEntityTargetAbove = new WeakMap();
-    this._paintPresetEntityTargetBelow = new WeakMap();
+    this._stackViewCache = new WeakMap();
+    this._paintState = preparePaintState(this._paintInventory, this._paintPresetRegistry);
     this._paintPresetDiagnostics = [];
     this._diagnostics = this._baseDiagnostics ?? { warnings: [], errors: [] };
     if (!this._config) return;
     const authoringDiagnostics = this._paintPresetAuthoringDiagnostics();
-    const inheritedProperties = authoredPaintProperties(this._config.bar.paint);
-    const entities = this._config.entities ?? [];
-    const rootBaseline = resolveBaselinePaints(this._config.baseline, null, this._paintPresetRegistry);
-    const rootTarget = resolveTargetAbovePaint(this._config.target_above, null, this._paintPresetRegistry);
-    const rootTargetBelow = resolveTargetBelowPaint(this._config.target_below, null, this._paintPresetRegistry);
-    const diagnostics = rootBaseline.diagnostics.map(diagnostic => ({
-      ...diagnostic, path: `baseline.${diagnostic.path}`, entity: null,
-    }));
-    diagnostics.push(...rootTarget.diagnostics.map(diagnostic => ({
-      ...diagnostic, path: `target.when_above.${diagnostic.path}`, entity: null,
-    })));
-    diagnostics.push(...rootTargetBelow.diagnostics.map(diagnostic => ({
-      ...diagnostic, path: `target.when_below.${diagnostic.path}`, entity: null,
-    })));
-    const base = this._baseDiagnostics ?? { warnings: [], errors: [] };
-    if (!Object.prototype.hasOwnProperty.call(inheritedProperties, 'preset')
-      && !entities.some(entity => Object.prototype.hasOwnProperty.call(authoredPaintProperties(entity.bar?.paint), 'preset'))
-      && !Object.keys(rootBaseline.paints).length
-      && !diagnostics.length
-      && this._config.target_above?.paint?.preset === undefined
-      && this._config.target_below?.paint?.preset === undefined
-      && !entities.some(entity => entity.target_above?.paint?.preset !== undefined)
-      && !entities.some(entity => entity.target_below?.paint?.preset !== undefined)
-      && !entities.some(entity => ['above', 'below'].some(side => entity.baseline?.[side]?.paint?.preset !== undefined))) {
-      this._paintPresetDiagnostics = authoringDiagnostics;
-      this._diagnostics = { ...base, warnings: [...(base.warnings ?? []), ...authoringDiagnostics] };
-      return;
-    }
-    const cardHasPreset = Object.prototype.hasOwnProperty.call(inheritedProperties, 'preset');
-    const root = cardHasPreset
-      ? resolveScopedPaintPreset({
-        inheritedPaint: this._config.bar.paint,
-        paint: {},
-        registry: this._paintPresetRegistry,
-      })
-      : { paint: this._config.bar.paint, diagnostics: [] };
-    diagnostics.push(...root.diagnostics.map(diagnostic => ({ ...diagnostic, path: `bar.${diagnostic.path}` })));
-    for (const entity of entities) {
-      const targetAbove = resolveTargetAbovePaint(entity.target_above, this._config.target_above, this._paintPresetRegistry);
-      this._paintPresetEntityTargetAbove.set(entity, targetAbove);
-      diagnostics.push(...targetAbove.diagnostics.map(diagnostic => ({
-        ...diagnostic, path: `entities.${entity.entity}.target.when_above.${diagnostic.path}`, entity: entity.entity,
-      })));
-      const targetBelow = resolveTargetBelowPaint(entity.target_below, this._config.target_below, this._paintPresetRegistry);
-      this._paintPresetEntityTargetBelow.set(entity, targetBelow);
-      diagnostics.push(...targetBelow.diagnostics.map(diagnostic => ({
-        ...diagnostic, path: `entities.${entity.entity}.target.when_below.${diagnostic.path}`, entity: entity.entity,
-      })));
-      const baseline = resolveBaselinePaints(entity.baseline, this._config.baseline, this._paintPresetRegistry);
-      if (Object.keys(baseline.paints).length) this._paintPresetEntityBaselinePaints.set(entity, baseline.paints);
-      diagnostics.push(...baseline.diagnostics.map(diagnostic => ({
-        ...diagnostic,
-        path: `entities.${entity.entity}.baseline.${diagnostic.path}`,
-        entity: entity.entity,
-      })));
-      const entityPaint = authoredPaintProperties(entity.bar?.paint);
-      if (!cardHasPreset && !Object.prototype.hasOwnProperty.call(entityPaint, 'preset')) continue;
-      const local = resolveDestinationPaint(entity.bar?.paint, this._config.bar.paint, this._paintPresetRegistry);
-      this._paintPresetEntityPaints.set(entity, local.paint);
-      diagnostics.push(...local.diagnostics.map(diagnostic => ({
-        ...diagnostic,
-        path: `entities.${entity.entity}.bar.${diagnostic.path}`,
-        entity: entity.entity,
-      })));
-    }
+    const diagnostics = this._paintState.diagnostics;
     this._paintPresetDiagnostics = [...authoringDiagnostics, ...diagnostics];
+    const base = this._baseDiagnostics ?? { warnings: [], errors: [] };
     this._diagnostics = {
       ...base,
       warnings: [...(base.warnings ?? []), ...authoringDiagnostics, ...diagnostics.map(diagnostic => ({
@@ -1955,6 +1908,74 @@ ${barMarkerStyles}
     syncUniversalMessageArea(this.shadowRoot.querySelector('.sbcp-messages'), diagnostics);
   }
 
+  _setupThemeObserver() {
+    const document = this.ownerDocument;
+    const view = document?.defaultView;
+    const Observer = view?.MutationObserver;
+    if (!document || typeof Observer !== 'function' || this._themeObserver) return;
+    this._themeObserver = new Observer(() => this._scheduleThemeRefresh());
+    const options = { attributes: true, attributeFilter: ['style', 'class', 'data-theme'] };
+    let surface = this.shadowRoot.querySelector('ha-card') ?? this;
+    while (surface) {
+      this._themeObserver.observe(surface, options);
+      surface = surface.assignedSlot ?? surface.parentElement ?? surface.getRootNode().host;
+    }
+  }
+
+  /**
+   * Observe only when a rendered stack snapshots theme-derived colours into
+   * markup. Ordinary rows and CSS-variable Paints update through the browser
+   * and must not install an observer or schedule refresh frames.
+   */
+  _updateThemeObserverState() {
+    if (this.isConnected && this._stackThemeReads.size) {
+      this._setupThemeObserver();
+      return;
+    }
+    this._themeObserver?.disconnect();
+    this._themeObserver = null;
+    if (this._themeFrame !== null) {
+      this.ownerDocument.defaultView?.cancelAnimationFrame(this._themeFrame);
+      this._themeFrame = null;
+    }
+  }
+
+  _scheduleThemeRefresh() {
+    if (!this.isConnected || !this._stackThemeReads.size || this._themeFrame !== null) return;
+    this._themeFrame = this.ownerDocument.defaultView?.requestAnimationFrame(() => {
+      this._themeFrame = null;
+      this._refreshThemeDependentViews();
+    }) ?? null;
+  }
+
+  _recordStackThemeReads(config, colors, attached) {
+    const hadReads = this._stackThemeReads.has(config);
+    if (colors.length) this._stackThemeReads.set(config, { colors, attached });
+    else this._stackThemeReads.delete(config);
+    if (hadReads !== Boolean(colors.length)) this._updateThemeObserverState();
+  }
+
+  _refreshThemeDependentViews() {
+    if (!this.isConnected || !this._stackThemeReads.size) return;
+    const currentColors = new Map();
+    const dirty = new Set();
+    for (const [config, { colors, attached }] of this._stackThemeReads) {
+      const changed = !attached || colors.some(([expression, sampled]) => {
+        if (!currentColors.has(expression)) currentColors.set(expression, resolveConcreteColor(expression, this));
+        return currentColors.get(expression) !== sampled;
+      });
+      if (changed) dirty.add(config);
+    }
+    if (!dirty.size) return;
+    for (const row of this.shadowRoot.querySelectorAll('.row[data-bar-kind="stack"]')) {
+      const bar = this._descriptorForRow(row);
+      if (!bar || !dirty.has(bar.config)) continue;
+      this._stackViewCache.delete(bar.config);
+      this._patchStackRow(row, bar);
+    }
+    this._syncUniversalMessages();
+  }
+
   _setupResizeObserver() {
     if (!this.isConnected || this._resizeObserver) return;
     const surface = this.shadowRoot.querySelector('ha-card');
@@ -2733,8 +2754,7 @@ ${barMarkerStyles}
     const naturalWidth = this._measureTextWidthWithStyles(labelText, text) || labelText.scrollWidth || 0;
     const density = mainLine.dataset?.leftDensity || 'normal';
     const labelShares = { normal: 0.25, compact: 0.22, tight: 0.19, dense: 0.16, compressed: 0.14 };
-    const entityConfig = this._descriptorForRow(row)?.config ?? null;
-    const configuredWidth = entityConfig ? this._resolve(entityConfig)?.layout?.label?.width ?? 100 : 100;
+    const configuredWidth = this._descriptorForRow(row)?.config.layout?.label?.width ?? 100;
     const maximumWidth = width > 0
       ? Math.min(configuredWidth, width * (labelShares[density] ?? labelShares.normal))
       : Math.min(naturalWidth, configuredWidth);
@@ -3220,7 +3240,7 @@ ${barMarkerStyles}
   }
 
   _parseColorToRgb(color) {
-    return barRenderModel.parseColorToRgb(color);
+    return parseColorToRgb(color);
   }
 
   _rgbToHsl({ r, g, b }) {
@@ -3353,11 +3373,12 @@ ${barMarkerStyles}
     // delivered by the quantity and geometry stages.
     this._renderBars = this._bars.filter((bar) => bar.renderable !== false);
     this._barsByKey = new Map(this._bars.map((bar) => [bar.key, bar]));
-    this._dependencySet = compileBarDependencies(this._bars);
+    this._dependencySet = compileBarDependencies(this._bars, this._config);
+    this._stackViewCache = new WeakMap();
     // Configuration-derived host demands. Compiled once per generation so the
     // public `hass` setter never re-walks configuration.
     this._configDependencies = {
-      usesPaintPreset: configUsesPaintPreset(this._actionConfig),
+      usesPaintPreset: this._paintInventory?.usesPreset,
       ownsPresetLibrary: Object.hasOwn(this._actionConfig ?? {}, 'preset_library'),
       needsSeasonalSettings: this._seasonalNeedsDashboardRegistry(),
     };
@@ -3447,6 +3468,7 @@ ${barMarkerStyles}
   }
 
   _buildBarHtml(bar, index) {
+    if (bar.kind === 'stack') return this._buildStackRow(bar, index);
     const entityCfg = bar.config;
     const stateObj = bar.requiresState ? getKnownState(this._hass?.states, entityCfg.entity) : null;
     if (bar.requiresState && !stateObj) return this._missingRowHtml(bar, index);
@@ -3536,11 +3558,8 @@ ${barMarkerStyles}
       const bar = bars[index];
       const node = nodes[index];
       const stateObj = bar.requiresState ? getKnownState(this._hass?.states, bar.config.entity) : null;
-      const kind = bar.requiresState && !stateObj ? 'missing' : 'entity';
-      if (node.dataset?.barKind === kind) {
-        if (stateObj) this._patchRow(node, bar.config, stateObj, previousHass);
-        continue;
-      }
+      const kind = bar.kind === 'stack' ? 'stack' : (bar.requiresState && !stateObj ? 'missing' : 'entity');
+      if (node.dataset?.barKind === kind) continue;
       const replacement = this._createRowElement(this._buildBarHtml(bar, index));
       // Harnesses without a document cannot build nodes; the caller falls
       // back to a full render, which never happens in a browser.
@@ -3549,7 +3568,10 @@ ${barMarkerStyles}
       node.replaceWith(replacement);
       this._bindRowNode(bar, replacement);
       replacedKeys.add(bar.key);
-      if (stateObj) {
+      if (bar.kind === 'stack') {
+        this._patchStackRow(replacement, bar, previousHass);
+        this._bindRowActions(bar, replacement);
+      } else if (stateObj) {
         // Same initialisation contract as a freshly rendered row: build the
         // markup, then patch values, transitions, Paint and markers.
         this._patchRow(replacement, bar.config, stateObj, previousHass);
@@ -3579,8 +3601,12 @@ ${barMarkerStyles}
     const builtRows = rowsEl.querySelectorAll(LIVE_BAR_ROW_SELECTOR);
     builtRows.forEach((row) => {
       const bar = this._descriptorForRow(row);
-      const stateObj = bar?.requiresState ? getKnownState(this._hass.states, bar.config.entity) : null;
-      if (bar && stateObj) this._patchRow(row, bar.config, stateObj);
+      if (!bar) return;
+      if (bar.kind === 'stack') this._patchStackRow(row, bar);
+      else {
+        const stateObj = bar.requiresState ? getKnownState(this._hass.states, bar.config.entity) : null;
+        if (stateObj) this._patchRow(row, bar.config, stateObj);
+      }
     });
     return builtRows;
   }
@@ -3596,16 +3622,63 @@ ${barMarkerStyles}
     });
     this._rowScales.set(entityCfg, { min: rowViewModel.min, max: rowViewModel.max });
     this._targetDiagnostics ??= new Map();
-    this._targetDiagnostics.set(entityCfg, rowViewModel.targetDiagnostics.map(issue => ({
-      ...issue, path: `entities[${this._config.entities.indexOf(entityCfg)}].target`,
-    })));
     this._historyDiagnostics.set(entityCfg, rowViewModel.historyDiagnostics);
-    this._diagnostics = { ...this._diagnostics, warnings: [
-      ...(this._diagnostics?.warnings ?? []).filter(issue => issue.code !== 'target.invalid_ordering'),
-      ...[...this._targetDiagnostics.values()].flat(),
-    ] };
+    const entityIndex = this._config?.entities?.indexOf(entityCfg) ?? -1;
+    if (entityIndex >= 0) {
+      const targetPath = `entities[${entityIndex}].target`;
+      const targetDiagnostics = rowViewModel.targetDiagnostics.map(issue => ({
+        ...issue, path: targetPath, runtime: true,
+      }));
+      this._targetDiagnostics.set(entityCfg, targetDiagnostics);
+      // Replace only this row's Target diagnostics; other rows and stacks keep
+      // their own runtime warnings across a dirty-row patch.
+      this._diagnostics = { ...this._diagnostics, warnings: [
+        ...(this._diagnostics?.warnings ?? []).filter(issue => !(issue.runtime === true
+          && issue.path === targetPath)),
+        ...targetDiagnostics,
+      ] };
+    }
     this._logDiagnostics();
     return rowViewModel;
+  }
+
+  /**
+   * Drop runtime diagnostics owned by entity rows that are no longer present.
+   * Recovery and arrival are handled by the row's own rebuild; this only
+   * removes warnings whose owner disappeared with a missing placeholder.
+   */
+  _pruneRowRuntimeDiagnostics(bars) {
+    this._targetDiagnostics ??= new Map();
+    const live = new Set();
+    for (const bar of bars) {
+      if (bar?.kind !== 'entity' || !bar.requiresState) continue;
+      if (getKnownState(this._hass?.states, bar.config.entity)) live.add(bar.config);
+    }
+    let removed = false;
+    for (const key of [...this._targetDiagnostics.keys()]) {
+      if (!live.has(key)) {
+        this._targetDiagnostics.delete(key);
+        removed = true;
+      }
+    }
+    for (const key of [...this._historyDiagnostics.keys()]) {
+      if (!live.has(key)) {
+        this._historyDiagnostics.delete(key);
+        removed = true;
+      }
+    }
+    if (!removed) return;
+    const livePaths = new Set();
+    for (const config of live) {
+      const index = this._config?.entities?.indexOf(config) ?? -1;
+      if (index >= 0) livePaths.add(`entities[${index}].target`);
+    }
+    this._diagnostics = {
+      ...this._diagnostics,
+      warnings: (this._diagnostics?.warnings ?? []).filter(issue => issue.runtime !== true
+        || !String(issue.path ?? '').startsWith('entities[')
+        || livePaths.has(issue.path)),
+    };
   }
 
   _buildRow(entityCfg, stateDisplay, unit, pct, color, peakPct, peakDisplay, targetPct, targetDisplay, peakColor, targetColor, minValue, maxValue, rowIndex = this._config.entities?.indexOf(entityCfg) ?? -1, barKey = null) {
@@ -3718,6 +3791,211 @@ ${barMarkerStyles}
           </div>
         </div>
       </div>`;
+  }
+
+  _buildStackViewModel(bar, { reuse = false } = {}) {
+    const attached = this.isConnected;
+    const cachedView = this._stackViewCache.get(bar.config);
+    const cached = cachedView?.attached === attached ? cachedView : null;
+    if (reuse && cached && cached.hass === this._hass && cached.config === this._config) return cached.view;
+    const view = buildStackRenderModel({
+      hass: this._hass,
+      stackConfig: bar.config,
+      cardConfig: this._config,
+      previousScale: this._rowScales.get(bar.config),
+      host: this,
+      paintState: this._paintState,
+      previousPalette: cached?.view.palette,
+    });
+    if (!view) return null;
+    this._stackViewCache.set(bar.config, { hass: this._hass, config: this._config, attached, view });
+    this._rowScales.set(bar.config, { min: view.scale.min, max: view.scale.max });
+    this._recordStackThemeReads(bar.config, view.themeReads, attached);
+    const prefix = `stacks[${bar.config.stack_index ?? 0}]`;
+    this._diagnostics = { ...this._diagnostics, warnings: [
+      ...(this._diagnostics?.warnings ?? []).filter((issue) => {
+        if (issue.runtime !== true) return true;
+        const path = String(issue.path ?? '');
+        return path !== prefix && !path.startsWith(`${prefix}.`);
+      }),
+      ...view.diagnostics.map((diagnostic) => ({ ...diagnostic, runtime: true })),
+    ] };
+    this._logDiagnostics();
+    return view;
+  }
+
+  _stackPrimaryMarkup(view) {
+    const presentation = view.primary;
+    const utilization = presentation.unit === '%';
+    const numeric = Number.isFinite(presentation.value);
+    return {
+      presentation,
+      display: utilization || !numeric ? presentation.text : presentation.number,
+      unit: utilization || !numeric ? '' : presentation.unit,
+    };
+  }
+
+  _buildStackRow(bar, index) {
+    const view = this._buildStackViewModel(bar, { reuse: true });
+    if (!view) return this._missingRowHtml(bar, index);
+    const layout = view.layout ?? {};
+    const lp = layout.label?.position ?? 'left';
+    const h = view.attributes.baseHeight;
+    const numericLabelWidth = getFiniteNumber(layout.label?.width);
+    const labelWidth = numericLabelWidth === null ? 100 : Math.max(0, numericLabelWidth);
+    const escapedName = escapeHtml(view.name);
+    const { display, unit } = this._stackPrimaryMarkup(view);
+    const markerModels = view.markers;
+    const markerLaneOccupancy = view.markerLaneOccupancy;
+    const markerLabelLaneOccupancy = view.markerLabelLaneOccupancy;
+    const targetValueLabels = markerModels
+      .filter((marker) => marker.type === 'target' && marker.labelVisible)
+      .map((marker) => this._renderTargetLabel(marker)).join('');
+    const genericValueLabels = markerModels
+      .filter((marker) => marker.type === 'generic' && marker.labelVisible)
+      .map((marker) => `
+      <div class="generic-value-label" data-marker-id="${escapeHtml(marker.id)}" data-lane="${marker.lane}" data-show-marker="${marker.showMarker === false ? 'false' : 'true'}" style="left:${Number.isFinite(marker.position) ? marker.position : 0}%;visibility:hidden;${this._getMarkerLabelColorStyle(marker)}">
+        ${marker.visible && marker.label?.text ? escapeHtml(marker.label.text) : ''}
+      </div>`)
+      .join('');
+
+    const aboveLabel = lp === 'above' ? `
+      <div class="above-line">
+        ${view.icon && view.icon !== false ? `<div class="above-icon-spacer"></div>` : ''}
+        <div class="above-bar-label">
+          <span class="above-bar-label-name label-left-text">${escapedName}</span>
+          ${this._formatAboveValueMarkup(display, unit, false)}
+        </div>
+      </div>` : '';
+    const heroSize = layout.hero?.size ?? 'small';
+    const heroFontSize = layout.hero?.value_size;
+    const heroHeader = lp === 'hero' ? `
+      <div class="hero-line" data-hero-size="${heroSize}"${Number.isFinite(heroFontSize) ? ` style="--sbcp-hero-base-size:${heroFontSize}px"` : ''}>
+        <div class="hero-header">
+          <span class="hero-label label-left-text">${escapedName}</span>
+          <span class="hero-value" data-display="${this._encodeDataAttr(display)}" data-unit="${this._encodeDataAttr(unit)}">${this._formatRightValueMarkup(display, unit, false)}</span>
+        </div>
+      </div>` : '';
+    const innerLabel = lp === 'inside' ? `
+      <div class="bar-inner-label">
+        <span class="inside-name">${escapedName}</span>
+        <span class="inside-value" data-display="${this._encodeDataAttr(display)}" data-unit="${this._encodeDataAttr(unit)}" data-hide-unit="false" data-hide-value="false">${this._formatInsideValueMarkup(display, unit, false)}</span>
+      </div>` : '';
+    const leftLabel = lp === 'left'
+      ? `<div class="label-left" style="flex:0 1 min(${labelWidth}px, var(--sbcp-left-label-share));max-width:min(${labelWidth}px, var(--sbcp-left-label-share));"><span class="label-left-text">${escapedName}</span></div>`
+      : '';
+    const rightValue = lp !== 'inside' && lp !== 'above' && lp !== 'hero'
+      ? `<div class="value-right" data-display="${this._encodeDataAttr(display)}" data-unit="${this._encodeDataAttr(unit)}" data-hide-unit="false">${this._formatRightValueMarkup(display, unit, false)}</div>`
+      : '';
+    const topRightValue = lp === 'left'
+      ? `<div class="top-right-value" data-display="${this._encodeDataAttr(display)}" data-unit="${this._encodeDataAttr(unit)}" data-hide-unit="false" data-active="false">${this._formatRightValueMarkup(display, unit, false)}</div>`
+      : '';
+    const escapedIcon = view.icon && view.icon !== false ? escapeHtml(view.icon) : '';
+    const mainIcon = escapedIcon && lp !== 'hero'
+      ? `<div class="icon-wrap"><ha-icon icon="${escapedIcon}"></ha-icon></div>`
+      : '';
+    const overflow = stackOverflowState(view.geometry.overflow ?? view.model.overflow);
+    const clipped = stackClippedState(view.geometry.clipped);
+
+    return `
+      <div class="row" data-row-index="${index}" data-bar="true" data-bar-key="${bar.key}" data-bar-kind="stack" data-bar-generation="${this._barGeneration}" data-stack-index="${bar.config.stack_index ?? 0}" data-stack-mode="actual" data-stack-overflow="${overflow}" data-stack-clipped="${clipped}" data-base-height="${h}" data-height-explicit="${view.attributes.heightExplicit ? 'true' : 'false'}" data-bar-animated="${view.attributes.barAnimated ? 'true' : 'false'}" data-marker-label-lane-above="${markerLabelLaneOccupancy.above ? 'true' : 'false'}" data-marker-label-lane-below="${markerLabelLaneOccupancy.below ? 'true' : 'false'}">
+        <div class="row-stack" style="--sbcp-row-height:${h}px;">
+          ${aboveLabel}
+          ${heroHeader}
+          ${topRightValue}
+          <div class="main-line ${lp}-mode" data-marker-lane-above="${markerLaneOccupancy.above ? 'true' : 'false'}" data-marker-lane-below="${markerLaneOccupancy.below ? 'true' : 'false'}" style="height:${h}px;">
+            ${mainIcon}
+            ${leftLabel}
+            <div class="bar-wrap">
+              ${barRenderer.renderBar(view.barModel, { insideContent: innerLabel })}
+              ${targetValueLabels}
+              ${genericValueLabels}
+            </div>
+            ${rightValue}
+          </div>
+        </div>
+      </div>`;
+  }
+
+  _patchStackRow(row, bar, previousHass = null) {
+    if (!row) return;
+    const view = this._buildStackViewModel(bar, { reuse: true });
+    if (!view) return;
+    const { display, unit } = this._stackPrimaryMarkup(view);
+    const hoveredMarker = this._markerHover?.marker;
+    if (hoveredMarker && row.contains(hoveredMarker)) {
+      const marker = view.markers.find((candidate) => ['generic', 'target'].includes(candidate.type)
+        ? hoveredMarker.dataset.markerId === candidate.id
+        : hoveredMarker.matches(`.${candidate.type}-marker`));
+      if (!marker || !marker.visible) this._clearMarkerHover(hoveredMarker);
+    }
+    barRenderer.patchBar(row, view.barModel, { revealDuration: 600 });
+    this._setDatasetIfChanged(row, 'baseHeight', view.attributes.baseHeight);
+    this._setDatasetIfChanged(row, 'heightExplicit', view.attributes.heightExplicit ? 'true' : 'false');
+    this._setDatasetIfChanged(row, 'barAnimated', view.attributes.barAnimated ? 'true' : 'false');
+    this._setDatasetIfChanged(row, 'stackOverflow', stackOverflowState(view.geometry.overflow ?? view.model.overflow));
+    this._setDatasetIfChanged(row, 'stackClipped', stackClippedState(view.geometry.clipped));
+
+    const valueEl = row.querySelector('.value-right');
+    if (valueEl) {
+      valueEl.dataset.display = this._encodeDataAttr(display);
+      valueEl.dataset.unit = this._encodeDataAttr(unit);
+      valueEl.dataset.hideUnit = 'false';
+      valueEl.innerHTML = this._formatRightValueMarkup(display, unit, false);
+    }
+    const topValueEl = row.querySelector('.top-right-value');
+    if (topValueEl) {
+      topValueEl.dataset.display = this._encodeDataAttr(display);
+      topValueEl.dataset.unit = this._encodeDataAttr(unit);
+      topValueEl.dataset.hideUnit = 'false';
+      topValueEl.innerHTML = this._formatRightValueMarkup(display, unit, false);
+    }
+    const innerLabel = row.querySelector('.bar-inner-label');
+    if (innerLabel) {
+      const valueSpan = innerLabel.querySelector('.inside-value');
+      if (valueSpan) {
+        valueSpan.dataset.display = this._encodeDataAttr(display);
+        valueSpan.dataset.unit = this._encodeDataAttr(unit);
+        valueSpan.dataset.hideUnit = 'false';
+        valueSpan.dataset.hideValue = 'false';
+        valueSpan.innerHTML = this._formatInsideValueMarkup(display, unit, false);
+      }
+    }
+    const heroHeader = row.querySelector('.hero-header');
+    if (heroHeader) {
+      const heroLine = row.querySelector('.hero-line');
+      this._setStyleIfChanged(
+        heroLine,
+        '--sbcp-hero-base-size',
+        Number.isFinite(view.layout?.hero?.value_size) ? `${view.layout.hero.value_size}px` : null
+      );
+      heroHeader.innerHTML = `<span class="hero-label label-left-text">${escapeHtml(view.name)}</span><span class="hero-value" data-display="${this._encodeDataAttr(display)}" data-unit="${this._encodeDataAttr(unit)}">${this._formatRightValueMarkup(display, unit, false)}</span>`;
+    }
+    const aboveLabel = heroHeader ? null : row.querySelector('.above-bar-label');
+    if (aboveLabel) {
+      aboveLabel.innerHTML = `<span class="above-bar-label-name label-left-text">${escapeHtml(view.name)}</span>${this._formatAboveValueMarkup(display, unit, false)}`;
+    }
+
+    (row.querySelectorAll?.('.generic-marker[data-marker-id]') ?? []).forEach((markerEl) => {
+      const markerId = markerEl.dataset.markerId;
+      const marker = this._getMarkerModel(view.markers, markerId);
+      const labelEl = [...(row.querySelectorAll?.('.generic-value-label[data-marker-id]') ?? [])]
+        .find((label) => label.dataset.markerId === markerId);
+      if (!labelEl) return;
+      this._setDatasetIfChanged(labelEl, 'showMarker', marker?.showMarker === false ? 'false' : 'true');
+      this._patchMarkerLabelAppearance(labelEl, marker);
+      if (marker?.labelVisible && marker.visible && marker.label?.text) {
+        this._setTextIfChanged(labelEl, marker.label?.text ?? null);
+        this._setStyleIfChanged(labelEl, 'left', `${Number.isFinite(marker.position) ? marker.position : 0}%`);
+      } else {
+        this._setStyleIfChanged(labelEl, 'visibility', 'hidden');
+      }
+    });
+    this._reconcileTargetLabels(row, view.markers);
+    if (row.querySelector('.bar-track')) {
+      this._positionTargetLabel(row);
+      this._positionGenericMarkerLabels(row);
+    }
   }
 
   _patchRow(row, entityCfg, stateObj, previousHass = null) {
@@ -3854,7 +4132,6 @@ ${barMarkerStyles}
     // Descriptors are derived state. Rebuild whenever the normalized config
     // object changes, including internal callers that assign it directly.
     if (this._barsConfig !== this._config) this._syncBarDescriptors(this._actionConfig);
-    this._historyDiagnostics.clear();
     const rowsEl = this.shadowRoot.querySelector('.rows');
     if (!rowsEl) return;
 
@@ -3864,6 +4141,23 @@ ${barMarkerStyles}
       : true));
     const presenceChanged = presence.length !== this._rowPresence.length
       || presence.some((present, index) => present !== this._rowPresence[index]);
+    const localeChanged = Boolean(previousHass) && (
+      previousHass.locale?.number_format !== this._hass.locale?.number_format
+      || previousHass.locale?.language !== this._hass.locale?.language
+    );
+    const dirty = previousHass && !localeChanged
+      ? dirtyBarKeys(this._dependencySet, previousHass, this._hass)
+      : null;
+    const patchAll = dirty === null || dirty.size === 0;
+    const shouldPatch = (bar) => patchAll || dirty.has(bar.key);
+    const patchBarRow = (row, bar) => {
+      if (bar.kind === 'stack') {
+        this._patchStackRow(row, bar, previousHass);
+        return;
+      }
+      const stateObj = getKnownState(this._hass.states, bar.config.entity);
+      if (stateObj) this._patchRow(row, bar.config, stateObj, previousHass);
+    };
 
     // First render: build the ordered bar list from descriptors.
     if (!this._rendered) {
@@ -3885,9 +4179,20 @@ ${barMarkerStyles}
       this._rowGeneration += 1;
       this._rowPresence = presence;
       const result = this._syncRowPresence(bars, previousHass);
-      const liveRows = result.replaced
-        ? rowsEl.querySelectorAll(LIVE_BAR_ROW_SELECTOR)
-        : this._renderAllBars(rowsEl, bars);
+      const rebuiltAll = !result.replaced;
+      const liveRows = rebuiltAll
+        ? this._renderAllBars(rowsEl, bars)
+        : rowsEl.querySelectorAll(LIVE_BAR_ROW_SELECTOR);
+      this._pruneRowRuntimeDiagnostics(bars);
+      // A replaced row is initialised once by the presence pass; untouched
+      // rows are patched only when their own dependencies changed. A full
+      // rebuild already initialised every row.
+      if (!rebuiltAll) {
+        liveRows.forEach((row) => {
+          const bar = this._descriptorForRow(row);
+          if (bar && !result.replacedKeys.has(bar.key) && shouldPatch(bar)) patchBarRow(row, bar);
+        });
+      }
       this._runPostLayoutPasses(liveRows);
       this._attachRowActionHandlers(liveRows);
       // Restore focus only after the replacement is initialised and bound.
@@ -3896,13 +4201,12 @@ ${barMarkerStyles}
       return;
     }
 
-    // Subsequent renders: patch only what changed, preserving DOM for smooth transitions.
+    // Subsequent renders: patch only bars whose compiled dependencies changed,
+    // preserving DOM for smooth transitions and unrelated row work.
     for (const row of rowsEl.querySelectorAll(LIVE_BAR_ROW_SELECTOR)) {
       const bar = this._descriptorForRow(row);
-      if (!bar) continue;
-      const stateObj = getKnownState(this._hass.states, bar.config.entity);
-      if (!stateObj) continue;
-      this._patchRow(row, bar.config, stateObj, previousHass);
+      if (!bar || !shouldPatch(bar)) continue;
+      patchBarRow(row, bar);
     }
     this._runPostLayoutPasses(rowsEl.querySelectorAll(LIVE_BAR_ROW_SELECTOR));
     this._syncUniversalMessages();

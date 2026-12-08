@@ -325,7 +325,7 @@ describe('stack shape retention (DESIGN §3.3)', () => {
     expect(stack.order).toBe(120);
     expect(stack.position).toBe('first');
     expect(stack.sort).toEqual({ by: 'value' });
-    expect(stack.paint).toEqual({ color: '#123456' });
+    expect(stack.paint).toMatchObject({ color: '#123456', fill_style: 'solid', opacity: 100 });
     expect(stack.target).toEqual({ at: { fixed: 60 } });
     expect(stack.peak).toEqual({ entity: 'sensor.peak' });
     expect(stack.floor).toEqual({ entity: 'sensor.floor' });
@@ -389,8 +389,14 @@ describe('stack bar descriptors and display order', () => {
     expect(bars[0].kind).toBe('stack');
     expect(bars[0].key).toBe('stack:0');
     expect(bars[0].requiresState).toBe(false);
-    expect(bars[0].renderable).toBe(false);
+    expect(bars[0].renderable).toBe(true);
     expect(bars[0].effectiveOrder).toBe(100);
+
+    const proportional = buildBarDescriptors(
+      normalizeCardConfig({ stacks: [{ mode: 'proportional' }] }),
+      {},
+    );
+    expect(proportional[0].renderable).toBe(false);
   });
 
   it('orders entities before stacks by default and honours explicit order gaps', () => {

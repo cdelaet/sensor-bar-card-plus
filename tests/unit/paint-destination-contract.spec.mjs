@@ -2,9 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { normalizeCardConfig } from '../../src/config/normalize.js';
 import { buildRowViewModel } from '../../src/view-model/row-view-model.js';
 import { buildBarRenderModel } from '../../src/view-model/bar-render-model.js';
-import { BAR_PAINT, BASELINE_PAINTS, TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT, resolveConfiguredDestination, resolveDestinationPaint, scopeUsesPaintPreset } from '../../src/view-model/paint-destinations.js';
-import { resolveBaselinePaints } from '../../src/view-model/baseline-paint-resolver.js';
-import { resolveTargetAbovePaint, resolveTargetBelowPaint } from '../../src/view-model/target-above-paint-resolver.js';
+import { BAR_PAINT, BASELINE_PAINTS, TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT, createPaintInventory, preparePaintState } from '../../src/view-model/paint-destinations.js';
+import { validateNormalizedConfig } from '../../src/config/validate.js';
 import { getDestinationEditorState, handlePaintPresetControl, setDestinationEnabled, resetDestinationPaint, selectDestinationPreset,
   reapplyDestinationPreset, handlePaintAction, setDestinationProperty, clearDestinationProperty } from '../../src/editor/shared/paint-destination.js';
 import { getPathValue, setPathValue } from '../../src/editor/shared/editor-config.js';
@@ -34,10 +33,10 @@ describe('shared Paint destination contract regressions', () => {
     for (const destination of destinations) {
       const card = {};
       set(card, destination.path, { preset: 'warm' });
-      expect(scopeUsesPaintPreset(card), destination.id).toBe(true);
+      expect(createPaintInventory(normalizeCardConfig(card)).usesPreset, destination.id).toBe(true);
       set(card, destination.path, { preset: null });
-      expect(scopeUsesPaintPreset(card), `${destination.id} explicit None`).toBe(false);
-      expect(scopeUsesPaintPreset({}), `${destination.id} absent`).toBe(false);
+      expect(createPaintInventory(normalizeCardConfig(card)).usesPreset, `${destination.id} explicit None`).toBe(false);
+      expect(createPaintInventory(normalizeCardConfig({})).usesPreset, `${destination.id} absent`).toBe(false);
     }
   });
 
@@ -236,8 +235,9 @@ for (const destination of [BAR_PAINT, ...BASELINE_PAINTS, TARGET_ABOVE_PAINT, TA
       expect(state.sources.gradient_stops).toBe('Preset');
       const normalized = normalizeCardConfig(f.config());
       const appearance = normalized.entities[0];
-      const runtime = resolveConfiguredDestination(f.context.read(f.scope, []),
-        host === 'Entity' ? f.config() : null, destination, registry).paint;
+      const prepared = preparePaintState(createPaintInventory(normalized, { feature: host === 'Feature' }), registry);
+      const scope = host === 'Entity' ? prepared.scopes.get(appearance) : prepared.root;
+      const runtime = scope.records.get(destination.id).paint;
       expect(compilePaint(state.paint, { samplePercent: 50 }).gradient).toBe(compilePaint(runtime, { samplePercent: 50 }).gradient);
       if (destination === BAR_PAINT) expect(appearance.bar.paint.opacity).toBe(0);
       expect(f.config()).toEqual(before);
@@ -248,8 +248,10 @@ for (const destination of [BAR_PAINT, ...BASELINE_PAINTS, TARGET_ABOVE_PAINT, TA
       const f = fixture(host, destination, { preset: 'cool' },
         host === 'Entity' ? { preset: 'warm', color: '#abcdef', opacity: 25 } : undefined);
       const state = f.state();
-      const runtime = resolveConfiguredDestination(f.context.read(f.scope, []),
-        host === 'Entity' ? f.config() : null, destination, registry).paint;
+      const config = normalizeCardConfig(f.config());
+      const prepared = preparePaintState(createPaintInventory(config, { feature: host === 'Feature' }), registry);
+      const scope = host === 'Entity' ? prepared.scopes.get(config.entities[0]) : prepared.root;
+      const runtime = scope.records.get(destination.id).paint;
       expect(state.paint.opacity).toBe(100);
       expect(state.paint.fill_style).toBe('solid');
       expect(state.paint.color).toBe('#123456');
@@ -392,13 +394,8 @@ for (const destination of [BAR_PAINT, ...BASELINE_PAINTS, TARGET_ABOVE_PAINT, TA
       expect(state.presetOptions).not.toContainEqual({ value: '', label: '(empty name) (unavailable)' });
       expect(state.sources.opacity).toBe('Local');
       const normalized = normalizeCardConfig(f.config());
-      const runtime = destination === BAR_PAINT
-        ? resolveDestinationPaint(normalized.entities[0].bar.paint, normalized.bar.paint, registry).paint
-        : destination.id.startsWith('baseline-')
-          ? resolveBaselinePaints(normalized.entities[0].baseline, normalized.baseline, registry).paints[destination.id.slice(9)]
-          : destination === TARGET_ABOVE_PAINT
-            ? resolveTargetAbovePaint(normalized.entities[0].target_above, normalized.target_above, registry).paint
-            : resolveTargetBelowPaint(normalized.entities[0].target_below, normalized.target_below, registry).paint;
+      const prepared = preparePaintState(createPaintInventory(normalized), registry);
+      const runtime = prepared.scopes.get(normalized.entities[0]).records.get(destination.id).paint;
       expect(compilePaint(state.paint, { samplePercent: 50 }).gradient)
         .toBe(compilePaint(runtime, { samplePercent: 50 }).gradient);
       if (destination === BAR_PAINT) {
@@ -552,3 +549,160 @@ for (const host of ['editor', 'featureEditor']) for (const destination of [BAR_P
     expect(sections.gradientStops._getGradientStopsSummary(scope)).toBe(`Preset · ${stops.length} stops`);
   });
 }
+
+
+describe('configuration-time Paint inventory and prepared state', () => {
+  const raw = () => ({
+    bar: { paint: { preset: 'warm', opacity: 55 } },
+    baseline: { above: { paint: { color: '#ff5500', opacity: 35 } } },
+    target: { at: 60, when_above: { paint: { color: '#123456' } }, when_below: { paint: { preset: 'cool' } } },
+    entities: [{ entity, bar: { paint: { preset: null, color: '#334455' } } }],
+  });
+  const normalized = () => normalizeCardConfig(raw());
+
+  it('enumerates one entry per destination at Card and Entity scope with authoring paths', () => {
+    const { scopes } = createPaintInventory(normalized());
+    expect(scopes.map(scope => scope.type)).toEqual(['card', 'entity']);
+    expect(scopes.flatMap(scope => scope.destinations.map(entry =>
+      `${scope.entity ?? scope.type}:${entry.destination.id}:${entry.runtimePath}`))).toEqual([
+      'card:bar:bar',
+      'card:baseline-above:baseline.above',
+      'card:baseline-below:baseline.below',
+      'card:target-above:target.when_above',
+      'card:target-below:target.when_below',
+      `${entity}:bar:entities.${entity}.bar`,
+      `${entity}:baseline-above:entities.${entity}.baseline.above`,
+      `${entity}:baseline-below:entities.${entity}.baseline.below`,
+      `${entity}:target-above:entities.${entity}.target.when_above`,
+      `${entity}:target-below:entities.${entity}.target.when_below`,
+    ]);
+  });
+
+  it('uses the supplied inventory for demand, static validation and every snapshot', () => {
+    const config = normalizeCardConfig({
+      ...raw(), target: { when_below: { paint: { preset: 'missing', opacity: -1 } } },
+    });
+    const inventory = createPaintInventory(config);
+    expect(inventory.usesPreset).toBe(true);
+    expect(createPaintInventory(normalizeCardConfig({ entities: [{ entity }] })).usesPreset).toBe(false);
+    const readTarget = vi.fn(() => { throw Error('re-enumerated normalized destinations'); });
+    Object.defineProperty(config, 'target_below', { get: readTarget });
+    expect(validateNormalizedConfig(config, inventory).warnings).toContainEqual(expect.objectContaining({
+      code: 'paint.invalid_value', path: 'card.target.when_below.paint.opacity',
+    }));
+    const first = preparePaintState(inventory, registry);
+    expect(first.root.records.get('bar').paint).toMatchObject({ fill_style: 'gradient', opacity: 55 });
+    expect(first.root.records.get('baseline-above').paint).toMatchObject({ color: '#ff5500', opacity: 35 });
+    expect(first.scopes.get(config.entities[0]).records.get('bar').paint).toMatchObject({ color: '#334455', opacity: 55 });
+    expect(first.diagnostics).toContainEqual(expect.objectContaining({
+      code: 'paint_preset_missing', path: 'target.when_below.paint.preset',
+    }));
+    const next = preparePaintState(inventory, { status: 'ready', presets: { ...registry.presets, missing: { color: 'green' } } });
+    expect(next.root.records.get('target-below').paint.color).toBe('green');
+    expect(next.diagnostics).toEqual([]);
+    expect(readTarget).not.toHaveBeenCalled();
+  });
+
+  it('keeps the Card overlay manual defaults used by the released Entity opt-out', () => {
+    for (const destination of [BASELINE_PAINTS[0], TARGET_ABOVE_PAINT]) {
+      const f = fixture('Entity', destination, { preset: null }, { preset: 'warm' });
+      const config = normalizeCardConfig(f.config());
+      const prepared = preparePaintState(createPaintInventory(config), registry);
+      const root = prepared.root.records.get(destination.id);
+      const child = prepared.scopes.get(config.entities[0]).records.get(destination.id);
+      const standard = { fill_style: 'solid', color: themeColor, opacity: 100 };
+      expect.soft(root.paint.fill_style, destination.id).toBe('gradient');
+      expect.soft(child.paint, destination.id).toMatchObject(standard);
+      expect.soft(root.manualPaint, destination.id).toMatchObject(standard);
+      expect.soft(root.manualPaint, destination.id).toBe(child.paint);
+    }
+  });
+
+  it('retains the Card Paint when an Entity Paint has no entity ID', () => {
+    const config = normalizeCardConfig({
+      bar: { paint: { color: 'red' } }, entities: [{ bar: { paint: { color: 'blue' } } }],
+    });
+    const prepared = preparePaintState(createPaintInventory(config), registry);
+    expect.soft(prepared.root.records.get('bar').paint.color).toBe('red');
+    expect.soft(prepared.scopes.get(config.entities[0])?.records.get('bar').paint.color).toBe('blue');
+  });
+
+  it('attributes missing local presets to the actual inherited properties without reading the registry again', () => {
+    for (const destination of [BAR_PAINT, BASELINE_PAINTS[0], TARGET_ABOVE_PAINT]) {
+      const f = fixture('Entity', destination, { preset: 'missing' }, { preset: 'green' });
+      const readPreset = vi.fn(() => ({ fill_style: 'solid', color: 'green', opacity: 30 }));
+      const snapshot = { status: 'ready', presets: { get green() { return readPreset(); } } };
+      f.context.paintPresetRegistry = snapshot;
+      const draft = f.state();
+      const config = normalizeCardConfig(f.config());
+      readPreset.mockClear();
+      const prepared = preparePaintState(createPaintInventory(config), snapshot);
+      const record = prepared.scopes.get(config.entities[0]).records.get(destination.id);
+      const expectedPaint = { color: 'green', opacity: 30 };
+      const expectedSources = { color: 'Inherited', opacity: 'Inherited', segments: 'Default' };
+      expect.soft(record.paint, destination.id).toMatchObject(expectedPaint);
+      expect.soft(draft.paint, destination.id).toMatchObject(expectedPaint);
+      expect.soft(readPreset, destination.id).toHaveBeenCalledTimes(1);
+      readPreset.mockClear();
+      expect.soft(record.provenance, destination.id).toMatchObject(expectedSources);
+      expect.soft(record.provenance, destination.id).toMatchObject(expectedSources);
+      expect.soft(draft.sources, destination.id).toMatchObject(expectedSources);
+      expect.soft(readPreset, destination.id).not.toHaveBeenCalled();
+    }
+
+    const f = fixture('Entity', BASELINE_PAINTS[0], { preset: 'missing' });
+    f.context.mutate({ type: 'card' }, target => setPathValue(target, ['baseline', 'above'], 'red'));
+    const config = normalizeCardConfig(f.config());
+    const prepared = preparePaintState(createPaintInventory(config), registry);
+    const record = prepared.scopes.get(config.entities[0]).records.get('baseline-above');
+    expect.soft(record.paint.color).toBe('red');
+    expect.soft(record.provenance.color).toBe('Inherited');
+    expect(f.state().sources.color).toBe('Inherited');
+  });
+
+  it('does no Paint preparation, preset reads or raw demand scans on readings', async () => {
+    const { card: Card, feature: Feature } = loadCardClass();
+    const preset = { bar: { paint: { preset: 'warm' } } };
+    const card = new Card();
+    card._render = () => {}; card._logDiagnostics = () => {};
+    card.setConfig({ entities: [{ entity, ...preset }] });
+    card.hass = { states: { [entity]: { state: '42', attributes: {} } } };
+    card._paintPresetRegistry = registry;
+    card._refreshPaintPresetResolutions();
+    const cardState = card._paintState;
+    const cardResolve = vi.spyOn(card, '_refreshPaintPresetResolutions');
+    card.hass = { states: { [entity]: { state: '43', attributes: {} } } };
+    expect(cardResolve).not.toHaveBeenCalled();
+    expect(card._paintState).toBe(cardState);
+
+    const feature = new Feature();
+    feature._render = () => {};
+    feature.setConfig({ entity, ...preset });
+    const readPreset = vi.fn(() => registry.presets.warm);
+    feature._paintPresetRegistry = { status: 'ready', presets: { get warm() { return readPreset(); } } };
+    feature.hass = { states: { [entity]: { state: '42', attributes: {} } } };
+    await feature.updateComplete;
+    const featureState = feature._paintState;
+    const watchBarRead = config => {
+      const bar = config.bar;
+      const read = vi.fn(() => bar);
+      Object.defineProperty(config, 'bar', { get: read });
+      return read;
+    };
+    const cardRawPaint = watchBarRead(card._actionConfig.entities[0]);
+    const featureRawPaint = watchBarRead(feature._config);
+    readPreset.mockClear();
+    for (const value of ['44', '45']) {
+      const hass = { states: { [entity]: { state: value, attributes: {} } } };
+      card.hass = hass;
+      feature.hass = hass;
+      await feature.updateComplete;
+    }
+    expect.soft(feature._paintState).toBe(featureState);
+    expect.soft(cardResolve).not.toHaveBeenCalled();
+    expect.soft(readPreset).not.toHaveBeenCalled();
+    expect.soft(cardRawPaint).not.toHaveBeenCalled();
+    expect.soft(featureRawPaint).not.toHaveBeenCalled();
+    expect(feature._row.numericValue).toBe(45);
+  });
+});

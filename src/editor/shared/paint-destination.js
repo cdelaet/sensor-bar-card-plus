@@ -1,7 +1,7 @@
 import { PAINT_PROPERTIES } from '../../config/paint-defaults.js';
-import { normalizeScaleConfig, INVALID_PAINT_OPACITY, PAINT_PROPERTY_SOURCES } from '../../config/normalize.js';
+import { normalizeScaleConfig, INVALID_PAINT_OPACITY } from '../../config/normalize.js';
 import { getResolvedScale } from '../../config/resolve.js';
-import { BAR_PAINT, BASELINE_PAINTS, TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT, resolveConfiguredDestination, resolveDestinationPaint } from '../../view-model/paint-destinations.js';
+import { BAR_PAINT, BASELINE_PAINTS, TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT, resolveConfiguredDestination } from '../../view-model/paint-destinations.js';
 import { createPaintBindings } from './paint-bindings.js';
 import { createBarPaintBindings, ownsBarPaintProperty, clearBarPaintProperties } from './bar-paint-bindings.js';
 import { cloneDeep, getPathValue, setPathValue, deletePathValue, isObject, removePathsFromTarget, pruneEmptyObjectsInTarget, serializeConfig, normalizeNumberValue } from './editor-config.js';
@@ -93,9 +93,12 @@ export function createDestinationBindings(context, scope, destination = BAR_PAIN
 export function getDestinationEditorState(context, scope, destination = BAR_PAINT, paletteValues, registry = context.paintPresetRegistry) {
   const local = context.read(scope, []) ?? {};
   const parent = scope?.type === 'entity' ? context.read({ type: 'card' }, []) : null;
-  const resolved = resolveConfiguredDestination(local, parent, destination, registry);
   const bindings = createDestinationBindings(context, scope, destination);
   const configured = hasDestinationConfiguration(context, scope, destination);
+  const authored = Object.fromEntries(PAINT_PROPERTIES.map(property => [property, ownsDestinationProperty(context, scope, destination, property)]));
+  // The editor draft and the runtime both resolve through the same owner; the
+  // editor supplies its current draft plus authored ownership for Clear/Reset.
+  const resolved = resolveConfiguredDestination(local, parent, destination, registry);
   const enabled = resolved.paint != null;
   // Disabled overlays still have an editor and Reset action; preview the same
   // defaults/inheritance that enabling them would use, without authoring it.
@@ -114,25 +117,7 @@ export function getDestinationEditorState(context, scope, destination = BAR_PAIN
     presetOptions.push({ value: presetName,
       label: `${String(presetName || '(empty name)')} (${conflictCount > 1 ? 'conflict' : 'unavailable'})` });
   }
-  const presetFailed = resolved.diagnostics.some(item => item.reference === presetReference && item.code !== 'paint_opacity_invalid');
-  const preset = registry?.status === 'ready' && !presetFailed ? registry?.presets?.[presetReference] : null;
-  const parentResolved = resolveDestinationPaint(resolved.inheritedPaint, null, registry);
-  const parentPresetValid = registry?.status === 'ready'
-    && !parentResolved.diagnostics.some(item => item.code !== 'paint_opacity_invalid');
-  const parentPreset = parentPresetValid && ownPreset !== null ? registry?.presets?.[inheritedPreset] : null;
-  const authored = Object.fromEntries(PAINT_PROPERTIES.map(property => [property, ownsDestinationProperty(context, scope, destination, property)]));
-  const sources = Object.fromEntries(PAINT_PROPERTIES.map(property => {
-    const inheritedSource = resolved.inheritedPaint != null
-      && owns(resolved.inheritedPaint[PAINT_PROPERTY_SOURCES], property);
-    const inheritedPreset = parentPreset && owns(parentPreset, property);
-    const inherited = (ownPreset === undefined || ownPreset === null)
-      && (inheritedSource || ownPreset === undefined && inheritedPreset);
-    const fromPreset = owns(preset, property) && (!parent || ownPreset !== undefined);
-    const invalidOpacity = property === 'opacity' && owns(resolved.normalized, INVALID_PAINT_OPACITY);
-    const local = authored[property] && owns(resolved.normalized?.[PAINT_PROPERTY_SOURCES], property);
-    return [property, invalidOpacity ? 'Default' : local ? (inherited || fromPreset ? 'Override' : 'Local')
-      : fromPreset ? 'Preset' : inherited ? 'Inherited' : 'Default'];
-  }));
+  const sources = resolved.provenance;
   const scaleConfig = normalizeScaleConfig(local, parent);
   const { min, max } = getResolvedScale(context.hass, scaleConfig);
   const scale = { minValue: min, maxValue: max, scaleDirection: scaleConfig.direction };

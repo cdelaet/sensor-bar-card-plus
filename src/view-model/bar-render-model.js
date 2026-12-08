@@ -1,5 +1,5 @@
 import * as paintCompiler from './paint-compiler.js';
-import { safeCssColor } from '../utils/css-values.js';
+import { parseColorToRgb, safeCssColor } from '../utils/css-values.js';
 import { projectScaleInterval, projectScalePercent, toScalePct } from './scale-projection.js';
 
 export {
@@ -209,33 +209,26 @@ function getBaselinePaintLayer(side, ecfg, baselinePct, minValue, maxValue, scal
     : projectScaleInterval(baselinePct, 100, scaleDirection);
   if (!interval) return null;
   if (direction.paint && typeof direction.paint === 'object') {
-    const { gradient } = paintCompiler.compilePaint(direction.paint, {
+    const { gradient, paintStyle } = paintCompiler.compilePaintLayer(direction.paint, {
       minValue, maxValue, scaleDirection, samplePercent,
     });
     if (!gradient) return null;
-    const opacity = direction.paint.opacity ?? 100;
     return {
-      paintStyle: `display:block;inset:0;background-image:${gradient};background-repeat:no-repeat;background-size:100% 100%;${opacity === 100 ? '' : `opacity:${opacity / 100};`}`,
+      paintStyle,
       revealStyle: getStaticLayerRevealStyle({ start: interval.start, end: interval.end, hidden: false }),
     };
   }
   const legacy = getBaselinePaintGradients(ecfg, baselinePct, scaleDirection)[side];
-  return legacy ? { paintStyle: getFullScaleBackgroundStyle([legacy]), revealStyle: 'display:block;' } : null;
-}
-
-function getFullScaleBackgroundStyle(gradients) {
-  const layers = gradients.filter(Boolean);
-  if (!layers.length) return 'display:none;';
-  return `display:block;inset:0;background-image:${layers.join(',')};background-repeat:no-repeat;background-size:100% 100%;`;
+  return legacy ? { paintStyle: paintCompiler.fullScalePaintStyle(legacy), revealStyle: 'display:block;' } : null;
 }
 
 // Compatibility form for callers that still need one composed background.
 export function getFullScalePaintStyle(ecfg, color, targetPct = null, baselinePct = null, minValue = 0, maxValue = 100, scaleDirection = 'normal') {
   const baseline = getBaselinePaintGradients(ecfg, baselinePct, scaleDirection);
-  return getFullScaleBackgroundStyle([
+  return paintCompiler.fullScalePaintStyle([
     baseline.below, baseline.above,
     getBasePaintGradient(color, ecfg, minValue, maxValue, scaleDirection),
-  ]);
+  ].filter(Boolean).join(','));
 }
 
 export function getRevealShapeStyle(geometry, h) {
@@ -265,15 +258,14 @@ export function getStaticLayerRevealStyle(geometry) {
 }
 
 export function getFillPaintLayers(geometry, h, ecfg, color, targetPct = null, baselinePct = null, minValue = 0, maxValue = 100, scaleDirection = 'normal', samplePercent = 0, needleActive = false, targetBelowPct = targetPct) {
-  const basePaintStyle = getFullScaleBackgroundStyle([
-    paintCompiler.compilePaint(ordinaryPaint(ecfg), { color, minValue, maxValue, scaleDirection, samplePercent }).gradient,
-  ]);
-  const opacity = ecfg?.bar?.paint?.opacity ?? 100;
+  const scale = { minValue, maxValue, scaleDirection, samplePercent };
+  const bar = ecfg?.bar;
+  const base = paintCompiler.compilePaintLayer(bar?.paint ?? bar, { ...scale, color, segmentSpace: bar?.segment_space ?? null });
   const baseLayer = {
     id: 'base',
     zIndex: 1,
     visible: true,
-    paintStyle: opacity === 100 ? basePaintStyle : `${basePaintStyle}opacity:${opacity / 100};`,
+    paintStyle: base.paintStyle,
     revealStyle: 'display:block;',
   };
 
@@ -297,23 +289,19 @@ export function getFillPaintLayers(geometry, h, ecfg, color, targetPct = null, b
     : getAboveTargetLayerGeometry(targetPct, scaleDirection);
   const target = ecfg?.target_above;
   const paint = target?.paint;
-  // The normalized destination is authoritative, including null. The mirror
-  // fallback serves old internal callers only, never a disabled destination.
-  const legacyColor = target === undefined ? safeCssColor(ecfg?.bar?.above_target_color, '') : '';
+  // Canonical normalized Target state is authoritative; released aliases are
+  // promoted into it by normalization before this render model runs.
   const active = !!aboveTargetGeometry && (paint
     ? (needleActive ? aboveTargetViolation : target.legacy || aboveTargetViolation)
-    : !!legacyColor && (!needleActive || aboveTargetViolation));
+    : false);
   const compiled = (active || needleActive && Number.isFinite(targetPct)) && paint
-    ? paintCompiler.compilePaint(paint, { minValue, maxValue, scaleDirection, samplePercent }) : null;
-  const targetStyle = compiled ? getFullScaleBackgroundStyle([compiled.gradient])
-    + (paint.opacity === 100 ? '' : `opacity:${(paint.opacity ?? 100) / 100};`)
-    : legacyColor ? `display:block;inset:0;background:${legacyColor};` : 'display:none;';
+    ? paintCompiler.compilePaintLayer(paint, scale) : null;
   const aboveTargetLayer = {
     id: 'above-target',
     zIndex: 2,
     visible: active,
-    paintStyle: targetStyle,
-    revealStyle: needleActive && (paint || legacyColor) && Number.isFinite(targetPct)
+    paintStyle: compiled?.paintStyle ?? 'display:none;',
+    revealStyle: needleActive && paint && Number.isFinite(targetPct)
       ? getNeedleTargetLayerRevealStyle(aboveTargetGeometry)
       : active ? getStaticLayerRevealStyle(aboveTargetGeometry)
         : getStaticLayerRevealStyle({ start: 0, end: 0, hidden: true }),
@@ -327,13 +315,12 @@ export function getFillPaintLayers(geometry, h, ecfg, color, targetPct = null, b
     : getBelowTargetLayerGeometry(targetBelowPct, scaleDirection);
   const belowActive = !!belowGeometry && !!belowPaint && belowTargetViolation;
   const belowCompiled = (belowActive || needleActive && Number.isFinite(targetBelowPct)) && belowPaint
-    ? paintCompiler.compilePaint(belowPaint, { minValue, maxValue, scaleDirection, samplePercent }) : null;
+    ? paintCompiler.compilePaintLayer(belowPaint, scale) : null;
   const belowTargetLayer = {
     id: 'below-target',
     zIndex: 2,
     visible: belowActive,
-    paintStyle: belowCompiled ? getFullScaleBackgroundStyle([belowCompiled.gradient])
-      + (belowPaint.opacity === 100 ? '' : `opacity:${(belowPaint.opacity ?? 100) / 100};`) : 'display:none;',
+    paintStyle: belowCompiled?.paintStyle ?? 'display:none;',
     revealStyle: needleActive && belowPaint && Number.isFinite(targetBelowPct)
       ? getNeedleTargetLayerRevealStyle(belowGeometry)
       : belowActive ? getStaticLayerRevealStyle(belowGeometry)
@@ -444,38 +431,6 @@ export function getNeedleRenderState(rawValue, ecfg, minValue = 0, maxValue = 10
     borderColor: getNeedleBorderColor(needle.color ?? '#ffffff'),
     edge: pct <= 0 ? 'left' : (pct >= 100 ? 'right' : 'middle'),
   };
-}
-
-export function parseColorToRgb(color) {
-  const value = String(color || '').trim();
-  if (!value) return null;
-
-  const hexMatch = value.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
-  if (hexMatch) {
-    const hex = hexMatch[1];
-    const full = hex.length === 3
-      ? hex.split('').map(c => c + c).join('')
-      : hex;
-    return {
-      r: parseInt(full.slice(0, 2), 16),
-      g: parseInt(full.slice(2, 4), 16),
-      b: parseInt(full.slice(4, 6), 16),
-    };
-  }
-
-  const rgbMatch = value.match(/^rgba?\(([^)]+)\)$/i);
-  if (rgbMatch) {
-    const parts = rgbMatch[1].split(',').map(p => p.trim());
-    if (parts.length >= 3) {
-      return {
-        r: Math.max(0, Math.min(255, parseFloat(parts[0]))),
-        g: Math.max(0, Math.min(255, parseFloat(parts[1]))),
-        b: Math.max(0, Math.min(255, parseFloat(parts[2]))),
-      };
-    }
-  }
-
-  return null;
 }
 
 export function rgbToHsl({ r, g, b }) {

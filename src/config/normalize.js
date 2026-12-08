@@ -16,6 +16,7 @@ export const UNSUPPORTED_EXTREMA_ALIASES = Symbol.for('sensor-bar-card-plus.unsu
 export const INVALID_PAINT_OPACITY = Symbol.for('sensor-bar-card-plus.invalid-paint-opacity');
 export const BAR_PAINT_DIAGNOSTICS = Symbol.for('sensor-bar-card-plus.bar-paint-diagnostics');
 export const PAINT_PROPERTY_SOURCES = Symbol.for('sensor-bar-card-plus.paint-property-sources');
+export const LEGACY_BASELINE_PAINT = Symbol('sbcp.legacyBaselinePaint');
 
 /** Normalize only opacity; private metadata retains the invalid input for later diagnostics. */
 export function normalizePaintOpacity(paint) {
@@ -261,27 +262,26 @@ export function normalizeBaselineDirectionConfig(input, inheritedDirection = nul
   }
   if (typeof input === 'string') input = { color: input };
   if (typeof input === 'object' && !Array.isArray(input)) {
-    const color = hasOwnConfigValue(input, 'color') ? input.color : inherited.color ?? null;
+    const hasColor = hasOwnConfigValue(input, 'color');
+    const color = hasColor ? input.color : inherited.color ?? null;
     if (Object.prototype.hasOwnProperty.call(input, 'paint') && input.paint === null) {
       return { color, paint: null };
     }
     const hasPaint = Object.prototype.hasOwnProperty.call(input, 'paint')
       && input.paint !== undefined;
     const inheritedPaint = inherited.paint;
-    if (!hasPaint && inheritedPaint === null && !hasOwnConfigValue(input, 'color')) return { color, paint: null };
-    if (!hasPaint && !inheritedPaint) return { color };
+    const hasGroupedPaint = hasPaint || !!inheritedPaint;
+    if (!hasGroupedPaint && !hasColor) return { ...inherited };
+    if (!hasGroupedPaint && !color) return { color };
 
     const defaults = getOverlayPaintDefaults();
     const fallback = inheritedPaint ?? (inherited.paint !== null && inherited.color ? { ...defaults, color: inherited.color } : defaults);
-    const normalized = normalizeBarConfig({
-      bar: {
-        ...(hasPaint ? { paint: input.paint } : {}),
-        ...(input.color !== undefined ? { color: input.color } : {}),
-      },
-    }, { bar: { ...fallback, paint: fallback } }, { isCardScope: false });
+    const normalized = normalizeGroupedPaint(hasPaint ? input.paint : undefined, fallback, input.color);
     return {
       color: hasPaint ? normalized.paint.color : color,
-      paint: normalized.paint,
+      // Retain the canonical source while the renderer uses the legacy
+      // Baseline gradient for a color-only direction.
+      [hasGroupedPaint ? 'paint' : LEGACY_BASELINE_PAINT]: normalized.paint,
       ...(normalized[BAR_PAINT_DIAGNOSTICS]
         ? { [BAR_PAINT_DIAGNOSTICS]: normalized[BAR_PAINT_DIAGNOSTICS] } : {}),
     };
@@ -289,6 +289,15 @@ export function normalizeBaselineDirectionConfig(input, inheritedDirection = nul
   return {
     color: input,
   };
+}
+
+function normalizeGroupedPaint(paint, inherited, legacyColor) {
+  return normalizeBarConfig({
+    bar: {
+      ...(paint !== undefined ? { paint } : {}),
+      ...(legacyColor !== undefined ? { color: legacyColor } : {}),
+    },
+  }, { bar: { ...inherited, paint: inherited } }, { isCardScope: false });
 }
 
 export function normalizeOptionalEnabled(value) {
@@ -1383,6 +1392,10 @@ export function normalizeStackConfig(stackConfig, cardConfig, index) {
     _normalized: true,
     stack_index: index,
   };
+  Object.assign(normalized, normalizeRepeatedPaint(stackConfig.paint, cardConfig?.bar?.paint));
+  for (const component of normalized.components) {
+    Object.assign(component, normalizeRepeatedPaint(stackConfig.components[component.index]?.paint, normalized.paint));
+  }
   normalized.scale = normalizeScaleConfig(stackConfig, cardConfig);
   normalized.formatting = normalizeFormattingConfig(stackConfig, cardConfig);
   // Stack units are trimmed and compared exactly (CONTRACT §8). A non-string
@@ -1424,6 +1437,17 @@ export function normalizeStackConfig(stackConfig, cardConfig, index) {
     normalized.ranges_invalid = true;
   }
   return normalized;
+}
+
+function normalizeRepeatedPaint(input, parentPaint) {
+  const inherited = parentPaint ?? getOverlayPaintDefaults();
+  if (input == null) return { paint: inherited };
+  // A local colour-only definition has its own solid fill. A named preset
+  // keeps its style while accepting the local colour override.
+  const colorOnly = isPaintObject(input) && isPaintColor(input.color) && input.preset == null
+    && ['fill_style', 'segments', 'gradient_stops'].every(key => input[key] === undefined);
+  const normalized = normalizeGroupedPaint(colorOnly ? { ...input, fill_style: 'solid' } : input, inherited);
+  return { paint: normalized.paint, [BAR_PAINT_DIAGNOSTICS]: normalized[BAR_PAINT_DIAGNOSTICS] };
 }
 
 export function normalizeCardConfig(rawConfig) {

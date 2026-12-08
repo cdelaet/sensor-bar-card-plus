@@ -24,6 +24,24 @@ export const barTrackStyles = `
           pointer-events: none;
           z-index: 1;
         }
+        .bar-fill-reveal .bar-paint-layer[data-layer^="component:"],
+        .bar-fill-reveal .bar-paint-layer[data-layer^="available:"] {
+          transition: clip-path var(--sbcp-reveal-duration, 600ms) cubic-bezier(0.4,0,0.2,1);
+        }
+        .bar-fill-reveal.no-anim .bar-paint-layer {
+          transition: none;
+        }
+        .row[data-stack-overflow="positive"] .bar-track::after,
+        .row[data-stack-overflow="negative"] .bar-track::after,
+        .row[data-stack-overflow="both"] .bar-track::after {
+          content: '';
+          position: absolute;
+          inset: 0;
+          border-radius: inherit;
+          pointer-events: none;
+          z-index: 4;
+          box-shadow: inset 0 0 0 2px var(--warning-color, #e0a000);
+        }
         .bar-paint-layer[data-layer="above-target"],
         .bar-paint-layer[data-layer="below-target"] {
           z-index: 2;

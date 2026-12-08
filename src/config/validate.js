@@ -1,4 +1,5 @@
 import { getTargetDirections } from './directional-targets.js';
+import { BAR_PAINT, TARGET_BELOW_PAINT, createPaintInventory } from '../view-model/paint-destinations.js';
 import { getFiniteNumber, looksLikeEntityId, UNSUPPORTED_EXTREMA_ALIASES, BAR_PAINT_DIAGNOSTICS, PAINT_PROPERTY_SOURCES } from './normalize.js';
 
 function createDiagnostic(code, message, path, entity = null) {
@@ -260,50 +261,45 @@ function validateGradientStops(diagnostics, stops, path, entity = null) {
   }
 }
 
-function paletteValidationSource(config, inheritedConfig, path, property) {
-  const source = config?.bar?.paint?.[PAINT_PROPERTY_SOURCES]?.[property];
+function paletteValidationSource(entry, property) {
+  const source = entry.paint?.[PAINT_PROPERTY_SOURCES]?.[property];
   const groupedSource = `bar.paint.${property}`;
-  if (source === groupedSource) return { path: `${path}.bar.paint`, inherited: false };
-  if (source === undefined && inheritedConfig?.bar?.paint?.[PAINT_PROPERTY_SOURCES]?.[property] === groupedSource) {
+  if (source === groupedSource) return { path: `${entry.validationPath}.paint`, inherited: false };
+  if (source === undefined && entry.parent?.paint?.[PAINT_PROPERTY_SOURCES]?.[property] === groupedSource) {
     return { path: 'card.bar.paint', inherited: true };
   }
   // Legacy diagnostics retain their existing resolved-scope paths and frequency.
-  return { path: `${path}.bar`, inherited: false };
+  return { path: entry.validationPath, inherited: false };
 }
 
-function validateConfigScope(diagnostics, config, path, entity = null, inheritedConfig = null) {
-  for (const issue of config?.target_above?.[BAR_PAINT_DIAGNOSTICS] ?? []) {
+function validatePaintDestination(diagnostics, entry, entity) {
+  const { destination, container, paint, validationPath } = entry;
+  const path = `${validationPath}.paint`;
+  for (const issue of container?.[BAR_PAINT_DIAGNOSTICS] ?? []) {
     addWarning(diagnostics, `paint.${issue.kind === 'invalid' ? 'invalid_value' : 'legacy_conflict'}`,
       issue.kind === 'legacy_conflict' ? `Grouped paint overrides ${issue.legacyPath}.`
         : issue.property === 'opacity' ? 'Invalid paint opacity; using 100.'
-          : 'Invalid grouped paint value; using the legacy, inherited or default value.',
-      `${path}.target.when_above.paint${issue.property === null ? '' : `.${issue.property}`}`, entity);
+          : destination === TARGET_BELOW_PAINT ? 'Invalid grouped paint value; using the inherited or default value.'
+            : 'Invalid grouped paint value; using the legacy, inherited or default value.',
+      `${path}${issue.property === null ? '' : `.${issue.property}`}`, entity);
   }
-  for (const issue of config?.target_below?.[BAR_PAINT_DIAGNOSTICS] ?? []) {
-    addWarning(diagnostics, `paint.${issue.kind === 'invalid' ? 'invalid_value' : 'legacy_conflict'}`,
-      issue.property === 'opacity' ? 'Invalid paint opacity; using 100.'
-        : 'Invalid grouped paint value; using the inherited or default value.',
-      `${path}.target.when_below.paint${issue.property === null ? '' : `.${issue.property}`}`, entity);
-  }
-  for (const issue of config?.bar?.[BAR_PAINT_DIAGNOSTICS] ?? []) {
-    const paintPath = `${path}.bar.paint${issue.property === null ? '' : `.${issue.property}`}`;
-    addWarning(diagnostics, `paint.${issue.kind === 'invalid' ? 'invalid_value' : 'legacy_conflict'}`,
-      issue.kind === 'legacy_conflict'
-        ? `Grouped paint overrides ${issue.legacyPath}.`
-        : issue.property === 'opacity' ? 'Invalid paint opacity; using 100.'
-          : 'Invalid grouped paint value; using the legacy, inherited or default value.', paintPath, entity);
-  }
-  for (const side of ['above', 'below']) {
-    const direction = config?.baseline?.[side];
-    for (const issue of direction?.[BAR_PAINT_DIAGNOSTICS] ?? []) {
-      const paintPath = `${path}.baseline.${side}.paint${issue.property === null ? '' : `.${issue.property}`}`;
-      addWarning(diagnostics, `paint.${issue.kind === 'invalid' ? 'invalid_value' : 'legacy_conflict'}`,
-        issue.kind === 'legacy_conflict'
-          ? `Grouped paint overrides ${issue.legacyPath}.`
-          : issue.property === 'opacity' ? 'Invalid paint opacity; using 100.'
-            : 'Invalid grouped paint value; using the legacy, inherited or default value.', paintPath, entity);
+  if (destination === BAR_PAINT) {
+    const segments = paletteValidationSource(entry, 'segments');
+    validateSegments(diagnostics, container?.segments, segments.path, entity, !segments.inherited);
+    const stops = paletteValidationSource(entry, 'gradient_stops');
+    if (!stops.inherited) validateGradientStops(diagnostics, container?.gradient_stops, stops.path, entity);
+  } else if (container?.paint) {
+    const sources = paint[PAINT_PROPERTY_SOURCES];
+    if (!destination.repeated || (paint !== entry.parent?.paint && sources?.segments)) {
+      validateSegments(diagnostics, paint.segments, path, entity, true);
+    }
+    if (!destination.repeated || (paint !== entry.parent?.paint && sources?.gradient_stops)) {
+      validateGradientStops(diagnostics, paint.gradient_stops, path, entity);
     }
   }
+}
+
+function validateConfigScope(diagnostics, config, path, entity = null) {
   if (config?.scale?.direction_invalid) {
     addWarning(diagnostics, 'scale.invalid_direction',
       'Scale direction must be `normal` or `reverse`; using the inherited or default direction.',
@@ -333,16 +329,6 @@ function validateConfigScope(diagnostics, config, path, entity = null, inherited
     if (target.marker?.direction_invalid) addWarning(diagnostics, 'target_marker.invalid_direction',
       'Invalid marker direction; using inward.', `${path}.target.when_${side}.marker.direction`, entity);
   }
-  const targetPaint = config?.target_above?.paint;
-  if (targetPaint) {
-    validateSegments(diagnostics, targetPaint.segments, `${path}.target.when_above.paint`, entity, true);
-    validateGradientStops(diagnostics, targetPaint.gradient_stops, `${path}.target.when_above.paint`, entity);
-  }
-  const belowTargetPaint = config?.target_below?.paint;
-  if (belowTargetPaint) {
-    validateSegments(diagnostics, belowTargetPaint.segments, `${path}.target.when_below.paint`, entity, true);
-    validateGradientStops(diagnostics, belowTargetPaint.gradient_stops, `${path}.target.when_below.paint`, entity);
-  }
   if (config?.decimal_invalid === true) {
     addWarning(diagnostics, 'formatting.invalid_decimal',
       'Decimal places must be a whole number from 0 to 20; using default formatting.', `${path}.formatting.decimal`, entity);
@@ -351,16 +337,6 @@ function validateConfigScope(diagnostics, config, path, entity = null, inherited
   validateExtremumReset(diagnostics, config, path, entity);
   validateMarkerDirections(diagnostics, config, path, entity);
   validateBuiltinMarkerLabels(diagnostics, config, path, entity);
-  const segments = paletteValidationSource(config, inheritedConfig, path, 'segments');
-  validateSegments(diagnostics, config?.bar?.segments, segments.path, entity, !segments.inherited);
-  const gradientStops = paletteValidationSource(config, inheritedConfig, path, 'gradient_stops');
-  if (!gradientStops.inherited) validateGradientStops(diagnostics, config?.bar?.gradient_stops, gradientStops.path, entity);
-  for (const side of ['above', 'below']) {
-    const paint = config?.baseline?.[side]?.paint;
-    if (!paint || typeof paint !== 'object') continue;
-    validateSegments(diagnostics, paint.segments, `${path}.baseline.${side}.paint`, entity, true);
-    validateGradientStops(diagnostics, paint.gradient_stops, `${path}.baseline.${side}.paint`, entity);
-  }
 }
 
 function validateSeasonalSettings(diagnostics, config) {
@@ -535,7 +511,7 @@ function validateOrderUniqueness(diagnostics, entries) {
   }
 }
 
-export function validateNormalizedConfig(config) {
+export function validateNormalizedConfig(config, paintInventory = createPaintInventory(config)) {
   const diagnostics = {
     warnings: [],
     errors: [],
@@ -548,6 +524,12 @@ export function validateNormalizedConfig(config) {
   if (config.entities_invalid === true) {
     addWarning(diagnostics, 'entities.invalid_structure',
       'Entities must be a list; no entity rows were loaded.', 'entities', null);
+  }
+  for (const scope of paintInventory.scopes) {
+    if (scope.type === 'entity' && !scope.entity) continue;
+    // The Feature's single Paint scope uses the existing root validation path.
+    const entity = scope.type === 'entity' ? scope.entity : null;
+    for (const entry of scope.destinations) validatePaintDestination(diagnostics, entry, entity);
   }
   validateConfigScope(diagnostics, config, 'card');
   validateUnsupportedExtremaAliases(diagnostics, config, 'card');
@@ -572,7 +554,7 @@ export function validateNormalizedConfig(config) {
         `${path}.entity`, entityId);
     }
 
-    validateConfigScope(diagnostics, entityConfig, path, entityId, config);
+    validateConfigScope(diagnostics, entityConfig, path, entityId);
     if (entityConfig.order_invalid) {
       addWarning(diagnostics, 'order.invalid',
         '`order` must be a positive integer; the implicit order is used.', `${path}.order`, entityId);

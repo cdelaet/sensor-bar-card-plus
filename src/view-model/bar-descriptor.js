@@ -55,10 +55,10 @@ function stackDescriptors(normalizedConfig, rawConfig) {
       config: stack,
       raw: rawStacks?.[declarationIndex] ?? stack,
       requiresState: false,
-      // Stack composition rendering is delivered by the quantity and geometry
-      // stages; until then a stack contributes configuration and dependencies
-      // but no DOM.
-      renderable: false,
+      // Actual composition rendering arrives in S3; proportional composition
+      // remains non-renderable until S4 so an empty track is never mistaken for
+      // a proportional result.
+      renderable: stack.mode === 'actual',
     };
   });
 }

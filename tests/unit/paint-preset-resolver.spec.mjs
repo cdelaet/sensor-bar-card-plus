@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeCardConfig } from '../../src/config/normalize.js';
 import { compilePaint, getSegmentsForRendering } from '../../src/view-model/paint-compiler.js';
-import { resolvePaintPreset, resolveScopedPaintPreset } from '../../src/view-model/paint-preset-resolver.js';
+import { resolvePaintPreset, resolvePaintScope } from '../../src/view-model/paint-preset-resolver.js';
 
 const registryWith = (presets, conflicts = {}) => ({ presets, conflicts });
 
@@ -172,9 +172,9 @@ describe('pure dashboard paint preset resolution', () => {
       entities: [{ entity: 'sensor.power', bar: { paint: { color: '#ff0000' } } }],
       bar: { paint: { preset: 'thermal', opacity: 35 } },
     });
-    const result = resolveScopedPaintPreset({
-      inheritedPaint: normalized.bar.paint,
-      paint: normalized.entities[0].bar.paint,
+    const result = resolvePaintScope({
+      normalized: normalized.entities[0].bar.paint,
+      parent: resolvePaintScope({ normalized: normalized.bar.paint, registry: registryWith({ thermal: { fill_style: 'solid', color: '#123456' } }) }),
       registry: registryWith({ thermal: { fill_style: 'solid', color: '#123456' } }),
     });
 
@@ -197,9 +197,9 @@ describe('pure dashboard paint preset resolution', () => {
         gradient_stops: [{ pos: 0, color: '#000000' }, { pos: 100, color: '#ffffff' }] },
       child: { fill_style: 'solid', color: '#abcdef', opacity: 20 },
     });
-    const resolve = index => resolveScopedPaintPreset({
-      inheritedPaint: normalized.bar.paint,
-      paint: normalized.entities[index].bar.paint,
+    const resolve = index => resolvePaintScope({
+      normalized: normalized.entities[index].bar.paint,
+      parent: resolvePaintScope({ normalized: normalized.bar.paint, registry }),
       registry,
     });
     const omitted = resolve(0);
@@ -224,7 +224,7 @@ describe('pure dashboard paint preset resolution', () => {
       entity: { fill_style: 'gradient', color: '#abcdef' },
       opaque: { fill_style: 'gradient', color: '#fedcba', opacity: 72 },
     });
-    const inherited = resolveScopedPaintPreset({ inheritedPaint: normalized.bar.paint, paint: {}, registry });
+    const inherited = resolvePaintScope({ normalized: normalized.bar.paint, registry });
     const child = resolvePaintPreset({
       paint: { preset: 'entity' }, inheritedPaint: inherited.paint, registry,
     });
@@ -265,9 +265,9 @@ describe('pure dashboard paint preset resolution', () => {
 
   it('preserves normalized ordinary paint when no preset reference is present', () => {
     const normalized = normalizeCardConfig({ entities: [{ entity: 'sensor.power' }] });
-    const result = resolveScopedPaintPreset({
-      inheritedPaint: normalized.bar.paint,
-      paint: normalized.entities[0].bar.paint,
+    const result = resolvePaintScope({
+      normalized: normalized.entities[0].bar.paint,
+      parent: resolvePaintScope({ normalized: normalized.bar.paint, registry: { status: 'loading', presets: {} } }),
       registry: { status: 'loading', presets: {} },
     });
 
@@ -285,9 +285,9 @@ describe('pure dashboard paint preset resolution', () => {
       entities: [{ entity: 'sensor.power' }],
     });
     const before = getSegmentsForRendering(normalized.bar.paint, minValue, maxValue);
-    const resolved = resolveScopedPaintPreset({
-      inheritedPaint: normalized.bar.paint,
-      paint: normalized.entities[0].bar.paint,
+    const resolved = resolvePaintScope({
+      normalized: normalized.entities[0].bar.paint,
+      parent: resolvePaintScope({ normalized: normalized.bar.paint, registry: registryWith({}) }),
       registry: registryWith({}),
     });
 
@@ -306,9 +306,9 @@ describe('pure dashboard paint preset resolution', () => {
       entities: [{ entity: 'sensor.power' }],
     });
     const before = normalized.bar.paint;
-    const resolved = resolveScopedPaintPreset({
-      inheritedPaint: before,
-      paint: normalized.entities[0].bar.paint,
+    const resolved = resolvePaintScope({
+      normalized: normalized.entities[0].bar.paint,
+      parent: resolvePaintScope({ normalized: before, registry: registryWith({}) }),
       registry: registryWith({}),
     });
 

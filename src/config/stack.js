@@ -294,7 +294,6 @@ function normalizeStackComponent(raw, index) {
     source,
     position: position.position,
     position_invalid: position.invalid,
-    paint: isRecord(raw.paint) ? { ...raw.paint } : null,
     tap_action: raw.tap_action,
     hold_action: raw.hold_action,
     double_tap_action: raw.double_tap_action,
@@ -396,15 +395,13 @@ export function normalizeStackShape(rawStack) {
     mode_missing: mode.missing,
     capacity: normalizeStackCapacity(rawStack.capacity),
     components: components.components,
+    component_slots: Array.isArray(rawStack.components) ? rawStack.components.length : 0,
     components_invalid_list: components.invalidList,
     components_invalid_items: components.invalidItems,
     components_duplicate_available: components.duplicateAvailable,
     display: { quantity: display.quantity, quantity_invalid: !display.valid },
     sort: isRecord(rawStack.sort) ? { ...rawStack.sort } : (rawStack.sort ?? null),
-    paint: isRecord(rawStack.paint) ? { ...rawStack.paint } : (rawStack.paint ?? null),
-    // Retained for their owning stages: sorting (auto-sorting branch), Paint
-    // (M4) and reference extrema (S6) resolve these. S1 only establishes the
-    // shape, so a legacy scalar form is retained rather than discarded.
+    // Retain source forms for the marker adapters and later extrema work.
     target: isRecord(rawStack.target) ? { ...rawStack.target } : (rawStack.target ?? null),
     peak: isRecord(rawStack.peak) ? { ...rawStack.peak } : (rawStack.peak ?? null),
     floor: isRecord(rawStack.floor) ? { ...rawStack.floor } : (rawStack.floor ?? null),

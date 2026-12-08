@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeCardConfig } from '../../src/config/normalize.js';
 import { buildBarDescriptors } from '../../src/view-model/bar-descriptor.js';
-import { compileBarDependencies, dependenciesChanged } from '../../src/view-model/dependency-set.js';
+import { compileBarDependencies, dependenciesChanged, dirtyBarKeys } from '../../src/view-model/dependency-set.js';
 import { createCard } from '../support/load-card-class.cjs';
 
 const compile = (raw) => {
@@ -87,6 +87,70 @@ describe('compiled dependency set (M3)', () => {
     expect(compiled.usesDynamicScale).toBe(true);
   });
 
+  it('watches stack Target entity sources, including directional and inherited forms', () => {
+    const raw = {
+      stacks: [{
+        mode: 'actual',
+        target: {
+          at: { entity: 'sensor.shared' },
+          when_above: { at: { entity: 'sensor.above' } },
+          when_below: { at: { entity: 'sensor.below' } },
+        },
+        components: [{ name: 'App', value: { fixed: 10 } }],
+      }],
+    };
+    const config = normalizeCardConfig(raw);
+    const compiled = compileBarDependencies(buildBarDescriptors(config, raw), config);
+    expect(compiled.stateIds.has('sensor.shared')).toBe(true);
+    expect(compiled.stateIds.has('sensor.above')).toBe(true);
+    expect(compiled.stateIds.has('sensor.below')).toBe(true);
+
+    const inherited = normalizeCardConfig({
+      target: { at: { entity: 'sensor.card_target' } },
+      stacks: [{ mode: 'actual', components: [{ name: 'App', value: { fixed: 10 } }] }],
+    });
+    const inheritedCompiled = compileBarDependencies(
+      buildBarDescriptors(inherited, {}),
+      inherited,
+    );
+    expect(inheritedCompiled.stateIds.has('sensor.card_target')).toBe(true);
+  });
+
+  it('maps a changed state or attribute to only the bars that read it', () => {
+    const { compiled } = compile({
+      entities: [{ entity: 'sensor.a' }, { entity: 'sensor.b', attribute: 'value' }],
+      stacks: [{
+        mode: 'actual',
+        components: [{ name: 'App', value: { entity: 'sensor.stack' } }],
+      }],
+    });
+    const oldHass = { states: {
+      'sensor.a': state(1),
+      'sensor.b': state(2, { value: 10 }),
+      'sensor.stack': state(30),
+    } };
+
+    expect([...dirtyBarKeys(compiled, oldHass, oldHass)]).toEqual([]);
+    expect([...dirtyBarKeys(compiled, oldHass, {
+      states: { ...oldHass.states, 'sensor.unrelated': state(9) },
+    })]).toEqual([]);
+
+    const stackChanged = dirtyBarKeys(compiled, oldHass, {
+      states: { ...oldHass.states, 'sensor.stack': state(31) },
+    });
+    expect([...stackChanged]).toHaveLength(1);
+    expect([...stackChanged][0]).toMatch(/^stack:/);
+
+    const attributeChanged = dirtyBarKeys(compiled, oldHass, {
+      states: { ...oldHass.states, 'sensor.b': state(2, { value: 11 }) },
+    });
+    expect([...attributeChanged]).toHaveLength(1);
+    expect([...attributeChanged][0]).toMatch(/^entity:/);
+    expect(dirtyBarKeys(compiled, oldHass, {
+      states: { ...oldHass.states, 'sensor.b': state(3, { value: 10 }) },
+    }).size).toBe(1);
+  });
+
   it('invalidates on a unit-metadata-only change with no configuration edit (Q27)', () => {
     const { compiled } = compile({
       stacks: [{ mode: 'actual', components: [{ name: 'App', value: { entity: 'sensor.app' } }] }],
@@ -158,6 +222,8 @@ describe('Card update gating', () => {
     expect(preset._configDependencies?.usesPaintPreset).toBe(true);
     const plain = mount({ stacks: [{ mode: 'actual', paint: { color: '#123456' } }] });
     expect(plain._configDependencies?.usesPaintPreset).toBe(false);
+    const unsupported = mount({ stacks: [{ mode: 'actual', target: { when_above: { paint: { preset: 'unused' } } } }] });
+    expect(unsupported._configDependencies?.usesPaintPreset).toBe(false);
   });
 
   it('registers a dashboard preset consumer for stack-only demand when seasonal discovery is disabled', () => {
