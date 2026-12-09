@@ -63,39 +63,62 @@ function sequenceMatches(entities, stacks, desired) {
   ));
 }
 
-function findBoundedSpan(descriptors) {
+function findBoundedSpan(descriptors, first, last) {
   const length = descriptors.length;
-  let maxPrefix = 0;
-  while (maxPrefix + 1 < length && compareBarOrder(descriptors[maxPrefix], descriptors[maxPrefix + 1]) < 0) {
-    maxPrefix += 1;
+  const left = Math.max(0, first - 1);
+  const right = Math.min(length - 1, last + 1);
+  let maxPrefix = left;
+  while (maxPrefix < right && compareBarOrder(descriptors[maxPrefix], descriptors[maxPrefix + 1]) < 0) {
+    maxPrefix++;
   }
-  let minSuffix = length - 1;
-  while (minSuffix - 1 >= 0 && compareBarOrder(descriptors[minSuffix - 1], descriptors[minSuffix]) < 0) {
-    minSuffix -= 1;
+  if (maxPrefix === right) return null;
+  let minSuffix = right;
+  while (minSuffix > left && compareBarOrder(descriptors[minSuffix - 1], descriptors[minSuffix]) < 0) {
+    minSuffix--;
   }
 
+  const boundedByRawSlot = first > 0 || last < length - 1;
   let best = null;
-  for (let count = 1; count <= length; count += 1) {
-    const firstStart = Math.max(0, minSuffix - count);
-    const lastStart = Math.min(length - count, maxPrefix + 1);
+  for (let count = 1; count <= last - first + 1; count += 1) {
+    const firstStart = Math.max(first, minSuffix - count);
+    const lastStart = Math.min(last - count + 1, maxPrefix + 1);
     for (let start = firstStart; start <= lastStart; start += 1) {
       const end = start + count - 1;
       const lower = start > 0 ? descriptors[start - 1].effectiveOrder : 0;
       const upper = end + 1 < length ? descriptors[end + 1].effectiveOrder : null;
       if (!Number.isSafeInteger(lower) || lower < 0) continue;
-      if (upper !== null && (!Number.isSafeInteger(upper) || upper - lower < count + 1)) continue;
-      if (upper === null && lower > Number.MAX_SAFE_INTEGER - count) continue;
+      if (upper !== null && !Number.isSafeInteger(upper)) continue;
+      const strictSpace = upper === null
+        ? lower <= Number.MAX_SAFE_INTEGER - count : upper - lower >= count + 1;
+      const orders = strictSpace ? assignSpanOrders({ count, lower, upper })
+        : boundedByRawSlot ? assignOrdersWithTies(descriptors, start, end, lower, upper) : null;
+      if (!orders) continue;
 
       // Prefer interior spans that leave both prefix and tail untouched, then
       // spans that preserve the tail, then longer preserved prefixes.
       const score = (start > 0 && end + 1 < length ? 4 : 0)
         + (end + 1 < length ? 2 : 0)
         + start / length;
-      if (!best || score > best.score) best = { start, end, count, lower, upper, score };
+      if (!best || score > best.score) best = { start, orders, score };
     }
     if (best) return best;
   }
-  return { start: 0, end: length - 1, count: length, lower: 0, upper: null, score: 0 };
+  return null;
+}
+
+function assignOrdersWithTies(descriptors, start, end, lower, upper) {
+  const tieFits = index => compareBarOrder(
+    { ...descriptors[index - 1], effectiveOrder: 0 },
+    { ...descriptors[index], effectiveOrder: 0 },
+  ) < 0;
+  let order = lower;
+  const orders = [];
+  for (let index = start; index <= end; index++) {
+    if (index === 0 || !tieFits(index)) order++;
+    orders.push(order);
+  }
+  if (!Number.isSafeInteger(order) || (upper !== null && (order > upper || order === upper && !tieFits(end + 1)))) return null;
+  return orders;
 }
 
 function assignSpanOrders({ count, lower, upper }) {
@@ -191,17 +214,21 @@ export function writeBarOrder(entitiesInput, stacksInput, ordered) {
       kind: entry.kind,
       declarationIndex: entry.index,
       effectiveOrder: effectiveOrder(item, entry.kind, entry.index, nextEntities.length),
+      writable: isObject(item) || entry.kind === 'entity' && typeof item === 'string',
     };
   });
-  const span = findBoundedSpan(descriptors);
-  const orders = assignSpanOrders(span);
-  for (let offset = 0; offset < span.count; offset += 1) {
-    const entry = desiredKeys[span.start + offset];
-    if (entry.kind === 'entity') {
-      nextEntities[entry.index] = withOrder(nextEntities[entry.index], 'entity', orders[offset]);
-    } else {
-      nextStacks[entry.index] = withOrder(nextStacks[entry.index], 'stack', orders[offset]);
-    }
+  // Non-writable slots keep their implicit order at the new declaration
+  // index. Solve each writable run between those fixed boundaries.
+  let first = 0;
+  for (let boundary = 0; boundary <= descriptors.length; boundary++) {
+    if (descriptors[boundary]?.writable) continue;
+    const span = first < boundary ? findBoundedSpan(descriptors, first, boundary - 1) : null;
+    span?.orders.forEach((order, offset) => {
+      const entry = desiredKeys[span.start + offset];
+      const list = entry.kind === 'entity' ? nextEntities : nextStacks;
+      list[entry.index] = withOrder(list[entry.index], entry.kind, order);
+    });
+    first = boundary + 1;
   }
 
   return { entities: nextEntities, stacks: nextStacks, keys: desiredKeys, sessions, changed: true };

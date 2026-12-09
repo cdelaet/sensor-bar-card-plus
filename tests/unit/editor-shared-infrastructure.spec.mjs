@@ -278,6 +278,18 @@ describe('shared bar infrastructure', () => {
     const normalized = normalizeCardConfig(events[1]);
     expect(buildBarDescriptors(normalized, events[1]).map(bar => bar.key))
       .toEqual(['stack:1', 'entity:0', 'entity:1']);
+
+    editor.setConfig({
+      entities: ['sensor.first', null],
+      stacks: [null, { name: 'Power stack', mode: 'actual', order: 150, components: [] }],
+    });
+    expect(editor._moveBarToIndex(entityKey(editor, 1), 1)).toBe(true);
+    expect(events).toHaveLength(3);
+    const reordered = events.at(-1);
+    expect(reordered.entities).toEqual(['sensor.first', null]);
+    expect(reordered.stacks[0]).toBeNull();
+    expect(buildBarDescriptors(normalizeCardConfig(reordered), reordered).map(bar => bar.key))
+      .toEqual(['entity:0', 'entity:1', 'stack:1']);
   });
 
   it('commits an in-progress palette edit against its pinned editing source after a registry refresh', async () => {
@@ -375,6 +387,8 @@ describe('shared failures, echoes and lifecycle', () => {
     const second = structuredClone(events[1]);
     expect(second.title).toBe('Second');
 
+    editor.setConfig(first);
+    expect(editor._draftConfig.title).toBe('Second');
     editor.setConfig(first);
     expect(editor._draftConfig.title).toBe('Second');
     editor.setConfig(second);

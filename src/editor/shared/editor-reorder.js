@@ -214,7 +214,8 @@ export function createEditorReorderController({
   const finish = commit => {
     const current = dragged?.dataset?.[keyAttribute];
     const index = targetIndex;
-    const shouldDrop = commit && moved && Number.isInteger(index) && index >= 0;
+    const shouldDrop = commit && moved && Number.isInteger(index) && index >= 0
+      && rows().includes(dragged);
     clear();
     if (shouldDrop && current) onDrop?.(current, index);
   };
@@ -255,7 +256,8 @@ export function createEditorReorderController({
 
   const beginKeyboard = handle => {
     const row = handle?.closest?.(itemSelector) ?? null;
-    if (!row) return;
+    const initial = rows().indexOf(row);
+    if (initial < 0) return;
     list = getList?.();
     dragged = row;
     keyboard = row;
@@ -264,8 +266,7 @@ export function createEditorReorderController({
     row.setAttribute?.('data-reordering', 'true');
     document?.addEventListener?.('keydown', handleKeydown, true);
     view?.addEventListener?.('blur', handleBlur);
-    const initial = rows().indexOf(row);
-    placeIndicator(row, initial >= 0 ? initial : 0,
+    placeIndicator(row, initial,
       `${rowName(row)} grabbed. Use arrow keys to move, Enter to drop, Escape to cancel.`);
   };
 

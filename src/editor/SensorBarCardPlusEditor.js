@@ -184,6 +184,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     this._windowHelperOptionsCache = new Map();
     this._scheduledRenderViewport = null;
     this._lastRenderedConfigJson = null;
+    this._mountedDraftConfig = null;
     this._lastEmittedConfigJson = null;
     this._shadowListenersAttached = false;
     this._expandedEntityOverrides = new Set();
@@ -238,14 +239,13 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const currentConfigJson = this._serializeConfig(this._config);
     const currentDraftJson = this._serializeConfig(this._draftConfig);
 
-    // HA supplies configuration payloads without an origin token. Retire
-    // matching pending local acknowledgements in FIFO order; suppress an older
-    // echo only while a newer local emission is still awaiting acknowledgement.
-    const pendingIndex = this._pendingEmissions.indexOf(nextConfigJson);
-    if (pendingIndex >= 0) {
-      const isLatestPending = pendingIndex === this._pendingEmissions.length - 1;
-      this._pendingEmissions.splice(0, pendingIndex + 1);
-      if (isLatestPending) this._config = nextConfig;
+    // HA supplies payloads without an origin token. Keep older payloads in the
+    // bounded sequence so repeated echoes are suppressed until its latest ack.
+    if (this._pendingEmissions.includes(nextConfigJson)) {
+      if (this._pendingEmissions.at(-1) === nextConfigJson) {
+        this._pendingEmissions.length = 0;
+        this._config = nextConfig;
+      }
       return;
     }
 
@@ -261,6 +261,8 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       return;
     }
 
+    this._reorderController?.cancel();
+    this._mountedDraftConfig = null;
     if (!this._canPerformDomWork()) {
       this._config = nextConfig;
       this._draftConfig = this._cloneDeep(nextConfig);
@@ -322,6 +324,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       });
       this._targetConfigReplaced = false;
       this._lastRenderedConfigJson = nextConfigJson;
+      this._mountedDraftConfig = this._draftConfig;
       return;
     }
 
@@ -373,7 +376,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     this._editorConnected = true;
     this._ensureDecorativeEffectsCalendar();
     this._syncDecorativeEffectsContext();
-    if (!this.shadowRoot?.innerHTML || this._lastRenderedConfigJson !== this._serializeConfig(this._draftConfig)) this._render();
+    if (this._mountedDraftConfig !== this._draftConfig) this._render();
     else this._syncPaintEditors({ deferActivePointerSync: true });
     this._numericDrafts.apply(this.shadowRoot);
     syncCssColorDrafts(this.shadowRoot, this._cssColorDrafts);
@@ -1004,6 +1007,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     }
 
     const emittedConfig = this._prepareEmittedConfig(nextConfig, options);
+    const mountedCurrentDraft = this._mountedDraftConfig === this._draftConfig;
     if (structural) {
       if (!this._validateBarPayload(emittedConfig, structural.expectedKeys)) {
         return false;
@@ -1025,6 +1029,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
         revealKey: structural.revealKey ?? null,
         revealControl: structural.revealControl ?? null,
       });
+      if (mountedCurrentDraft) this._mountedDraftConfig = this._draftConfig;
       if (!savedFocus && !structural.revealKey) restoreViewport(viewport);
       this._emitConfigChanged({ preparedPayload: emittedConfig });
       return true;
@@ -1052,6 +1057,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       }
       if (targetOnly) this._applyPendingFocus();
     }
+    if (mountedCurrentDraft && !this._renderScheduled) this._mountedDraftConfig = this._draftConfig;
     this._emitConfigChanged({ preparedPayload: emittedConfig });
     return true;
   }
@@ -4487,6 +4493,7 @@ ${this._renderFormattingSection({ type: 'card' })}
       this._initializeMountedControls({ root: this.shadowRoot, numericFocus, syncPaint: true });
       this._syncDecorativeEffectsContext(true);
       this._lastRenderedConfigJson = this._serializeConfig(this._draftConfig);
+      this._mountedDraftConfig = this._draftConfig;
       this._applyPendingFocus();
     } finally {
       this._isRendering = false;

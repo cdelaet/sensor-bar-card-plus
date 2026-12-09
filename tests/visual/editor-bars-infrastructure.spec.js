@@ -102,6 +102,18 @@ test.describe('shared bar infrastructure', () => {
       expect(after.draft).toBe('-');
       expect(after.focused).toBe('drag-bar');
       expect(after.scroll).toBe(beforeScroll);
+
+      if (source === 'src') {
+        await handle.press('Space');
+        await handle.press('ArrowDown');
+        await expect(editor.locator('.bar-drop-indicator')).toBeAttached();
+        const replacement = { title: 'Replacement', entities: ['sensor.new', 'sensor.one', 'sensor.other'] };
+        await editor.evaluate((el, config) => el.setConfig(config), replacement);
+        await editor.locator('#title').press('Enter');
+        expect(await page.evaluate(() => window.__barEvents.length)).toBe(beforeEvents + 1);
+        await expect(editor.locator('.bar-drop-indicator')).toHaveCount(0);
+        expect(await editor.evaluate(el => el._draftConfig)).toEqual(replacement);
+      }
     });
   }
 
@@ -116,14 +128,29 @@ test.describe('shared bar infrastructure', () => {
       const rect = window.__mount.getBoundingClientRect();
       return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
     });
-    const beforeScroll = await page.evaluate(() => window.__mount.scrollTop);
     await handle.hover();
+    const beforeScroll = await page.evaluate(() => window.__mount.scrollTop);
     await page.mouse.down();
     await page.mouse.move(mountBox.x + mountBox.width / 2, mountBox.y + mountBox.height - 6, { steps: 6 });
+    await page.waitForTimeout(350);
+    expect(await page.evaluate(() => window.__mount.scrollTop)).toBeGreaterThan(beforeScroll);
     await expect.poll(() => page.evaluate(() => window.__mount.scrollTop)).toBeGreaterThan(beforeScroll + 540);
+    // Leave the edge band and drop just below Sensor 11's midpoint.
+    const target = editor.locator(`.bar-shell[data-item-key="${current.entities[11]}"]`);
+    await target.scrollIntoViewIfNeeded();
+    const targetBox = await target.boundingBox();
+    await page.mouse.move(targetBox.x + 20, targetBox.y + targetBox.height / 2 + 5);
+    const dropScroll = await page.evaluate(() => window.__mount.scrollTop);
     await page.mouse.up();
     await expect.poll(() => page.evaluate(() => window.__barEvents.length)).toBe(1);
-    expect(await page.evaluate(() => window.__barEvents.length)).toBe(1);
+    expect(await page.evaluate(async () => {
+      for (let frame = 0; frame < 3; frame += 1) await new Promise(requestAnimationFrame);
+      return { payloads: window.__barEvents.map(config => config.entities.map(item => item.entity)),
+        scroll: window.__mount.scrollTop };
+    })).toEqual({
+      payloads: [[...entities.slice(1, 12), entities[0], ...entities.slice(12)].map(item => item.entity)],
+      scroll: dropScroll,
+    });
   });
 
   test('page-scrolled drag auto-scrolls with bounded speed, stops at limits and cancels on Escape', async ({ page }) => {
@@ -213,6 +240,18 @@ test.describe('shared bar infrastructure', () => {
     await expect(row.locator('#entity-0-label-hero-size')).toBeAttached();
     await expect(row.locator('#entity-0-target-value')).toHaveValue('-');
     expect(await row.locator('#entity-0-height').evaluate(node => ({
+      sameNode: node === window.__heightDraftNode,
+      badInput: node.validity.badInput,
+    }))).toEqual({ sameNode: true, badInput: true });
+
+    await editor.locator('#title').fill('Edited before reconnect');
+    expect(await heightInput.evaluate(node => node.validity.badInput)).toBe(true);
+    await editor.evaluate(el => {
+      const { parentNode, nextSibling } = el;
+      el.remove();
+      parentNode.insertBefore(el, nextSibling);
+    });
+    expect(await heightInput.evaluate(node => ({
       sameNode: node === window.__heightDraftNode,
       badInput: node.validity.badInput,
     }))).toEqual({ sameNode: true, badInput: true });
