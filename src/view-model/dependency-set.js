@@ -120,19 +120,23 @@ function compileStackBar(compiled, bar, cardConfig) {
   for (const side of ['positive', 'negative']) {
     addEntitySource(compiled, config.capacity?.[side]?.source, bar.key, { unitMetadata: true });
   }
-  // Target markers are applicable to actual stacks and may read an entity.
-  addStackTargetSources(compiled, config, cardConfig, bar.key);
-  for (const marker of config.generic_markers ?? []) {
-    // Watch every valid stack marker: inherited marker `accepted` flags are
-    // computed for the card scope, and stack marker slots are resolved with the
-    // stack renderer. An extra watched source is harmless.
-    if (!marker.valid) continue;
-    addEntitySource(compiled, marker.source, bar.key, { unitMetadata: true });
-    addEntitySource(compiled, {
-      kind: marker.label?.entity ? 'entity' : null,
-      entity: marker.label?.entity,
-      attribute: marker.label?.attribute,
-    }, bar.key);
+  // Target and generic markers are applicable to actual stacks only. A
+  // proportional stack resolves and renders no marker source, so it also
+  // compiles no marker dependency.
+  if (config.mode === 'actual') {
+    addStackTargetSources(compiled, config, cardConfig, bar.key);
+    for (const marker of config.generic_markers ?? []) {
+      // Watch every valid stack marker: inherited marker `accepted` flags are
+      // computed for the card scope, and stack marker slots are resolved with
+      // the stack renderer. An extra watched source is harmless.
+      if (!marker.valid) continue;
+      addEntitySource(compiled, marker.source, bar.key, { unitMetadata: true });
+      addEntitySource(compiled, {
+        kind: marker.label?.entity ? 'entity' : null,
+        entity: marker.label?.entity,
+        attribute: marker.label?.attribute,
+      }, bar.key);
+    }
   }
 }
 

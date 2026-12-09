@@ -24,6 +24,7 @@ function getNumberFormatOptions(locale) {
 }
 
 export function formatNumericDisplay(rawVal, decimal = null, locale = null) {
+  if (rawVal === null) return '?';
   if (!Number.isFinite(rawVal)) return String(rawVal);
   const numberFormat = getNumberFormatOptions(locale);
   const options = { maximumFractionDigits: 2, ...numberFormat.options };
@@ -48,7 +49,9 @@ export function formatDisplayWithUnit(display, unit) {
 }
 
 export function createNumericPresentation(value, unit, decimal = null, locale = null) {
-  const number = formatNumericDisplay(value, decimal, locale);
+  const number = Array.isArray(value)
+    ? value.map(part => formatNumericDisplay(part, decimal, locale)).join(' / ')
+    : formatNumericDisplay(value, decimal, locale);
   const cleanUnit = unit ? String(unit) : '';
   return {
     value,

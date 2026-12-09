@@ -10,6 +10,7 @@
 // deliberately absent; this stage exposes eligibility and applicability only.
 
 import { getResolvedScale } from '../config/resolve.js';
+import { STACK_DEFAULT_QUANTITY, STACK_VALUE_CAPACITY } from '../config/stack.js';
 import {
   computeCompleteness,
   deriveStackUnits,
@@ -43,12 +44,22 @@ export function stackQuantityField(quantity) {
   return QUANTITY_FIELDS[quantity] ?? 'value';
 }
 
+function displayCapacitySide(mode, scale) {
+  if (mode === 'proportional' || scale.min >= 0) return 'positive';
+  if (scale.max <= 0) return 'negative';
+  return null;
+}
+
 /**
- * Select one of the twelve calculated quantities for presentation (D25). This
- * is a pure read: it never changes geometry, sorting or any calculation.
+ * Read the calculated presentation operands (D25), without changing geometry,
+ * sorting or any calculation.
  */
 export function selectStackQuantity(model, quantity = model?.displayQuantity) {
   if (!model?.quantities) return null;
+  if (quantity === STACK_VALUE_CAPACITY) {
+    const side = displayCapacitySide(model.mode, model.scale);
+    return [model.quantities.value, selectStackQuantity(model, side ? `capacity.${side}` : 'capacity')];
+  }
   const field = stackQuantityField(quantity);
   return Object.prototype.hasOwnProperty.call(model.quantities, field)
     ? model.quantities[field] : null;
@@ -335,6 +346,10 @@ export function resolveStackModel({
   const capacity = resolveStackCapacity({
     config, reads: reads.capacity, scale: resolvedScale, units, path, diagnostics,
   });
+  const displaySide = displayCapacitySide(mode, resolvedScale);
+  const displayQuantity = config.display?.quantity ?? (
+    displaySide && capacity[displaySide].source !== 'scale' ? STACK_VALUE_CAPACITY : STACK_DEFAULT_QUANTITY
+  );
   const nonAvailable = resolveNonAvailableComponents({
     config, reads: reads.components, states, capacity, units, mode, pathPrefix: path, diagnostics,
   });
@@ -412,7 +427,7 @@ export function resolveStackModel({
       magnitude: quantities.magnitude,
       utilization: quantities.utilization,
     },
-    displayQuantity: config.display?.quantity ?? 'value',
+    displayQuantity,
     diagnostics: diagnostics.list,
   };
 }

@@ -573,12 +573,36 @@ describe('Q25: twelve quantities and selection', () => {
   });
 
   it('defaults to value and does not change calculations when selecting another quantity', () => {
+    const bipolar = resolve({ ...raw, scale: { min: -20, max: 100 } });
+    expect(bipolar.displayQuantity).toBe('value');
+    expect(selectStackQuantity(bipolar)).toBe(20);
+    expect(selectStackQuantity(bipolar, 'value_capacity')).toEqual([20, 120]);
     const model = resolve({ ...raw, display: { quantity: 'utilization.negative' } });
     expect(model.displayQuantity).toBe('utilization.negative');
     expect(selectStackQuantity(model)).toBe(50);
     const before = JSON.stringify(model.quantities);
     selectStackQuantity(model, 'capacity.positive');
     expect(JSON.stringify(model.quantities)).toBe(before);
+  });
+
+  it.each([
+    ['explicit positive', { positive: { fixed: 100 } }, {}, [35, 100]],
+    ['implicit positive', {}, {}, 35],
+    ['implicit with explicit display', {}, { display: { quantity: 'value_capacity' } }, [35, 100]],
+    ['explicit value', { positive: { fixed: 100 } }, { display: { quantity: 'value' } }, 35],
+    ['invalid display', { positive: { fixed: 100 } }, { display: { quantity: 'invalid' } }, 35],
+    ['inapplicable negative', { negative: { fixed: 100 } }, {}, 35],
+    ['invalid override', { positive: { fixed: -100 } }, {}, 35],
+    ['runtime unavailable', { positive: { entity: 'sensor.missing' } }, {}, [35, null]],
+    ['explicit zero', { positive: { fixed: 0 } }, {}, [35, 0]],
+    ['explicit percent', { positive: '50%' }, {}, [35, 50]],
+    ['explicit negative', { negative: { fixed: 70 } }, { scale: { min: -100, max: 0 } }, [35, 70]],
+    ['proportional on bipolar Scale', { positive: { fixed: 50 } }, { mode: 'proportional', scale: { min: -30, max: 100 } }, [35, 50]],
+  ])('selects the adaptive presentation for %s', (_name, capacity, overrides, expected) => {
+    const model = resolve({
+      mode: 'actual', capacity, components: [{ value: { fixed: 35 } }], ...overrides,
+    });
+    expect(selectStackQuantity(model)).toEqual(expected);
   });
 
   it('never falls back when the selected quantity is unavailable', () => {

@@ -60,7 +60,7 @@ function normalizedPaint(container) {
 
 function createScope({
   type, config, destinations = PAINT_DESTINATIONS, validationPath, runtimePath = '',
-  appearance = null, entity = null, parent = null,
+  appearance = null, entity = null, parent = null, anchorSpace = 'scale',
 }) {
   const entries = destinations.map(destination => {
     const container = destination.readNormalized(config);
@@ -73,7 +73,7 @@ function createScope({
       runtimePath: [runtimePath, ...path].filter(Boolean).join('.'),
     };
   });
-  return { type, config, entity, appearance, destinations: entries };
+  return { type, config, entity, appearance, anchorSpace, destinations: entries };
 }
 
 /** Retain typed scopes and normalized destination inputs at configuration time. */
@@ -92,9 +92,10 @@ export function createPaintInventory(config, { feature = false } = {}) {
     }
     for (const stack of config.stacks ?? []) {
       const path = `stacks[${stack.stack_index}]`;
+      const anchorSpace = stack.mode === 'proportional' ? 'composition' : 'scale';
       const stackScope = createScope({
         type: 'stack', config: stack, destinations: [STACK_PAINT],
-        validationPath: path, runtimePath: path, parent: root,
+        validationPath: path, runtimePath: path, parent: root, anchorSpace,
       });
       scopes.push(stackScope);
       for (const component of stack.components) {
@@ -102,6 +103,7 @@ export function createPaintInventory(config, { feature = false } = {}) {
         scopes.push(createScope({
           type: 'component', config: component, destinations: [COMPONENT_PAINT],
           validationPath: componentPath, runtimePath: componentPath, parent: stackScope,
+          anchorSpace,
         }));
       }
     }
@@ -157,7 +159,9 @@ export function preparePaintState(inventory, registry) {
     for (const entry of scope.destinations) {
       const parent = entry.parent;
       const parentRecord = parent && scopes.get(parent.config).records.get(parent.destination.id);
-      const record = resolvePaintScope({ normalized: entry.paint, parent: parentRecord, registry });
+      const record = resolvePaintScope({
+        normalized: entry.paint, parent: parentRecord, registry, anchorSpace: scope.anchorSpace,
+      });
       if (entry.destination.repeated) {
         record.authored = entry.paint !== parent?.paint;
         record.path = `${entry.runtimePath}.paint`;
@@ -173,12 +177,15 @@ export function preparePaintState(inventory, registry) {
 }
 
 /** The editor normalizes its current draft, then uses the same record builder. */
-export function resolveConfiguredDestination(config, parent, destination, registry) {
+export function resolveConfiguredDestination(config, parent, destination, registry, anchorSpace = 'scale') {
   const inherited = parent ? destination.normalize(parent) : null;
   const normalized = destination.normalize(config, parent, inherited);
   const inheritedPaint = normalizedPaint(inherited);
-  const parentRecord = inherited ? resolvePaintScope({ normalized: inheritedPaint, registry }) : null;
-  const record = resolvePaintScope({ normalized: normalizedPaint(normalized), parent: parentRecord, registry });
+  const parentRecord = inherited
+    ? resolvePaintScope({ normalized: inheritedPaint, registry, anchorSpace }) : null;
+  const record = resolvePaintScope({
+    normalized: normalizedPaint(normalized), parent: parentRecord, registry, anchorSpace,
+  });
   if (!inheritedPaint) record.diagnostics = record.diagnostics.map(defaultFallback);
   return record;
 }

@@ -109,7 +109,7 @@ describe('buildRowViewModel', () => {
     expect(row.attributes.entity).toBe('sensor.power');
   });
 
-  it('preserves non-numeric states the same way the card does', () => {
+  it('presents unavailable readings with their known unit and no numeric value', () => {
     const hass = {
       states: {
         'sensor.status': sensor('unavailable', {
@@ -132,15 +132,15 @@ describe('buildRowViewModel', () => {
 
     expect(row.numericValue).toBeNull();
     expect(row.percent).toBe(0);
-    expect(row.displayValue).toBe('unavailable');
+    expect(row.displayValue).toBe('?');
     expect(row.rawUnit).toBe('W');
-    expect(row.displayUnit).toBe('');
-    expect(row.unit).toBe('');
+    expect(row.displayUnit).toBe('W');
+    expect(row.unit).toBe('W');
     expect(row.primaryPresentation).toEqual({
       value: null,
-      number: 'unavailable',
-      unit: '',
-      text: 'unavailable',
+      number: '?',
+      unit: 'W',
+      text: '? W',
     });
     expect(row.targetVisible).toBe(false);
     expect(row.baselineVisible).toBe(false);
@@ -223,8 +223,9 @@ describe('buildRowViewModel', () => {
         historicalExtrema: results,
       });
 
-      expect(row.primaryPresentation.text).toBe(unavailableState);
-      expect(row.primaryPresentation.unit).toBe('');
+      expect(row.primaryPresentation.text).toBe('? W');
+      expect(row.primaryPresentation.unit).toBe('W');
+      expect(row.state).toBe(unavailableState);
       expect(row.peakPresentation.text).toBe('80 W');
       expect(row.floorPresentation.text).toBe('20 W');
     }
@@ -261,8 +262,8 @@ describe('buildRowViewModel', () => {
         entityState: primary,
       });
 
-      expect(row.primaryPresentation.text).toBe(primaryState);
-      expect(row.primaryPresentation.unit).toBe('');
+      expect(row.primaryPresentation.text).toBe('? W');
+      expect(row.state).toBe(primaryState);
       expect(row.markers.find((marker) => marker.id === 'generic-0')).toMatchObject({
         visible: true,
         value: 35,

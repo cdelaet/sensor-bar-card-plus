@@ -215,8 +215,7 @@ export class SensorBarCardPlusFeature extends HTMLElement {
       if (row.numericValue === null) {
         const stateText = String(row.state ?? '').trim();
         const nonFiniteNumberText = /^[+-]?(?:nan|infinity)$/i.test(stateText);
-        if (state.state === 'unknown') status = 'Unknown';
-        else if (state.state === 'unavailable') status = 'Unavailable';
+        if (!source.available) status = row.primaryPresentation.text;
         else if (stateText && !nonFiniteNumberText) textValue = row.primaryPresentation.text;
         else status = 'Not numeric';
       }

@@ -292,7 +292,7 @@ for (const value of ['unknown', 'unavailable', 'on', 'missing']) {
     await mount(page, { config: { bar: { needle: true }, peak: { enabled: true } } });
     const result = await feature(page).evaluate(async (element, value) => {
       const track = element.shadowRoot.querySelector('.bar-track');
-      element.hass = { states: value === 'missing' ? {} : { 'sensor.power': { state: value, attributes: {} } } };
+      element.hass = { states: value === 'missing' ? {} : { 'sensor.power': { state: value, attributes: { unit_of_measurement: 'W' } } } };
       await element.updateComplete;
       const invalid = {
         hidden: element.shadowRoot.querySelector('#bar').hidden,
@@ -309,7 +309,7 @@ for (const value of ['unknown', 'unavailable', 'on', 'missing']) {
       };
     }, value);
     expect(result.invalid.hidden).toBe(true);
-    expect(result.invalid.status).toBe(value === 'unknown' ? 'Unknown' : value === 'unavailable' ? 'Unavailable' : value === 'missing' ? 'Entity not found' : 'on');
+    expect(result.invalid.status).toBe(value === 'missing' ? 'Entity not found' : value === 'on' ? 'on' : '? W');
     expect(result.invalid.label).toContain(entity);
     expect(result.invalid.label).toContain(result.invalid.status);
     expect(result.numeric).toBe(25);

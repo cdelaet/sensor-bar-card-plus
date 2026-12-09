@@ -2,6 +2,7 @@ import {
   BAR_PAINT_DIAGNOSTICS, INVALID_PAINT_OPACITY, PAINT_PROPERTY_SOURCES, normalizeBarConfig, normalizePaintOpacity,
 } from '../config/normalize.js';
 import { DEFAULT_PAINT_COLOR, getDefaultPaintSegments, PAINT_PROPERTIES } from '../config/paint-defaults.js';
+import { hasAbsolutePaintAnchors } from './paint-compiler.js';
 
 const PRESET_PROPERTIES = new Set(['fill_style', 'color', 'solid_fill', 'segments', 'gradient_stops', 'opacity']);
 const PRESET_PATH = 'paint.preset';
@@ -87,6 +88,39 @@ function defaultPaint(themeAccent) {
     ? themeAccent
     : DEFAULT_PAINT_COLOR;
   return normalizeDefinition({ fill_style: 'bands', color, solid_fill: false, segments: getDefaultPaintSegments() }).paint;
+}
+
+/**
+ * D22: proportional destinations accept percentage anchors only. A Paint
+ * containing an absolute anchor falls back as a whole to the established
+ * default Paint; composition geometry and all other Paint consumers are
+ * untouched.
+ */
+function useDefaultProportionalPaint(record) {
+  if (!hasAbsolutePaintAnchors(record.paint)) return record;
+  const paint = defaultPaint();
+  const provenance = Object.fromEntries(PAINT_PROPERTIES.map(property => [property, 'Default']));
+  // The manual layer is resolved independently. A compatible manual Paint
+  // remains available to descendants that explicitly opt out of the preset.
+  const manual = record.manualPaint;
+  const manualCompatible = manual != null && !hasAbsolutePaintAnchors(manual);
+  const diagnostic = {
+    code: 'paint_anchors_absolute_proportional',
+    severity: 'warning',
+    path: 'paint.segments',
+    fallback: 'default',
+    message: 'Only percentage-based Paint anchors are supported in proportional stacks.',
+  };
+  return {
+    ...record,
+    paint,
+    manualPaint: manualCompatible ? manual : paint,
+    presetApplied: false,
+    ownDiagnostics: [...record.ownDiagnostics, diagnostic],
+    diagnostics: [...record.diagnostics, diagnostic],
+    provenance,
+    manualProvenance: manualCompatible ? record.manualProvenance : { ...provenance },
+  };
 }
 
 function getPresetMap(registry) {
@@ -250,7 +284,7 @@ const owns = (object, property) => Object.prototype.hasOwnProperty.call(object ?
 
 /** Resolve one canonical scope over the already resolved matching parent.
  * The manual layer always starts from the destination's canonical defaults. */
-export function resolvePaintScope({ normalized, parent, registry }) {
+export function resolvePaintScope({ normalized, parent, registry, anchorSpace = 'scale' }) {
   // An omitted overlay can share its parent's canonical object.
   const authored = normalized === parent?.normalized ? undefined : normalized?.[PAINT_PROPERTY_SOURCES];
   const ownPreset = owns(authored, 'preset') ? normalized.preset : undefined;
@@ -297,11 +331,12 @@ export function resolvePaintScope({ normalized, parent, registry }) {
   };
   let provenance;
   let manualProvenance;
-  return {
+  const record = {
     normalized, paint, diagnostics, ownDiagnostics, presetReference,
     presetApplied: !!preset || (active && !suppressParent && parent?.presetApplied === true),
     get manualPaint() { return manualPaint(); },
     get provenance() { return provenance ??= propertySources(false); },
     get manualProvenance() { return manualProvenance ??= propertySources(true); },
   };
+  return anchorSpace === 'composition' ? useDefaultProportionalPaint(record) : record;
 }

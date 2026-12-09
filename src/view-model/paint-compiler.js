@@ -163,6 +163,27 @@ export function resolveSegmentBoundaryPct(boundary, minValue, maxValue) {
   return Number.isFinite(fixed) ? toScalePct(fixed, minValue, maxValue) : null;
 }
 
+/**
+ * D22 compatibility: a Paint is usable on the proportional composition track
+ * only when every Segment anchor has percentage meaning. Gradient stops are a
+ * separate contract and are deliberately not inspected here.
+ */
+export function hasAbsolutePaintAnchors(paint) {
+  if (!paint || typeof paint !== 'object') return false;
+  if (paint.segment_space === 'scale') return true;
+  const segments = Array.isArray(paint.segments) ? paint.segments : [];
+  return segments.some((segment) => {
+    if (!segment || segment.invalidBoundary) return false;
+    return [segment.from, segment.to].some((boundary) => {
+      if (!boundary || typeof boundary !== 'object') return false;
+      if (Number.isFinite(boundary.percent)) return false;
+      return Number.isFinite(boundary.fixed)
+        || boundary.entity !== undefined && boundary.entity !== null
+        || Object.prototype.hasOwnProperty.call(boundary, 'attribute');
+    });
+  });
+}
+
 export function getEffectiveFillStyle(paint) {
   return paint?.fill_style
     ?? colorModeToFillStyle(paint?.color_mode)

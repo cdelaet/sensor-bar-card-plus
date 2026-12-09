@@ -1,9 +1,10 @@
-// Actual-mode stack presentation model.
+// Stack presentation model.
 //
-// Consumes the accepted S2 quantity model and S3 geometry. This module owns the
-// bar renderer model (component Paint layers, separators, markers) and the
-// primary presentation. It never resolves quantities, re-applies percentages or
-// recomputes completeness/overflow. Proportional composition is S4.
+// Consumes the accepted quantity model and geometry for both actual and
+// proportional Stacks. This module owns the bar renderer model (component Paint
+// layers, separators, zero separator, markers and composition status) and the
+// primary presentation. It never resolves quantities,
+// re-applies percentages or recomputes completeness/overflow.
 
 import { normalizeDirectionalTargets } from '../config/normalize.js';
 import { getNormalizedResolvableNumericValue, resolveEntitySource } from '../config/resolve.js';
@@ -12,8 +13,6 @@ import {
   createMarkerLabelPresentation,
   createNumericPresentation,
   createTextPresentation,
-  formatDisplayWithUnit,
-  formatNumericDisplay,
 } from '../utils/format.js';
 import {
   getSeparatorGlow,
@@ -32,19 +31,27 @@ import {
 } from './marker-view-model.js';
 import { resolveDirectionalTargets } from './directional-targets.js';
 import { projectScalePercent, toScalePct } from './scale-projection.js';
-import { buildActualStackGeometry } from './stack-geometry.js';
+import { buildStackGeometry } from './stack-geometry.js';
 import { STACK_PAINT, COMPONENT_PAINT } from './paint-destinations.js';
 import { resolveStackPalette } from './stack-palette.js';
 import {
   UNDEFINED_OVERFLOW,
   resolveStackModel,
   selectStackQuantity,
-  stackQuantityField,
 } from './stack-quantities.js';
 
 const COLOR_DISTANCE_THRESHOLD = 42;
 const ZERO_EDGE_SAMPLE_EPSILON = 1e-4;
 const TRACK_BACKGROUND_EXPRESSION = 'var(--secondary-background-color, #e8e8e8)';
+
+function buildStripedCueLayer(id, positionPercent) {
+  return {
+    id,
+    zIndex: 3,
+    paintStyle: `--sbcp-stripe-position:${positionPercent}%;`,
+    revealStyle: '',
+  };
+}
 
 function samePercent(first, second) {
   return Number.isFinite(first) && Number.isFinite(second) && Math.abs(first - second) < 1e-6;
@@ -182,21 +189,26 @@ function buildStackMarkers({ stackConfig, cardConfig, hass, model }) {
   };
 }
 
-function primaryPresentation(model, stackConfig, field, locale = null) {
-  const value = selectStackQuantity(model, stackConfig.display?.quantity);
-  const decimal = stackConfig.formatting?.decimal ?? null;
-  const utilization = field.startsWith('utilization');
+function primaryPresentation(model, decimal, locale) {
+  const value = selectStackQuantity(model);
   if (value === UNDEFINED_OVERFLOW) return createTextPresentation('overflow');
-  if (value === null) return createTextPresentation('unavailable');
-  const number = formatNumericDisplay(value, decimal, locale);
-  if (utilization) return { value, number, unit: '%', text: `${number}%` };
-  const unit = model.effectiveUnit ?? '';
-  return { value, number, unit, text: formatDisplayWithUnit(number, unit) };
+  const utilization = model.displayQuantity.startsWith('utilization');
+  const presentation = createNumericPresentation(value, utilization ? '%' : model.effectiveUnit, decimal, locale);
+  if (utilization && value !== null) presentation.text = `${presentation.number}%`;
+  return presentation;
+}
+
+function resolveCompositionState(model, geometry) {
+  if (geometry.state === 'suppressed') return 'suppressed';
+  if (geometry.invalid) return 'invalid';
+  if (geometry.incomplete) return 'partial';
+  if (geometry.denominator === 0) return 'empty';
+  return 'complete';
 }
 
 /**
- * Build the actual-mode stack row/view model.
- * Returns `null` for a stack without a valid actual quantity model.
+ * Build the Stack row/view model for an actual or proportional stack.
+ * Returns `null` for a stack without a valid quantity model.
  */
 export function buildStackRenderModel({
   hass = null,
@@ -212,16 +224,19 @@ export function buildStackRenderModel({
     config: stackConfig,
     previousScale,
   });
-  if (!model || model.mode !== 'actual') return null;
+  if (!model) return null;
 
   const path = `stacks[${stackConfig.stack_index ?? 0}]`;
-  const geometry = buildActualStackGeometry({ model, pathPrefix: path });
+  const proportional = model.mode === 'proportional';
+  const geometry = buildStackGeometry({ model, pathPrefix: path });
   const stackPaint = paintState.scopes.get(stackConfig).records.get(STACK_PAINT.id);
   const componentPaints = new Map(stackConfig.components.map(component => [
     component.index, paintState.scopes.get(component).records.get(COMPONENT_PAINT.id),
   ]));
   const { min, max, direction } = model.scale;
-  const scale = { minValue: min, maxValue: max, scaleDirection: direction };
+  const paintMin = proportional ? 0 : min;
+  const paintMax = proportional ? 100 : max;
+  const scale = { minValue: paintMin, maxValue: paintMax, scaleDirection: direction };
 
   const themeReads = new Map();
   const colors = new Map();
@@ -235,12 +250,15 @@ export function buildStackRenderModel({
     return color;
   };
   let palette;
-  if (previousPalette?.min === min && previousPalette.max === max) {
+  const paletteScale = proportional
+    ? { min: 0, max: 100, direction }
+    : model.scale;
+  if (previousPalette?.min === paletteScale.min && previousPalette.max === paletteScale.max) {
     palette = previousPalette;
   } else {
     palette = resolveStackPalette({
       stack: stackPaint, components: componentPaints, slots: stackConfig.component_slots,
-      scale: model.scale, resolveColor,
+      scale: paletteScale, resolveColor,
     });
     palette.themeReads = [...themeReads];
     themeReads.clear();
@@ -258,7 +276,9 @@ export function buildStackRenderModel({
     if (!segment.painted) continue;
     const record = componentPaints.get(segment.componentIndex);
     const paint = record.authored ? record.paint : palette.paints[segment.componentIndex];
-    const samplePercent = toScalePct(segment.midValue, min, max);
+    const samplePercent = proportional
+      ? segment.samplePercent
+      : toScalePct(segment.midValue, min, max);
     const options = { ...scale, samplePercent, ...(paint.solid_fill ? { resolveColor } : {}) };
     const { paintStyle, color } = compilePaintLayer(paint, options);
     segmentPaintInfo.set(segment.id, { paint, samplePercent, color });
@@ -275,8 +295,8 @@ export function buildStackRenderModel({
     });
   }
 
-  const zeroScalePct = toScalePct(0, min, max);
-  const zeroInside = min < 0 && max > 0
+  const zeroScalePct = proportional ? null : toScalePct(0, min, max);
+  const zeroInside = !proportional && min < 0 && max > 0
     && Number.isFinite(zeroScalePct) && zeroScalePct > 0 && zeroScalePct < 100;
   let zeroSeparator = null;
   if (zeroInside) {
@@ -350,32 +370,31 @@ export function buildStackRenderModel({
     }
   }
 
-  const overflow = geometry.overflow ?? model.overflow;
-  const overflowing = overflow?.positive === true || overflow?.negative === true;
+  const missingIndicators = proportional ? geometry.missingIndicators ?? [] : [];
+  for (const { id, positionPercent } of missingIndicators) {
+    paintLayers.push(buildStripedCueLayer(id, positionPercent));
+  }
   for (const edge of geometry.clipEdges ?? []) {
-    const inset = overflowing ? 3 : 0;
-    paintLayers.push({
-      id: `clip-cue:${edge}`,
-      zIndex: 3,
-      paintStyle: `display:block;left:${edge === 'left' ? `${inset}px` : 'auto'};right:${edge === 'right' ? `${inset}px` : 'auto'};top:0;bottom:0;width:3px;opacity:0.78;background:repeating-linear-gradient(180deg,var(--card-background-color, #ffffff) 0 4px,var(--primary-text-color, #111111) 4px 8px);`,
-      revealStyle: '',
-    });
+    paintLayers.push(buildStripedCueLayer(`clip-cue:${edge}`, edge === 'left' ? 0 : 100));
   }
 
-  const field = stackQuantityField(stackConfig.display?.quantity);
-  const primary = primaryPresentation(model, stackConfig, field, hass?.locale ?? null);
-  const markerView = buildStackMarkers({ stackConfig, cardConfig, hass, model });
+  const primary = primaryPresentation(model, stackConfig.formatting?.decimal, hass?.locale ?? null);
+  const markerView = proportional
+    ? { markers: [], markerLaneOccupancy: {}, markerLabelLaneOccupancy: {}, diagnostics: [] }
+    : buildStackMarkers({ stackConfig, cardConfig, hass, model });
+  const state = proportional ? resolveCompositionState(model, geometry) : null;
   const animated = cardConfig?.bar?.animated !== false;
   const layout = cardConfig?.layout ?? {};
 
   return {
     model,
     geometry,
+    compositionState: state,
+    missingIndicators,
     scale: model.scale,
     direction,
     name: stackConfig.name ?? 'Stack',
     icon: stackConfig.icon ?? null,
-    field,
     primary,
     barModel: {
       animated,

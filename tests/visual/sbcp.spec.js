@@ -3871,7 +3871,7 @@ test('off mode keeps narrow long values inside the row before hiding the unit', 
     }),
     expect.objectContaining({ entity: 'sensor.zero_value', numberText: '0,00' }),
     expect.objectContaining({ entity: 'sensor.negative_value', numberText: '-95,00' }),
-    expect.objectContaining({ entity: 'sensor.unavailable_value', numberText: 'unavailable' }),
+    expect.objectContaining({ entity: 'sensor.unavailable_value', numberText: '?' }),
   ]));
 
   for (const row of result) {

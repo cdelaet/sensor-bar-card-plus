@@ -750,8 +750,12 @@ scenario('clip and capacity-overflow cues stay visible over full fills', async (
         capacity: { positive: { fixed: 110 }, negative: { fixed: 0 } },
         components: [{ name: 'Big', value: { fixed: 120 } }],
       },
+      {
+        name: 'Missing data', mode: 'proportional',
+        components: [{ value: { fixed: 30 } }, { value: { entity: 'sensor.missing' } }],
+      },
     ],
-  }, {});
+  }, { 'sensor.missing': state('unavailable') });
   const result = await page.evaluate(() => {
     const card = window.__card;
     const row = (key) => card.shadowRoot.querySelector(`[data-bar-key="${key}"]`);
@@ -763,52 +767,70 @@ scenario('clip and capacity-overflow cues stay visible over full fills', async (
     const bothEdges = row('stack:5');
     const bothEdgesReverse = row('stack:6');
     const shadow = (rowEl) => getComputedStyle(rowEl.querySelector('.bar-track'), '::after').boxShadow;
-    const cueStyle = (rowEl, id) => rowEl.querySelector(`[data-layer="${id}"]`)?.getAttribute('style') ?? '';
+    const cue = (rowEl, id) => rowEl.querySelector(`[data-layer="${id}"]`);
+    const cueInset = (rowEl, edge) => {
+      const stripe = cue(rowEl, `clip-cue:${edge}`).getBoundingClientRect();
+      const track = rowEl.querySelector('.bar-track').getBoundingClientRect();
+      return edge === 'left' ? stripe.left - track.left : track.right - stripe.right;
+    };
+    const appearance = node => {
+      const { backgroundImage, width, opacity } = getComputedStyle(node);
+      return { backgroundImage, width, opacity };
+    };
+    const clip = cue(clipped, 'clip-cue:right');
+    const missing = cue(row('stack:7'), 'missing:1');
     return {
+      inlineAppearance: [clip, missing].map(node => [node.style.background, node.style.width, node.style.opacity]),
+      clipAppearance: appearance(clip),
+      missingAppearance: appearance(missing),
       offsetClipped: offset.dataset.stackClipped,
       offsetCue: !!offset.querySelector('[data-layer="clip-cue:left"]'),
-      offsetCueStyle: cueStyle(offset, 'clip-cue:left'),
+      offsetCueInset: cueInset(offset, 'left'),
       offsetOverflow: offset.dataset.stackOverflow,
       clippedCue: !!clipped.querySelector('[data-layer="clip-cue:right"]'),
-      clippedCueStyle: cueStyle(clipped, 'clip-cue:right'),
+      clippedCueInset: cueInset(clipped, 'right'),
       clippedShadow: shadow(clipped),
       clippedOverflow: clipped.dataset.stackOverflow,
-      amberCueStyle: cueStyle(amber, 'clip-cue:right'),
+      amberCueInset: cueInset(amber, 'right'),
       amberShadow: shadow(amber),
       amberOverflow: amber.dataset.stackOverflow,
-      scaleOnlyCueStyle: cueStyle(scaleOnly, 'clip-cue:right'),
+      scaleOnlyCueInset: cueInset(scaleOnly, 'right'),
       scaleOnlyOverflow: scaleOnly.dataset.stackOverflow,
-      reverseScaleOnlyCueStyle: cueStyle(reverseScaleOnly, 'clip-cue:left'),
+      reverseScaleOnlyCueInset: cueInset(reverseScaleOnly, 'left'),
       reverseScaleOnlyOverflow: reverseScaleOnly.dataset.stackOverflow,
-      bothEdgesLeft: cueStyle(bothEdges, 'clip-cue:left'),
-      bothEdgesRight: cueStyle(bothEdges, 'clip-cue:right'),
+      bothEdgesLeft: cueInset(bothEdges, 'left'),
+      bothEdgesRight: cueInset(bothEdges, 'right'),
       bothEdgesOverflow: bothEdges.dataset.stackOverflow,
-      bothEdgesReverseLeft: cueStyle(bothEdgesReverse, 'clip-cue:left'),
-      bothEdgesReverseRight: cueStyle(bothEdgesReverse, 'clip-cue:right'),
+      bothEdgesReverseLeft: cueInset(bothEdgesReverse, 'left'),
+      bothEdgesReverseRight: cueInset(bothEdgesReverse, 'right'),
       bothEdgesReverseOverflow: bothEdgesReverse.dataset.stackOverflow,
     };
   });
+  expect(result.clipAppearance).toMatchObject({ width: '3px', opacity: '0.78' });
+  expect(result.clipAppearance.backgroundImage).toContain('repeating-linear-gradient');
+  expect(result.missingAppearance).toEqual(result.clipAppearance);
+  expect(result.inlineAppearance).toEqual([['', '', ''], ['', '', '']]);
   expect(result.offsetClipped).toBe('positive');
   expect(result.offsetCue).toBe(true);
-  expect(result.offsetCueStyle).toContain('left:0px');
+  expect(result.offsetCueInset).toBe(0);
   expect(result.clippedCue).toBe(true);
-  expect(result.clippedCueStyle).toContain('right:3px');
+  expect(result.clippedCueInset).toBe(3);
   expect(result.clippedShadow).not.toBe('none');
   expect(result.clippedOverflow).toBe('positive');
-  expect(result.amberCueStyle).toContain('right:3px');
+  expect(result.amberCueInset).toBe(3);
   expect(result.amberShadow).not.toBe('none');
   expect(result.amberShadow).toContain('2px');
   expect(result.amberShadow).toContain('3px');
   expect(result.amberOverflow).toBe('positive');
-  expect(result.scaleOnlyCueStyle).toContain('right:0px');
+  expect(result.scaleOnlyCueInset).toBe(0);
   expect(result.scaleOnlyOverflow).toBe('none');
-  expect(result.reverseScaleOnlyCueStyle).toContain('left:0px');
+  expect(result.reverseScaleOnlyCueInset).toBe(0);
   expect(result.reverseScaleOnlyOverflow).toBe('none');
-  expect(result.bothEdgesLeft).toContain('left:3px');
-  expect(result.bothEdgesRight).toContain('right:3px');
+  expect(result.bothEdgesLeft).toBe(3);
+  expect(result.bothEdgesRight).toBe(3);
   expect(result.bothEdgesOverflow).toBe('positive');
-  expect(result.bothEdgesReverseLeft).toContain('left:3px');
-  expect(result.bothEdgesReverseRight).toContain('right:3px');
+  expect(result.bothEdgesReverseLeft).toBe(3);
+  expect(result.bothEdgesReverseRight).toBe(3);
   expect(result.bothEdgesReverseOverflow).toBe('positive');
 });
 
@@ -1160,6 +1182,427 @@ scenario('Card presets and component preset:null resolve before palette sampling
   expect(result.manual).toContain('#123456');
   expect(result.manual).not.toContain('opacity:0.4');
   expect(result.generated).toContain('opacity:0.4');
+});
+
+scenario('proportional stack renders composition shares and patches keyed layers', async ({ page, source }) => {
+  await mountCard(page, source, {
+    stacks: [{
+      name: 'Mix',
+      mode: 'proportional',
+      capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+      components: [
+        { name: 'App', value: { entity: 'sensor.app' } },
+        { name: 'Wired', value: { entity: 'sensor.wired' } },
+      ],
+    }],
+  }, {
+    'sensor.app': state(30),
+    'sensor.wired': state(70),
+  });
+  const before = await page.evaluate(() => {
+    const card = window.__card;
+    const row = card.shadowRoot.querySelector('[data-bar-key="stack:0"]');
+    const layers = [...row.querySelectorAll('.bar-paint-layer')];
+    return {
+      mode: row.dataset.stackMode,
+      composition: row.dataset.stackComposition,
+      layers: layers.map(layer => layer.dataset.layer),
+      styles: layers.map(layer => layer.getAttribute('style')),
+      primary: row.querySelector('.value-right')?.textContent.trim(),
+      missingIndicators: row.querySelectorAll('.bar-paint-layer[data-layer^="missing:"]').length,
+      markers: row.querySelectorAll('.target-marker, .generic-marker').length,
+      baseline: !!row.querySelector('.baseline-indicator'),
+    };
+  });
+  expect(before.mode).toBe('proportional');
+  expect(before.composition).toBe('complete');
+  expect(before.layers).toEqual(['component:0', 'component:1']);
+  expect(before.styles[0]).toMatch(/clip-path:inset\(0 70% 0 0%/);
+  expect(before.styles[1]).toMatch(/clip-path:inset\(0 0% 0 30%/);
+  expect(before.primary).toContain('100');
+  expect(before.missingIndicators).toBe(0);
+  expect(before.markers).toBe(0);
+  expect(before.baseline).toBe(false);
+
+  const after = await page.evaluate(async () => {
+    const card = window.__card;
+    const rowBefore = card.shadowRoot.querySelector('[data-bar-key="stack:0"]');
+    const layersBefore = [...rowBefore.querySelectorAll('.bar-paint-layer')];
+    card.hass = { states: {
+      'sensor.app': { state: '40', attributes: {} },
+      'sensor.wired': { state: '70', attributes: {} },
+    } };
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const rowAfter = card.shadowRoot.querySelector('[data-bar-key="stack:0"]');
+    const layersAfter = [...rowAfter.querySelectorAll('.bar-paint-layer')];
+    return {
+      rowSame: rowBefore === rowAfter,
+      layersSame: layersBefore.every((layer, index) => layer === layersAfter[index]),
+      primary: rowAfter.querySelector('.value-right')?.textContent.trim(),
+      firstStyle: layersAfter[0]?.getAttribute('style'),
+      composition: rowAfter.dataset.stackComposition,
+    };
+  });
+  expect(after.rowSame).toBe(true);
+  expect(after.layersSame).toBe(true);
+  expect(after.primary).toContain('110');
+  expect(after.firstStyle).not.toBe(before.styles[0]);
+  expect(after.composition).toBe('complete');
+});
+
+scenario('proportional Available renders at the composition outer end', async ({ page, source }) => {
+  await mountCard(page, source, {
+    stacks: [{
+      name: 'Available first', mode: 'proportional',
+      capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+      components: [
+        { name: 'Available', available: true },
+        { name: 'Load', value: { fixed: 30 } },
+      ],
+    }],
+  }, {});
+  const result = await page.evaluate(() => {
+    const row = window.__card.shadowRoot.querySelector('[data-bar-key="stack:0"]');
+    const style = id => row.querySelector(`[data-layer="${id}"]`)?.getAttribute('style') ?? '';
+    return {
+      load: style('component:1'),
+      available: style('available:0'),
+      layers: [...row.querySelectorAll('.bar-paint-layer')].map(node => node.dataset.layer),
+    };
+  });
+  expect(result.layers).toEqual(['component:1', 'available:0']);
+  expect(result.load).toMatch(/clip-path:inset\(0 70% 0 0%/);
+  expect(result.available).toMatch(/clip-path:inset\(0 0% 0 30%/);
+});
+
+scenario('proportional composition preserves missing indicators, overflow and display states', async ({ page, source }) => {
+  await mountCard(page, source, {
+    entities: [{ entity: 'sensor.row' }],
+    stacks: [
+      {
+        name: 'Partial', mode: 'proportional', display: { quantity: 'capacity' },
+        formatting: { unit: 'GB' },
+        capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+        components: [
+          { name: 'Known', value: { fixed: 30 } },
+          { name: 'Missing', value: { entity: 'sensor.missing' } },
+        ],
+      },
+      {
+        name: 'Invalid', mode: 'proportional', display: { quantity: 'capacity' },
+        formatting: { unit: 'GB' },
+        capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+        components: [
+          { name: 'Positive', value: { fixed: 60 } },
+          { name: 'Negative', value: { fixed: -10 } },
+        ],
+      },
+      {
+        name: 'Empty', mode: 'proportional', display: { quantity: 'capacity' },
+        formatting: { unit: 'GB' },
+        capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+        components: [],
+      },
+      {
+        name: 'Suppressed', mode: 'proportional', display: { quantity: 'capacity' },
+        capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+        components: [
+          { name: 'Energy', value: { entity: 'sensor.energy' } },
+          { name: 'Power', value: { entity: 'sensor.power' } },
+        ],
+      },
+      {
+        name: 'Overflow', mode: 'proportional',
+        formatting: { unit: 'GB' },
+        capacity: { positive: { fixed: 50 }, negative: { fixed: 0 } },
+        components: [{ name: 'Load', value: { fixed: 80 } }],
+      },
+      {
+        name: 'Reverse', mode: 'proportional', scale: { min: 0, max: 100, direction: 'reverse' },
+        formatting: { unit: 'GB' },
+        capacity: { positive: { fixed: 50 }, negative: { fixed: 0 } },
+        components: [{ name: 'Load', value: { fixed: 80 } }],
+      },
+      {
+        name: 'Zero capacity', mode: 'proportional',
+        formatting: { unit: 'GB' },
+        capacity: { positive: { fixed: 0 }, negative: { fixed: 0 } },
+        components: [{ name: 'Load', value: { fixed: 12 } }],
+      },
+      {
+        name: 'Leading missing', mode: 'proportional',
+        formatting: { unit: 'GB' },
+        capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+        components: [
+          { name: 'Missing', value: { entity: 'sensor.missing_lead' } },
+          { name: 'Known', value: { fixed: 30 } },
+        ],
+      },
+      {
+        name: 'No usable composition', mode: 'proportional',
+        formatting: { unit: 'GB' },
+        capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+        components: [{ name: 'Missing', value: { entity: 'sensor.missing' } }],
+      },
+      {
+        name: 'Unknown capacity', mode: 'proportional',
+        formatting: { unit: 'GB' },
+        capacity: { positive: { entity: 'sensor.missing' } },
+        components: [{ name: 'Load', value: { fixed: 35 } }],
+      },
+    ],
+  }, {
+    'sensor.row': state(50),
+    'sensor.missing': state('unavailable'),
+    'sensor.missing_lead': state('unavailable'),
+    'sensor.energy': state(10, { unit_of_measurement: 'kWh' }),
+    'sensor.power': state(5, { unit_of_measurement: 'kW' }),
+  });
+  const result = await page.evaluate(() => {
+    const card = window.__card;
+    const rows = [...card.shadowRoot.querySelectorAll('[data-bar-kind="stack"]')];
+    const row = index => rows[index];
+    const primary = element => {
+      const value = element.querySelector('.value-right');
+      return [value.querySelector('.value-right-number').textContent, value.querySelector('.unit')?.textContent]
+        .filter(Boolean).join(' ');
+    };
+    const indicators = index => [...row(index).querySelectorAll('.bar-paint-layer[data-layer^="missing:"]')]
+      .map(node => node.dataset.layer);
+    return {
+      composition: rows.map(r => r.dataset.stackComposition),
+      indicators: [0, 1, 2, 3, 7, 8].map(indicators),
+      primaries: rows.map(primary),
+      overflow: rows.filter(element => element.dataset.stackOverflow === 'positive').map(element => element.dataset.barKey),
+      noUsableLayers: row(8).querySelectorAll('.bar-paint-layer').length,
+      noUsableWarning: card._diagnostics.warnings.some(warning =>
+        warning.code === 'stacks.component.unavailable'
+        && warning.path === 'stacks[8].components[0].value'),
+      statusPills: card.shadowRoot.querySelectorAll('.stack-status').length,
+      markers: card.shadowRoot.querySelectorAll('[data-bar-kind="stack"] .target-marker, [data-bar-kind="stack"] .generic-marker').length,
+    };
+  });
+  expect(result.composition).toEqual(['partial', 'invalid', 'empty', 'suppressed', 'complete', 'complete', 'complete', 'partial', 'partial', 'complete']);
+  expect(result.indicators).toEqual([['missing:1'], ['missing:1'], [], [], ['missing:0'], []]);
+  expect(result.noUsableLayers).toBe(0);
+  expect(result.noUsableWarning).toBe(true);
+  expect(result.primaries).toEqual([
+    '100 GB', '100 GB', '100 GB', '100', '80 / 50 GB', '80 / 50 GB',
+    '12 / 0 GB', '? / 100 GB', '? / 100 GB', '35 / ? GB',
+  ]);
+  expect(result.overflow).toEqual(['stack:4', 'stack:5', 'stack:6']);
+  expect(result.statusPills).toBe(0);
+  expect(result.markers).toBe(0);
+});
+
+scenario('edge missing-data stripes remain visible inside overflow outlines', async ({ page, source }) => {
+  const cases = [
+    { direction: 'normal', overflow: false }, { direction: 'reverse', overflow: false },
+    { direction: 'normal', overflow: true }, { direction: 'reverse', overflow: true },
+  ];
+  await mountCard(page, source, {
+    layout: { height: 24, label: { position: 'off' } },
+    stacks: cases.map(({ direction, overflow }) => ({
+      mode: 'proportional', scale: { direction },
+      capacity: { positive: { fixed: overflow ? 50 : 200 } },
+      components: [
+        { value: { entity: 'sensor.before' } },
+        { value: { entity: 'sensor.missing' } },
+        { value: { entity: 'sensor.after' } },
+      ],
+    })),
+  }, { 'sensor.before': state(0), 'sensor.missing': state('unavailable'), 'sensor.after': state(100) });
+  const measurements = await page.evaluate(async () => {
+    const card = window.__card;
+    const rows = [...card.shadowRoot.querySelectorAll('[data-bar-kind="stack"]')];
+    const tracks = rows.map(row => row.querySelector('.bar-track'));
+    const findStripe = track => track.querySelector('[data-layer="missing:1"]');
+    const original = tracks.map(findStripe);
+    const readings = [];
+    for (const share of [0, 1, 25, 99, 100]) {
+      const states = card._hass.states;
+      card.hass = { ...card._hass, states: {
+        ...states,
+        'sensor.before': { ...states['sensor.before'], state: String(share) },
+        'sensor.after': { ...states['sensor.after'], state: String(100 - share) },
+      } };
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      for (const width of [44, 240]) {
+        for (const [index, track] of tracks.entries()) {
+          track.style.width = `${width}px`;
+          const stripe = findStripe(track);
+          const rect = stripe.getBoundingClientRect();
+          readings.push({ share, width, index, left: rect.left - track.getBoundingClientRect().left,
+            stripeWidth: rect.width, retained: stripe === original[index], overflow: rows[index].dataset.stackOverflow });
+        }
+      }
+    }
+    return readings;
+  });
+  const failures = [];
+  for (const measurement of measurements) {
+    const { share, width, index, left, stripeWidth, retained, overflow } = measurement;
+    const fixture = cases[index];
+    const inset = fixture.overflow ? 3 : 0;
+    const center = width * (fixture.direction === 'reverse' ? 100 - share : share) / 100;
+    const expected = Math.min(width - inset - 3, Math.max(inset, center - 1.5));
+    if (Math.abs(left - expected) > 0.05 || stripeWidth !== 3 || !retained ||
+        overflow !== (fixture.overflow ? 'positive' : 'unknown')) {
+      failures.push({ ...measurement, direction: fixture.direction, expected });
+    }
+  }
+  expect(failures).toEqual([]);
+});
+
+scenario('proportional Paint falls back when absolute anchors are unsupported', async ({ page, source }) => {
+  await page.goto(harness(source));
+  const result = await page.evaluate(async () => {
+    await customElements.whenDefined('sensor-bar-card-plus');
+    const connection = {
+      connected: true,
+      addEventListener() {},
+      removeEventListener() {},
+      sendMessagePromise: async () => ({
+        sbcp_fragments: { paint_presets: {
+          absolute: { fill_style: 'bands', segments: [{ from: { fixed: 10 }, to: { fixed: 90 }, color: '#ff0000' }] },
+          percentage: { fill_style: 'bands', segments: [{ from: '10%', to: '90%', color: '#00ff00' }] },
+        } },
+      }),
+      subscribeEvents: async () => async () => {},
+    };
+    const config = {
+      stacks: [{
+        name: 'Paint', mode: 'proportional',
+        capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+        components: [
+          { name: 'Absolute', value: { fixed: 30 }, paint: { preset: 'absolute' } },
+          { name: 'Percentage', value: { fixed: 70 }, paint: { preset: 'percentage' } },
+        ],
+      }],
+    };
+    const card = await window.__sbcpRenderCard({ hass: { states: {}, connected: true, connection }, config });
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const row = card.shadowRoot.querySelector('[data-bar-key="stack:0"]');
+    const style = index => row.querySelector(`[data-layer="component:${index}"]`)?.getAttribute('style') ?? '';
+    return {
+      composition: row.dataset.stackComposition,
+      absolute: style(0),
+      percentage: style(1),
+      warnings: card._diagnostics.warnings.map(warning => ({ code: warning.code, message: warning.message, path: warning.path })),
+      messages: [...card.shadowRoot.querySelectorAll('.sbcp-message-explanation')].map(node => node.textContent),
+      layers: row.querySelectorAll('.bar-paint-layer').length,
+    };
+  });
+  expect(result.composition).toBe('complete');
+  expect(result.layers).toBe(2);
+  expect(result.absolute).not.toContain('#ff0000');
+  expect(result.percentage).toMatch(/#00ff00|rgb\(0, 255, 0\)/);
+  expect(result.warnings).toEqual(expect.arrayContaining([
+    expect.objectContaining({
+      code: 'paint_anchors_absolute_proportional',
+      message: 'Only percentage-based Paint anchors are supported in proportional stacks.',
+      path: 'stacks[0].components[0].paint.segments',
+    }),
+  ]));
+  expect(result.messages.some(message => message.includes(
+    'Only percentage-based Paint anchors are supported in proportional stacks.',
+  ))).toBe(true);
+});
+
+scenario('proportional Paint fallback preserves a manual preset opt-out', async ({ page, source }) => {
+  await page.goto(harness(source));
+  const result = await page.evaluate(async () => {
+    await customElements.whenDefined('sensor-bar-card-plus');
+    const connection = {
+      connected: true,
+      addEventListener() {},
+      removeEventListener() {},
+      sendMessagePromise: async () => ({
+        sbcp_fragments: { paint_presets: {
+          absolute: { fill_style: 'bands', segments: [{ from: { fixed: 10 }, to: { fixed: 90 }, color: '#ff0000' }] },
+        } },
+      }),
+      subscribeEvents: async () => async () => {},
+    };
+    const config = {
+      stacks: [{
+        name: 'Paint', mode: 'proportional',
+        paint: { preset: 'absolute', fill_style: 'solid', color: '#123456' },
+        capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+        components: [{ name: 'Manual', value: { fixed: 50 }, paint: { preset: null } }],
+      }],
+    };
+    const card = await window.__sbcpRenderCard({ hass: { states: {}, connected: true, connection }, config });
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const row = card.shadowRoot.querySelector('[data-bar-key="stack:0"]');
+    return {
+      layer: row.querySelector('[data-layer="component:0"]')?.getAttribute('style') ?? '',
+      composition: row.dataset.stackComposition,
+      warnings: card._diagnostics.warnings.map(warning => warning.code),
+    };
+  });
+  expect(result.composition).toBe('complete');
+  expect(result.layer).toMatch(/#123456|rgb\(18, 52, 86\)/);
+  expect(result.warnings).toContain('paint_anchors_absolute_proportional');
+});
+
+scenario('proportional annotations create no work and the missing indicator stays clear of labels', async ({ page, source }) => {
+  await mountCard(page, source, {
+    layout: { height: 24, label: { position: 'left' } },
+    target: { at: 70 },
+    markers: [{ at: { entity: 'sensor.marker' } }],
+    ranges: [{ start: 10, end: 20 }],
+    stacks: [{
+      name: 'Thin', mode: 'proportional', display: { quantity: 'capacity' },
+      capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+      components: [
+        { name: 'Known', value: { fixed: 30 } },
+        { name: 'Unknown', value: { entity: 'sensor.unknown' } },
+      ],
+    }],
+  }, {
+    'sensor.unknown': state('unavailable'),
+    'sensor.marker': state(25),
+  });
+  const result = await page.evaluate(async () => {
+    const card = window.__card;
+    const row = card.shadowRoot.querySelector('[data-bar-key="stack:0"]');
+    const rect = element => element?.getBoundingClientRect();
+    const overlaps = (a, b) => !!a && !!b && !(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom);
+    const indicator = row.querySelector('.bar-paint-layer[data-layer^="missing:"]');
+    const label = row.querySelector('.label-left');
+    const value = row.querySelector('.value-right');
+    const before = {
+      indicatorAtEnd: !!indicator && rect(indicator).right === rect(row.querySelector('.bar-track')).right,
+      statusPills: row.querySelectorAll('.stack-status').length,
+      overlapsLabel: overlaps(rect(indicator), rect(label)),
+      overlapsValue: overlaps(rect(indicator), rect(value)),
+    };
+    const markers = row.querySelectorAll('.target-marker, .generic-marker, [class*="range"]').length;
+    const warningCodes = card._diagnostics.warnings.map(warning => warning.code);
+    const update = card._update;
+    const unknownState = card._hass.states['sensor.unknown'];
+    let updates = 0;
+    card._update = function patched(...args) { updates += 1; return update.apply(this, args); };
+    card.hass = { states: {
+      'sensor.unknown': unknownState,
+      'sensor.marker': { state: '80', attributes: {} },
+    } };
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    card._update = update;
+    return { before, markers, warningCodes, updates };
+  });
+  expect(result.before.indicatorAtEnd).toBe(true);
+  expect(result.before.statusPills).toBe(0);
+  expect(result.before.overlapsLabel).toBe(false);
+  expect(result.before.overlapsValue).toBe(false);
+  expect(result.markers).toBe(0);
+  expect(result.warningCodes).toEqual(expect.arrayContaining([
+    'stacks.proportional.target_not_applicable',
+    'stacks.proportional.markers_not_applicable',
+    'stacks.proportional.ranges_not_applicable',
+  ]));
+  expect(result.updates).toBe(0);
 });
 
 scenario('a stack palette refreshes on reconnect after a detached theme change', async ({ page, source }) => {

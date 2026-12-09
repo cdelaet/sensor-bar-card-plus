@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeCardConfig } from '../../src/config/normalize.js';
 import { resolveStackModel } from '../../src/view-model/stack-quantities.js';
-import { buildActualStackGeometry } from '../../src/view-model/stack-geometry.js';
+import { buildActualStackGeometry, buildProportionalStackGeometry } from '../../src/view-model/stack-geometry.js';
 
 const state = (value, attributes = {}) => ({ state: String(value), attributes });
 const normalizedStack = (raw, card = {}) => normalizeCardConfig({ ...card, stacks: [raw] }).stacks[0];
@@ -13,6 +13,15 @@ const geometry = (raw, states = {}, options = {}) => {
     componentStates: options.componentStates ?? null,
   });
   return { model, geometry: buildActualStackGeometry({ model, pathPrefix: 'stacks[0]' }) };
+};
+const proportionalGeometry = (raw, states = {}, options = {}) => {
+  const model = resolveStackModel({
+    hass: { states },
+    config: normalizedStack(raw, options.card),
+    scale: options.scale ?? null,
+    componentStates: options.componentStates ?? null,
+  });
+  return { model, geometry: buildProportionalStackGeometry({ model, pathPrefix: 'stacks[0]' }) };
 };
 const byId = (result, id) => result.segments.find((segment) => segment.id === id);
 
@@ -213,5 +222,339 @@ describe('S3 actual stack geometry', () => {
     expect(byId(result, 'available:1')).toMatchObject({
       side: 'negative', startPct: 0, endPct: 20, painted: true,
     });
+  });
+});
+
+describe('S4 proportional stack geometry', () => {
+  it('places Available at the outer composition end regardless of declaration order', () => {
+    const { geometry: result } = proportionalGeometry({
+      mode: 'proportional',
+      capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+      components: [
+        { name: 'Available', available: true },
+        { name: 'Load', value: { fixed: 30 } },
+      ],
+    });
+    expect(result.denominator).toBe(100);
+    expect(result.segments.map(({ id, startPct, endPct }) => [id, startPct, endPct])).toEqual([
+      ['component:1', 0, 30],
+      ['available:0', 30, 100],
+    ]);
+  });
+
+  it('builds the composition shares and denominator (E12)', () => {
+    const { model, geometry: result } = proportionalGeometry({
+      mode: 'proportional',
+      capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+      components: [
+        { name: 'App', value: { fixed: 30 } },
+        { name: 'Wired', value: { fixed: 20 } },
+        { name: 'Available', available: true },
+      ],
+    });
+    expect(result.state).toBe('eligible');
+    expect(result.denominator).toBe(100);
+    expect(result.segments.map(({ id, startPct, endPct }) => [id, startPct, endPct])).toEqual([
+      ['component:0', 0, 30], ['component:1', 30, 50], ['available:2', 50, 100],
+    ]);
+    expect(model.quantities).toMatchObject({ value: 50, magnitude: 50, availablePositive: 50 });
+    expect(result.incomplete).toBe(false);
+    expect(result.invalid).toBe(false);
+  });
+
+  it('fills the track with Available while consumption is zero (E13/E14)', () => {
+    const full = proportionalGeometry({
+      mode: 'proportional',
+      capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+      components: [{ name: 'Available', available: true }],
+    });
+    expect(full.geometry.denominator).toBe(100);
+    expect(full.geometry.segments).toHaveLength(1);
+    expect(full.geometry.segments[0]).toMatchObject({
+      id: 'available:0', startPct: 0, endPct: 100,
+    });
+    expect(full.model.quantities.value).toBe(0);
+
+    const empty = proportionalGeometry({
+      mode: 'proportional',
+      capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+      components: [],
+    });
+    expect(empty.geometry.state).toBe('empty');
+    expect(empty.geometry.denominator).toBe(0);
+    expect(empty.geometry.segments).toEqual([]);
+    expect(empty.geometry.incomplete).toBe(false);
+  });
+
+  it('redistributes known shares and marks partial data (E15)', () => {
+    const { model, geometry: result } = proportionalGeometry({
+      mode: 'proportional',
+      capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+      components: [
+        { name: 'Known', value: { fixed: 30 } },
+        { name: 'Unknown', value: { entity: 'sensor.missing' } },
+        { name: 'Available', available: true },
+      ],
+    }, { 'sensor.missing': state('unavailable') });
+    expect(result.denominator).toBe(30);
+    expect(result.incomplete).toBe(true);
+    expect(result.segments).toHaveLength(1);
+    expect(result.segments[0]).toMatchObject({ id: 'component:0', startPct: 0, endPct: 100 });
+    expect(model.quantities.value).toBeNull();
+  });
+
+  it('classifies known negatives as invalid and excludes them from the denominator (E16)', () => {
+    const { model, geometry: result } = proportionalGeometry({
+      mode: 'proportional',
+      capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+      components: [
+        { name: 'Positive', value: { fixed: 60 } },
+        { name: 'Negative', value: { fixed: -10 } },
+      ],
+    });
+    expect(result.invalid).toBe(true);
+    expect(result.incomplete).toBe(false);
+    expect(result.denominator).toBe(60);
+    expect(result.segments).toHaveLength(1);
+    expect(result.segments[0]).toMatchObject({ id: 'component:0', startPct: 0, endPct: 100 });
+    expect(model.quantities.value).toBeNull();
+    expect(model.capacity.positive).toMatchObject({ known: true, value: 100 });
+  });
+
+  it('groups consecutive missing and invalid composition positions', () => {
+    const { geometry: result } = proportionalGeometry({
+      mode: 'proportional',
+      capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+      components: [
+        { name: 'A', value: { fixed: 30 } },
+        { name: 'Missing 1', value: { entity: 'sensor.missing_1' } },
+        { name: 'Missing 2', value: { entity: 'sensor.missing_2' } },
+        { name: 'Negative', value: { fixed: -10 } },
+        { name: 'B', value: { fixed: 20 } },
+      ],
+    }, {
+      'sensor.missing_1': state('unavailable'),
+      'sensor.missing_2': state('unavailable'),
+    });
+    expect(result.denominator).toBe(50);
+    expect(result.missingIndicators).toHaveLength(1);
+    expect(result.missingIndicators[0]).toMatchObject({
+      positionPercent: 60, kind: 'missing',
+      componentIndices: [1, 2, 3],
+    });
+  });
+
+  it('mirrors missing-indicator positions under reverse direction', () => {
+    const { geometry: result } = proportionalGeometry({
+      mode: 'proportional',
+      scale: { min: 0, max: 100, direction: 'reverse' },
+      capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+      components: [
+        { name: 'A', value: { fixed: 30 } },
+        { name: 'Missing', value: { entity: 'sensor.missing' } },
+        { name: 'B', value: { fixed: 20 } },
+      ],
+    }, { 'sensor.missing': state('unavailable') });
+    expect(result.missingIndicators).toEqual([
+      expect.objectContaining({ positionPercent: 40, kind: 'missing' }),
+    ]);
+  });
+
+  it('does not indicate hidden, excluded, zero, or non-applicable components', () => {
+    const hidden = proportionalGeometry({
+      mode: 'proportional',
+      capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+      components: [
+        { name: 'Known', value: { fixed: 30 } },
+        { name: 'Hidden', value: { entity: 'sensor.missing' } },
+      ],
+    }, { 'sensor.missing': state('unavailable') }, {
+      componentStates: { 'component:1': 'hidden' },
+    });
+    expect(hidden.geometry.missingIndicators).toEqual([]);
+    expect(hidden.geometry.incomplete).toBe(true);
+
+    const excluded = proportionalGeometry({
+      mode: 'proportional',
+      capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+      components: [
+        { name: 'Known', value: { fixed: 30 } },
+        { name: 'Excluded', value: { entity: 'sensor.missing' } },
+      ],
+    }, { 'sensor.missing': state('unavailable') }, {
+      componentStates: { 'component:1': 'excluded' },
+    });
+    expect(excluded.geometry.missingIndicators).toEqual([]);
+    expect(excluded.geometry.incomplete).toBe(false);
+
+    const zero = proportionalGeometry({
+      mode: 'proportional',
+      capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+      components: [
+        { name: 'Known', value: { fixed: 30 } },
+        { name: 'Zero', value: { fixed: 0 } },
+      ],
+    });
+    expect(zero.geometry.missingIndicators).toEqual([]);
+
+    const nonApplicable = proportionalGeometry({
+      mode: 'proportional',
+      capacity: { positive: { fixed: 100 }, negative: { entity: 'sensor.missing_capacity' } },
+      components: [
+        { name: 'Known', value: { fixed: 30 } },
+        { name: 'Available-', available: true, side: 'negative' },
+      ],
+    }, { 'sensor.missing_capacity': state('unavailable') });
+    expect(nonApplicable.geometry.missingIndicators).toEqual([]);
+    expect(nonApplicable.geometry.incomplete).toBe(false);
+  });
+
+  it('keeps an empty track and explains no-usable-composition data', () => {
+    const { geometry: result } = proportionalGeometry({
+      mode: 'proportional',
+      capacity: { positive: { entity: 'sensor.missing_capacity' }, negative: { fixed: 0 } },
+      components: [{ name: 'Available', available: true }],
+    }, {});
+    expect(result.denominator).toBe(0);
+    expect(result.missingIndicators).toEqual([]);
+    expect(result.diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        code: 'stacks.composition.no_usable_data',
+        message: 'No composition can be rendered because the available capacity is unavailable.',
+      }),
+    ]));
+  });
+
+  it('keeps hidden segments in the denominator as a gap', () => {
+    const { geometry: result } = proportionalGeometry({
+      mode: 'proportional',
+      capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+      components: [
+        { name: 'Visible', value: { fixed: 30 } },
+        { name: 'Hidden', value: { fixed: 20 } },
+      ],
+    }, {}, { componentStates: { 'component:1': 'hidden' } });
+    expect(result.denominator).toBe(50);
+    expect(result.incomplete).toBe(false);
+    expect(result.segments.map(({ id, startPct, endPct, painted }) => [id, startPct, endPct, painted]))
+      .toEqual([['component:0', 0, 60, true], ['component:1', 60, 100, false]]);
+  });
+
+  it('resolves capacity and component percentages exactly once (E19)', () => {
+    const { model, geometry: result } = proportionalGeometry({
+      mode: 'proportional',
+      capacity: { positive: { percent: 150 }, negative: { fixed: 0 } },
+      components: [{ name: 'Share', value: { percent: 50 } }],
+    });
+    expect(model.capacity.positive.value).toBe(150);
+    expect(model.components[0].signedValue).toBe(75);
+    expect(result.denominator).toBe(75);
+    expect(result.segments[0]).toMatchObject({ startPct: 0, endPct: 100 });
+  });
+
+  it('does not mark geometry partial for an unknown non-applicable negative-side Available (D27)', () => {
+    const { geometry: result } = proportionalGeometry({
+      mode: 'proportional',
+      capacity: { positive: { fixed: 100 }, negative: { entity: 'sensor.negative_capacity' } },
+      components: [
+        { name: 'A', value: { fixed: 30 } },
+        { name: 'Available-', available: true, side: 'negative' },
+      ],
+    }, { 'sensor.negative_capacity': state('unavailable') });
+    expect(result.incomplete).toBe(false);
+    expect(result.denominator).toBe(30);
+  });
+
+  it('excludes Available from the denominator when Excluded and keeps quantities unchanged (E28)', () => {
+    const raw = {
+      mode: 'proportional',
+      capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+      components: [
+        { name: 'A', value: { fixed: 30 } },
+        { name: 'B', value: { fixed: 20 } },
+        { name: 'Available', available: true },
+      ],
+    };
+    const included = proportionalGeometry(raw);
+    const excluded = proportionalGeometry(raw, {}, {
+      componentStates: { 'component:2': 'excluded' },
+    });
+    expect(included.geometry.denominator).toBe(100);
+    expect(excluded.geometry.denominator).toBe(50);
+    expect(excluded.geometry.segments.map(({ startPct, endPct }) => [startPct, endPct]))
+      .toEqual([[0, 60], [60, 100]]);
+    expect(excluded.model.quantities).toMatchObject({
+      value: 50, availablePositive: 50, utilizationPositive: 50,
+    });
+  });
+
+  it('omits negative-side Available from proportional geometry (E27)', () => {
+    const { model, geometry: result } = proportionalGeometry({
+      mode: 'proportional',
+      capacity: { positive: { fixed: 100 }, negative: { fixed: 20 } },
+      components: [
+        { name: 'A', value: { fixed: 30 } },
+        { name: 'B', value: { fixed: 20 } },
+        { name: 'Available-', available: true, side: 'negative' },
+      ],
+    });
+    expect(result.denominator).toBe(50);
+    expect(result.segments.every((segment) => segment.id !== 'available:2')).toBe(true);
+    expect(model.quantities.availableNegative).toBe(20);
+    expect(result.incomplete).toBe(false);
+  });
+
+  it('suppresses incompatible-unit composition and restores it with an explicit unit (E17/E18)', () => {
+    const raw = {
+      mode: 'proportional',
+      capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+      components: [
+        { name: 'Energy', value: { entity: 'sensor.energy' } },
+        { name: 'Power', value: { entity: 'sensor.power' } },
+      ],
+    };
+    const states = {
+      'sensor.energy': state(10, { unit_of_measurement: 'kWh' }),
+      'sensor.power': state(5, { unit_of_measurement: 'kW' }),
+    };
+    const blocked = proportionalGeometry(raw, states);
+    expect(blocked.geometry.state).toBe('suppressed');
+    expect(blocked.geometry.reason).toBe('incompatible_units');
+    expect(blocked.geometry.segments).toEqual([]);
+    expect(blocked.model.components.every((component) => component.known)).toBe(true);
+
+    const fixed = proportionalGeometry({ ...raw, formatting: { unit: 'kWh' } }, states);
+    expect(fixed.geometry.state).toBe('eligible');
+    expect(fixed.geometry.denominator).toBe(15);
+    expect(fixed.geometry.segments).toHaveLength(2);
+  });
+
+  it('mirrors composition shares under reverse direction', () => {
+    const { geometry: result } = proportionalGeometry({
+      mode: 'proportional',
+      scale: { min: 0, max: 100, direction: 'reverse' },
+      capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+      components: [
+        { name: 'A', value: { fixed: 30 } },
+        { name: 'B', value: { fixed: 70 } },
+      ],
+    });
+    expect(result.segments.map(({ startPct, endPct }) => [startPct, endPct]))
+      .toEqual([[70, 100], [0, 70]]);
+  });
+
+  it('suppresses proportional arithmetic and keeps the model overflow state (Q29)', () => {
+    const { geometry: result } = proportionalGeometry({
+      mode: 'proportional',
+      capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+      components: [
+        { name: 'A', value: { fixed: Number.MAX_VALUE } },
+        { name: 'B', value: { fixed: Number.MAX_VALUE } },
+      ],
+    });
+    expect(result.state).toBe('suppressed');
+    expect(result.reason).toBe('numeric_overflow');
+    expect(result.segments).toEqual([]);
+    expect(result.denominator).toBeNull();
   });
 });

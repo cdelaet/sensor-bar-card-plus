@@ -405,7 +405,7 @@ describe('independent input reconciliation', () => {
     } };
     await explicit.updateComplete;
     expect(explicit._row.entityId).toBe('sensor.explicit');
-    expect(explicit._status).toBe('Unavailable');
+    expect(explicit._status).toBe('?');
     explicit.hass = { states: {
       'sensor.parent': sensor(90),
       'sensor.explicit': { state: 'not numeric', attributes: { watts: '51' } },
@@ -501,9 +501,9 @@ describe('textual Feature primary presentation', () => {
 
       element.hass = { states: { 'weather.forecast_home': { state: 'unavailable', attributes: { temperature: 20 } } } };
       await element.updateComplete;
-      expect(element._status).toBe('Unavailable');
+      expect(element._status).toBe('?');
       expect(element._textValue).toBeNull();
-      expect(element._statusEl.textContent).toBe('Unavailable');
+      expect(element._statusEl.textContent).toBe('?');
       expect(element._surface.dataset.state).toBe('unavailable');
     });
   }

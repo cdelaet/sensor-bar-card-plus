@@ -18,6 +18,7 @@ import { getFiniteNumber, looksLikeEntityId, parsePercentLiteral } from './value
 export const STACK_MODES = Object.freeze(['actual', 'proportional']);
 export const STACK_POSITIONS = Object.freeze(['first', 'last']);
 export const STACK_DEFAULT_QUANTITY = 'value';
+export const STACK_VALUE_CAPACITY = 'value_capacity';
 
 // CONTRACT §10.2. The order is the editor presentation order (S5); the model
 // only needs membership.
@@ -35,6 +36,7 @@ export const STACK_QUANTITIES = Object.freeze([
   'utilization.positive',
   'utilization.negative',
 ]);
+export const STACK_DISPLAY_QUANTITIES = Object.freeze([...STACK_QUANTITIES, STACK_VALUE_CAPACITY]);
 
 /**
  * The stack source parser is the shared strict helper under a stack-specific
@@ -58,10 +60,10 @@ export function normalizeStackMode(value) {
 
 export function normalizeStackQuantity(value) {
   if (value === undefined || value === null || value === '') {
-    return { quantity: STACK_DEFAULT_QUANTITY, valid: true };
+    return { quantity: null, valid: true };
   }
   const quantity = typeof value === 'string' ? value.trim() : null;
-  if (STACK_QUANTITIES.includes(quantity)) return { quantity, valid: true };
+  if (STACK_DISPLAY_QUANTITIES.includes(quantity)) return { quantity, valid: true };
   return { quantity: STACK_DEFAULT_QUANTITY, valid: false };
 }
 
@@ -400,6 +402,7 @@ export function normalizeStackShape(rawStack) {
     components_invalid_items: components.invalidItems,
     components_duplicate_available: components.duplicateAvailable,
     display: { quantity: display.quantity, quantity_invalid: !display.valid },
+    bar: isRecord(rawStack.bar) ? { ...rawStack.bar } : (rawStack.bar ?? null),
     sort: isRecord(rawStack.sort) ? { ...rawStack.sort } : (rawStack.sort ?? null),
     // Retain source forms for the marker adapters and later extrema work.
     target: isRecord(rawStack.target) ? { ...rawStack.target } : (rawStack.target ?? null),

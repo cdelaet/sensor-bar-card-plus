@@ -1,6 +1,9 @@
-import { getTargetDirections } from './directional-targets.js';
+import { getTargetDirections, hasTargetSource } from './directional-targets.js';
 import { BAR_PAINT, TARGET_BELOW_PAINT, createPaintInventory } from '../view-model/paint-destinations.js';
-import { getFiniteNumber, looksLikeEntityId, UNSUPPORTED_EXTREMA_ALIASES, BAR_PAINT_DIAGNOSTICS, PAINT_PROPERTY_SOURCES } from './normalize.js';
+import {
+  getFiniteNumber, looksLikeEntityId, UNSUPPORTED_EXTREMA_ALIASES, BAR_PAINT_DIAGNOSTICS,
+  PAINT_PROPERTY_SOURCES, normalizeDirectionalTargets,
+} from './normalize.js';
 
 function createDiagnostic(code, message, path, entity = null) {
   return { code, message, path, entity };
@@ -409,6 +412,42 @@ function validateStackComponent(diagnostics, component, path) {
   }
 }
 
+function hasConfiguredExtremum(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    && Object.keys(value).length > 0;
+}
+
+function validateProportionalApplicability(diagnostics, stack, path, config) {
+  if (stack.mode !== 'proportional') return;
+
+  const targets = normalizeDirectionalTargets(stack, config);
+  const targetConfigured = ['above', 'below'].some((side) => {
+    const target = targets?.[side];
+    return target?.marker?.enabled !== false && hasTargetSource(target?.source);
+  });
+  if (targetConfigured) {
+    addWarning(diagnostics, 'stacks.proportional.target_not_applicable',
+      'Target markers are not applicable to a proportional Stack and were ignored.', `${path}.target`);
+  }
+  if ((stack.generic_markers ?? []).some((marker) => marker?.valid)) {
+    addWarning(diagnostics, 'stacks.proportional.markers_not_applicable',
+      'Generic markers are not applicable to a proportional Stack and were ignored.', `${path}.markers`);
+  }
+  if ((Array.isArray(stack.ranges) && stack.ranges.length)
+    || (stack.ranges_inherited && Array.isArray(config?.ranges) && config.ranges.length)) {
+    addWarning(diagnostics, 'stacks.proportional.ranges_not_applicable',
+      'Ranges are not applicable to a proportional Stack and were ignored.', `${path}.ranges`);
+  }
+  if (hasConfiguredExtremum(stack.peak)) {
+    addWarning(diagnostics, 'stacks.proportional.peak_not_applicable',
+      'Peak is not applicable to a proportional Stack and was ignored.', `${path}.peak`);
+  }
+  if (hasConfiguredExtremum(stack.floor)) {
+    addWarning(diagnostics, 'stacks.proportional.floor_not_applicable',
+      'Floor is not applicable to a proportional Stack and was ignored.', `${path}.floor`);
+  }
+}
+
 function validateStackConfig(diagnostics, stack, path, config) {
   if (stack.mode_missing) {
     addWarning(diagnostics, 'stacks.mode.missing',
@@ -495,6 +534,15 @@ function validateStackConfig(diagnostics, stack, path, config) {
     validateGenericMarkers(diagnostics, stack.generic_markers, stack.generic_markers_invalid,
       `${path}.markers`);
   }
+  const cardDirectionAuthored = config?.bar?.direction_authored === true;
+  const stackDirectionAuthored = stack.bar !== null
+    && typeof stack.bar === 'object'
+    && Object.prototype.hasOwnProperty.call(stack.bar, 'direction');
+  if (cardDirectionAuthored || stackDirectionAuthored) {
+    addWarning(diagnostics, 'stacks.bar_direction_not_applicable',
+      'Bar direction is not applicable to a Stack and was ignored.', `${path}.bar.direction`);
+  }
+  validateProportionalApplicability(diagnostics, stack, path, config);
 }
 
 function validateOrderUniqueness(diagnostics, entries) {

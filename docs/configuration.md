@@ -1738,9 +1738,9 @@ The standalone card handles four related display concerns:
 - decimal precision
 - unit override
 - tight time units like `43s` or `4h`
-- textual states such as `unknown`, `unavailable`, and custom text pass-through
+- `?` with the effective unit for `unknown` and `unavailable` readings, plus custom text pass-through
 
-For a Card Feature, `formatting` applies to marker labels and the accessible value description; the parent Tile controls its own primary-value display. Independent Reference label entities retain their own unit.
+For a Card Feature, `formatting` applies to marker labels, the unknown-reading placeholder and the accessible value description; the parent Tile controls its own primary-value display. Independent Reference label entities retain their own unit.
 
 ### Decimal Precision
 
@@ -1818,7 +1818,7 @@ entities:
 
 ### Text States
 
-In the standalone card, non-numeric states, including `unknown`, `unavailable` and custom text, are displayed as text without a leftover numeric unit. A Card Feature instead shows a status and hides its visualization when its primary entity is missing, unknown, unavailable or nonnumeric. Independent Reference label entities can still supply textual content while the primary entity is numeric.
+The standalone card and Card Feature display `?` for `unknown` and `unavailable` readings, with the configured or entity unit when known (for example, `? kW`). Custom text states display without a unit. The Card Feature hides its bar for missing, unknown, unavailable or nonnumeric readings. Independent Reference label entities can still supply textual content while the primary entity is numeric.
 
 ```yaml
 type: custom:sensor-bar-card-plus
@@ -1861,7 +1861,7 @@ entities:
 
 The Card Feature does not accept these row-action options: the parent Home Assistant Tile owns its interactions.
 
-If the row's entity cannot be found, the card shows an error in that row; other rows continue to render. An existing entity whose state is `unknown` or `unavailable` is displayed as text, as described under [Formatting](#formatting).
+If the row's entity cannot be found, the card shows an error in that row; other rows continue to render. An existing entity whose state is `unknown` or `unavailable` displays the [formatting placeholder](#text-states).
 
 ## Universal Messages
 

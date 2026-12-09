@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  compilePaint, compilePaintLayer, getGradientInterpolationStops, getSegmentsForRendering, sampleCompiledPaint,
+  compilePaint, compilePaintLayer, getGradientInterpolationStops, getSegmentsForRendering,
+  hasAbsolutePaintAnchors, sampleCompiledPaint,
 } from '../../src/view-model/paint-compiler.js';
 import * as barModel from '../../src/view-model/bar-render-model.js';
 
@@ -213,5 +214,19 @@ describe('paint compilation without a containing bar or host', () => {
       expect(compilePaint({ ...paint, color_mode }, { samplePercent: 25 }))
         .toEqual(compilePaint(paintDefinition(fill_style), { samplePercent: 25 }));
     }
+  });
+
+  it('classifies proportional Segment anchors and leaves gradient stops separate', () => {
+    expect(hasAbsolutePaintAnchors({
+      segments: [{ from: { percent: 10 }, to: { percent: 90 }, color: '#123456' }],
+    })).toBe(false);
+    expect(hasAbsolutePaintAnchors({
+      segments: [{ from: { fixed: 10 }, to: { percent: 90 }, color: '#123456' }],
+    })).toBe(true);
+    expect(hasAbsolutePaintAnchors({
+      gradient_stops: [{ pos: 0, color: '#123456' }, { pos: 100, color: '#abcdef' }],
+      segments: [{ from: { percent: 10 }, to: { percent: 90 }, color: '#123456' }],
+    })).toBe(false);
+    expect(hasAbsolutePaintAnchors({ segment_space: 'scale', segments: [] })).toBe(true);
   });
 });

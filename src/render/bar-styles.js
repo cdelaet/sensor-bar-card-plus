@@ -1,10 +1,12 @@
 // Separate chunks let the standalone card preserve its existing CSS rule order.
 // Adapters supply --sbcp-row-height in their own DOM; layout and labels stay outside.
 const markerTransition = '0.6s cubic-bezier(0.4,0,0.2,1)';
+const overflowingStackTrack = '.row:is([data-stack-overflow="positive"], [data-stack-overflow="negative"], [data-stack-overflow="both"]) .bar-track';
 
 export const barTrackStyles = `
         .bar-track {
           --sbcp-track-background: var(--secondary-background-color, #e8e8e8);
+          --sbcp-stack-outline-inset: 0px;
           position: relative;
           width: 100%;
           height: var(--sbcp-row-height);
@@ -32,9 +34,22 @@ export const barTrackStyles = `
         .bar-fill-reveal.no-anim .bar-paint-layer {
           transition: none;
         }
-        .row[data-stack-overflow="positive"] .bar-track::after,
-        .row[data-stack-overflow="negative"] .bar-track::after,
-        .row[data-stack-overflow="both"] .bar-track::after {
+        .bar-paint-layer:is([data-layer^="clip-cue:"], [data-layer^="missing:"]) {
+          --sbcp-stripe-width: 3px;
+          left: clamp(
+            var(--sbcp-stack-outline-inset),
+            calc(var(--sbcp-stripe-position) - var(--sbcp-stripe-width) / 2),
+            calc(100% - var(--sbcp-stack-outline-inset) - var(--sbcp-stripe-width))
+          );
+          right: auto;
+          width: var(--sbcp-stripe-width);
+          opacity: 0.78;
+          background: repeating-linear-gradient(180deg,var(--card-background-color, #ffffff) 0 4px,var(--primary-text-color, #111111) 4px 8px);
+        }
+        ${overflowingStackTrack} {
+          --sbcp-stack-outline-inset: 3px;
+        }
+        ${overflowingStackTrack}::after {
           content: '';
           position: absolute;
           inset: 0;
@@ -46,7 +61,7 @@ export const barTrackStyles = `
              outlines without changing this Stack cue. */
           box-shadow:
             inset 0 0 0 2px var(--sbcp-overflow-color, var(--warning-color, #e0a000)),
-            inset 0 0 0 3px var(--sbcp-outline-keyline-color, var(--sbcp-track-background, var(--secondary-background-color, #e8e8e8)));
+            inset 0 0 0 var(--sbcp-stack-outline-inset) var(--sbcp-outline-keyline-color, var(--sbcp-track-background, var(--secondary-background-color, #e8e8e8)));
         }
         .bar-paint-layer[data-layer="above-target"],
         .bar-paint-layer[data-layer="below-target"] {

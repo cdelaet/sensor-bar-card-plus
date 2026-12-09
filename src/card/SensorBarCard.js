@@ -673,7 +673,7 @@ export class SensorBarCard extends HTMLElement {
       ...base,
       warnings: [...(base.warnings ?? []), ...authoringDiagnostics, ...diagnostics.map(diagnostic => ({
         ...diagnostic,
-        message: `${diagnostic.code}: ${diagnostic.reference ?? 'paint'}`,
+        message: diagnostic.message ?? `${diagnostic.code}: ${diagnostic.reference ?? 'paint'}`,
       }))],
     };
   }
@@ -2795,15 +2795,16 @@ ${barMarkerStyles}
     }
     const modes = new Set();
     // Ordinary-only cards keep their released per-row icon layout. The shared
-    // rail is only needed when an actual Stack row must align with entity rows.
-    const hasActualStack = (config?.stacks ?? []).some(stack => stack?.mode === 'actual');
-    if (!hasActualStack) {
+    // rail is needed when any renderable Stack row must align with entity rows.
+    const stackModes = new Set(['actual', 'proportional']);
+    const hasStack = (config?.stacks ?? []).some(stack => stackModes.has(stack?.mode));
+    if (!hasStack) {
       this._iconGutterCache = { config, hass, modes };
       return modes;
     }
     const stackPosition = config?.layout?.label?.position ?? 'left';
     if ((config?.stacks ?? []).some(stack =>
-      stack?.mode === 'actual' && stack.icon && stack.icon !== false)) {
+      stackModes.has(stack?.mode) && stack.icon && stack.icon !== false)) {
       modes.add(stackPosition);
     }
     for (const entity of config?.entities ?? []) {
@@ -4000,13 +4001,11 @@ ${barMarkerStyles}
   }
 
   _stackPrimaryMarkup(view) {
-    const presentation = view.primary;
-    const utilization = presentation.unit === '%';
-    const numeric = Number.isFinite(presentation.value);
+    const { number, unit, value, text } = view.primary;
+    const tightUtilization = view.model.displayQuantity.startsWith('utilization') && Number.isFinite(value);
     return {
-      presentation,
-      display: utilization || !numeric ? presentation.text : presentation.number,
-      unit: utilization || !numeric ? '' : presentation.unit,
+      display: tightUtilization ? text : number,
+      unit: tightUtilization ? '' : unit,
     };
   }
 
@@ -4077,7 +4076,7 @@ ${barMarkerStyles}
     const clipped = stackClippedState(view.geometry.clipped);
 
     return `
-      <div class="row" data-row-index="${index}" data-bar="true" data-bar-key="${bar.key}" data-bar-kind="stack" data-bar-generation="${this._barGeneration}" data-stack-index="${bar.config.stack_index ?? 0}" data-stack-mode="actual" data-stack-overflow="${overflow}" data-stack-clipped="${clipped}" data-base-height="${h}" data-height-explicit="${view.attributes.heightExplicit ? 'true' : 'false'}" data-bar-animated="${view.attributes.barAnimated ? 'true' : 'false'}" data-marker-label-lane-above="${markerLabelLaneOccupancy.above ? 'true' : 'false'}" data-marker-label-lane-below="${markerLabelLaneOccupancy.below ? 'true' : 'false'}">
+      <div class="row" data-row-index="${index}" data-bar="true" data-bar-key="${bar.key}" data-bar-kind="stack" data-bar-generation="${this._barGeneration}" data-stack-index="${bar.config.stack_index ?? 0}" data-stack-mode="${view.model.mode}" data-stack-composition="${view.compositionState ?? 'none'}" data-stack-overflow="${overflow}" data-stack-clipped="${clipped}" data-base-height="${h}" data-height-explicit="${view.attributes.heightExplicit ? 'true' : 'false'}" data-bar-animated="${view.attributes.barAnimated ? 'true' : 'false'}" data-marker-label-lane-above="${markerLabelLaneOccupancy.above ? 'true' : 'false'}" data-marker-label-lane-below="${markerLabelLaneOccupancy.below ? 'true' : 'false'}">
         <div class="row-stack" style="--sbcp-row-height:${h}px;">
           ${aboveLabel}
           ${heroHeader}
@@ -4112,6 +4111,8 @@ ${barMarkerStyles}
     this._setDatasetIfChanged(row, 'baseHeight', view.attributes.baseHeight);
     this._setDatasetIfChanged(row, 'heightExplicit', view.attributes.heightExplicit ? 'true' : 'false');
     this._setDatasetIfChanged(row, 'barAnimated', view.attributes.barAnimated ? 'true' : 'false');
+    this._setDatasetIfChanged(row, 'stackMode', view.model.mode);
+    this._setDatasetIfChanged(row, 'stackComposition', view.compositionState ?? 'none');
     this._setDatasetIfChanged(row, 'stackOverflow', stackOverflowState(view.geometry.overflow ?? view.model.overflow));
     this._setDatasetIfChanged(row, 'stackClipped', stackClippedState(view.geometry.clipped));
 

@@ -1,13 +1,14 @@
-// Actual-mode stack geometry.
+// Stack composition geometry.
 //
-// Consumes the accepted resolved quantity model and never re-resolves sources,
-// percentages, capacities, completeness or overflow. Accumulates in semantic
-// value space from zero, intersects each interval with the visible Scale before
-// projection, and projects once. Domain error handling follows CONTRACT §5.1
-// and Q29: a non-finite Scale span, endpoint offset, fraction or projected
-// value suppresses composition geometry for the update.
+// Actual mode accumulates in semantic value space from zero, intersects each
+// interval with the visible Scale before projection, and projects once.
+// Proportional mode builds shares on the 0-100 composition track.
 //
-// Proportional geometry belongs to S4 and is deliberately not implemented.
+// Both modes consume the accepted resolved quantity model and never re-resolve
+// sources, percentages, capacities, completeness or overflow. Domain error
+// handling follows CONTRACT §5.1-§5.2 and Q29: a non-finite span, endpoint,
+// denominator, share or projected value suppresses composition geometry for
+// the update.
 
 import { projectScalePercent } from './scale-projection.js';
 
@@ -249,4 +250,303 @@ export function buildActualStackGeometry({ model, pathPrefix = 'stacks[0]' } = {
     overflow: model.overflow,
     diagnostics,
   };
+}
+
+function proportionalIncomplete(components) {
+  return components.some((component) => {
+    if (!component.included) return false;
+    if (component.available) {
+      return component.geometryApplicable === true && component.known !== true;
+    }
+    // An unknown proportional reading can only add valid positive load. A
+    // known negative side cannot become an applicable segment, so it does not
+    // make proportional geometry incomplete by itself (D24).
+    return component.known !== true && component.side !== 'negative';
+  });
+}
+
+function proportionalInvalid(components) {
+  return components.some((component) => !component.available
+    && component.included === true
+    && component.known === true
+    && component.modeValid === false
+    && Number.isFinite(component.signedValue)
+    && component.signedValue < 0);
+}
+
+function proportionalCandidate(component) {
+  if (!component.included || !component.known) return null;
+  if (component.available) {
+    if (!component.geometryApplicable || !(component.availableMagnitude > 0)) return null;
+    return { component, kind: 'available', magnitude: component.availableMagnitude };
+  }
+  if (component.modeValid !== true || component.side !== 'positive') return null;
+  if (!(component.signedValue > 0)) return null;
+  return { component, kind: 'component', magnitude: component.signedValue };
+}
+
+function proportionalMissingIndicators({ components, segments, direction }) {
+  const byIndex = new Map(segments.map(segment => [segment.componentIndex, segment]));
+  const indicators = [];
+  let cursor = 0;
+  let run = null;
+  const flush = () => {
+    if (!run) return;
+    const positionPercent = projectScalePercent(run.scalePercent, direction);
+    if (isFiniteNumber(positionPercent)) {
+      indicators.push({
+        id: `missing:${run.componentIndices[0]}`,
+        kind: run.kind,
+        componentIndices: [...run.componentIndices],
+        scalePercent: run.scalePercent,
+        positionPercent,
+      });
+    }
+    run = null;
+  };
+  const append = (component, kind) => {
+    if (!run) {
+      run = { scalePercent: cursor, kind, componentIndices: [component.index] };
+    } else {
+      run.componentIndices.push(component.index);
+      if (kind === 'missing') run.kind = 'missing';
+    }
+  };
+
+  for (const component of components) {
+    const segment = byIndex.get(component.index);
+    if (segment) {
+      cursor = segment.shareEnd;
+      flush();
+      continue;
+    }
+    if (!component.included || component.visible !== true) {
+      flush();
+      continue;
+    }
+    if (component.available) {
+      if (!component.geometryApplicable) {
+        flush();
+        continue;
+      }
+      if (component.known !== true) {
+        append(component, 'missing');
+        continue;
+      }
+      flush();
+      continue;
+    }
+    if (component.known === true) {
+      if (component.modeValid === false
+        && Number.isFinite(component.signedValue) && component.signedValue < 0) {
+        append(component, 'invalid');
+        continue;
+      }
+      flush();
+      continue;
+    }
+    // A known negative side cannot become a valid proportional segment. It is
+    // non-applicable, not missing.
+    if (component.side === 'negative') {
+      flush();
+      continue;
+    }
+    append(component, 'missing');
+  }
+  flush();
+
+  const merged = [];
+  for (const indicator of indicators) {
+    const previous = merged.at(-1);
+    if (previous && Math.abs(previous.scalePercent - indicator.scalePercent) < 1e-6) {
+      previous.componentIndices.push(...indicator.componentIndices);
+      if (indicator.kind === 'missing') previous.kind = 'missing';
+    } else {
+      merged.push(indicator);
+    }
+  }
+  return merged;
+}
+
+/**
+ * Build proportional composition geometry for one resolved proportional stack.
+ *
+ * A segment is `{ id, kind, componentIndex, mode: 'proportional', side, share,
+ * startPct, endPct, samplePercent, painted, hidden, value, magnitude,
+ * shareStart, shareEnd }`. Hidden segments reserve a gap in the denominator;
+ * unknown segments are omitted and mark the composition incomplete; known
+ * negative components are invalid proportional contributions and are omitted.
+ */
+export function buildProportionalStackGeometry({ model, pathPrefix = 'stacks[0]' } = {}) {
+  const diagnostics = [];
+  const empty = (state, reason = null, extra = {}) => ({
+    state: state === 'suppressed' ? 'suppressed' : 'empty',
+    reason,
+    segments: [],
+    denominator: 0,
+    incomplete: proportionalIncomplete(model?.components ?? []),
+    invalid: proportionalInvalid(model?.components ?? []),
+    missingIndicators: [],
+    clipped: { positive: false, negative: false },
+    clipEdges: [],
+    ...extra,
+  });
+  if (!model || model.mode !== 'proportional') {
+    return empty('empty', 'not_proportional');
+  }
+  if (model.geometry?.state === 'suppressed') {
+    return empty('suppressed', model.geometry.reason, {
+      denominator: null,
+      overflow: model.overflow,
+      diagnostics,
+    });
+  }
+
+  const components = model.components ?? [];
+  const incomplete = proportionalIncomplete(components);
+  const invalid = proportionalInvalid(components);
+  const orderedComponents = [...components].sort((a, b) =>
+    (a.available ? 1 : 0) - (b.available ? 1 : 0) || componentOrder(a, b));
+  const candidates = orderedComponents
+    .map(proportionalCandidate)
+    .filter(Boolean);
+
+  let denominator = 0;
+  for (const candidate of candidates) {
+    denominator += candidate.magnitude;
+    if (!isFiniteNumber(denominator)) {
+      return {
+        ...suppression('numeric_overflow', diagnostics,
+          'Composition denominator is not finite; proportional geometry is suppressed for this update.', pathPrefix),
+        denominator: null,
+        incomplete,
+        invalid,
+        missingIndicators: [],
+        clipEdges: [],
+        overflow: model.overflow,
+      };
+    }
+  }
+
+  if (denominator === 0) {
+    if (incomplete) {
+      const missingAvailable = components.some((component) => component.available
+        && component.included && component.geometryApplicable && component.known !== true);
+      const sourced = (model.diagnostics ?? []).some((diagnostic) =>
+        String(diagnostic.code ?? '').startsWith('stacks.component.'));
+      if (missingAvailable || !sourced) {
+        diagnostics.push({
+          code: 'stacks.composition.no_usable_data',
+          path: `${pathPrefix}.components`,
+          message: missingAvailable
+            ? 'No composition can be rendered because the available capacity is unavailable.'
+            : 'No composition can be rendered because the applicable component data is unavailable.',
+        });
+      }
+    }
+    return empty('empty', 'zero_denominator', {
+      overflow: model.overflow,
+      diagnostics,
+    });
+  }
+
+  const segments = [];
+  let cursor = 0;
+  for (let index = 0; index < candidates.length; index += 1) {
+    const candidate = candidates[index];
+    const share = candidate.magnitude / denominator;
+    if (!isFiniteNumber(share)) {
+      return {
+        ...suppression('numeric_overflow', diagnostics,
+          'Composition share is not finite; proportional geometry is suppressed for this update.', pathPrefix),
+        denominator: null,
+        incomplete,
+        invalid,
+        missingIndicators: [],
+        clipEdges: [],
+        overflow: model.overflow,
+      };
+    }
+    const next = index === candidates.length - 1 ? 100 : cursor + share * 100;
+    if (!isFiniteNumber(next)) {
+      return {
+        ...suppression('numeric_overflow', diagnostics,
+          'Composition share projection is not finite; proportional geometry is suppressed for this update.', pathPrefix),
+        denominator: null,
+        incomplete,
+        invalid,
+        missingIndicators: [],
+        clipEdges: [],
+        overflow: model.overflow,
+      };
+    }
+    const projectedStart = projectScalePercent(cursor, model.scale.direction);
+    const projectedEnd = projectScalePercent(next, model.scale.direction);
+    if (!isFiniteNumber(projectedStart) || !isFiniteNumber(projectedEnd)) {
+      return {
+        ...suppression('numeric_overflow', diagnostics,
+          'Composition projection is not finite; proportional geometry is suppressed for this update.', pathPrefix),
+        denominator: null,
+        incomplete,
+        invalid,
+        missingIndicators: [],
+        clipEdges: [],
+        overflow: model.overflow,
+      };
+    }
+    const component = candidate.component;
+    segments.push({
+      id: component.available ? `available:${component.index}` : `component:${component.index}`,
+      kind: candidate.kind,
+      componentIndex: component.index,
+      mode: 'proportional',
+      side: 'positive',
+      share,
+      startPct: Math.min(projectedStart, projectedEnd),
+      endPct: Math.max(projectedStart, projectedEnd),
+      samplePercent: (cursor + next) / 2,
+      painted: component.visible === true,
+      hidden: component.visible !== true,
+      clipped: false,
+      value: component.signedValue,
+      magnitude: candidate.magnitude,
+      shareStart: cursor,
+      shareEnd: next,
+    });
+    cursor = next;
+  }
+
+  const overflowSides = ['positive', 'negative'].filter((side) => model.overflow?.[side] === true);
+  if (overflowSides.length) {
+    diagnostics.push({
+      code: 'stacks.capacity.overflow',
+      path: `${pathPrefix}.capacity`,
+      sides: overflowSides,
+      message: `The ${overflowSides.join(' and ')} side exceeds its capacity; the values are not truncated.`,
+    });
+  }
+
+  return {
+    state: 'eligible',
+    reason: null,
+    segments,
+    denominator,
+    incomplete,
+    invalid,
+    missingIndicators: proportionalMissingIndicators({
+      components: orderedComponents, segments, direction: model.scale.direction,
+    }),
+    clipped: { positive: false, negative: false },
+    clipEdges: [],
+    overflow: model.overflow,
+    diagnostics,
+  };
+}
+
+/** Dispatch composition geometry by the resolved Stack mode. */
+export function buildStackGeometry({ model, pathPrefix = 'stacks[0]' } = {}) {
+  if (model?.mode === 'proportional') {
+    return buildProportionalStackGeometry({ model, pathPrefix });
+  }
+  return buildActualStackGeometry({ model, pathPrefix });
 }

@@ -276,6 +276,35 @@ describe('Card update gating', () => {
     expect(configReads).toBe(0);
   });
 
+  it('does not compile marker sources for proportional stacks', () => {
+    const { config, compiled } = compile({
+      target: { at: { entity: 'sensor.card_target' } },
+      markers: [{ at: { entity: 'sensor.card_marker' } }],
+      stacks: [{
+        mode: 'proportional',
+        target: { at: { entity: 'sensor.stack_target' } },
+        markers: [{ at: { entity: 'sensor.stack_marker' } }],
+        capacity: { positive: { entity: 'sensor.capacity' }, negative: { fixed: 0 } },
+        components: [{ value: { entity: 'sensor.component' } }],
+      }],
+    });
+    expect([...compiled.stateIds.keys()].sort()).toEqual(['sensor.capacity', 'sensor.component']);
+    const capacityState = state(100);
+    const componentState = state(10);
+    const before = { states: {
+      'sensor.capacity': capacityState, 'sensor.component': componentState, 'sensor.stack_marker': state(1),
+    } };
+    const after = { states: {
+      'sensor.capacity': capacityState, 'sensor.component': componentState, 'sensor.stack_marker': state(2),
+    } };
+    expect(dirtyBarKeys(compiled, before, after).size).toBe(0);
+    const changedComponent = { states: {
+      'sensor.capacity': capacityState, 'sensor.component': state(11), 'sensor.stack_marker': state(2),
+    } };
+    expect([...dirtyBarKeys(compiled, before, changedComponent)]).toEqual(['stack:0']);
+    expect(config.stacks[0].mode).toBe('proportional');
+  });
+
   it('rebuilds Recorder consumers only when the window-helper selection changes', () => {
     const card = createCard();
     card.setConfig({

@@ -55,10 +55,9 @@ function stackDescriptors(normalizedConfig, rawConfig) {
       config: stack,
       raw: rawStacks?.[declarationIndex] ?? stack,
       requiresState: false,
-      // Actual composition rendering arrives in S3; proportional composition
-      // remains non-renderable until S4 so an empty track is never mistaken for
-      // a proportional result.
-      renderable: stack.mode === 'actual',
+      // Both explicit composition modes are renderable. A missing or invalid
+      // mode has no quantity model and remains non-renderable.
+      renderable: stack.mode === 'actual' || stack.mode === 'proportional',
     };
   });
 }

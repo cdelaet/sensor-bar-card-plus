@@ -883,6 +883,7 @@ export function normalizeBarConfig(entityConfig, cardConfig, options = {}) {
     direction: ['normal', 'reverse'].includes(entityBar?.direction)
       ? entityBar.direction
       : ['normal', 'reverse'].includes(cardBar?.direction) ? cardBar.direction : 'normal',
+    direction_authored: entityBar?.direction !== undefined,
     ...(entityBar?.direction !== undefined
       && !['normal', 'reverse'].includes(entityBar.direction)
       ? { direction_invalid: true }

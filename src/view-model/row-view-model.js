@@ -129,18 +129,15 @@ export function buildRowViewModel(options) {
   const rawUnit = entityState?.attributes?.unit_of_measurement ?? '';
   const configuredUnit = entityConfig?.formatting?.unit;
   const targetUnit = configuredUnit ?? rawUnit ?? '';
-  const displayUnit = numericValue !== null
-    ? targetUnit
-    : '';
   const { min: safeMin, max: safeMax } = getResolvedScale(hass, entityConfig?.scale, previousScale);
   const scaleDirection = entityConfig?.scale?.direction ?? 'normal';
   const percent = numericValue !== null ? toScalePct(numericValue, safeMin, safeMax) : 0;
   const positionPercent = numericValue !== null ? projectScalePercent(percent, scaleDirection) : null;
   const decimal = entityConfig?.formatting?.decimal ?? null;
   const numberLocale = hass?.locale ?? null;
-  const primaryPresentation = numericValue === null
+  const primaryPresentation = numericValue === null && unavailableText === null
     ? createTextPresentation(rawState)
-    : createNumericPresentation(numericValue, displayUnit, decimal, numberLocale);
+    : createNumericPresentation(numericValue, targetUnit, decimal, numberLocale);
 
   const targets = resolveDirectionalTargets(entityConfig, hass, safeMin, safeMax);
   const targetMarkers = targets.markerSides.map(side => {

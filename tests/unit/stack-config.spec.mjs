@@ -200,8 +200,9 @@ describe('stack components, Available and display', () => {
     ]));
   });
 
-  it('parses all twelve display quantities and falls back to value', () => {
-    for (const quantity of STACK_QUANTITIES) {
+  it('parses all display choices and distinguishes omitted from invalid', () => {
+    expect(stackCard({ mode: 'actual' }).stacks[0].display).toEqual({ quantity: null, quantity_invalid: false });
+    for (const quantity of [...STACK_QUANTITIES, 'value_capacity']) {
       const config = stackCard({ mode: 'actual', display: { quantity } });
       expect(config.stacks[0].display).toEqual({ quantity, quantity_invalid: false });
       expect(codes(config)).not.toContain('stacks.display.invalid_quantity');
@@ -396,7 +397,7 @@ describe('stack bar descriptors and display order', () => {
       normalizeCardConfig({ stacks: [{ mode: 'proportional' }] }),
       {},
     );
-    expect(proportional[0].renderable).toBe(false);
+    expect(proportional[0].renderable).toBe(true);
   });
 
   it('orders entities before stacks by default and honours explicit order gaps', () => {
@@ -484,5 +485,107 @@ describe('configuration outcome matrix (DESIGN §3.2)', () => {
     expect(entries.stacks[0].stack_index).toBe(1);
     expect(codes(entries)).toContain('stacks.invalid_item');
     expect(buildBarDescriptors(entries, {}).map((bar) => bar.key)).toEqual(['stack:1']);
+  });
+});
+
+describe('S4 proportional annotation applicability', () => {
+  it('warns once per inapplicable Stack setting and creates no marker work', () => {
+    const config = normalizeCardConfig({
+      target: { at: 50 },
+      markers: [{ at: 25 }],
+      ranges: [{ start: 10, end: 20 }],
+      stacks: [{
+        mode: 'proportional',
+        target: { at: 60 },
+        markers: [{ at: 40 }],
+        ranges: [{ start: 30, end: 40 }],
+        peak: { entity: 'sensor.peak' },
+        floor: { entity: 'sensor.floor' },
+        components: [{ name: 'A', value: { fixed: 10 } }],
+      }],
+    });
+    const applicable = warnings(config).filter(w => w.path?.startsWith('stacks[0]'));
+    expect(applicable.map(w => w.code)).toEqual(expect.arrayContaining([
+      'stacks.proportional.target_not_applicable',
+      'stacks.proportional.markers_not_applicable',
+      'stacks.proportional.ranges_not_applicable',
+      'stacks.proportional.peak_not_applicable',
+      'stacks.proportional.floor_not_applicable',
+    ]));
+    expect(applicable.filter(w => w.code === 'stacks.proportional.target_not_applicable')).toHaveLength(1);
+    expect(applicable.filter(w => w.code === 'stacks.proportional.markers_not_applicable')).toHaveLength(1);
+    expect(applicable.filter(w => w.code === 'stacks.proportional.ranges_not_applicable')).toHaveLength(1);
+  });
+
+  it('diagnoses inherited annotations and bar direction without affecting actual stacks', () => {
+    const inherited = normalizeCardConfig({
+      target: { at: 50 },
+      markers: [{ at: 25 }],
+      ranges: [{ start: 10, end: 20 }],
+      bar: { direction: 'reverse' },
+      stacks: [{ mode: 'proportional', components: [{ name: 'A', value: { fixed: 10 } }] }],
+    });
+    expect(codes(inherited)).toEqual(expect.arrayContaining([
+      'stacks.proportional.target_not_applicable',
+      'stacks.proportional.markers_not_applicable',
+      'stacks.proportional.ranges_not_applicable',
+      'stacks.bar_direction_not_applicable',
+    ]));
+
+    const actual = normalizeCardConfig({
+      target: { at: 50 },
+      markers: [{ at: 25 }],
+      ranges: [{ start: 10, end: 20 }],
+      stacks: [{ mode: 'actual', components: [{ name: 'A', value: { fixed: 10 } }] }],
+    });
+    expect(codes(actual)).not.toContain('stacks.proportional.target_not_applicable');
+    expect(codes(actual)).not.toContain('stacks.proportional.markers_not_applicable');
+    expect(codes(actual)).not.toContain('stacks.proportional.ranges_not_applicable');
+
+    const cleared = normalizeCardConfig({
+      markers: [{ at: 25 }],
+      ranges: [{ start: 10, end: 20 }],
+      stacks: [{
+        mode: 'proportional', markers: [], ranges: [],
+        components: [{ name: 'A', value: { fixed: 10 } }],
+      }],
+    });
+    expect(codes(cleared)).not.toContain('stacks.proportional.markers_not_applicable');
+    expect(codes(cleared)).not.toContain('stacks.proportional.ranges_not_applicable');
+  });
+
+  it('diagnoses explicitly authored card and Stack bar direction only', () => {
+    const cardNormal = normalizeCardConfig({
+      bar: { direction: 'normal' },
+      stacks: [{ mode: 'proportional', components: [{ name: 'A', value: { fixed: 10 } }] }],
+    });
+    expect(codes(cardNormal)).toContain('stacks.bar_direction_not_applicable');
+
+    const cardReverse = normalizeCardConfig({
+      bar: { direction: 'reverse' },
+      stacks: [{ mode: 'actual', components: [{ name: 'A', value: { fixed: 10 } }] }],
+    });
+    expect(codes(cardReverse)).toContain('stacks.bar_direction_not_applicable');
+
+    const stackNormal = normalizeCardConfig({
+      stacks: [{
+        mode: 'proportional', bar: { direction: 'normal' },
+        components: [{ name: 'A', value: { fixed: 10 } }],
+      }],
+    });
+    expect(codes(stackNormal)).toContain('stacks.bar_direction_not_applicable');
+
+    const stackReverse = normalizeCardConfig({
+      stacks: [{
+        mode: 'actual', bar: { direction: 'reverse' },
+        components: [{ name: 'A', value: { fixed: 10 } }],
+      }],
+    });
+    expect(codes(stackReverse)).toContain('stacks.bar_direction_not_applicable');
+
+    const unauthored = normalizeCardConfig({
+      stacks: [{ mode: 'proportional', components: [{ name: 'A', value: { fixed: 10 } }] }],
+    });
+    expect(codes(unauthored)).not.toContain('stacks.bar_direction_not_applicable');
   });
 });

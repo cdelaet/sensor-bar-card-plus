@@ -32,7 +32,7 @@ describe('S3 actual stack render model', () => {
       ],
     });
     expect(view.name).toBe('Memory');
-    expect(view.primary.text).toBe('50');
+    expect(view.primary.text).toBe('50 / 100');
     expect(view.barModel.fill.paintLayers.map((layer) => layer.id))
       .toEqual(['component:0', 'component:1']);
     expect(layerById(view, 'component:0').paintStyle).toContain('oklch(');
@@ -494,7 +494,7 @@ describe('S3 actual stack render model', () => {
       components: [{ name: 'App', value: { fixed: 10 } }],
     });
     expect(offScale.barModel.fill.paintLayers.map((layer) => layer.id)).toEqual(['clip-cue:left']);
-    expect(layerById(offScale, 'clip-cue:left').paintStyle).toContain('left:0px');
+    expect(layerById(offScale, 'clip-cue:left').paintStyle).toBe('--sbcp-stripe-position:0%;');
 
     const scaleOnly = build({
       mode: 'actual',
@@ -502,7 +502,7 @@ describe('S3 actual stack render model', () => {
       capacity: { positive: { fixed: 200 }, negative: { fixed: 0 } },
       components: [{ name: 'App', value: { fixed: 120 } }],
     });
-    expect(layerById(scaleOnly, 'clip-cue:right').paintStyle).toContain('right:0px');
+    expect(layerById(scaleOnly, 'clip-cue:right').paintStyle).toBe('--sbcp-stripe-position:100%;');
     expect(scaleOnly.model.overflow.positive).toBe(false);
 
     const reverseScaleOnly = build({
@@ -511,7 +511,7 @@ describe('S3 actual stack render model', () => {
       capacity: { positive: { fixed: 200 }, negative: { fixed: 0 } },
       components: [{ name: 'App', value: { fixed: 120 } }],
     });
-    expect(layerById(reverseScaleOnly, 'clip-cue:left').paintStyle).toContain('left:0px');
+    expect(layerById(reverseScaleOnly, 'clip-cue:left').paintStyle).toBe('--sbcp-stripe-position:0%;');
     expect(reverseScaleOnly.model.overflow.positive).toBe(false);
 
     const clipped = build({
@@ -522,7 +522,7 @@ describe('S3 actual stack render model', () => {
     });
     expect(layerById(clipped, 'component:0').revealStyle).toMatch(/inset\(0 0% 0 0%/);
     expect(clipped.barModel.fill.paintLayers.some((layer) => layer.id === 'clip-cue:right')).toBe(true);
-    expect(layerById(clipped, 'clip-cue:right').paintStyle).toContain('right:3px');
+    expect(layerById(clipped, 'clip-cue:right').paintStyle).toBe('--sbcp-stripe-position:100%;');
     expect(clipped.geometry.clipped.positive).toBe(true);
     expect(clipped.model.overflow.positive).toBe(true);
 
@@ -532,8 +532,8 @@ describe('S3 actual stack render model', () => {
       capacity: { positive: { fixed: 110 }, negative: { fixed: 0 } },
       components: [{ name: 'App', value: { fixed: 120 } }],
     });
-    expect(layerById(bothEdges, 'clip-cue:left').paintStyle).toContain('left:3px');
-    expect(layerById(bothEdges, 'clip-cue:right').paintStyle).toContain('right:3px');
+    expect(layerById(bothEdges, 'clip-cue:left').paintStyle).toBe('--sbcp-stripe-position:0%;');
+    expect(layerById(bothEdges, 'clip-cue:right').paintStyle).toBe('--sbcp-stripe-position:100%;');
 
     const bothEdgesReverse = build({
       mode: 'actual',
@@ -541,8 +541,8 @@ describe('S3 actual stack render model', () => {
       capacity: { positive: { fixed: 110 }, negative: { fixed: 0 } },
       components: [{ name: 'App', value: { fixed: 120 } }],
     });
-    expect(layerById(bothEdgesReverse, 'clip-cue:left').paintStyle).toContain('left:3px');
-    expect(layerById(bothEdgesReverse, 'clip-cue:right').paintStyle).toContain('right:3px');
+    expect(layerById(bothEdgesReverse, 'clip-cue:left').paintStyle).toBe('--sbcp-stripe-position:0%;');
+    expect(layerById(bothEdgesReverse, 'clip-cue:right').paintStyle).toBe('--sbcp-stripe-position:100%;');
   });
 
   it('builds applicable Target and generic markers with effective units', () => {
@@ -593,7 +593,7 @@ describe('S3 actual stack render model', () => {
       display: { quantity: 'magnitude' },
       components: [{ name: 'Missing', value: { entity: 'sensor.missing' } }],
     });
-    expect(unavailable.primary.text).toBe('unavailable');
+    expect(unavailable.primary.text).toBe('?');
 
     const overflow = build({
       mode: 'actual',
@@ -604,8 +604,247 @@ describe('S3 actual stack render model', () => {
     expect(overflow.primary.text).toBe('overflow');
   });
 
-  it('returns no render model for proportional or invalid stacks', () => {
-    expect(build({ mode: 'proportional', components: [] })).toBeNull();
+  it('returns a render model for proportional stacks and none for invalid modes', () => {
+    const view = build({ mode: 'proportional', components: [] });
+    expect(view).not.toBeNull();
+    expect(view.compositionState).toBe('empty');
+    expect(view.missingIndicators).toEqual([]);
     expect(build({ mode: 'relative', components: [] })).toBeNull();
+  });
+});
+
+describe('S4 proportional stack render model', () => {
+  const proportional = (overrides = {}, context = {}) => build({
+    mode: 'proportional',
+    capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+    ...overrides,
+  }, context);
+
+  it('renders composition shares on the 0-100 paint axis without actual-only layers', () => {
+    const view = proportional({
+      components: [
+        { name: 'A', value: { fixed: 30 }, paint: { color: '#ff0000' } },
+        { name: 'B', value: { fixed: 70 } },
+      ],
+    });
+    expect(view.geometry.state).toBe('eligible');
+    expect(view.compositionState).toBe('complete');
+    expect(view.missingIndicators).toEqual([]);
+    expect(layerById(view, 'component:0').revealStyle).toMatch(/inset\(0 70% 0 0%/);
+    expect(layerById(view, 'component:1').revealStyle).toMatch(/inset\(0 0% 0 30%/);
+    expect(view.markers).toEqual([]);
+    expect(view.barModel.markers).toEqual([]);
+    expect(view.barModel.baseline.configured).toBe(false);
+    expect(view.barModel.fill.paintLayers.some(layer => layer.id.startsWith('clip-cue:'))).toBe(false);
+  });
+
+  it('marks missing and invalid composition positions without a status pill', () => {
+    const trailing = proportional({
+      display: { quantity: 'capacity' },
+      components: [
+        { name: 'Known', value: { fixed: 30 } },
+        { name: 'Unknown', value: { entity: 'sensor.missing' } },
+      ],
+    }, { states: { 'sensor.missing': state('unavailable') } });
+    expect(trailing.primary.text).toContain('100');
+    expect(trailing.compositionState).toBe('partial');
+    expect(trailing.missingIndicators).toEqual([
+      expect.objectContaining({ positionPercent: 100, kind: 'missing' }),
+    ]);
+
+    const middle = proportional({
+      components: [
+        { name: 'A', value: { fixed: 30 } },
+        { name: 'Unknown', value: { entity: 'sensor.missing' } },
+        { name: 'B', value: { fixed: 20 } },
+      ],
+    }, { states: { 'sensor.missing': state('unavailable') } });
+    expect(middle.missingIndicators).toEqual([
+      expect.objectContaining({ positionPercent: 60, kind: 'missing' }),
+    ]);
+
+    const leading = proportional({
+      components: [
+        { name: 'Unknown', value: { entity: 'sensor.missing' } },
+        { name: 'Known', value: { fixed: 30 } },
+      ],
+    }, { states: { 'sensor.missing': state('unavailable') } });
+    expect(leading.missingIndicators).toEqual([
+      expect.objectContaining({ positionPercent: 0, kind: 'missing' }),
+    ]);
+
+    const invalid = proportional({
+      display: { quantity: 'capacity' },
+      components: [
+        { name: 'Positive', value: { fixed: 60 } },
+        { name: 'Negative', value: { fixed: -10 } },
+      ],
+    });
+    expect(invalid.primary.text).toContain('100');
+    expect(invalid.compositionState).toBe('invalid');
+    expect(invalid.missingIndicators).toEqual([
+      expect.objectContaining({ positionPercent: 100, kind: 'invalid' }),
+    ]);
+
+    const empty = proportional({ components: [] });
+    expect(empty.compositionState).toBe('empty');
+    expect(empty.missingIndicators).toEqual([]);
+
+    const invalidAndPartial = proportional({
+      components: [
+        { name: 'Negative', value: { fixed: -10 } },
+        { name: 'Unknown', value: { entity: 'sensor.missing' } },
+      ],
+    }, { states: { 'sensor.missing': state('unavailable') } });
+    expect(invalidAndPartial.compositionState).toBe('invalid');
+    expect(invalidAndPartial.missingIndicators).toEqual([]);
+    expect(invalidAndPartial.diagnostics.map(entry => entry.code))
+      .toContain('stacks.component.unavailable');
+  });
+
+  it('reports suppression without composition layers', () => {
+    const view = proportional({
+      components: [
+        { name: 'Energy', value: { entity: 'sensor.energy' } },
+        { name: 'Power', value: { entity: 'sensor.power' } },
+      ],
+    }, {
+      states: {
+        'sensor.energy': state(10, { unit_of_measurement: 'kWh' }),
+        'sensor.power': state(5, { unit_of_measurement: 'kW' }),
+      },
+    });
+    expect(view.compositionState).toBe('suppressed');
+    expect(view.missingIndicators).toEqual([]);
+    expect(view.geometry.state).toBe('suppressed');
+    expect(view.barModel.fill.paintLayers).toEqual([]);
+  });
+
+  it('formats the authoritative value and applicable capacity independently of the composition', () => {
+    const view = proportional({
+      formatting: { unit: 'GB' },
+      capacity: { positive: { fixed: 50 }, negative: { fixed: 30 } },
+      components: [{ name: 'Load', value: { fixed: 80 } }],
+    });
+    expect(view.primary.text).toBe('80 / 50 GB');
+    expect(view.geometry.segments[0].endPct).toBe(100);
+    expect(view.model.overflow.positive).toBe(true);
+  });
+
+  it('supplies physical missing-data stripe anchors in both directions regardless of overflow', () => {
+    const normal = proportional({
+      capacity: { positive: { fixed: 50 }, negative: { fixed: 0 } },
+      components: [
+        { name: 'Load', value: { fixed: 80 } },
+        { name: 'Missing', value: { entity: 'sensor.missing' } },
+      ],
+    }, { states: { 'sensor.missing': state('unavailable') } });
+    expect(layerById(normal, 'missing:1').paintStyle).toBe('--sbcp-stripe-position:100%;');
+
+    const reverse = proportional({
+      scale: { min: 0, max: 100, direction: 'reverse' },
+      capacity: { positive: { fixed: 50 }, negative: { fixed: 0 } },
+      components: [
+        { name: 'Load', value: { fixed: 80 } },
+        { name: 'Missing', value: { entity: 'sensor.missing' } },
+      ],
+    }, { states: { 'sensor.missing': state('unavailable') } });
+    expect(layerById(reverse, 'missing:1').paintStyle).toBe('--sbcp-stripe-position:0%;');
+
+    const control = proportional({
+      capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+      components: [
+        { name: 'Load', value: { fixed: 30 } },
+        { name: 'Missing', value: { entity: 'sensor.missing' } },
+      ],
+    }, { states: { 'sensor.missing': state('unavailable') } });
+    expect(layerById(control, 'missing:1').paintStyle).toBe('--sbcp-stripe-position:100%;');
+  });
+
+  it('falls back a proportional Paint with an absolute anchor and preserves geometry', () => {
+    const registry = {
+      status: 'ready',
+      presets: {
+        absolute: {
+          fill_style: 'bands',
+          segments: [{ from: { fixed: 10 }, to: { fixed: 90 }, color: '#ff0000' }],
+        },
+        percentage: {
+          fill_style: 'bands',
+          segments: [{ from: '10%', to: '90%', color: '#00ff00' }],
+        },
+      },
+    };
+    const absoluteConfig = normalizeCardConfig({ stacks: [{
+      mode: 'proportional',
+      capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+      components: [{ name: 'A', value: { fixed: 50 }, paint: { preset: 'absolute' } }],
+    }] });
+    const absolutePrepared = preparePaintState(createPaintInventory(absoluteConfig), registry);
+    expect(absolutePrepared.diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        code: 'paint_anchors_absolute_proportional',
+        path: 'stacks[0].components[0].paint.segments',
+        message: 'Only percentage-based Paint anchors are supported in proportional stacks.',
+      }),
+    ]));
+    const absoluteView = buildStackRenderModel({
+      hass: { states: {} },
+      stackConfig: absoluteConfig.stacks[0],
+      cardConfig: absoluteConfig,
+      paintState: absolutePrepared,
+    });
+    expect(absoluteView.geometry.state).toBe('eligible');
+    expect(absoluteView.geometry.segments).toHaveLength(1);
+    expect(layerById(absoluteView, 'component:0').paintStyle).not.toContain('#ff0000');
+
+    const percentageConfig = normalizeCardConfig({ stacks: [{
+      mode: 'proportional',
+      capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+      components: [{ name: 'A', value: { fixed: 50 }, paint: { preset: 'percentage' } }],
+    }] });
+    const percentagePrepared = preparePaintState(createPaintInventory(percentageConfig), registry);
+    expect(percentagePrepared.diagnostics.some(entry =>
+      entry.code === 'paint_anchors_absolute_proportional')).toBe(false);
+    const percentageView = buildStackRenderModel({
+      hass: { states: {} },
+      stackConfig: percentageConfig.stacks[0],
+      cardConfig: percentageConfig,
+      paintState: percentagePrepared,
+    });
+    expect(layerById(percentageView, 'component:0').paintStyle).toContain('#00ff00');
+  });
+
+  it('keeps a compatible manual Paint for a preset opt-out after whole-Paint fallback', () => {
+    const registry = {
+      status: 'ready',
+      presets: {
+        absolute: {
+          fill_style: 'bands',
+          segments: [{ from: { fixed: 10 }, to: { fixed: 90 }, color: '#ff0000' }],
+        },
+      },
+    };
+    const config = normalizeCardConfig({ stacks: [{
+      mode: 'proportional',
+      paint: { preset: 'absolute', fill_style: 'solid', color: '#123456' },
+      capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+      components: [{ name: 'A', value: { fixed: 50 }, paint: { preset: null } }],
+    }] });
+    const prepared = preparePaintState(createPaintInventory(config), registry);
+    expect(prepared.diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        code: 'paint_anchors_absolute_proportional',
+        path: 'stacks[0].paint.segments',
+      }),
+    ]));
+    const view = buildStackRenderModel({
+      hass: { states: {} },
+      stackConfig: config.stacks[0],
+      cardConfig: config,
+      paintState: prepared,
+    });
+    expect(view.geometry.state).toBe('eligible');
+    expect(layerById(view, 'component:0').paintStyle).toMatch(/#123456|rgb\(18, 52, 86\)/);
   });
 });
