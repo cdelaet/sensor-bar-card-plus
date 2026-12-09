@@ -207,10 +207,7 @@ export class PaletteRowSession {
     const list = Array.isArray(rows) ? rows : [];
     const snapshot = serializeConfig(list);
     const changed = this.snapshot !== null && snapshot !== this.snapshot;
-    if (changed && !(this.isPinned && preserveDrafts?.())) {
-      this.generation = ++paletteGeneration;
-      this.clearAllDrafts();
-    }
+    if (changed && !(this.isPinned && preserveDrafts?.())) this.invalidate();
     if (!this.isPinned) this.currentRows = cloneDeep(list);
     this.snapshot = snapshot;
     return !!changed;
@@ -239,6 +236,11 @@ export class PaletteRowSession {
   clearAllDrafts() {
     this.drafts.clear();
     this.pinnedRows = null;
+  }
+
+  invalidate() {
+    this.generation = ++paletteGeneration;
+    this.clearAllDrafts();
   }
 }
 

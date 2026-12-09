@@ -29,6 +29,7 @@ import { dynamicScaleStateSignature, syncDynamicPaintSwatches } from '../editor/
 import {
   createPaintSectionPair, paintSectionSelector, scopePaintSectionUi, readPaintPalette, readDirectionalPaintPalettes,
   renderPaintPalette, directionalPaintChildren, syncDirectionalPaintRows, clearPaintSectionState, handlePaintSectionEvent,
+  invalidatePresetPaletteDrafts,
 } from '../editor/shared/paint-sections.js';
 
 import { NeedleSection } from '../editor/sections/needle.js';
@@ -376,6 +377,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
             : options?.extremumEdit || ['peak', 'floor'].includes(options?.markerEdit?.key) ? patchFeatureExtremumField(config, options.extremumEdit ?? options.markerEdit) : mutation(config), options),
       source: (_scope, key) => key?.type === 'reference-marker' ? getFeatureReferenceMarkerSource(key.marker) : key === 'baseline' ? getFeatureBaselineSource(this._config) : key === 'target' ? getFeatureTargetSource(this._config) : getFeatureScaleSource(this._config, key),
       setSource: (_scope, key, part, value) => this._mutate(config => key?.type === 'reference-marker' ? patchFeatureReferenceMarkerSource(config, key.index, part, value) : key?.type === 'reference-marker-label' ? patchFeatureReferenceMarkerLabelSource(config, key.index, part, value) : key === 'baseline' ? patchFeatureBaselineSource(config, part, value) : key === 'target' ? patchFeatureTargetSource(config, part, value) : patchFeatureScaleSource(config, key, part, value), key === 'target' ? { syncTargetControls: true } : {}),
+      invalidatePresetPaletteDrafts: (scope, destination) => invalidatePresetPaletteDrafts(this._paintSections[destination.id], scope),
     };
     Object.defineProperty(context, 'clearPaintPaletteState', {
       configurable: true,

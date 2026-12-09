@@ -78,6 +78,15 @@ export function clearPaintSectionState(sections, scope, property) {
   if (!property || property === 'gradient_stops') sections?.gradientStops.clearScopeState(scope);
 }
 
+export function invalidatePresetPaletteDrafts(sections, scope) {
+  if (!sections) return;
+  for (const [section, property] of [[sections.segments, 'segments'], [sections.gradientStops, 'gradient_stops']]) {
+    if (section.ownsPaintProperty(scope, property)) continue;
+    const session = section._getPaletteSession(scope);
+    if (session.isPinned) session.invalidate();
+  }
+}
+
 export function handlePaintPaletteEvent(sections, event, mode = event.type) {
   return sections?.segments.handle(event, mode) || sections?.gradientStops.handle(event, mode) || false;
 }

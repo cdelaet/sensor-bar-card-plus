@@ -267,9 +267,6 @@ for (const destination of [BAR_PAINT, ...BASELINE_PAINTS, TARGET_ABOVE_PAINT, TA
       expect(f.events).toHaveLength(0);
       selectDestinationPreset(f.context, f.scope, destination, '');
       expect(f.paint()).toEqual({ preset: null, color: '#abcdef' });
-      expect(f.cleared).toEqual([[f.scope, destination]]);
-      selectDestinationPreset(f.context, f.scope, destination, '');
-      expect(f.cleared).toHaveLength(1);
       selectDestinationPreset(f.context, f.scope, destination, 'cool', { confirm: () => true });
       expect(f.paint()).toEqual({ preset: 'cool' });
       expect(f.mutations.at(-1)).toMatchObject({ preserveRawConfig: true });
@@ -425,7 +422,6 @@ for (const destination of [BAR_PAINT, ...BASELINE_PAINTS, TARGET_ABOVE_PAINT, TA
       const f = fixture(host, destination, { preset: 'cool', color: '#aabbcc', opacity: 65 }, { preset: 'warm' });
       selectDestinationPreset(f.context, f.scope, destination, INHERITED_PAINT_PRESET_VALUE);
       expect(f.paint()).toEqual({ color: '#aabbcc', opacity: 65 });
-      expect(f.cleared).toEqual([[f.scope, destination]]);
       expect(f.state()).toMatchObject({ presetInherited: true, presetReference: 'warm',
         paint: { fill_style: 'gradient', color: '#aabbcc', opacity: 65 } });
 

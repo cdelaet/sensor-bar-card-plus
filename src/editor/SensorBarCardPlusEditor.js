@@ -53,7 +53,7 @@ import { createDestinationBindings, getDestinationEditorState, handlePaintAction
 import {
   createPaintSectionPair, paintSectionSelector, scopePaintSectionUi, readPaintPalette, readDirectionalPaintPalettes,
   renderPaintPalette, directionalPaintChildren, syncPaintSectionRows, syncDirectionalPaintRows, clearPaintSectionState,
-  handlePaintPaletteEvent, handlePaintSectionEvent,
+  handlePaintPaletteEvent, handlePaintSectionEvent, invalidatePresetPaletteDrafts,
 } from './shared/paint-sections.js';
 
 function paletteComparableConfig(config) {
@@ -2791,6 +2791,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
         ? editor._getStackPaintEditorState(scope)
         : getDestinationEditorState(context, scope, destination),
       resolveControlScope: (target) => editor._resolveControlScope(target),
+      invalidatePresetPaletteDrafts: (scope, destination) => invalidatePresetPaletteDrafts(this._paintSections[destination.id], scope),
       get hass() { return editor._hass; },
       get paintPresetRegistry() { return editor._paintPresetRegistry; },
     };

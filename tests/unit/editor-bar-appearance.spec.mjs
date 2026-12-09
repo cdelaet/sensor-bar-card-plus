@@ -227,9 +227,11 @@ for (const source of ['src', 'dist']) describe(`Bar Appearance characterization 
     const context = editor._createSectionContext();
     let cleared = false;
     context.clearPaintPaletteState = () => { cleared = true; };
+    editor._segmentsSection._setSegmentBoundaryText(root, 0, 'from', '16%');
 
     expect(handleBarAppearanceField(context, { field: 'bar-paint-preset', value: '' })).toBe(true);
     expect(cleared).toBe(false);
+    expect(editor._segmentsSection._getSegmentBoundaryText(root, 0, 'from')).toBe('16%');
     expect(editor._draftConfig.bar.paint).toEqual({ preset: null, fill_style: 'bands', segments: [{ from: '15%', to: '100%', color: '#123456' }] });
     expect(events).toHaveLength(1);
   });
