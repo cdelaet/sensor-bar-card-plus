@@ -149,6 +149,27 @@ export function getOccupiedAvailableSides(components, excludeIndex = -1) {
   return occupied;
 }
 
+export function resolveAvailableConversionSide(stack, components, componentIndex, preferredSide = null) {
+  const list = Array.isArray(components) ? components : [];
+  const comp = list[componentIndex];
+  const proportional = stack?.mode === 'proportional';
+  const occupied = getOccupiedAvailableSides(list, componentIndex);
+  const authoredSide = comp?.side === 'positive' || comp?.side === 'negative' ? comp.side : null;
+  if (authoredSide) {
+    if (occupied.has(authoredSide)) return null;
+    if (proportional && authoredSide === 'negative') return null;
+    return authoredSide;
+  }
+  if (preferredSide === 'positive' || preferredSide === 'negative') {
+    if (occupied.has(preferredSide)) return null;
+    if (proportional && preferredSide === 'negative') return null;
+    return preferredSide;
+  }
+  if (!occupied.has('positive')) return 'positive';
+  if (!proportional && !occupied.has('negative')) return 'negative';
+  return null;
+}
+
 export function collectStackDiagnostics(allIssues, stackIndex) {
   const prefix = `stacks[${stackIndex}]`;
   const stack = [];
@@ -202,7 +223,7 @@ export function collectInapplicableCardNotes(cardConfig, stack) {
   return notes;
 }
 
-function renderDiagnosticNotes(issues, extraClass = '') {
+export function renderDiagnosticNotes(issues, extraClass = '') {
   if (!issues?.length) return '';
   return issues.map(issue => (
     `<div class="section-note stack-diagnostic ${extraClass}" data-severity="${escapeAttribute(issue.severity ?? 'warning')}">${escapeAttribute(issue.message)}</div>`
@@ -259,7 +280,7 @@ export function renderCapacitySideEditor({
         </select>
       </div>
       ${sourceControl}
-      ${renderDiagnosticNotes(issues)}
+      <div class="stack-capacity-side-diagnostics" data-capacity-side="${side}">${renderDiagnosticNotes(issues)}</div>
     </div>`;
 }
 
@@ -340,7 +361,7 @@ export function renderStackComponentRow({
       ${valueControl}`;
   }
 
-  const availableDisabled = !isAvailable && occupied.has('positive') && (proportional || occupied.has('negative'));
+  const availableDisabled = !isAvailable && resolveAvailableConversionSide(stack, stack?.components, componentIndex) === null;
   return `
     <div class="stack-component-shell" data-item-key="${componentKey}" data-component-key="${componentKey}" data-component-index="${componentIndex}" data-stack-key="${stackKey}">
       <div class="stack-component-header">
@@ -369,7 +390,7 @@ export function renderStackComponentRow({
           </div>
         </div>
         ${sourceBody}
-        ${renderDiagnosticNotes(issues)}
+        <div class="stack-component-diagnostics">${renderDiagnosticNotes(issues)}</div>
         ${paintMarkup ? `<div class="stack-component-paint">${paintMarkup}</div>` : ''}
       </div>
     </div>`;
@@ -403,7 +424,7 @@ export function renderStackBody({
 
   return `
     <div class="stack-editor-body">
-      ${renderDiagnosticNotes(diagnostics.stack)}
+      <div class="stack-root-diagnostics">${renderDiagnosticNotes(diagnostics.stack)}</div>
       ${inapplicableNotes.map(note => `<div class="section-note stack-applicability-note">${escapeAttribute(note)}</div>`).join('')}
 
       <div class="entity-fields stack-core-fields">
@@ -443,7 +464,7 @@ export function renderStackBody({
         <div class="stack-subsection-head">
           <h4>Capacity</h4>
         </div>
-        ${renderDiagnosticNotes(diagnostics.capacity.root)}
+        <div class="stack-capacity-root-diagnostics">${renderDiagnosticNotes(diagnostics.capacity.root)}</div>
         <div class="stack-capacity-grid">
           ${renderCapacitySideEditor({
             stackKey,
@@ -577,12 +598,11 @@ export function mutateStackComponentField(stack, componentIndex, { kind, value, 
   if (kind === 'stack-component-available') {
     const enable = !!value;
     if (enable) {
+      const targetSide = resolveAvailableConversionSide(stack, list, componentIndex, availableSide);
+      if (!targetSide) return null;
       comp.available = true;
+      comp.side = targetSide;
       delete comp.value;
-      const occupied = getOccupiedAvailableSides(list, componentIndex);
-      if (comp.side !== 'positive' && comp.side !== 'negative') {
-        comp.side = availableSide ?? (occupied.has('positive') ? 'negative' : 'positive');
-      }
     } else {
       delete comp.available;
       delete comp.side;
@@ -592,6 +612,8 @@ export function mutateStackComponentField(stack, componentIndex, { kind, value, 
   }
   if (kind === 'stack-component-side') {
     if (value === 'positive' || value === 'negative') {
+      const occupied = getOccupiedAvailableSides(list, componentIndex);
+      if (comp.available === true && occupied.has(value)) return null;
       comp.side = value;
       return setPathValue(cloneDeep(stack), ['components'], list);
     }

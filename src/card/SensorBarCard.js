@@ -2802,10 +2802,11 @@ ${barMarkerStyles}
       this._iconGutterCache = { config, hass, modes };
       return modes;
     }
-    const stackPosition = config?.layout?.label?.position ?? 'left';
-    if ((config?.stacks ?? []).some(stack =>
-      stackModes.has(stack?.mode) && stack.icon && stack.icon !== false)) {
-      modes.add(stackPosition);
+    for (const stack of config?.stacks ?? []) {
+      if (!stackModes.has(stack?.mode)) continue;
+      if (stack.icon && stack.icon !== false) {
+        modes.add(stack.layout?.label?.position ?? stack.label_position ?? 'above');
+      }
     }
     for (const entity of config?.entities ?? []) {
       if (entity.icon === false) continue;

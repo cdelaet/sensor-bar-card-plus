@@ -64,7 +64,7 @@ export function renderPaintEditor({ id, bindings, paint = bindings.read() ?? {},
   const inheritedOption = presetEntity
     ? `<option value="${INHERITED_PAINT_PRESET_VALUE}"${presetInherited ? ' selected' : ''}>Inherited${inheritedReferenceName ? ` (${escapeAttribute(inheritedReferenceName)})` : ''}</option>` : '';
   const options = [inheritedOption, `<option value=""${!presetInherited && presetReference == null ? ' selected' : ''}>None</option>`,
-    ...presetOptions.map(option => `<option value="${escapeAttribute(option.value)}"${selection === option.value ? ' selected' : ''}>${escapeAttribute(option.label)}</option>`),
+    ...presetOptions.map(option => `<option value="${escapeAttribute(option.value)}"${selection === option.value ? ' selected' : ''}${option.disabled ? ' disabled' : ''}>${escapeAttribute(option.label)}</option>`),
     ...(presetReference != null && !presetInherited && !presetOptions.some(option => option.value === referenceName)
       ? [`<option value="${escapeAttribute(referenceName)}" selected>${escapeAttribute(`${referenceName || '(empty name)'} (${diagnostics.some(item => item.code === 'paint_preset_conflict' && item.reference === referenceName) ? 'conflict' : 'unavailable'})`)}</option>`] : [])].join('');
   const feedback = diagnostics.find(item => item.code?.startsWith('paint_preset') || item.code === 'paint_registry_unavailable');
@@ -172,7 +172,7 @@ export function syncPaintEditor(root, id, state, { numericDrafts, cssColorDrafts
     const inheritedOption = state.presetEntity
       ? `<option value="${INHERITED_PAINT_PRESET_VALUE}">Inherited${inheritedReferenceName ? ` (${escapeAttribute(inheritedReferenceName)})` : ''}</option>` : '';
     const conflict = state.diagnostics?.find(item => item.code === 'paint_preset_conflict' && item.reference === activeReference);
-    const optionHtml = `${inheritedOption}<option value="">None</option>${(state.presetOptions ?? []).map(option => `<option value="${escapeAttribute(option.value)}">${escapeAttribute(option.label)}</option>`).join('')}${activeReference && !state.presetInherited && !(state.presetOptions ?? []).some(option => option.value === activeReference)
+    const optionHtml = `${inheritedOption}<option value="">None</option>${(state.presetOptions ?? []).map(option => `<option value="${escapeAttribute(option.value)}"${option.disabled ? ' disabled' : ''}>${escapeAttribute(option.label)}</option>`).join('')}${activeReference && !state.presetInherited && !(state.presetOptions ?? []).some(option => option.value === activeReference)
       ? `<option value="${escapeAttribute(activeReference)}">${escapeAttribute(`${activeReference} (${conflict ? 'conflict' : 'unavailable'})`)}</option>` : ''}`;
     if (presetControl.dataset.options !== optionHtml) {
       presetControl.innerHTML = optionHtml;
@@ -180,7 +180,13 @@ export function syncPaintEditor(root, id, state, { numericDrafts, cssColorDrafts
     }
     presetControl.closest?.('.paint-preset-row')?.removeAttribute('hidden');
     const selectedPreset = state.presetInherited ? INHERITED_PAINT_PRESET_VALUE : activeReference;
-    if (root.activeElement !== presetControl || presetControl.value !== selectedPreset) presetControl.value = selectedPreset;
+    if (root.activeElement !== presetControl || presetControl.value !== selectedPreset) {
+      presetControl.value = selectedPreset;
+      if (presetControl.value !== selectedPreset) {
+        const match = Array.from(presetControl.options).find(opt => opt.value === selectedPreset);
+        if (match) match.selected = true;
+      }
+    }
   }
   const picker = editor.querySelector?.('input[type="color"][data-paint-property="color"]');
   if (picker) syncColorInput(editor, picker.id, paint.color, '#4a9eff', { cssColorDrafts, replaced });
