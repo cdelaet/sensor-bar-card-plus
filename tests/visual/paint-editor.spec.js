@@ -457,7 +457,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
     });
   }
 
-  test(`${host} cancels a focused segment draft when effective preset rows change (${source})`, async ({ page }) => {
+  test(`${host} preserves a focused segment draft when effective preset rows change (${source})`, async ({ page }) => {
     const config = { bar: { paint: { preset: 'night' } } };
     if (host === 'Feature') config.type = 'custom:sensor-bar-card-plus-feature';
     const editor = await mountWithPaintPresets(page, host, source, {
@@ -465,26 +465,32 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
     }, config);
     await editor.locator('#card-paint-editor summary').click();
     await ensureDisclosureOpen(editor.locator('#card-group-segments'));
-    const start = editor.locator('input[data-kind="segment-from"]').first();
+    const starts = editor.locator('input[data-kind="segment-from"]');
+    const start = starts.first();
     await start.focus();
     await start.evaluate(node => { node.value = '37%'; node.setSelectionRange(2, 3); node.dispatchEvent(new Event('input', { bubbles: true })); });
     await editor.evaluate(el => { window.__focusedSegmentStart = el.shadowRoot.querySelector('input[data-kind="segment-from"]'); });
     await page.evaluate(() => window.__updatePaintRegistry({ night: { fill_style: 'bands', segments: [
       { from: '10%', to: '55%', color: '#aa0000' }, { from: '55%', to: '100%', color: '#00aa00' },
     ] } }));
-    await expect(editor.locator('input[data-kind="segment-from"]')).toHaveCount(2);
-    expect(await editor.evaluate(() => window.__focusedSegmentStart.isConnected)).toBe(false);
-    await expect.poll(() => editor.locator('input[data-kind="segment-from"]').evaluateAll(nodes => nodes.map(node => node.value)))
-      .toEqual(['10%', '55%']);
+    await expect.poll(() => editor.evaluate(el => el._paintPresetRegistry.presets.night.segments.length)).toBe(2);
+    await expect(starts).toHaveCount(1);
+    expect(await start.evaluate(node => node === window.__focusedSegmentStart)).toBe(true);
+    await expect(start).toHaveValue('37%');
     expect(await saved(editor)).toEqual(config);
     expect(await page.evaluate(() => window.__paintEvents.length)).toBe(0);
-    expect(await saved(editor)).toEqual(config);
-    expect(await page.evaluate(() => window.__paintEvents.length)).toBe(0);
+
+    await start.press('Enter');
+    const segments = (await saved(editor)).bar.paint.segments;
+    expect(segments).toHaveLength(1);
+    expect(segments[0]).toMatchObject({ from: '37%', color: '#aa0000' });
+    await expect(editor.locator('input[data-kind="segment-to"]')).toHaveValue('100%');
+    expect(await page.evaluate(() => window.__paintEvents.length)).toBe(1);
   });
 }
 
 for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
-  test(`${host} cancels duplicate-start segment drafts when preset rows reorder (${source})`, async ({ page }) => {
+  test(`${host} preserves duplicate-start segment drafts when preset rows reorder (${source})`, async ({ page }) => {
     const config = { bar: { paint: { preset: 'night' } } };
     if (host === 'Feature') config.type = 'custom:sensor-bar-card-plus-feature';
     const editor = await mountWithPaintPresets(page, host, source, {
@@ -504,8 +510,11 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
       { from: '10%', to: '60%', color: '#00aa00' },
       { from: '10%', to: '30%', color: '#aa0000' },
     ] } }));
-    expect(await editor.evaluate(() => window.__duplicateDraftEnd.isConnected)).toBe(false);
+    await expect.poll(() => editor.evaluate(el => el._paintPresetRegistry.presets.night.segments[0].from)).toBe('70%');
+    expect(await ends.first().evaluate(node => node === window.__duplicateDraftEnd)).toBe(true);
     await expect(ends).toHaveCount(3);
+    await expect(ends.first()).toHaveValue('25%');
+    await expect(editor.locator('input[data-kind="segment-color"]').first()).toHaveValue('#aa0000');
     expect(await saved(editor)).toEqual(config);
     expect(await page.evaluate(() => window.__paintEvents.length)).toBe(0);
   });
@@ -555,7 +564,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
     expect(await page.evaluate(() => window.__paintEvents.length)).toBe(eventsBefore);
   });
 
-  test(`${host} rejects commits from a removed focused preset gradient stop (${source})`, async ({ page }) => {
+  test(`${host} commits a focused gradient draft against its source after preset removal (${source})`, async ({ page }) => {
     const config = { bar: { paint: { preset: 'night' } } };
     if (host === 'Feature') config.type = 'custom:sensor-bar-card-plus-feature';
     const editor = await mountWithPaintPresets(page, host, source, {
@@ -575,15 +584,20 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
       { pos: 0, color: '#aa0000' }, { pos: 100, color: '#0000aa' },
     ] } }));
     await expect.poll(() => editor.evaluate(el => el._paintPresetRegistry.presets.night.gradient_stops.length)).toBe(2);
-    await expect(positions).toHaveCount(2);
-    expect(await removedHandle.evaluate(node => node.isConnected)).toBe(false);
-    await editor.evaluate((el, node) => el._handleChange
-      ? el._handleChange({ target: node }) : el._handleField({ type: 'change', target: node }), removedHandle);
+    await expect(positions).toHaveCount(3);
+    expect(await removedHandle.evaluate(node => node.isConnected)).toBe(true);
+    await expect(removed).toHaveValue('55');
     expect(await saved(editor)).toEqual(config);
     expect(await page.evaluate(() => window.__paintEvents.length)).toBe(eventCount);
+    await editor.evaluate((el, node) => el._handleChange
+      ? el._handleChange({ target: node }) : el._handleField({ type: 'change', target: node }), removedHandle);
+    expect((await saved(editor)).bar.paint).toEqual({ preset: 'night', gradient_stops: [
+      { pos: 0, color: '#aa0000' }, { pos: 55, color: '#00aa00' }, { pos: 100, color: '#0000aa' },
+    ] });
+    expect(await page.evaluate(() => window.__paintEvents.length)).toBe(eventCount + 1);
   });
 
-  test(`${host} cancels a gradient draft when preset rows are replaced (${source})`, async ({ page }) => {
+  test(`${host} retains a gradient draft when preset rows are replaced (${source})`, async ({ page }) => {
     const config = { bar: { paint: { preset: 'night' } } };
     if (host === 'Feature') config.type = 'custom:sensor-bar-card-plus-feature';
     const editor = await mountWithPaintPresets(page, host, source, {
@@ -607,14 +621,15 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
     ] } }));
     await expect.poll(() => editor.evaluate(el => el._paintPresetRegistry.presets.night.gradient_stops[0].pos)).toBe(100);
     await expect(positions).toHaveCount(3);
-    expect(await editor.evaluate(() => window.__originPosition.isConnected)).toBe(false);
-    expect(await editor.evaluate(() => window.__originColor.isConnected)).toBe(false);
-    await expect(positions).toHaveCount(3);
+    expect(await originalPosition.evaluate(node => node === window.__originPosition)).toBe(true);
+    expect(await originalColor.evaluate(node => node === window.__originColor)).toBe(true);
+    await expect(originalPosition).toHaveValue('45');
+    await expect(originalColor).toHaveValue('#00aa00');
     expect(await saved(editor)).toEqual(config);
     expect(await page.evaluate(() => window.__paintEvents.length)).toBe(0);
   });
 
-  test(`${host} cancels typing when preset gradient rows change (${source})`, async ({ page }) => {
+  test(`${host} preserves typing when preset gradient rows change (${source})`, async ({ page }) => {
     const config = { bar: { paint: { preset: 'night' } } };
     if (host === 'Feature') config.type = 'custom:sensor-bar-card-plus-feature';
     const editor = await mountWithPaintPresets(page, host, source, {
@@ -632,14 +647,14 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
       { pos: 80, color: '#ffff00' }, { pos: 100, color: '#0000aa' },
     ] } }));
     await expect.poll(() => editor.evaluate(el => el._paintPresetRegistry.presets.night.gradient_stops.length)).toBe(4);
-    expect(await position.evaluate(node => node === window.__typingPosition)).toBe(false);
+    expect(await position.evaluate(node => node === window.__typingPosition)).toBe(true);
     await expect.poll(() => editor.locator('input[data-kind="gradient-pos"]').evaluateAll(nodes => nodes.map(node => node.value)))
-      .toEqual(['0', '60', '80', '100']);
+      .toEqual(['0', '4', '100']);
     expect(await page.evaluate(() => window.__paintEvents.length)).toBe(0);
     expect(await saved(editor)).toEqual(config);
   });
 
-  test(`${host} rejects commits from a removed preset segment row (${source})`, async ({ page }) => {
+  test(`${host} commits a segment draft against its source after preset removal (${source})`, async ({ page }) => {
     const config = { bar: { paint: { preset: 'night' } } };
     if (host === 'Feature') config.type = 'custom:sensor-bar-card-plus-feature';
     const editor = await mountWithPaintPresets(page, host, source, {
@@ -655,20 +670,22 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
     await expect(starts).toHaveCount(3);
     const removedStart = starts.nth(2);
     await removedStart.focus();
-    await removedStart.evaluate(node => { window.__removedStart = node; node.value = '72%'; node.dispatchEvent(new Event('input', { bubbles: true })); });
+    await removedStart.fill('72%');
     const eventCount = await page.evaluate(() => window.__paintEvents.length);
     await page.evaluate(() => window.__updatePaintRegistry({ night: { fill_style: 'bands', segments: [
       { from: '0%', to: '50%', color: '#aa0000' },
       { from: '50%', to: '100%', color: '#00aa00' },
     ] } }));
     await expect.poll(() => editor.evaluate(el => el._paintPresetRegistry.presets.night.segments.length)).toBe(2);
-    await expect(starts).toHaveCount(2);
-    expect(await editor.evaluate(() => window.__removedStart.isConnected)).toBe(false);
-    await editor.evaluate(() => {
-      for (const type of ['keydown', 'change', 'blur']) window.__removedStart.dispatchEvent(new Event(type, { bubbles: true }));
-    });
+    await expect(starts).toHaveCount(3);
+    await expect(removedStart).toHaveValue('72%');
     expect(await saved(editor)).toEqual(config);
     expect(await page.evaluate(() => window.__paintEvents.length)).toBe(eventCount);
+    await removedStart.press('Enter');
+    const segments = (await saved(editor)).bar.paint.segments;
+    expect(segments.map(row => row.color)).toEqual(['#aa0000', '#00aa00', '#0000aa']);
+    expect(segments[2].from).toBe('72%');
+    expect(await page.evaluate(() => window.__paintEvents.length)).toBe(eventCount + 1);
   });
 }
 
@@ -729,7 +746,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
 }
 
 for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
-  test(`${host} cancels focused boundary drafts during preset reorder (${source})`, async ({ page }) => {
+  test(`${host} retains focused boundary drafts during preset reorder (${source})`, async ({ page }) => {
     const config = { bar: { paint: { preset: 'night' } } };
     if (host === 'Feature') config.type = 'custom:sensor-bar-card-plus-feature';
     const editor = await mountWithPaintPresets(page, host, source, {
@@ -757,14 +774,16 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
       { from: '0%', to: '30%', color: '#aa0000' },
     ] } }));
     await expect.poll(() => editor.evaluate(el => el._paintPresetRegistry.presets.night.segments[0].from)).toBe('70%');
-    expect(await editor.evaluate(el => window.__firstSegmentEnd.isConnected)).toBe(false);
-    await expect.poll(() => ends.evaluateAll(nodes => nodes.map(node => node.value))).toEqual(['100%', '60', '30%']);
+    expect(await ends.first().evaluate(node => node === window.__firstSegmentEnd)).toBe(true);
+    await expect.poll(() => ends.evaluateAll(nodes => nodes.map(node => node.value))).toEqual(['25%', '60', '100%']);
+    expect(await ends.first().evaluate(node => [node.selectionStart, node.selectionEnd, node.selectionDirection]))
+      .toEqual(await page.evaluate(() => window.__firstSegmentSelection));
     expect(await page.evaluate(() => window.__paintEvents.length)).toBe(eventCount);
     expect(await saved(editor)).toEqual(config);
   });
 }
 
-for (const source of ['src', 'dist']) for (const commit of ['blur', 'enter']) test(`Feature rejects a focused boundary event after palette rows are removed by ${commit} (${source})`, async ({ page }) => {
+for (const source of ['src', 'dist']) for (const commit of ['blur', 'enter']) test(`Feature rejects a focused boundary ${commit} after authoritative palette replacement (${source})`, async ({ page }) => {
   const config = { type: 'custom:sensor-bar-card-plus-feature', bar: { paint: { preset: 'night' } } };
   const editor = await mountWithPaintPresets(page, 'Feature', source, {
     night: { fill_style: 'bands', segments: [
@@ -779,12 +798,12 @@ for (const source of ['src', 'dist']) for (const commit of ['blur', 'enter']) te
   await firstEnd.fill('2');
   await editor.evaluate(el => { window.__focusedEnd = el.shadowRoot.querySelector('input[data-kind="segment-to"]'); });
   const eventCount = await page.evaluate(() => window.__paintEvents.length);
-  await page.evaluate(() => window.__updatePaintRegistry({ night: { fill_style: 'bands', segments: [
+  const replacement = { ...config, bar: { paint: { preset: 'night', segments: [
     { from: '0%', to: '30%', color: '#aa0000' },
     { from: '40%', to: '60%', color: '#00aa00' },
-  ] } }));
-  await expect.poll(() => editor.evaluate(el => el._paintPresetRegistry.presets.night.segments.length)).toBe(2);
-  await expect(firstEnd).toHaveCount(1);
+  ] } } };
+  await editor.evaluate((el, config) => el.setConfig(config), replacement);
+  await expect(editor.locator('input[data-kind="segment-to"]')).toHaveCount(2);
   await expect(firstEnd).toHaveValue('30%');
   expect(await firstEnd.evaluate(node => node !== window.__focusedEnd)).toBe(true);
   expect(await page.evaluate(() => window.__paintEvents.length)).toBe(eventCount);
@@ -795,7 +814,7 @@ for (const source of ['src', 'dist']) for (const commit of ['blur', 'enter']) te
     window.__focusedEnd.blur();
   }, commit);
   expect(await page.evaluate(() => window.__paintEvents.length)).toBe(eventCount);
-  expect(await saved(editor)).toEqual(config);
+  expect(await saved(editor)).toEqual(replacement);
 });
 
 for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
