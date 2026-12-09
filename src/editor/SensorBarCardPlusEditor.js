@@ -2791,7 +2791,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
         ? editor._getStackPaintEditorState(scope)
         : getDestinationEditorState(context, scope, destination),
       resolveControlScope: (target) => editor._resolveControlScope(target),
-      invalidatePresetPaletteDrafts: (scope, destination) => invalidatePresetPaletteDrafts(this._paintSections[destination.id], scope),
       get hass() { return editor._hass; },
       get paintPresetRegistry() { return editor._paintPresetRegistry; },
     };
@@ -2799,6 +2798,9 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       configurable: true,
       value: (scope, destination = BAR_PAINT, property) => clearPaintSectionState(this._paintSections[destination.id], scope, property),
       writable: true,
+    });
+    Object.defineProperty(context, 'invalidatePresetPaletteDrafts', {
+      value: (scope, destination) => invalidatePresetPaletteDrafts(this._paintSections[destination.id], scope),
     });
     return context;
   }
