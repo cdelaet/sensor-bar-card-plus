@@ -67,6 +67,15 @@ async function mountWithPaintPresets(page, host, source, presets, config = { bar
 }
 const saved = editor => editor.evaluate(el => structuredClone(el._draftConfig ?? el._config));
 
+async function replaceAuthoredPalette(editor, config, property, rows) {
+  const replacement = { ...config, bar: { ...config.bar, paint: { ...config.bar.paint, [property]: rows } } };
+  await editor.evaluate(async (el, next) => {
+    el.setConfig(next);
+    await el.updateComplete;
+  }, replacement);
+  return replacement;
+}
+
 for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
   test(`${host} preserves legacy color-only Solid inference after toggling Solid fill off (${source})`, async ({ page }) => {
     const config = { bar: { color: '#7799aa', animated: false }, extra: { keep: true } };
@@ -181,10 +190,10 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
       node.setSelectionRange(1, 1);
       node.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    await page.evaluate(segments => window.__updatePaintRegistry({ night: { fill_style: 'bands', segments } }), [duplicate, duplicate, unique]);
+    const replacement = await replaceAuthoredPalette(editor, config, 'segments', [duplicate, duplicate, unique]);
     await expect(end).not.toBeFocused();
     await expect(end).toHaveValue('100%');
-    expect(await saved(editor)).toEqual(config);
+    expect(await saved(editor)).toEqual(replacement);
     expect(await page.evaluate(() => window.__paintEvents.length)).toBe(0);
 
     await end.fill('95%');
@@ -246,7 +255,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
           return window.__paletteDomMethods.remove.call(this);
         };
       });
-      await page.evaluate(segments => window.__updatePaintRegistry({ night: { fill_style: 'bands', segments } }), nextSegments);
+      const replacement = await replaceAuthoredPalette(editor, config, 'segments', nextSegments);
       await editor.evaluate(() => {
         Node.prototype.insertBefore = window.__paletteDomMethods.insertBefore;
         Element.prototype.remove = window.__paletteDomMethods.remove;
@@ -258,7 +267,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
       await expect(end).toHaveValue('100%');
       expect(await end.evaluate(node => node !== window.__unaffectedEnd)).toBe(true);
       expect(await editor.evaluate(el => window.__unaffectedEnd.isConnected)).toBe(false);
-      expect(await saved(editor)).toEqual(config);
+      expect(await saved(editor)).toEqual(replacement);
       expect(await page.evaluate(() => window.__paintEvents.length)).toBe(eventsBefore);
 
       await end.fill('95%');
@@ -266,7 +275,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
       else await end.evaluate(node => { node.dispatchEvent(new Event('change', { bubbles: true })); node.blur(); });
       await expect.poll(() => page.evaluate(() => window.__paintEvents.length)).toBe(eventsBefore + 1);
       const committed = await saved(editor);
-      expect(committed).not.toEqual(config);
+      expect(committed).not.toEqual(replacement);
       expect(committed.bar.paint.segments.find(segment => segment.color === '#0000aa').to).toBe('95%');
     });
   }
@@ -356,18 +365,22 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
       { from: '10%', to: '60%', color: '#00aa00' },
       { from: '10%', to: '30%', color: '#aa0000' },
     ] } }));
-    await expect(getRows()).toHaveCount(4);
-    expect(await editor.evaluate(() => window.__sameStartDraftControl.isConnected)).toBe(false);
-    await expect.poll(() => getRows().locator('input[data-kind="segment-to"]').evaluateAll(nodes => nodes.map(node => node.value)))
-      .toEqual(['90%', '75%', '60%', '30%']);
+    await expect.poll(() => editor.evaluate(el => el._paintPresetRegistry.presets.night.segments.length)).toBe(4);
+    await expect(getRows()).toHaveCount(3);
+    expect(await editor.evaluate(() => window.__sameStartDraftControl.isConnected)).toBe(true);
 
     await page.evaluate(() => window.__updatePaintRegistry({ night: { fill_style: 'bands', segments: [
       { from: '10%', to: '60%', color: '#00aa00' },
       { from: '10%', to: '90%', color: '#0000aa' },
       { from: '10%', to: '75%', color: '#ffff00' },
     ] } }));
+    await expect.poll(() => editor.evaluate(el => el._paintPresetRegistry.presets.night.segments.length)).toBe(3);
     await expect(getRows()).toHaveCount(3);
-    expect(await editor.evaluate(() => window.__sameStartDraftControl.isConnected)).toBe(false);
+    expect(await editor.evaluate(() => window.__sameStartDraftControl.isConnected)).toBe(true);
+    expect(await getRows().evaluateAll(rows => rows.map(row => [
+      row.querySelector('input[data-kind="segment-color"]').value,
+      row.querySelector('input[data-kind="segment-to"]').value,
+    ]))).toEqual([['#aa0000', '30%'], ['#00aa00', '65%'], ['#0000aa', '90%']]);
     expect(await saved(editor)).toEqual(config);
     expect(await page.evaluate(() => window.__paintEvents.length)).toBe(0);
   });
@@ -393,10 +406,9 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
         node.value = '25%';
         node.dispatchEvent(new Event('input', { bubbles: true }));
       });
-      await page.evaluate(duplicateRow => window.__updatePaintRegistry({ night: {
-        fill_style: 'bands', segments: [duplicateRow, duplicateRow,
-          { from: '70%', to: '100%', color: '#0000aa' }],
-      } }), duplicate);
+      const replacement = await replaceAuthoredPalette(editor, config, 'segments', [
+        duplicate, duplicate, { from: '70%', to: '100%', color: '#0000aa' },
+      ]);
       await expect(ends).toHaveCount(3);
       expect(await staleInput.evaluate(node => node.isConnected)).toBe(false);
       expect(await ends.evaluateAll(nodes => nodes.map(node => node.value))).toEqual(['30%', '30%', '100%']);
@@ -410,7 +422,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
         else el._handleField({ type: 'change', target: node });
         node.blur();
       }, staleInput);
-      expect(await saved(editor)).toEqual(config);
+      expect(await saved(editor)).toEqual(replacement);
       expect(await page.evaluate(() => window.__paintEvents.length)).toBe(0);
     });
   }
@@ -436,9 +448,9 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
         node.value = '42';
         node.dispatchEvent(new Event('input', { bubbles: true }));
       });
-      await page.evaluate(duplicateRow => window.__updatePaintRegistry({ night: {
-        fill_style: 'gradient', gradient_stops: [duplicateRow, duplicateRow, { pos: 100, color: '#0000aa' }],
-      } }), duplicate);
+      const replacement = await replaceAuthoredPalette(editor, config, 'gradient_stops', [
+        duplicate, duplicate, { pos: 100, color: '#0000aa' },
+      ]);
       await expect(positions).toHaveCount(3);
       expect(await staleInput.evaluate(node => node.isConnected)).toBe(false);
       expect(await positions.evaluateAll(nodes => nodes.map(node => node.value))).toEqual(['40', '40', '100']);
@@ -452,7 +464,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
         else el._handleField({ type: 'change', target: node });
         node.blur();
       }, staleInput);
-      expect(await saved(editor)).toEqual(config);
+      expect(await saved(editor)).toEqual(replacement);
       expect(await page.evaluate(() => window.__paintEvents.length)).toBe(0);
     });
   }
@@ -725,21 +737,20 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
     await editor.locator('#card-paint-editor summary').click();
     await ensureDisclosureOpen(editor.locator('#card-group-segments'));
     const start = editor.locator('input[data-kind="segment-from"]').first();
-    const staleStart = await start.elementHandle();
-    const staleAction = await editor.locator('.segment-undefined-row button[data-action$="from-undefined"]').first().elementHandle();
-    await start.focus();
-    await start.evaluate(node => { node.value = '11%'; node.dispatchEvent(new Event('input', { bubbles: true })); });
+    const gapAction = editor.locator('.segment-undefined-row button[data-action$="from-undefined"]').first();
+    await gapAction.hover();
+    const staleAction = await gapAction.elementHandle();
     const eventCount = await page.evaluate(() => window.__paintEvents.length);
+    await page.mouse.down();
     await page.evaluate(() => window.__updatePaintRegistry({ night: { fill_style: 'bands', segments: [
       { from: '0%', to: '100%', color: '#aa0000' },
     ] } }));
     await expect.poll(() => editor.evaluate(el => el._paintPresetRegistry.presets.night.segments[0].to)).toBe('100%');
-    await staleAction.evaluate(button => button.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-    expect(await saved(editor)).toEqual(config);
-    expect(await page.evaluate(() => window.__paintEvents.length)).toBe(eventCount);
-    expect(await staleStart.evaluate(node => node.isConnected)).toBe(false);
-    await staleStart.evaluate(node => { node.dispatchEvent(new Event('change', { bubbles: true })); node.blur(); });
+    expect(await staleAction.evaluate(button => button.isConnected)).toBe(true);
+    await page.mouse.up();
     await expect(editor.locator('.segment-undefined-row')).toHaveCount(0);
+    await expect(start).toHaveValue('0%');
+    await expect(editor.locator('#segment-draft-from')).toHaveValue('');
     expect(await saved(editor)).toEqual(config);
     expect(await page.evaluate(() => window.__paintEvents.length)).toBe(eventCount);
   });
@@ -798,11 +809,10 @@ for (const source of ['src', 'dist']) for (const commit of ['blur', 'enter']) te
   await firstEnd.fill('2');
   await editor.evaluate(el => { window.__focusedEnd = el.shadowRoot.querySelector('input[data-kind="segment-to"]'); });
   const eventCount = await page.evaluate(() => window.__paintEvents.length);
-  const replacement = { ...config, bar: { paint: { preset: 'night', segments: [
+  const replacement = await replaceAuthoredPalette(editor, config, 'segments', [
     { from: '0%', to: '30%', color: '#aa0000' },
     { from: '40%', to: '60%', color: '#00aa00' },
-  ] } } };
-  await editor.evaluate((el, config) => el.setConfig(config), replacement);
+  ]);
   await expect(editor.locator('input[data-kind="segment-to"]')).toHaveCount(2);
   await expect(firstEnd).toHaveValue('30%');
   expect(await firstEnd.evaluate(node => node !== window.__focusedEnd)).toBe(true);

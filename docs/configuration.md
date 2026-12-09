@@ -367,6 +367,8 @@ At Entity scope an omitted `preset` keeps ordinary Card-to-Entity inheritance, i
 
 The shared editor exposes **Enable Paint**, **Paint preset**, **Fill style**, **Base color**, **Solid fill**, **Segments**, **Gradient Stops**, and **Opacity**, as applicable to the selected destination. Enable Paint is distinct from enabling its marker or threshold. Inherited values remain distinguishable from local overrides. The Reset action affects only the current Paint destination. Home Assistant Save applies the configuration; Cancel discards the editor draft.
 
+If a dashboard preset refreshes during a Segment boundary or Gradient Stop position edit, the editor keeps the palette rows you were editing. Committing the edit creates a local palette override from those rows.
+
 ### Baseline options
 
 | Path | Default | Values | Description | Card Feature |

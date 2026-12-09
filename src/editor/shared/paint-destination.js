@@ -153,6 +153,9 @@ export function resetDestinationPaint(context, scope, destination = BAR_PAINT) {
 export function clearDestinationProperty(context, scope, destination, property) {
   if (!['preset', ...PAINT_PROPERTIES].includes(property)) return false;
   if (['segments', 'gradient_stops'].includes(property)) context.clearPaintPaletteState?.(scope, destination, property);
+  if (property === 'preset' && ownsDestinationProperty(context, scope, destination, property)) {
+    context.clearPaintPaletteState?.(scope, destination);
+  }
   return createDestinationBindings(context, scope, destination,
     property === 'preset' ? { grouped: true } : {}).clear(property, { preserveRawConfig: true });
 }
@@ -177,6 +180,7 @@ export function selectDestinationPreset(context, scope, destination, value, { co
   const hasLocalPreset = owns(rawPaint, 'preset');
   if ((value === '' || value === null) && hasLocalPreset && rawPaint.preset === null) return true;
   if (value === '' || value === null) {
+    context.clearPaintPaletteState?.(scope, destination);
     return context.mutate(scope, target => {
       const promotedTarget = promote(target, destination);
       const paint = getPathValue(promotedTarget, destination.path);
