@@ -91,6 +91,18 @@ function defaultPaint(themeAccent) {
 }
 
 /**
+ * Runtime compatibility check for Paint presets in a given anchor space.
+ * Proportional destinations (`anchorSpace === 'composition'`) accept only
+ * presets whose normalized Paint has no absolute Scale anchors (D22).
+ */
+export function isPaintPresetCompatible(definition, anchorSpace = 'scale') {
+  if (anchorSpace !== 'composition') return true;
+  const parsed = normalizeDefinition(definition, { preset: true });
+  if (!parsed.paint) return true;
+  return !hasAbsolutePaintAnchors(parsed.paint);
+}
+
+/**
  * D22: proportional destinations accept percentage anchors only. A Paint
  * containing an absolute anchor falls back as a whole to the established
  * default Paint; composition geometry and all other Paint consumers are

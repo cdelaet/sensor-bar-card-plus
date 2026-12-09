@@ -384,7 +384,7 @@ export function buildStackRenderModel({
     : buildStackMarkers({ stackConfig, cardConfig, hass, model });
   const state = proportional ? resolveCompositionState(model, geometry) : null;
   const animated = cardConfig?.bar?.animated !== false;
-  const layout = cardConfig?.layout ?? {};
+  const layout = stackConfig.layout ?? cardConfig?.layout ?? {};
 
   return {
     model,

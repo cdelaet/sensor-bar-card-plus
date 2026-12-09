@@ -950,7 +950,7 @@ export function normalizeHeroFontSize(value) {
   return Math.min(112, Math.max(12, value));
 }
 
-export function normalizeLayoutConfig(entityConfig, cardConfig) {
+export function normalizeLayoutConfig(entityConfig, cardConfig, options = {}) {
   const cardLayout = cardConfig?.layout;
   const entityLayout = entityConfig?.layout;
   const entityLabel = entityLayout?.label;
@@ -958,6 +958,7 @@ export function normalizeLayoutConfig(entityConfig, cardConfig) {
   const cardLabel = cardLayout?.label;
   const cardHero = cardLayout?.hero;
   const isCardLevelNormalization = !cardConfig;
+  const defaultLabelPosition = options.defaultLabelPosition ?? 'left';
   const rawHeight = entityLayout?.height ?? entityConfig.height ?? cardLayout?.height ?? cardConfig?.height ?? 38;
   const heightExplicit =
     entityLayout?.height !== undefined
@@ -965,16 +966,22 @@ export function normalizeLayoutConfig(entityConfig, cardConfig) {
     || (!isCardLevelNormalization && entityConfig.height !== undefined)
     || cardLayout?.height_explicit === true
     || cardConfig?._height_explicit === true;
-  const labelPosition = normalizeLabelPosition(
-    entityLabel?.position ?? entityConfig.label_position ?? cardLabel?.position ?? cardLayout?.label_position ?? cardConfig?.label_position,
-    'left'
-  );
+  const ownLabelPosition = entityLabel?.position ?? entityConfig.label_position;
+  const cardLabelPosition = cardLabel?.position ?? cardLayout?.label_position ?? cardConfig?.label_position;
+  const cardLabelPositionExplicit = cardLabel?.position_explicit !== undefined
+    ? cardLabel.position_explicit === true
+    : cardLabelPosition !== undefined;
+  const rawLabelPosition = ownLabelPosition !== undefined
+    ? ownLabelPosition
+    : (cardLabelPositionExplicit ? cardLabelPosition : undefined);
+  const labelPosition = normalizeLabelPosition(rawLabelPosition, defaultLabelPosition);
   const heroFontSize = labelPosition === 'hero'
     ? normalizeHeroFontSize(entityHero?.value_size ?? cardHero?.value_size)
     : null;
   return {
     label: {
       position: labelPosition,
+      ...(isCardLevelNormalization ? { position_explicit: ownLabelPosition !== undefined } : {}),
       width: entityLabel?.width ?? entityConfig.label_width ?? cardLabel?.width ?? cardLayout?.label_width ?? cardConfig?.label_width ?? 100,
     },
     hero: {
@@ -1398,6 +1405,8 @@ export function normalizeStackConfig(stackConfig, cardConfig, index) {
     Object.assign(component, normalizeRepeatedPaint(stackConfig.components[component.index]?.paint, normalized.paint));
   }
   normalized.scale = normalizeScaleConfig(stackConfig, cardConfig);
+  normalized.layout = normalizeLayoutConfig(stackConfig, cardConfig, { defaultLabelPosition: 'above' });
+  normalized.label_position = normalized.layout.label.position;
   normalized.formatting = normalizeFormattingConfig(stackConfig, cardConfig);
   // Stack units are trimmed and compared exactly (CONTRACT §8). A non-string
   // effective unit is invalid and behaves as "no unit"; entity rows keep their
