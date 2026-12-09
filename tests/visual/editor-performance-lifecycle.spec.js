@@ -4,17 +4,46 @@ const { test, expect } = require('./visual-test.cjs');
 
 const issue36 = JSON.parse(fs.readFileSync(path.join(__dirname, '../fixtures/issue-36.json'), 'utf8'));
 
-async function mountIssue36(page, source) {
+async function mountIssue36(page, source, { profileSetup = false } = {}) {
   await page.goto(`/tests/visual/fixtures/harness.html?source=${source}`);
-  await page.evaluate(async config => {
+  await page.evaluate(async ({ config, profileSetup }) => {
     await customElements.whenDefined('sensor-bar-card-plus');
     const editor = await customElements.get('sensor-bar-card-plus').getConfigElement();
+    const setup = { paintStates: 0, sessionLookups: 0, sessionPaintStates: 0 };
+    if (profileSetup) {
+      for (const sections of Object.values(editor._paintSections)) {
+        for (const section of [sections.segments, sections.gradientStops]) {
+          const resolvePaint = section.paintState.bind(section);
+          const findSession = section._getPaletteSession.bind(section);
+          let sessionLookup = false;
+          section.paintState = (...args) => {
+            setup.paintStates++;
+            if (sessionLookup) setup.sessionPaintStates++;
+            return resolvePaint(...args);
+          };
+          section._getPaletteSession = (...args) => {
+            setup.sessionLookups++;
+            sessionLookup = true;
+            try {
+              return findSession(...args);
+            } finally {
+              sessionLookup = false;
+            }
+          };
+        }
+      }
+    }
     config.entities.forEach((entry, index) => { entry.entity = `sensor.issue36_${index}`; });
+    const start = performance.now();
     editor.setConfig(config);
     document.querySelector('#mount').append(editor);
     editor.hass = { states: Object.fromEntries(config.entities.map((entry, index) => [entry.entity, { state: String(20 + index) }])) };
     window.__issue36Editor = editor;
-  }, structuredClone(issue36));
+    if (profileSetup) {
+      await editor.updateComplete;
+      window.__issue36Setup = { ...setup, elapsed: performance.now() - start };
+    }
+  }, { config: structuredClone(issue36), profileSetup });
   return page.locator('sensor-bar-card-plus-editor');
 }
 
@@ -270,9 +299,18 @@ for (const source of ['src', 'dist']) {
   });
 
   test(`issue #36 unrelated hass updates stay configuration independent (${source})`, async ({ page }) => {
-    const editor = await mountIssue36(page, source);
+    const editor = await mountIssue36(page, source, { profileSetup: true });
+    const setup = await page.evaluate(() => window.__issue36Setup);
+    console.log(`Issue #36 ${source} setup profile: ${JSON.stringify(setup)}`);
+    expect(setup.sessionLookups).toBeGreaterThan(0);
+    // Each directional destination can resolve once per palette and scope
+    // when it first reads the effective rows. Template lookups reuse the pass.
+    const directionalPalettePasses = 4 * 2 * (1 + issue36.entities.length);
+    expect(setup.sessionPaintStates).toBeLessThanOrEqual(directionalPalettePasses);
     const metrics = await editor.evaluate(async el => {
-      const counts = { paintSyncs: 0, paletteTemplates: 0, wholeEntityReads: 0 };
+      const counts = { renders: 0, paintSyncs: 0, paletteTemplates: 0, wholeEntityReads: 0 };
+      const renderEditor = el._render.bind(el);
+      el._render = (...args) => { counts.renders += 1; return renderEditor(...args); };
       const sync = el._syncPaintEditors.bind(el);
       el._syncPaintEditors = (...args) => { counts.paintSyncs += 1; return sync(...args); };
       for (const sections of Object.values(el._paintSections)) for (const section of [sections.segments, sections.gradientStops]) {
@@ -344,6 +382,7 @@ for (const source of ['src', 'dist']) {
       return profile;
     });
     console.log(`Issue #36 ${source} warmed unrelated hass profile: ${JSON.stringify(metrics)}`);
+    expect(metrics.renders).toBe(0);
     expect(metrics.paintSyncs).toBe(0);
     expect(metrics.paletteTemplates).toBe(0);
     expect(metrics.wholeEntityReads).toBe(0);

@@ -109,10 +109,27 @@ test.describe('shared bar infrastructure', () => {
         await expect(editor.locator('.bar-drop-indicator')).toBeAttached();
         const replacement = { title: 'Replacement', entities: ['sensor.new', 'sensor.one', 'sensor.other'] };
         await editor.evaluate((el, config) => el.setConfig(config), replacement);
+        const indicatorCountAfterReplacement = await editor.locator('.bar-drop-indicator').count();
         await editor.locator('#title').press('Enter');
         expect(await page.evaluate(() => window.__barEvents.length)).toBe(beforeEvents + 1);
+        expect(indicatorCountAfterReplacement).toBe(0);
         await expect(editor.locator('.bar-drop-indicator')).toHaveCount(0);
         expect(await editor.evaluate(el => el._draftConfig)).toEqual(replacement);
+
+        const newKey = (await keys(editor)).entities[0];
+        const newHandle = editor.locator(`.bar-shell[data-item-key="${newKey}"] [data-action="drag-bar"]`);
+        await newHandle.press('Space');
+        await newHandle.press('ArrowDown');
+        await expect(editor.locator('.bar-drop-indicator')).toBeAttached();
+        const replacedGrabbedRow = await editor.evaluate((el, key) => {
+          const previous = el._barRowByKey(key);
+          el._rerenderBarItem(key);
+          return el._barRowByKey(key) !== previous && !previous.isConnected;
+        }, newKey);
+        expect(replacedGrabbedRow).toBe(true);
+        await editor.locator('#title').press('Enter');
+        await expect(editor.locator('.bar-drop-indicator')).toHaveCount(0);
+        expect(await page.evaluate(() => window.__barEvents.length)).toBe(beforeEvents + 1);
       }
     });
   }
@@ -135,10 +152,15 @@ test.describe('shared bar infrastructure', () => {
     await page.waitForTimeout(350);
     expect(await page.evaluate(() => window.__mount.scrollTop)).toBeGreaterThan(beforeScroll);
     await expect.poll(() => page.evaluate(() => window.__mount.scrollTop)).toBeGreaterThan(beforeScroll + 540);
-    // Leave the edge band and drop just below Sensor 11's midpoint.
-    const target = editor.locator(`.bar-shell[data-item-key="${current.entities[11]}"]`);
-    await target.scrollIntoViewIfNeeded();
+    // Let the drag carry Sensor 3 into reach, then leave the edge band.
+    const target = editor.locator(`.bar-shell[data-item-key="${current.entities[3]}"]`);
+    await expect.poll(async () => {
+      const box = await target.boundingBox();
+      return box.y + box.height / 2;
+    }, { intervals: [25, 50, 100] }).toBeLessThan(mountBox.y + mountBox.height - 65);
+    await page.mouse.move(mountBox.x + 20, mountBox.y + mountBox.height / 2);
     const targetBox = await target.boundingBox();
+    // Drop just below the intended row midpoint.
     await page.mouse.move(targetBox.x + 20, targetBox.y + targetBox.height / 2 + 5);
     const dropScroll = await page.evaluate(() => window.__mount.scrollTop);
     await page.mouse.up();
@@ -148,7 +170,7 @@ test.describe('shared bar infrastructure', () => {
       return { payloads: window.__barEvents.map(config => config.entities.map(item => item.entity)),
         scroll: window.__mount.scrollTop };
     })).toEqual({
-      payloads: [[...entities.slice(1, 12), entities[0], ...entities.slice(12)].map(item => item.entity)],
+      payloads: [[...entities.slice(1, 4), entities[0], ...entities.slice(4)].map(item => item.entity)],
       scroll: dropScroll,
     });
   });

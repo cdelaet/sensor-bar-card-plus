@@ -1,4 +1,4 @@
-import { normalizeBarConfig, normalizeCardConfig, normalizeStructuredResolvableValue, normalizeMarkerDirection, normalizeTargetMarkerShape } from '../config/normalize.js';
+import { normalizeBarConfig, normalizeCardConfig, normalizeScaleConfig, normalizeStructuredResolvableValue, normalizeMarkerDirection, normalizeTargetMarkerShape } from '../config/normalize.js';
 import { getNumericValue, getResolvedScale } from '../config/resolve.js';
 import {
   cloneContainer, cloneDeep, serializeConfig, isObject, hasExplicitOverrideValue, hasResolvableOverride, getEffectiveDisplayValue,
@@ -81,6 +81,14 @@ function withoutTarget(config) {
   const comparable = strip(config);
   if (Array.isArray(comparable.entities)) comparable.entities = comparable.entities.map(entry => typeof entry === 'string' ? entry : strip(entry));
   return comparable;
+}
+
+const STACK_PAINT_PARENT_PATHS = [BAR_PAINT.path, ...Object.values(BAR_PAINT.aliases).flat(), ['bar', 'segment_space']];
+
+function stackPaintParentSignature(config) {
+  const scale = normalizeScaleConfig(config, null);
+  return serializeConfig([scale, scale.min.fixed_explicit, scale.max.fixed_explicit,
+    STACK_PAINT_PARENT_PATHS.map(path => getPathValue(config, path))]);
 }
 
 function paletteSourceSignature(config, destination = BAR_PAINT) {
@@ -319,7 +327,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       );
       this._targetConfigReplaced = !!targetOnlyReplacement;
       reconcile(() => {
-        this._syncPaintEditors({ replaced: true });
+        this._syncPaintEditors({ replaced: true, skipStackPaintSync: targetOnlyReplacement });
         this._syncEntityPickers();
       });
       this._targetConfigReplaced = false;
@@ -467,7 +475,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const targetScope = options.paintScope ?? options.paletteScope ?? null;
     if (targetScope?.type === 'stack') {
       const stackKey = targetScope.key ?? this._barSession.keyAt('stack', Number(targetScope.index));
-      this._syncStackPaintEditors(colorOptions, stackKey);
+      if (stackKey) this._syncStackPaintEditors(colorOptions, stackKey);
       return;
     }
     const entityIndex = targetScope?.type === 'entity' ? this._resolveScopeIndex(targetScope) : -1;
@@ -488,7 +496,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     }
     if (!targetScope || targetScope.type === 'card') {
       this._syncPresetPaintEditor(colorOptions);
-      this._syncStackPaintEditors(colorOptions);
+      if (!options.skipStackPaintSync) this._syncStackPaintEditors(colorOptions);
     }
     this._syncStandaloneColorControls(colorOptions, scopes);
   }
@@ -1042,13 +1050,15 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       : null;
     if (interaction && !interaction.focus) interaction.viewport = captureViewport(this);
     const viewport = rerender && !targetOnly && !options.rerenderItemKey ? captureViewport(this) : null;
+    const skipStackPaintSync = !options.paintScope && this._rawStackList().some(isObject)
+      && stackPaintParentSignature(nextConfig) === stackPaintParentSignature(this._draftConfig);
     this._updateConfig(nextConfig);
     this._barSession.ensure(this._rawEntityList(), this._rawStackList());
     if (rerender && !targetOnly && options.rerenderItemKey) {
       this._refreshDerivedEditorUi({ ...options, skipPaintSync: true });
       this._rerenderBarItem(options.rerenderItemKey);
     } else {
-      this._refreshDerivedEditorUi(options);
+      this._refreshDerivedEditorUi({ ...options, skipStackPaintSync });
       if (rerender && !targetOnly) {
         this._scheduleRender(viewport);
       } else if (options.preservePaintViewport) {
@@ -1097,9 +1107,11 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     if (!this.shadowRoot || !this._canPerformDomWork()) {
       return;
     }
-    this._refreshCardDerivedUi();
-    this._refreshEntityDerivedUi();
-    this._syncActionSelectors();
+    if (options.paintScope?.type !== 'stack') {
+      this._refreshCardDerivedUi();
+      this._refreshEntityDerivedUi();
+      this._syncActionSelectors();
+    }
     if (options.skipPaintSync || options.entitySelection || options.entityStructure || options.paletteEdit && options.rerender) return;
     const lifecycleVersion = this._lifecycleVersion;
     const syncPaintEditors = () => {
@@ -2419,14 +2431,14 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _applyScopedMutation(scope, mutator, options = {}) {
+    const index = this._resolveScopeIndex(scope);
     const scopeKey = scope?.type === 'entity'
       ? this._barSession.keyAt('entity', Number(scope.index))
-      : scope?.type === 'stack' ? this._barSession.keyAt('stack', Number(scope.index)) : null;
+      : scope?.type === 'stack' ? this._barSession.keyAt('stack', index) : null;
     const applyOptions = {
       ...(options.paletteEdit ? { ...options, paletteScope: scope } : options),
       ...(scopeKey && !options.paletteEdit ? { rerenderItemKey: scopeKey } : {}),
     };
-    const index = this._resolveScopeIndex(scope);
     if (scope?.type === 'entity') {
       if (options.preserveRawConfig && Array.isArray(this._draftConfig.entities)) {
         const entries = this._cloneDeep(this._draftConfig.entities);
@@ -2451,7 +2463,9 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       if (!this._isObject(stacks[index])) return false;
       stacks[index] = mutator(this._cloneDeep(stacks[index]));
       const nextConfig = this._setPathValue(this._draftConfig, ['stacks'], stacks);
-      return this._applyUserConfig(nextConfig, { ...applyOptions, preserveRawConfig: true });
+      return this._applyUserConfig(nextConfig, {
+        ...applyOptions, preserveRawConfig: true, paintScope: { type: 'stack', index, key: scopeKey },
+      });
     }
     const nextConfig = mutator(this._cloneDeep(this._draftConfig));
     return this._applyUserConfig(nextConfig, applyOptions);
@@ -4735,7 +4749,9 @@ ${this._renderFormattingSection({ type: 'card' })}
     this.shadowRoot.addEventListener('focusout', event => {
       if (event.target?.type === 'color' || event.target?.dataset?.cssColor === 'true'
         || /^(?:entity-)?(?:segment|gradient)-/.test(event.target?.dataset?.kind ?? '')) {
-        const synchronize = () => this._syncPaintEditors();
+        const scope = this._resolveControlScope(event.target);
+        const options = scope?.type === 'stack' ? { paintScope: scope } : { skipStackPaintSync: true };
+        const synchronize = () => this._syncPaintEditors(options);
         if (!deferPaletteSyncUntilClick(event, synchronize, this.shadowRoot, this)) queueMicrotask(() => {
           if (this._canPerformDomWork()) synchronize();
         });

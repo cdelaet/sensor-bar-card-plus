@@ -122,17 +122,16 @@ export class GradientStopsSection extends PaletteSection {
       ?? (scope?.type === 'entity' ? `entity:${scope.index}` : 'card');
   }
 
-  _getPaletteSession(scope, rows = null) {
+  _getPaletteSession(scope) {
+    const pass = this._passFor(scope);
+    if (pass?.session) return pass.session;
     const key = this._getGradientStopsDraftKey(scope);
     if (!this._paletteSessions.has(key)) this._paletteSessions.set(key, new PaletteRowSession());
     const session = this._paletteSessions.get(key);
     const force = this._forceReconcileScopes.delete(key);
-    const liveRows = rows ?? this._readLiveGradientStopsValue(scope);
-    const state = this.paintState(scope);
-    const isPresetDerived = state.sources?.gradient_stops !== 'Local';
-    const preserveDrafts = !force && session.drafts.size > 0 && isPresetDerived;
-    const source = `${state.sources?.gradient_stops ?? 'Default'}:${state.presetReference ?? ''}`;
-    if (session.reconcile(liveRows ?? [], { preserveDrafts, source }) && !preserveDrafts) {
+    const liveRows = this._liveRows(scope, this._readLiveGradientStopsValue);
+    const changed = session.reconcile(liveRows, () => !force && this.resolvedPaintState(scope).sources.gradient_stops !== 'Local');
+    if (changed && !session.isPinned) {
       this._gradientStopsDrafts.set(key, this._createGradientStopDraftState(scope));
       this._gradientStopsUiRows.delete(key);
       const validationPrefix = `${key}:pos:`;
@@ -140,6 +139,7 @@ export class GradientStopsSection extends PaletteSection {
         if (validationKey.startsWith(validationPrefix)) this._gradientStopValidationMessages.delete(validationKey);
       }
     }
+    if (pass) pass.session = session;
     return session;
   }
 
@@ -453,8 +453,7 @@ export class GradientStopsSection extends PaletteSection {
         : `input[data-kind="gradient-pos"][data-index="${nextIndex}"]`;
       this.ui.focus(selector, scope, { preserveViewport: true });
     }
-    this._clearGradientStopPosText(scope, stopIndex);
-    const session = this._getPaletteSession(scope, currentStops);
+    const session = this._getPaletteSession(scope);
     const row = inputEl?.closest?.('.gradient-stop-row');
     if (row) row.dataset.paletteGeneration = String(session.generation);
     return this._setScopedGradientStops(scope, nextStops, { rerender }, { type: 'edit', index: stopIndex, field: 'pos', value: nextPos });
@@ -475,8 +474,7 @@ export class GradientStopsSection extends PaletteSection {
 
   _getScopedGradientStopsValue(scope) {
     const session = this._paletteSessions.get(this._getGradientStopsDraftKey(scope));
-    if (session?.isPinned) return session.editingRows();
-    return this._readLiveGradientStopsValue(scope);
+    return this._displayRows(session?.editingRows() ?? this._liveRows(scope, this._readLiveGradientStopsValue));
   }
 
   _hasGradientStopsOverride(scope) {
@@ -496,7 +494,7 @@ export class GradientStopsSection extends PaletteSection {
     if (this.fillStyle(scope) !== 'gradient') {
       return 'Inactive fill style';
     }
-    const source = this.paintState(scope).sources.gradient_stops;
+    const source = this.resolvedPaintState(scope).sources.gradient_stops;
     if (source === 'Default') return 'Default gradient';
     return `${source === 'Inherited' || source === 'Preset' ? `${source} · ` : ''}${gradientStops.length} stops`;
   }
@@ -561,19 +559,19 @@ export class GradientStopsSection extends PaletteSection {
   }
 
   _setScopedGradientStops(scope, rows, options = {}, operation) {
-    const session = this._paletteSessions.get(this._getGradientStopsDraftKey(scope));
-    session?.record(rows);
-    const applied = this.array.write(scope, rows, options, operation);
-    if (applied !== false) session?.record(this._getScopedGradientStopsValue(scope));
-    return applied;
+    return this._writeRows(scope, rows, options, operation, this._readLiveGradientStopsValue);
   }
 
   syncRows(scope = { type: 'card' }, { deferActivePointerSync = false } = {}) {
     if (deferActivePointerSync && this._deferActivePointerSync(scope, () => this.syncRows(scope))) return false;
+    return this._withPalettePass(scope, () => this._syncPaletteRows(scope));
+  }
+
+  _syncPaletteRows(scope) {
     const entity = scope?.type === 'entity';
     const index = Number(scope?.index);
-    const rows = this._getScopedGradientStopsValue(scope) ?? [];
     const session = this._getPaletteSession(scope);
+    const rows = this._getScopedGradientStopsValue(scope) ?? [];
     const changed = this._syncRows(scope, {
       inputSelector: entity ? `input[data-kind="entity-gradient-pos"][data-index="${index}"]` : 'input[data-kind="gradient-pos"]',
       rowSelector: '.list-row.gradient-stop-row',
@@ -608,10 +606,11 @@ export class GradientStopsSection extends PaletteSection {
   }
 
   render(scope = { type: 'card' }, renderGroup = ({ content }) => content, { section = true } = {}) {
-    return this.scopeMarkup(this._renderPalette(scope, renderGroup, { section }));
+    return this._withPalettePass(scope, () => this.scopeMarkup(this._renderPalette(scope, renderGroup, { section })));
   }
 
   _renderPalette(scope, renderGroup, { section }) {
+    const generation = this._getPaletteSession(scope).generation;
     if (scope?.type === 'entity') {
       const index = scope.index;
       const entityGradientStops = this._getScopedGradientStopsValue(scope);
@@ -634,8 +633,8 @@ export class GradientStopsSection extends PaletteSection {
                         <label>Gradient stops</label>
                         <div class="list gradient-stop-list">
                           ${this._renderListRows(entityGradientStops, (stop, stopIndex) => `
-                            <div class="list-row gradient-stop-row authored-gradient-stop-row" data-palette-index="${stopIndex}" data-palette-generation="${this._getPaletteSession(scope, entityGradientStops).generation}">
-                              <input type="number" min="0" max="100" step="any" data-kind="entity-gradient-pos" data-index="${index}" data-stop-index="${stopIndex}" data-palette-generation="${this._getPaletteSession(scope, entityGradientStops).generation}" value="${escapeAttribute(this._getGradientStopPosText(scope, stopIndex, stop?.pos ?? ''))}" placeholder="0">
+                            <div class="list-row gradient-stop-row authored-gradient-stop-row" data-palette-index="${stopIndex}" data-palette-generation="${generation}">
+                              <input type="number" min="0" max="100" step="any" data-kind="entity-gradient-pos" data-index="${index}" data-stop-index="${stopIndex}" data-palette-generation="${generation}" value="${escapeAttribute(this._getGradientStopPosText(scope, stopIndex, stop?.pos ?? ''))}" placeholder="0">
                               <div class="palette-row-actions">
                                 ${renderColorInput({ palette: true,
                                   id: `entity-${index}-gradient-color-${stopIndex}`,
@@ -644,15 +643,15 @@ export class GradientStopsSection extends PaletteSection {
                                   value: stop?.color ?? '#4a9eff',
                                   fallbackHex: '#4CAF50',
                                   placeholder: 'CSS color value',
-                                  extraDataset: { 'stop-index': stopIndex, 'palette-generation': this._getPaletteSession(scope, entityGradientStops).generation },
+                                  extraDataset: { 'stop-index': stopIndex, 'palette-generation': this._getPaletteSession(scope).generation },
                                 })}
-                                <button type="button" data-action="remove-entity-gradient-stop" data-index="${index}" data-stop-index="${stopIndex}" data-palette-generation="${this._getPaletteSession(scope, entityGradientStops).generation}" aria-label="Remove" title="Remove">🗑</button>
+                                <button type="button" data-action="remove-entity-gradient-stop" data-index="${index}" data-stop-index="${stopIndex}" data-palette-generation="${generation}" aria-label="Remove" title="Remove">🗑</button>
                               </div>
                             </div>
                           `)}
                           <div class="gradient-stop-draft">
                             <div class="list-row gradient-stop-row">
-                              <input id="entity-${index}-gradient-draft-pos" type="number" min="0" max="100" step="any" data-kind="entity-gradient-draft-pos" data-index="${index}" data-palette-generation="${this._getPaletteSession(scope, entityGradientStops).generation}" value="${escapeAttribute(entityGradientDraft.pos)}" placeholder="0">
+                              <input id="entity-${index}-gradient-draft-pos" type="number" min="0" max="100" step="any" data-kind="entity-gradient-draft-pos" data-index="${index}" data-palette-generation="${generation}" value="${escapeAttribute(entityGradientDraft.pos)}" placeholder="0">
                               <div class="palette-row-actions">
                                 ${renderColorInput({ palette: true,
                                   id: `entity-${index}-gradient-draft-color`,
@@ -661,9 +660,9 @@ export class GradientStopsSection extends PaletteSection {
                                   value: entityGradientDraft.color,
                                   fallbackHex: '#4CAF50',
                                   placeholder: 'CSS color value',
-                                  extraDataset: { 'palette-generation': this._getPaletteSession(scope, entityGradientStops).generation },
+                                  extraDataset: { 'palette-generation': this._getPaletteSession(scope).generation },
                                 })}
-                                <button type="button" data-action="add-entity-gradient-stop" data-index="${index}" data-palette-generation="${this._getPaletteSession(scope, entityGradientStops).generation}"${this._canAddGradientStop(scope) ? '' : ' disabled'}>Add</button>
+                                <button type="button" data-action="add-entity-gradient-stop" data-index="${index}" data-palette-generation="${generation}"${this._canAddGradientStop(scope) ? '' : ' disabled'}>Add</button>
                               </div>
                             </div>
                             ${entityGradientDraftMessage
@@ -695,8 +694,8 @@ export class GradientStopsSection extends PaletteSection {
 	                <label>Gradient stops</label>
 	                <div class="list gradient-stop-list">
 	                  ${this._renderListRows(gradientStops, (stop, index) => `
-	                    <div class="list-row gradient-stop-row authored-gradient-stop-row" data-palette-index="${index}" data-palette-generation="${this._getPaletteSession({ type: 'card' }, gradientStops).generation}">
-	                      <input type="number" min="0" max="100" step="any" data-kind="gradient-pos" data-index="${index}" data-palette-generation="${this._getPaletteSession({ type: 'card' }, gradientStops).generation}" value="${escapeAttribute(this._getGradientStopPosText({ type: 'card' }, index, stop?.pos ?? ''))}" placeholder="0">
+	                    <div class="list-row gradient-stop-row authored-gradient-stop-row" data-palette-index="${index}" data-palette-generation="${generation}">
+	                      <input type="number" min="0" max="100" step="any" data-kind="gradient-pos" data-index="${index}" data-palette-generation="${generation}" value="${escapeAttribute(this._getGradientStopPosText({ type: 'card' }, index, stop?.pos ?? ''))}" placeholder="0">
 	                      <div class="palette-row-actions">
 	                        ${renderColorInput({ palette: true,
 	                          id: `gradient-color-${index}`,
@@ -705,15 +704,15 @@ export class GradientStopsSection extends PaletteSection {
 	                          value: stop?.color ?? '#4a9eff',
 	                          fallbackHex: '#4CAF50',
 	                          placeholder: 'CSS color value',
-                            extraDataset: { 'palette-generation': this._getPaletteSession({ type: 'card' }, gradientStops).generation },
+                            extraDataset: { 'palette-generation': this._getPaletteSession(scope).generation },
 	                        })}
-	                        <button type="button" data-action="remove-gradient-stop" data-index="${index}" data-palette-generation="${this._getPaletteSession({ type: 'card' }, gradientStops).generation}" aria-label="Remove" title="Remove">🗑</button>
+	                        <button type="button" data-action="remove-gradient-stop" data-index="${index}" data-palette-generation="${generation}" aria-label="Remove" title="Remove">🗑</button>
 	                      </div>
 	                    </div>
 	                  `)}
 	                  <div class="gradient-stop-draft">
 	                    <div class="list-row gradient-stop-row">
-	                      <input id="gradient-draft-pos" type="number" min="0" max="100" step="any" data-kind="gradient-draft-pos" data-palette-generation="${this._getPaletteSession({ type: 'card' }, gradientStops).generation}" value="${escapeAttribute(gradientDraft.pos)}" placeholder="0">
+	                      <input id="gradient-draft-pos" type="number" min="0" max="100" step="any" data-kind="gradient-draft-pos" data-palette-generation="${generation}" value="${escapeAttribute(gradientDraft.pos)}" placeholder="0">
 	                      <div class="palette-row-actions">
 	                        ${renderColorInput({ palette: true,
 	                          id: 'gradient-draft-color',
@@ -722,9 +721,9 @@ export class GradientStopsSection extends PaletteSection {
 	                          value: gradientDraft.color,
 	                          fallbackHex: '#4CAF50',
 	                          placeholder: 'CSS color value',
-                            extraDataset: { 'palette-generation': this._getPaletteSession({ type: 'card' }, gradientStops).generation },
+                            extraDataset: { 'palette-generation': this._getPaletteSession(scope).generation },
 	                        })}
-	                        <button type="button" data-action="add-gradient-stop" data-palette-generation="${this._getPaletteSession({ type: 'card' }, gradientStops).generation}"${this._canAddGradientStop({ type: 'card' }) ? '' : ' disabled'}>Add</button>
+	                        <button type="button" data-action="add-gradient-stop" data-palette-generation="${generation}"${this._canAddGradientStop({ type: 'card' }) ? '' : ' disabled'}>Add</button>
 	                      </div>
 	                    </div>
 	                    ${gradientDraftMessage

@@ -84,6 +84,17 @@ describe('editor order writer', () => {
     const boundedConfig = { entities: bounded.entities };
     expect(buildBarDescriptors(normalizeCardConfig(boundedConfig), boundedConfig).map(bar => bar.config.entity))
       .toEqual(['sensor.a', 'sensor.c', 'sensor.b', 'sensor.tail']);
+
+    const fixedSlotEntities = [{ entity: 'sensor.neighbour', order: 199 }, null, { entity: 'sensor.tail', order: 1000 }];
+    const anchored = writeBarOrder(fixedSlotEntities, [{ mode: 'actual', order: 200 }], [
+      { kind: 'entity', index: 0 }, { kind: 'stack', index: 0 },
+      { kind: 'entity', index: 1 }, { kind: 'entity', index: 2 },
+    ]);
+    expect(anchored.entities).toEqual(fixedSlotEntities);
+    expect(anchored.stacks[0].order).toBe(199);
+    const anchoredConfig = { entities: anchored.entities, stacks: anchored.stacks };
+    expect(buildBarDescriptors(normalizeCardConfig(anchoredConfig), anchoredConfig).map(bar => bar.key))
+      .toEqual(['entity:0', 'stack:0', 'entity:1', 'entity:2']);
   });
 });
 
@@ -292,9 +303,13 @@ describe('shared bar infrastructure', () => {
       .toEqual(['entity:0', 'entity:1', 'stack:1']);
   });
 
-  it('commits an in-progress palette edit against its pinned editing source after a registry refresh', async () => {
-    const { editor, window } = await createDomEditorFixture({ source: 'src' });
+  it.each(['card', 'feature'])('commits an in-progress %s palette edit against its pinned editing source after a registry refresh', async host => {
+    const { editor, window } = await createDomEditorFixture({ source: 'src', host });
     const realmClone = value => window.JSON.parse(JSON.stringify(value));
+    const sync = () => {
+      if (host === 'feature') editor._syncControls({ deferActivePointerSync: true });
+      else editor._syncPaintEditors({ deferActivePointerSync: true });
+    };
     editor.setConfig({
       entities: [{ entity: 'sensor.one' }],
       bar: { paint: { preset: 'warm' } },
@@ -308,7 +323,8 @@ describe('shared bar infrastructure', () => {
         },
       },
     });
-    editor._syncPaintEditors();
+    await editor.updateComplete;
+    sync();
     const events = emit(editor);
 
     const stopInput = editor.shadowRoot.querySelector('#card-paint-editor input[data-kind="gradient-pos"][data-index="1"]');
@@ -326,7 +342,7 @@ describe('shared bar infrastructure', () => {
         },
       },
     });
-    editor._syncPaintEditors({ deferActivePointerSync: true });
+    sync();
     expect(stopInput.value).toBe('42');
 
     dispatchDomEvent(stopInput, 'keydown', { key: 'Enter' });
@@ -341,10 +357,14 @@ describe('shared bar infrastructure', () => {
     const editor = await setup({
       bar: { paint: { color: '#abcdef' } },
       entities: [{ entity: 'sensor.one' }],
-      stacks: [{ name: 'Power stack', mode: 'actual', components: [] }],
+      stacks: [
+        { name: 'Power stack', mode: 'actual', components: [] },
+        { name: 'Other stack', mode: 'actual', components: [] },
+      ],
     });
     const events = emit(editor);
     const stackKey = editor._barSession.keyAt('stack', 0);
+    const stackPaintState = vi.spyOn(editor, '_getStackPaintEditorState');
     const input = editor.shadowRoot.querySelector(`#stack-${stackKey}-paint-color`);
     expect(input).not.toBeNull();
     input.value = '#123456';
@@ -353,7 +373,22 @@ describe('shared bar infrastructure', () => {
 
     expect(events).toHaveLength(1);
     expect(events[0].stacks[0].paint).toMatchObject({ color: '#123456' });
+    expect(events[0].stacks[1]).toEqual({ name: 'Other stack', mode: 'actual', components: [] });
     expect(events[0].bar.paint).toEqual({ color: '#abcdef' });
+    expect(stackPaintState.mock.calls.map(([scope]) => scope.key)).toEqual([stackKey]);
+
+    stackPaintState.mockClear();
+    const title = editor.shadowRoot.querySelector('#title');
+    title.value = 'Updated title';
+    dispatchDomEvent(title, 'input');
+    expect(stackPaintState).not.toHaveBeenCalled();
+
+    const parentColor = editor.shadowRoot.querySelector('#bar-color');
+    parentColor.value = '#234567';
+    dispatchDomEvent(parentColor, 'input');
+    const otherStackKey = editor._barSession.keyAt('stack', 1);
+    expect(editor.shadowRoot.querySelector(`#stack-${stackKey}-paint-color`).value).toBe('#123456');
+    expect(editor.shadowRoot.querySelector(`#stack-${otherStackKey}-paint-color`).value).toBe('#234567');
   });
 });
 

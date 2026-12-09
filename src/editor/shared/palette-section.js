@@ -192,54 +192,39 @@ export class PaletteRowSession {
     this.drafts = new Map();
     this.snapshot = null;
     this.currentRows = null;
-    this.currentSource = null;
     this.pinnedRows = null;
-    this.pinnedSource = null;
   }
 
   get isPinned() {
     return this.drafts.size > 0 && this.pinnedRows !== null;
   }
 
-  editingRows(fallbackRows = []) {
-    return this.isPinned ? cloneDeep(this.pinnedRows) : fallbackRows;
+  editingRows() {
+    return this.isPinned ? cloneDeep(this.pinnedRows) : null;
   }
 
-  reconcile(rows, { preserveDrafts = false, source = null } = {}) {
+  reconcile(rows, preserveDrafts) {
     const list = Array.isArray(rows) ? rows : [];
-    const snapshot = list.map(row => serializeConfig(row));
-    const changed = this.snapshot && serializeConfig(snapshot) !== serializeConfig(this.snapshot);
-    if (changed && !preserveDrafts) {
+    const snapshot = serializeConfig(list);
+    const changed = this.snapshot !== null && snapshot !== this.snapshot;
+    if (changed && !(this.isPinned && preserveDrafts?.())) {
       this.generation = ++paletteGeneration;
-      this.drafts.clear();
-      this.pinnedRows = null;
-      this.pinnedSource = null;
+      this.clearAllDrafts();
     }
-    if (!this.isPinned) {
-      this.currentRows = cloneDeep(list);
-      if (source !== null) this.currentSource = source;
-    }
+    if (!this.isPinned) this.currentRows = cloneDeep(list);
     this.snapshot = snapshot;
     return !!changed;
   }
 
-  record(rows, source = null) {
+  record(rows) {
     const list = Array.isArray(rows) ? rows : [];
-    this.snapshot = list.map(row => serializeConfig(row));
+    this.snapshot = serializeConfig(list);
     this.currentRows = cloneDeep(list);
-    if (source !== null) this.currentSource = source;
-    if (this.isPinned) {
-      this.pinnedRows = cloneDeep(list);
-      if (source !== null) this.pinnedSource = source;
-    }
+    if (this.isPinned) this.pinnedRows = cloneDeep(list);
   }
 
-  setDraft(index, field, value, rows = null, source = null) {
-    if (!this.pinnedRows) {
-      const base = rows ?? this.currentRows;
-      if (Array.isArray(base)) this.pinnedRows = cloneDeep(base);
-      this.pinnedSource = source ?? this.currentSource;
-    }
+  setDraft(index, field, value) {
+    if (!this.pinnedRows && this.currentRows) this.pinnedRows = cloneDeep(this.currentRows);
     if (!this.drafts.has(index)) this.drafts.set(index, new Map());
     this.drafts.get(index).set(field, value);
   }
@@ -249,15 +234,11 @@ export class PaletteRowSession {
   clearDraft(index, field) {
     this.drafts.get(index)?.delete(field);
     if (!this.drafts.get(index)?.size) this.drafts.delete(index);
-    if (!this.drafts.size) {
-      this.pinnedRows = null;
-      this.pinnedSource = null;
-    }
+    if (!this.drafts.size) this.pinnedRows = null;
   }
   clearAllDrafts() {
     this.drafts.clear();
     this.pinnedRows = null;
-    this.pinnedSource = null;
   }
 }
 
@@ -273,7 +254,46 @@ export class PaletteSection {
   }
   _getPaletteRoot(scope) { return this.ui.root(scope); }
   paintState(scope) { return getDestinationEditorState(this.context, scope, this.destination); }
-  fillStyle(scope) { return this.paintState(scope).paint.fill_style; }
+  _passFor(scope) {
+    return this._palettePass?.scopeIndex === (scope?.type === 'entity' ? scope.index : null)
+      ? this._palettePass : null;
+  }
+  _withPalettePass(scope, run) {
+    if (this._passFor(scope)) return run();
+    const previous = this._palettePass;
+    this._palettePass = { scopeIndex: scope?.type === 'entity' ? scope.index : null };
+    try {
+      return run();
+    } finally {
+      this._palettePass = previous;
+    }
+  }
+  resolvedPaintState(scope) {
+    const pass = this._passFor(scope);
+    return pass ? (pass.paintState ??= this.paintState(scope)) : this.paintState(scope);
+  }
+  _liveRows(scope, read) {
+    const pass = this._passFor(scope);
+    return pass ? (pass.rows ??= read.call(this, scope)) : read.call(this, scope);
+  }
+  _displayRows(rows) {
+    return this.array.displayRows?.(rows, this) ?? rows;
+  }
+  _writeRows(scope, rows, options, operation, readLive) {
+    const session = this._getPaletteSession(scope);
+    // Capture the raw base before clearing the boundary draft. Feature applies
+    // the item operation to that base, including untouched legacy raw fields.
+    const editingRows = this.array.displayRows ? session.editingRows() : null;
+    if (operation?.type === 'edit' && operation.field !== 'color') {
+      session.clearDraft(operation.index, operation.field);
+    }
+    const record = nextRows => session.record(nextRows);
+    if (!this.array.displayRows) record(rows);
+    const applied = this.array.write(scope, rows, options, operation, editingRows, record);
+    if (applied !== false) record(session.editingRows() ?? readLive.call(this, scope));
+    return applied;
+  }
+  fillStyle(scope) { return this.resolvedPaintState(scope).paint.fill_style; }
   readPaintProperty(scope, property) {
     if (this.destination === BAR_PAINT) return readBarPaintProperty(this.context, scope, property);
     const local = this.context.read(scope, this.destination.path);
@@ -283,7 +303,7 @@ export class PaletteSection {
       const raw = local?.[property] ?? parent?.[property];
       if (raw !== undefined) return cloneDeep(raw);
     }
-    return this.paintState(scope).paint[property];
+    return this.resolvedPaintState(scope).paint[property];
   }
   ownsPaintProperty(scope, property) { return ownsDestinationProperty(this.context, scope, this.destination, property); }
   clearPaintProperty(scope, property) { return clearDestinationProperty(this.context, scope, this.destination, property); }
@@ -410,7 +430,7 @@ export class PaletteSection {
         'add-segment-from-undefined', 'add-entity-segment-from-undefined',
         'add-gradient-stop', 'remove-gradient-stop', 'add-entity-gradient-stop', 'remove-entity-gradient-stop'].includes(action)
         || !action.includes(prefix)) return false;
-      const session = this._getPaletteSession(scope, rows());
+      const session = this._getPaletteSession(scope);
       if (Number(target?.dataset?.paletteGeneration) !== session.generation) return true;
       if (action.startsWith('add-')) {
         if (segment && action.endsWith('-from-undefined')) {
@@ -440,7 +460,7 @@ export class PaletteSection {
     const draft = local.startsWith(`${prefix}-draft-`);
     const field = local.slice((draft ? `${prefix}-draft-` : `${prefix}-`).length);
     const value = event.detail?.value ?? target.value;
-    const session = this._getPaletteSession(scope, rows());
+    const session = this._getPaletteSession(scope);
     if (Number(target?.dataset?.paletteGeneration) !== session.generation) return true;
     if (segment && !draft && !this._isCurrentSegmentRow(scope, index, target)
       || !segment && !draft && !this._isCurrentGradientStopRow(scope, index, target)) {
@@ -490,7 +510,7 @@ export class PaletteSection {
     const next = current.map((row, i) => i !== index ? row : segment ? { ...row, color: value }
       : { ...row, pos: this._normalizeGradientStopPosValue(row?.pos) ?? 0, color: field === 'color' ? value : row?.color ?? '#4a9eff' });
     if (segment || serializeConfig(next) !== serializeConfig(this._sanitizeGradientStopsForEmit(current))) {
-      const session = this._getPaletteSession(scope, current);
+      const session = this._getPaletteSession(scope);
       const row = target.closest?.(segment ? '.segment-editor-row' : '.gradient-stop-row');
       if (row) row.dataset.paletteGeneration = String(session.generation);
       write(next, segment ? { sort: false, paletteSource: target } : { paletteSource: target }, { type: 'edit', index, field: 'color', value });

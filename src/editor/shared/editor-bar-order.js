@@ -90,18 +90,18 @@ function findBoundedSpan(descriptors, first, last) {
       if (upper !== null && !Number.isSafeInteger(upper)) continue;
       const strictSpace = upper === null
         ? lower <= Number.MAX_SAFE_INTEGER - count : upper - lower >= count + 1;
-      const orders = strictSpace ? assignSpanOrders({ count, lower, upper })
-        : boundedByRawSlot ? assignOrdersWithTies(descriptors, start, end, lower, upper) : null;
-      if (!orders) continue;
+      const tiedOrders = !strictSpace && boundedByRawSlot
+        ? assignOrdersWithTies(descriptors, start, end, lower, upper) : null;
+      if (!strictSpace && !tiedOrders) continue;
 
       // Prefer interior spans that leave both prefix and tail untouched, then
       // spans that preserve the tail, then longer preserved prefixes.
       const score = (start > 0 && end + 1 < length ? 4 : 0)
         + (end + 1 < length ? 2 : 0)
         + start / length;
-      if (!best || score > best.score) best = { start, orders, score };
+      if (!best || score > best.score) best = { start, count, lower, upper, tiedOrders, score };
     }
-    if (best) return best;
+    if (best) return { start: best.start, orders: best.tiedOrders ?? assignSpanOrders(best) };
   }
   return null;
 }

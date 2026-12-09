@@ -63,21 +63,26 @@ describe('PaletteRowSession', () => {
     expect(second.generation).not.toBe(first.generation);
   });
 
-  it('pins the editing source and rows across a presentation refresh until drafts clear or external sync forces replacement', () => {
+  it('pins editing rows across a presentation refresh until drafts clear or external sync forces replacement', () => {
     const originalRows = [{ pos: 0, color: '#000000' }, { pos: 40, color: '#222222' }];
     const refreshedRows = [{ pos: 0, color: '#000000' }, { pos: 70, color: '#777777' }];
     const session = new PaletteRowSession();
-    session.reconcile(originalRows, { source: 'preset:warm@v1' });
+    session.reconcile(originalRows);
     session.setDraft(1, 'pos', '42');
     const generation = session.generation;
 
-    expect(session.reconcile(refreshedRows, { preserveDrafts: true, source: 'preset:warm@v2' })).toBe(true);
+    expect(session.reconcile(refreshedRows, () => true)).toBe(true);
     expect(session.generation).toBe(generation);
     expect(session.getDraft(1, 'pos')).toBe('42');
-    expect(session.editingRows(refreshedRows)).toEqual(originalRows);
-    expect(session.pinnedSource).toBe('preset:warm@v1');
+    expect(session.editingRows()).toEqual(originalRows);
 
     session.clearDraft(1, 'pos');
-    expect(session.editingRows(refreshedRows)).toEqual(refreshedRows);
+    expect(session.editingRows()).toBeNull();
+    session.reconcile(refreshedRows);
+    session.setDraft(1, 'pos', '71');
+    expect(session.editingRows()).toEqual(refreshedRows);
+    expect(session.reconcile(originalRows)).toBe(true);
+    expect(session.generation).not.toBe(generation);
+    expect(session.editingRows()).toBeNull();
   });
 });
