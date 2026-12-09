@@ -290,6 +290,7 @@ export function renderStackComponentRow({
   stackIndex,
   component,
   componentIndex,
+  visibleIndex = componentIndex,
   componentKey,
   totalComponents,
   expanded,
@@ -372,8 +373,8 @@ export function renderStackComponentRow({
         </button>
         <div class="entity-actions">
           <button type="button" class="drag-handle" data-action="drag-component" data-component-key="${componentKey}" data-stack-key="${stackKey}" aria-label="Reorder ${escapeAttribute(title)}" title="Drag to reorder">⋮⋮</button>
-          <button type="button" data-action="move-stack-component-up" data-component-key="${componentKey}" data-stack-key="${stackKey}"${componentIndex === 0 ? ' disabled' : ''} aria-label="Move ${escapeAttribute(title)} up">↑</button>
-          <button type="button" data-action="move-stack-component-down" data-component-key="${componentKey}" data-stack-key="${stackKey}"${componentIndex === totalComponents - 1 ? ' disabled' : ''} aria-label="Move ${escapeAttribute(title)} down">↓</button>
+          <button type="button" data-action="move-stack-component-up" data-component-key="${componentKey}" data-stack-key="${stackKey}"${visibleIndex === 0 ? ' disabled' : ''} aria-label="Move ${escapeAttribute(title)} up">↑</button>
+          <button type="button" data-action="move-stack-component-down" data-component-key="${componentKey}" data-stack-key="${stackKey}"${visibleIndex === totalComponents - 1 ? ' disabled' : ''} aria-label="Move ${escapeAttribute(title)} down">↓</button>
           <button type="button" data-action="duplicate-stack-component" data-component-key="${componentKey}" data-stack-key="${stackKey}" aria-label="Duplicate ${escapeAttribute(title)}">Duplicate</button>
           <button type="button" data-action="remove-stack-component" data-component-key="${componentKey}" data-stack-key="${stackKey}" aria-label="Remove ${escapeAttribute(title)}" title="Remove">🗑</button>
         </div>
@@ -500,7 +501,7 @@ export function renderStackBody({
           </div>
         </div>
         <div class="list stack-component-list" data-stack-components-list="${stackKey}">
-          ${componentsMarkup || '<div class="section-note">No components yet. Add a component to populate this stack.</div>'}
+          ${componentsMarkup || '<div class="section-note stack-component-empty">No components yet. Add a component to populate this stack.</div>'}
         </div>
       </div>
 

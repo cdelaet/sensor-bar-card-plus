@@ -233,3 +233,38 @@ export function writeBarOrder(entitiesInput, stacksInput, ordered) {
 
   return { entities: nextEntities, stacks: nextStacks, keys: desiredKeys, sessions, changed: true };
 }
+
+/**
+ * Apply one intended visible Component sequence into raw `stack.components`,
+ * leaving rejected non-object raw slots in their original raw positions.
+ */
+export function writeComponentOrder(rawComponentsInput, ordered) {
+  const rawComponents = Array.isArray(rawComponentsInput) ? rawComponentsInput : [];
+  const queue = (ordered ?? []).filter(entry => isObject(entry?.item));
+  const components = [];
+  const sessions = [];
+  const expectedIndices = [];
+  let cursor = 0;
+
+  for (const rawSlot of rawComponents) {
+    if (!isObject(rawSlot)) {
+      components.push(rawSlot);
+      sessions.push(null);
+      continue;
+    }
+    if (cursor < queue.length) {
+      const entry = queue[cursor++];
+      expectedIndices.push(components.length);
+      components.push(entry.item);
+      sessions.push(entry.session ?? null);
+    }
+  }
+  while (cursor < queue.length) {
+    const entry = queue[cursor++];
+    expectedIndices.push(components.length);
+    components.push(entry.item);
+    sessions.push(entry.session ?? null);
+  }
+
+  return { components, sessions, expectedIndices };
+}
