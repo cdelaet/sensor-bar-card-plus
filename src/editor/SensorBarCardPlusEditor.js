@@ -1,5 +1,7 @@
 import { normalizeBarConfig, normalizeCardConfig, normalizeScaleConfig, normalizeStructuredResolvableValue, normalizeMarkerDirection, normalizeTargetMarkerShape } from '../config/normalize.js';
+import { validateNormalizedConfig } from '../config/validate.js';
 import { getNumericValue, getResolvedScale } from '../config/resolve.js';
+import { isPaintPresetCompatible } from '../view-model/paint-preset-resolver.js';
 import {
   cloneContainer, cloneDeep, serializeConfig, isObject, hasExplicitOverrideValue, hasResolvableOverride, getEffectiveDisplayValue,
   setPathValue, deletePathValue, getPathValue, hasPath,
@@ -48,7 +50,18 @@ import { renderPaintEditor, syncPaintEditor, describePaint } from './shared/pain
 import { renderPaintSwatch, syncPaintSwatch, getPaintPreviewScale } from './shared/paint-swatch.js';
 import { dynamicScaleStateSignature, syncDynamicPaintSwatches } from './shared/dynamic-paint-swatch.js';
 import { resolvePaintEditorPaint } from './shared/paint-editor-paint.js';
-import { BASELINE_PAINTS, TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT, BAR_PAINT, STACK_PAINT, PAINT_DESTINATIONS, createPaintInventory, preparePaintState } from '../view-model/paint-destinations.js';
+import { BASELINE_PAINTS, TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT, BAR_PAINT, STACK_PAINT, COMPONENT_PAINT, PAINT_DESTINATIONS, createPaintInventory, preparePaintState } from '../view-model/paint-destinations.js';
+import {
+  collectInapplicableCardNotes,
+  collectStackDiagnostics,
+  getOccupiedAvailableSides,
+  getStackSubtitle,
+  mutateStackComponentField,
+  mutateStackField,
+  readStackSourceParts,
+  renderStackBody,
+  renderStackComponentRow,
+} from './sections/stack.js';
 import { createDestinationBindings, getDestinationEditorState, handlePaintAction, handlePaintPresetControl, handlePaintPropertyControl, paintSourceSignature } from './shared/paint-destination.js';
 import {
   createPaintSectionPair, paintSectionSelector, scopePaintSectionUi, readPaintPalette, readDirectionalPaintPalettes,
@@ -133,9 +146,12 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     };
     const ui = this._paletteUi();
     const targetUi = { ...ui, render: () => { this._syncTargetEditors(); this._applyPendingFocus(); } };
-    this._paintSections = Object.fromEntries(PAINT_DESTINATIONS.map(destination => {
+    const repeatedPaintUi = { ...ui, render: () => { this._syncStackPaintEditors(); this._applyPendingFocus(); } };
+    this._paintSections = Object.fromEntries([...PAINT_DESTINATIONS, STACK_PAINT, COMPONENT_PAINT].map(destination => {
       const context = this._createSectionContext();
-      const destinationUi = destination === TARGET_ABOVE_PAINT || destination === TARGET_BELOW_PAINT ? targetUi : ui;
+      const destinationUi = destination === TARGET_ABOVE_PAINT || destination === TARGET_BELOW_PAINT
+        ? targetUi
+        : (destination === STACK_PAINT || destination === COMPONENT_PAINT ? repeatedPaintUi : ui);
       const paletteUi = scopePaintSectionUi(this.shadowRoot, destinationUi, scope => paintSectionSelector(destination, scope));
       const sections = createPaintSectionPair(context, paletteUi, property => destination === BAR_PAINT ? barArrays[property] : {
         destination, autoEnds: property === 'segments',
@@ -166,6 +182,13 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     this._config = {};
     this._numericDrafts = new NumericInputDrafts();
     this._cssColorDrafts = new Map();
+    this._expandedBarKey = null;
+    this._expandedBarInitialized = false;
+    this._addBarMenuOpen = false;
+    this._stackIconCustomPending = new Set();
+    this._stackCapacitySourceModes = new Map();
+    this._stackComponentSourceModes = new Map();
+    this._expandedStackComponents = new Set();
     this._barSession = new EditorBarSession();
     this._draftConfig = {};
     this._pendingEmissions = [];
@@ -210,6 +233,14 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       root: this.shadowRoot,
       getList: () => this._getBarsList(),
       onDrop: (key, index) => this._moveBarToIndex(key, index),
+    });
+    this._componentReorderController = createEditorReorderController({
+      root: this.shadowRoot,
+      getList: () => this._getActiveStackComponentsList(),
+      onDrop: (componentKey, index) => this._moveStackComponentToIndex(componentKey, index),
+      itemSelector: '.stack-component-shell',
+      handleSelector: '[data-action="drag-component"]',
+      keyAttribute: 'componentKey',
     });
     this._boundHandleClick = (event) => this._handleClick(event);
     this._boundHandleChange = (event) => this._handleChange(event);
@@ -270,6 +301,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     }
 
     this._reorderController?.cancel();
+    this._componentReorderController?.cancel();
     this._mountedDraftConfig = null;
     if (!this._canPerformDomWork()) {
       this._config = nextConfig;
@@ -287,6 +319,8 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       this._cssColorDrafts.clear();
       this._pendingEmissions.length = 0;
       this._barSession.reset();
+      this._expandedBarKey = null;
+      this._expandedBarInitialized = false;
       this._syncBarSession();
       return;
     }
@@ -408,6 +442,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     this._renderScheduled = false;
     this._scheduledRenderViewport = null;
     this._reorderController?.cancel();
+    this._componentReorderController?.cancel();
     this._releaseDecorativeEffectsCalendar();
     cancelDeferredPaletteSyncs(this);
     releasePaintPresetConsumer(this);
@@ -473,9 +508,22 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const rowOptions = { deferActivePointerSync: options.deferActivePointerSync };
     const colorOptions = { cssColorDrafts: this._cssColorDrafts, replaced: options.replaced };
     const targetScope = options.paintScope ?? options.paletteScope ?? null;
+    if (targetScope?.type === 'component') {
+      const stackKey = targetScope.key ?? this._barSession.keyAt('stack', Number(targetScope.stackIndex));
+      if (stackKey && targetScope.componentKey) {
+        this._syncStackPaintEditors(colorOptions, { key: stackKey, componentKey: targetScope.componentKey });
+      }
+      return;
+    }
     if (targetScope?.type === 'stack') {
       const stackKey = targetScope.key ?? this._barSession.keyAt('stack', Number(targetScope.index));
-      if (stackKey) this._syncStackPaintEditors(colorOptions, stackKey);
+      if (stackKey) {
+        this._syncStackPaintEditors(colorOptions, stackKey);
+        const stackIndex = this._barSession.indexOf('stack', stackKey);
+        if (stackIndex >= 0 && this._rawStackList()[stackIndex]?.mode === 'actual') {
+          this._syncTargetControls({ type: 'stack', index: stackIndex, key: stackKey }, options);
+        }
+      }
       return;
     }
     const entityIndex = targetScope?.type === 'entity' ? this._resolveScopeIndex(targetScope) : -1;
@@ -497,6 +545,11 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     if (!targetScope || targetScope.type === 'card') {
       this._syncPresetPaintEditor(colorOptions);
       if (!options.skipStackPaintSync) this._syncStackPaintEditors(colorOptions);
+      this._rawStackList().forEach((stack, index) => {
+        if (!this._isObject(stack) || stack.mode !== 'actual') return;
+        const key = this._barSession.keyAt('stack', index);
+        if (key) this._syncTargetControls({ type: 'stack', index, key }, options);
+      });
     }
     this._syncStandaloneColorControls(colorOptions, scopes);
   }
@@ -513,22 +566,38 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return value;
   }
 
-  _getStackPaintEditorState(scope) {
-    const index = this._resolveScopeIndex(scope);
+  _getStackPaintEditorState(scope, destination = STACK_PAINT) {
+    const isComponent = destination === COMPONENT_PAINT || scope?.type === 'component';
+    const stackScope = isComponent ? { type: 'stack', index: scope.stackIndex, key: scope.key } : scope;
+    const index = this._resolveScopeIndex(stackScope);
     const stack = this._rawStackList()[index];
     if (!this._isObject(stack)) return null;
+    const compIndex = isComponent
+      ? (scope.componentKey ? this._barSession.componentIndexOf(stackScope.key, scope.componentKey) : Number(scope.index))
+      : -1;
+    const rawTarget = isComponent ? stack.components?.[compIndex] : stack;
+    if (isComponent && !this._isObject(rawTarget)) return null;
+
     const { normalized, prepared } = this._preparedEditorPaint();
     const normalizedStack = normalized.stacks?.find(item => item.stack_index === index);
-    const scopeState = normalizedStack ? prepared.scopes.get(normalizedStack) : null;
-    const record = scopeState?.records?.get(STACK_PAINT.id);
+    const normalizedTarget = isComponent
+      ? normalizedStack?.components?.find(item => item.index === compIndex)
+      : normalizedStack;
+    const scopeState = normalizedTarget ? prepared.scopes.get(normalizedTarget) : null;
+    const dest = isComponent ? COMPONENT_PAINT : STACK_PAINT;
+    const record = scopeState?.records?.get(dest.id);
     if (!record) return null;
-    const parentRecord = prepared.root?.records?.get(BAR_PAINT.id);
-    const rawPaint = this._isObject(stack.paint) ? stack.paint : null;
+    const parentScopeState = isComponent
+      ? (normalizedStack ? prepared.scopes.get(normalizedStack) : null)
+      : prepared.root;
+    const parentRecord = parentScopeState?.records?.get(isComponent ? STACK_PAINT.id : BAR_PAINT.id);
+    const rawPaint = this._isObject(rawTarget.paint) ? rawTarget.paint : null;
     const overrides = rawPaint
       ? Object.fromEntries(['preset', 'fill_style', 'color', 'solid_fill', 'segments', 'gradient_stops', 'opacity']
         .map(property => [property, Object.prototype.hasOwnProperty.call(rawPaint, property)]))
       : {};
     const proportional = stack.mode === 'proportional';
+    const anchorSpace = proportional ? 'composition' : 'scale';
     const resolvedScale = proportional
       ? { min: 0, max: 100 }
       : getResolvedScale(this._hass, normalizedStack?.scale);
@@ -540,26 +609,35 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const presetReference = record.presetReference;
     const ownPreset = rawPaint && Object.prototype.hasOwnProperty.call(rawPaint, 'preset') ? rawPaint.preset : undefined;
     const presetInherited = ownPreset === undefined && !record.authored && presetReference === parentRecord?.presetReference;
-    const presetOptions = Object.keys(this._paintPresetRegistry?.presets ?? {})
-      .filter(name => name.trim()).map(name => ({ value: name, label: name }));
+    const registryPresets = this._paintPresetRegistry?.presets ?? {};
+    const presetOptions = Object.keys(registryPresets)
+      .filter(name => name.trim() && isPaintPresetCompatible(registryPresets[name], anchorSpace))
+      .map(name => ({ value: name, label: name }));
     const presetName = String(presetReference ?? '');
     const conflicts = this._paintPresetRegistry?.conflicts;
     const conflictCount = conflicts && Object.hasOwn(conflicts, presetName) ? conflicts[presetName] : 0;
     if (presetReference !== undefined && presetReference !== null
       && !presetOptions.some(option => option.value === presetName)) {
+      const existsInRegistry = Object.hasOwn(registryPresets, presetName);
+      const statusLabel = conflictCount > 1
+        ? 'conflict'
+        : (existsInRegistry && !isPaintPresetCompatible(registryPresets[presetName], anchorSpace) ? 'incompatible' : 'unavailable');
       presetOptions.push({
         value: presetName,
-        label: `${String(presetName || '(empty name)')} (${conflictCount > 1 ? 'conflict' : 'unavailable'})`,
+        label: `${String(presetName || '(empty name)')} (${statusLabel})`,
       });
     }
     const hasLocalOverrides = ['fill_style', 'color', 'solid_fill', 'segments', 'gradient_stops', 'opacity']
       .some(property => overrides[property]);
     const canReapplyPreset = typeof ownPreset === 'string' && ownPreset.trim() !== '' && hasLocalOverrides;
+    const resolvedScope = isComponent
+      ? { type: 'component', stackIndex: index, index: compIndex, key: stackScope.key, componentKey: scope.componentKey }
+      : { type: 'stack', index, key: stackScope.key };
     return {
-      bindings: createDestinationBindings(this._createSectionContext(), scope, STACK_PAINT),
+      bindings: createDestinationBindings(this._createSectionContext(), resolvedScope, dest),
       paint: record.paint,
       enabled: true,
-      destination: STACK_PAINT.id,
+      destination: dest.id,
       inherited: !record.authored,
       resetDisabled: !record.authored,
       presetReference,
@@ -579,7 +657,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
   _renderStackPaintEditor(stack, index, key) {
     const scope = { type: 'stack', index, key };
-    const state = this._getStackPaintEditorState(scope);
+    const state = this._getStackPaintEditorState(scope, STACK_PAINT);
     if (!state) return '';
     const id = `stack-${key}-paint-editor`;
     const fields = {
@@ -589,35 +667,94 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       solid_fill: { id: `stack-${key}-paint-solid-fill`, kind: 'stack-paint-solid_fill' },
       opacity: { id: `stack-${key}-paint-opacity`, kind: 'stack-paint-opacity' },
     };
-    return renderPaintEditor({ ...state, id, root: this.shadowRoot, fields,
-      scopeKind: 'stack', scopeKey: key, resetLabel: 'Reset Stack paint' });
+    const paletteFields = renderPaintPalette(
+      this._paintSections.stack,
+      scope,
+      opts => this._renderCardGroup({ ...opts, group: `stack-${key}-paint-${opts.group}` }),
+    );
+    return renderPaintEditor({
+      ...state,
+      id,
+      root: this.shadowRoot,
+      fields,
+      scopeKind: 'stack',
+      scopeKey: key,
+      resetLabel: 'Reset Stack paint',
+      paletteFields,
+    });
+  }
+
+  _renderComponentPaintEditor(stack, stackIndex, stackKey, componentIndex, componentKey) {
+    const scope = { type: 'component', stackIndex, index: componentIndex, key: stackKey, componentKey };
+    const state = this._getStackPaintEditorState(scope, COMPONENT_PAINT);
+    if (!state) return '';
+    const id = `stack-${stackKey}-component-${componentKey}-paint-editor`;
+    const fields = {
+      preset: { id: `stack-${stackKey}-comp-${componentKey}-paint-preset`, kind: 'component-paint-preset' },
+      fill_style: { id: `stack-${stackKey}-comp-${componentKey}-paint-fill-style`, kind: 'component-paint-fill_style' },
+      color: { id: `stack-${stackKey}-comp-${componentKey}-paint-color`, kind: 'component-paint-color' },
+      solid_fill: { id: `stack-${stackKey}-comp-${componentKey}-paint-solid-fill`, kind: 'component-paint-solid_fill' },
+      opacity: { id: `stack-${stackKey}-comp-${componentKey}-paint-opacity`, kind: 'component-paint-opacity' },
+    };
+    const paletteFields = renderPaintPalette(
+      this._paintSections.component,
+      scope,
+      opts => this._renderCardGroup({ ...opts, group: `stack-${stackKey}-comp-${componentKey}-paint-${opts.group}` }),
+    );
+    return renderPaintEditor({
+      ...state,
+      id,
+      root: this.shadowRoot,
+      fields,
+      scopeKind: 'component',
+      scopeKey: stackKey,
+      resetLabel: 'Reset Component paint',
+      paletteFields,
+    });
   }
 
   _syncStackPaintEditors(colorOptions = {}, targetKey = null) {
     if (!this._canPerformDomWork() || !this.shadowRoot?.innerHTML) return;
     const rawStacks = this._rawStackList();
-    if (targetKey) {
-      const index = this._barSession.indexOf('stack', targetKey);
+    const rowOptions = { deferActivePointerSync: colorOptions.deferActivePointerSync };
+    const syncOneStack = (index, key, onlyComponentKey = null) => {
       if (index < 0 || !this._isObject(rawStacks[index])) return;
-      const state = this._getStackPaintEditorState({ type: 'stack', index, key: targetKey });
-      if (state) {
-        syncPaintEditor(this.shadowRoot, `stack-${targetKey}-paint-editor`, state, {
+      if (!onlyComponentKey) {
+        const stackScope = { type: 'stack', index, key };
+        const state = this._getStackPaintEditorState(stackScope, STACK_PAINT);
+        if (state) {
+          syncPaintEditor(this.shadowRoot, `stack-${key}-paint-editor`, state, {
+            numericDrafts: this._numericDrafts, ...colorOptions, showPresetSelector: true,
+          });
+          syncPaintSectionRows(this._paintSections.stack, stackScope, { ...rowOptions, paintState: state });
+        }
+      }
+      const components = Array.isArray(rawStacks[index].components) ? rawStacks[index].components : [];
+      for (let compIndex = 0; compIndex < components.length; compIndex += 1) {
+        if (!this._isObject(components[compIndex])) continue;
+        const componentKey = this._barSession.componentKeyAt(key, compIndex);
+        if (!componentKey || (onlyComponentKey && componentKey !== onlyComponentKey)) continue;
+        const compScope = { type: 'component', stackIndex: index, index: compIndex, key, componentKey };
+        const compState = this._getStackPaintEditorState(compScope, COMPONENT_PAINT);
+        if (!compState) continue;
+        syncPaintEditor(this.shadowRoot, `stack-${key}-component-${componentKey}-paint-editor`, compState, {
           numericDrafts: this._numericDrafts, ...colorOptions, showPresetSelector: true,
         });
+        syncPaintSectionRows(this._paintSections.component, compScope, { ...rowOptions, paintState: compState });
       }
+    };
+    if (targetKey) {
+      const stackKey = typeof targetKey === 'object' ? targetKey.key : targetKey;
+      const onlyComponentKey = typeof targetKey === 'object' ? (targetKey.componentKey ?? null) : null;
+      const index = this._barSession.indexOf('stack', stackKey);
+      syncOneStack(index, stackKey, onlyComponentKey);
       return;
     }
     for (let index = 0; index < rawStacks.length; index += 1) {
       if (!this._isObject(rawStacks[index])) continue;
       const key = this._barSession.keyAt('stack', index);
       if (!key) continue;
-      const state = this._getStackPaintEditorState({ type: 'stack', index, key });
-      if (!state) continue;
-      syncPaintEditor(this.shadowRoot, `stack-${key}-paint-editor`, state, {
-        numericDrafts: this._numericDrafts,
-        ...colorOptions,
-        showPresetSelector: true,
-      });
+      syncOneStack(index, key);
     }
   }
 
@@ -1264,12 +1401,16 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _renderActionSelector(slot, scope = { type: 'card' }) {
-    const entity = scope.type === 'entity';
-    const rawValue = entity ? this._getEntityRawEntry(scope.index)?.[slot] : this._draftConfig[slot];
+    const isBar = scope.type === 'entity' || scope.type === 'stack';
+    const rawValue = scope.type === 'entity'
+      ? this._getEntityRawEntry(scope.index)?.[slot]
+      : scope.type === 'stack'
+        ? this._rawStackList()[this._resolveScopeIndex(scope)]?.[slot]
+        : this._draftConfig[slot];
     return `<div class="field-row">
       <label>${this._actionLabel(slot)}</label>
-      <ha-selector data-kind="${entity ? 'entity-action' : 'card-action'}" data-slot="${slot}"${entity ? ` data-index="${scope.index}"` : ''}></ha-selector>
-      ${entity && rawValue === undefined ? '<div class="section-note">Inherit the card action.</div>' : ''}
+      <ha-selector data-kind="${isBar ? 'entity-action' : 'card-action'}" data-slot="${slot}"${isBar ? ` data-index="${scope.index}"` : ''}></ha-selector>
+      ${isBar && rawValue === undefined ? '<div class="section-note">Inherit the card action.</div>' : ''}
     </div>`;
   }
 
@@ -1278,11 +1419,15 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     root.querySelectorAll('ha-selector[data-kind="card-action"], ha-selector[data-kind="entity-action"]').forEach((selector) => {
       const kind = selector.dataset?.kind;
       const slot = selector.dataset?.slot;
+      const owned = kind === 'entity-action' ? this._resolveOwnedBar(selector) : null;
+      const isStack = owned?.kind === 'stack';
       const index = kind === 'entity-action'
-        ? (this._resolveOwnedBar(selector)?.index ?? Number(selector.dataset?.index))
+        ? (owned?.index ?? Number(selector.dataset?.index))
         : -1;
-      const explicit = kind === 'entity-action' ? this._getEntityRawEntry(index)?.[slot] : this._draftConfig[slot];
-      const fallback = { action: slot === 'tap_action' ? 'more-info' : 'none' };
+      const explicit = kind === 'entity-action'
+        ? (isStack ? this._rawStackList()[index]?.[slot] : this._getEntityRawEntry(index)?.[slot])
+        : this._draftConfig[slot];
+      const fallback = { action: !isStack && slot === 'tap_action' ? 'more-info' : 'none' };
       const inheritedDefault = Object.prototype.hasOwnProperty.call(this._draftConfig, slot)
         ? this._draftConfig[slot]
         : fallback;
@@ -1293,7 +1438,9 @@ export class SensorBarCardPlusEditor extends HTMLElement {
         selector._sbcpActionSelectorSchema = schema;
         selector.selector = schema;
       }
-      selector.label = kind === 'entity-action' ? `Entity ${index + 1} ${this._actionLabel(slot)}` : this._actionLabel(slot);
+      selector.label = kind === 'entity-action'
+        ? `${isStack ? 'Stack' : 'Entity'} ${index + 1} ${this._actionLabel(slot)}`
+        : this._actionLabel(slot);
       if (this._serializeConfig(selector.value) !== this._serializeConfig(explicit)) {
         selector.value = explicit === undefined ? undefined : this._cloneDeep(explicit);
       }
@@ -1848,7 +1995,11 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       case '':
         return ['type', 'title', 'entities', 'stacks', 'scale', 'target', 'baseline', 'peak', 'floor', 'layout', 'formatting', 'bar'];
       case 'entities.*':
-        return ['entity', 'name', 'icon', 'scale', 'target', 'baseline', 'peak', 'floor', 'layout', 'formatting', 'bar'];
+        return ['entity', 'name', 'icon', 'order', 'scale', 'target', 'baseline', 'peak', 'floor', 'layout', 'formatting', 'bar'];
+      case 'stacks.*':
+        return ['name', 'icon', 'mode', 'order', 'display', 'capacity', 'components', 'paint', 'scale', 'layout', 'formatting', 'target', 'markers', 'tap_action', 'hold_action', 'double_tap_action'];
+      case 'stacks.*.components.*':
+        return ['name', 'available', 'side', 'value', 'paint'];
       case 'scale':
         return ['min', 'max'];
       case 'scale.min':
@@ -1893,7 +2044,13 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
   _orderEditorConfigKeys(value, path = []) {
     if (Array.isArray(value)) {
-      const nextPath = path[0] === 'entities' ? ['entities', '*'] : path;
+      const nextPath = path[0] === 'entities'
+        ? ['entities', '*']
+        : path.length === 1 && path[0] === 'stacks'
+          ? ['stacks', '*']
+          : path.length === 3 && path[0] === 'stacks' && path[2] === 'components'
+            ? ['stacks', '*', 'components', '*']
+            : path;
       return value.map((entry) => this._orderEditorConfigKeys(entry, nextPath));
     }
     if (!this._isObject(value)) {
@@ -2106,7 +2263,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _resolveOwnedBar(element) {
-    const row = element?.closest?.('[data-item-key]');
+    const row = element?.closest?.('.bar-shell[data-item-key]');
     const key = row?.dataset?.itemKey;
     if (!key) return null;
     const kind = row.dataset.barKind === 'stack' ? 'stack' : 'entity';
@@ -2114,7 +2271,21 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return index >= 0 ? { kind, key, index, row } : null;
   }
 
+  _resolveOwnedComponent(element) {
+    const compRow = element?.closest?.('.stack-component-shell[data-component-key]');
+    const componentKey = compRow?.dataset?.componentKey;
+    if (!componentKey) return null;
+    const ownedBar = this._resolveOwnedBar(compRow);
+    if (!ownedBar || ownedBar.kind !== 'stack') return null;
+    const compIndex = this._barSession.componentIndexOf(ownedBar.key, componentKey);
+    return compIndex >= 0
+      ? { type: 'component', stackIndex: ownedBar.index, index: compIndex, key: ownedBar.key, componentKey, row: compRow }
+      : null;
+  }
+
   _resolveControlScope(element) {
+    const component = this._resolveOwnedComponent(element);
+    if (component) return { type: 'component', stackIndex: component.stackIndex, index: component.index, key: component.key, componentKey: component.componentKey };
     const owned = this._resolveOwnedBar(element);
     return owned ? { type: owned.kind, index: owned.index, key: owned.key } : null;
   }
@@ -2178,7 +2349,20 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     }
   }
 
-  _refreshBarRow(row, { kind, index, totalBars }) {
+  _refreshBarRow(row, { kind, index, totalBars, barPosition = index }) {
+    const key = row.dataset.itemKey;
+    const expanded = key === this._expandedBarKey;
+    row.dataset.expanded = String(expanded);
+    const barToggle = row.querySelector('.entity-header [data-action="toggle-bar"]');
+    if (barToggle) {
+      barToggle.dataset.barKey = key;
+      barToggle.setAttribute('aria-expanded', String(expanded));
+      const chevron = barToggle.querySelector('.bar-disclosure-chevron');
+      if (chevron) chevron.textContent = expanded ? '▾' : '▸';
+    }
+    const barBody = Array.from(row.children).find(child => child.classList?.contains('bar-body'));
+    if (barBody) barBody.style.display = expanded ? 'grid' : 'none';
+
     if (kind === 'entity') {
       const oldIndex = Number(row.dataset.entityShellIndex ?? index);
       this._reindexEntityRow(row, oldIndex, index);
@@ -2186,31 +2370,31 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       row.dataset.barKind = 'entity';
       const entry = this._getEntitiesValue()[index] ?? { entity: '' };
       const title = row.querySelector('.entity-title');
-      if (title) title.textContent = `Entity ${index + 1}`;
+      if (title) title.textContent = entry.name?.trim() || `Entity ${index + 1}`;
       const subtitle = row.querySelector('.entity-subtitle');
       if (subtitle) subtitle.textContent = entry.entity || 'Configure entity';
       const up = row.querySelector('[data-action="move-entity-up"]');
       const down = row.querySelector('[data-action="move-entity-down"]');
       const remove = row.querySelector('[data-action="remove-entity"]');
-      if (up) { up.dataset.index = String(index); up.disabled = index === 0; }
-      if (down) { down.dataset.index = String(index); down.disabled = index === totalBars - 1; }
+      if (up) { up.dataset.index = String(index); up.disabled = barPosition === 0; }
+      if (down) { down.dataset.index = String(index); down.disabled = barPosition === totalBars - 1; }
       if (remove) { remove.dataset.index = String(index); remove.disabled = totalBars <= 1; }
       const duplicate = row.querySelector('[data-action="duplicate-entity"]');
       if (duplicate) duplicate.dataset.index = String(index);
       const handle = row.querySelector('[data-action="drag-bar"]');
       if (handle) {
-        handle.dataset.barKey = row.dataset.itemKey;
+        handle.dataset.barKey = key;
         handle.setAttribute('aria-label', `Reorder ${entry.name || entry.entity || 'entity bar'}`);
       }
-      const expanded = this._isEntityOverrideExpanded(index);
+      const overrideExpanded = this._isEntityOverrideExpanded(index);
       const toggle = row.querySelector('[data-action="toggle-entity-overrides"]');
       if (toggle) {
         toggle.dataset.index = String(index);
-        toggle.setAttribute('aria-expanded', String(expanded));
-        toggle.textContent = `${expanded ? '▾' : '▸'} Overrides`;
+        toggle.setAttribute('aria-expanded', String(overrideExpanded));
+        toggle.textContent = `${overrideExpanded ? '▾' : '▸'} Overrides`;
       }
       const panel = toggle?.nextElementSibling;
-      if (panel?.classList?.contains('override-panel')) panel.style.display = expanded ? 'grid' : 'none';
+      if (panel?.classList?.contains('override-panel')) panel.style.display = overrideExpanded ? 'grid' : 'none';
       return;
     }
 
@@ -2218,19 +2402,19 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     row.dataset.barKind = 'stack';
     const stack = this._rawStackList()[index] ?? {};
     const name = typeof stack.name === 'string' && stack.name.trim() ? stack.name.trim() : `Stack ${index + 1}`;
-    const mode = stack.mode === 'actual' || stack.mode === 'proportional' ? stack.mode : 'mode required';
     const title = row.querySelector('.entity-title');
     if (title) title.textContent = name;
     const subtitle = row.querySelector('.entity-subtitle');
-    if (subtitle) subtitle.textContent = `Stack · ${mode}`;
+    if (subtitle) subtitle.textContent = getStackSubtitle(stack);
     const handle = row.querySelector('[data-action="drag-bar"]');
     if (handle) {
-      handle.dataset.barKey = row.dataset.itemKey;
+      handle.dataset.barKey = key;
       handle.setAttribute('aria-label', `Reorder ${name}`);
     }
-    for (const button of row.querySelectorAll('[data-action="move-bar-up"], [data-action="move-bar-down"]')) {
-      button.dataset.barKey = row.dataset.itemKey;
-    }
+    const up = row.querySelector('[data-action="move-bar-up"]');
+    const down = row.querySelector('[data-action="move-bar-down"]');
+    if (up) { up.dataset.barKey = key; up.disabled = barPosition === 0; }
+    if (down) { down.dataset.barKey = key; down.disabled = barPosition === totalBars - 1; }
     const duplicate = row.querySelector('[data-action="duplicate-stack"]');
     const remove = row.querySelector('[data-action="remove-stack"]');
     if (duplicate) duplicate.dataset.stackIndex = String(index);
@@ -2248,24 +2432,25 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const stacks = this._rawStackList();
     const entries = this._getEntitiesValue();
     const sequence = buildBarSequence(entities, stacks);
+    this._ensureExpandedBar(sequence);
     const totalBars = sequence.length;
     const byKey = new Map(Array.from(list.children, row => [row.dataset.itemKey, row]));
     const insertedScopes = [];
-    const rows = sequence.map(({ kind, index }) => {
+    const rows = sequence.map(({ kind, index }, barPosition) => {
       const key = kind === 'entity'
         ? this._barSession.keyAt('entity', index)
         : this._barSession.keyAt('stack', index);
       let row = byKey.get(key);
       if (!row) {
         const html = kind === 'entity'
-          ? this._renderEntityBarRow(entries[index] ?? { entity: '' }, index, key, totalBars)
-          : this._renderStackBarRow(stacks[index], index, key, totalBars);
+          ? this._renderEntityBarRow(entries[index] ?? { entity: '' }, index, key, totalBars, barPosition)
+          : this._renderStackBarRow(stacks[index], index, key, totalBars, barPosition);
         const template = this.ownerDocument.createElement('template');
         template.innerHTML = html;
         row = template.content.firstElementChild;
         if (row) insertedScopes.push({ type: kind, index, key });
       }
-      this._refreshBarRow(row, { kind, index, totalBars });
+      this._refreshBarRow(row, { kind, index, totalBars, barPosition });
       return row;
     });
     placeKeyedRows(list, rows);
@@ -2353,10 +2538,14 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const counter = { next: this._barSession.next };
     const session = this._barSession.createKey(kind, copy, counter);
     entries.splice(entries.indexOf(source) + 1, 0, { kind, index: -1, item: copy, session });
+    this._expandedBarInitialized = true;
+    this._expandedBarKey = session.key;
     return this._commitDesiredBars(entries, {
       nextCounter: counter.next,
       revealKey: session.key,
-      ...(kind === 'entity' ? { revealControl: '[data-kind="entity-name"], [data-kind="entity-picker"]' } : {}),
+      revealControl: kind === 'entity'
+        ? '[data-kind="entity-name"], [data-kind="entity-picker"]'
+        : '[data-kind="stack-name"]',
     });
   }
 
@@ -2389,7 +2578,18 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
   _pruneBarState(key) {
     if (!key) return;
+    if (this._expandedBarKey === key) this._expandedBarKey = null;
     this._entityIconCustomPending.delete(key);
+    this._stackIconCustomPending.delete(key);
+    this._barSession.pruneStackComponents(key);
+    for (const k of [...this._stackCapacitySourceModes.keys()]) {
+      if (String(k).startsWith(`${key}:`)) this._stackCapacitySourceModes.delete(k);
+    }
+    for (const k of [...this._stackComponentSourceModes.keys()]) {
+      if (String(k).startsWith(`${key}:`)) this._stackComponentSourceModes.delete(k);
+    }
+    this._expandedStackComponents = new Set([...this._expandedStackComponents]
+      .filter(k => !String(k).startsWith(`${key}:`)));
     this._expandedEntityOverrides.delete(key);
     this._expandedOverrideGroups = new Set([...this._expandedOverrideGroups]
       .filter(groupKey => !String(groupKey).startsWith(`${key}:`)));
@@ -2399,7 +2599,227 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     }
   }
 
+  _ensureExpandedBar(sequence) {
+    if (!this._expandedBarInitialized) {
+      const first = sequence?.[0];
+      if (first) {
+        this._expandedBarInitialized = true;
+        this._expandedBarKey = this._barSession.keyAt(first.kind, first.index) ?? null;
+      }
+      return;
+    }
+    if (this._expandedBarKey) {
+      const stillExists = (sequence ?? []).some(({ kind, index }) => this._barSession.keyAt(kind, index) === this._expandedBarKey);
+      if (!stillExists) this._expandedBarKey = null;
+    }
+  }
+
+  _setExpandedBar(key) {
+    this._expandedBarInitialized = true;
+    this._expandedBarKey = key ?? null;
+    const list = this._getBarsList();
+    if (!list) return;
+    for (const row of Array.from(list.children).filter(child => child.matches?.('.bar-shell[data-item-key]'))) {
+      const expanded = row.dataset.itemKey === this._expandedBarKey;
+      row.dataset.expanded = String(expanded);
+      const toggle = row.querySelector('.entity-header [data-action="toggle-bar"]');
+      if (toggle) {
+        toggle.setAttribute('aria-expanded', String(expanded));
+        const chevron = toggle.querySelector('.bar-disclosure-chevron');
+        if (chevron) chevron.textContent = expanded ? '▾' : '▸';
+      }
+      const body = Array.from(row.children).find(child => child.classList?.contains('bar-body'));
+      if (body) body.style.display = expanded ? 'grid' : 'none';
+    }
+  }
+
+  _setAddBarMenuOpen(open) {
+    this._addBarMenuOpen = !!open;
+    const toggle = this.shadowRoot?.querySelector('[data-action="toggle-add-bar-menu"]');
+    const menu = this.shadowRoot?.querySelector('.add-bar-menu');
+    if (toggle) toggle.setAttribute('aria-expanded', String(this._addBarMenuOpen));
+    if (menu) menu.hidden = !this._addBarMenuOpen;
+  }
+
+  _confirmDelete(message) {
+    const confirm = this.ownerDocument?.defaultView?.confirm;
+    return typeof confirm === 'function' && confirm.call(this.ownerDocument.defaultView, message) === true;
+  }
+
+  _getActiveStackComponentsList() {
+    if (this._expandedBarKey) {
+      const list = this._barRowByKey(this._expandedBarKey)?.querySelector('.stack-component-list');
+      if (list) return list;
+    }
+    return this.shadowRoot?.querySelector('.stack-component-list') ?? null;
+  }
+
+  _addStackBar() {
+    const entries = this._barEntries();
+    const item = { mode: 'actual', components: [] };
+    const counter = { next: this._barSession.next };
+    const session = this._barSession.createKey('stack', item, counter);
+    entries.push({ kind: 'stack', index: -1, item, session });
+    this._expandedBarInitialized = true;
+    this._expandedBarKey = session.key;
+    this._setAddBarMenuOpen(false);
+    return this._commitDesiredBars(entries, {
+      nextCounter: counter.next,
+      revealKey: session.key,
+      revealControl: '[data-kind="stack-name"]',
+    });
+  }
+
+  _commitStackComponents(stackKey, nextComponents, { nextSessions = null, nextCounter = null, expandComponentKey = null } = {}) {
+    const stackIndex = this._barSession.indexOf('stack', stackKey);
+    if (stackIndex < 0) return false;
+    const stacks = this._cloneDeep(this._rawStackList());
+    if (!this._isObject(stacks[stackIndex])) return false;
+    stacks[stackIndex] = { ...stacks[stackIndex], components: nextComponents };
+    if (nextSessions) {
+      this._barSession.installComponents(stackKey, nextSessions, nextCounter ?? this._barSession.next);
+    } else {
+      this._barSession.syncComponents(stackKey, nextComponents);
+    }
+    if (expandComponentKey) {
+      this._expandedStackComponents.add(`${stackKey}:${expandComponentKey}`);
+    }
+    const nextConfig = this._setPathValue(this._draftConfig, ['stacks'], stacks);
+    return this._applyUserConfig(nextConfig, {
+      preserveRawConfig: true,
+      rerenderItemKey: stackKey,
+      paintScope: { type: 'stack', index: stackIndex, key: stackKey },
+    });
+  }
+
+  _addStackComponent(stackKey, { available = false } = {}) {
+    const stackIndex = this._barSession.indexOf('stack', stackKey);
+    const stack = this._rawStackList()[stackIndex];
+    if (!this._isObject(stack)) return false;
+    const existing = Array.isArray(stack.components) ? this._cloneDeep(stack.components) : [];
+    const currentSessions = (this._barSession.components.get(stackKey) ?? []).slice();
+    const occupied = getOccupiedAvailableSides(existing);
+    let item;
+    if (available) {
+      const side = !occupied.has('positive')
+        ? 'positive'
+        : (stack.mode !== 'proportional' && !occupied.has('negative') ? 'negative' : null);
+      if (!side) return false;
+      item = { available: true, side };
+    } else {
+      item = { value: { entity: '' } };
+    }
+    const counter = { next: this._barSession.next };
+    const session = this._barSession.createComponentKey(item, counter);
+    existing.push(item);
+    currentSessions.push(session);
+    return this._commitStackComponents(stackKey, existing, {
+      nextSessions: currentSessions,
+      nextCounter: counter.next,
+      expandComponentKey: session.key,
+    });
+  }
+
+  _duplicateStackComponent(stackKey, componentKey) {
+    const stackIndex = this._barSession.indexOf('stack', stackKey);
+    const stack = this._rawStackList()[stackIndex];
+    const compIndex = this._barSession.componentIndexOf(stackKey, componentKey);
+    if (!this._isObject(stack) || compIndex < 0 || !Array.isArray(stack.components)) return false;
+    const existing = this._cloneDeep(stack.components);
+    const source = existing[compIndex];
+    if (!this._isObject(source)) return false;
+    const copy = this._cloneDeep(source);
+    if (typeof copy.name === 'string' && copy.name.trim()) copy.name = `${copy.name.trim()} copy`;
+    // Duplicating an Available component cannot produce a duplicate Available on the same side.
+    if (copy.available === true) {
+      const occupied = getOccupiedAvailableSides(existing);
+      const otherSide = copy.side === 'negative' ? 'positive' : 'negative';
+      if (stack.mode !== 'proportional' && !occupied.has(otherSide)) {
+        copy.side = otherSide;
+      } else {
+        delete copy.available;
+        delete copy.side;
+        copy.value = { entity: '' };
+      }
+    }
+    const currentSessions = (this._barSession.components.get(stackKey) ?? []).slice();
+    const counter = { next: this._barSession.next };
+    const session = this._barSession.createComponentKey(copy, counter);
+    existing.splice(compIndex + 1, 0, copy);
+    currentSessions.splice(compIndex + 1, 0, session);
+    return this._commitStackComponents(stackKey, existing, {
+      nextSessions: currentSessions,
+      nextCounter: counter.next,
+      expandComponentKey: session.key,
+    });
+  }
+
+  _removeStackComponent(stackKey, componentKey) {
+    const stackIndex = this._barSession.indexOf('stack', stackKey);
+    const stack = this._rawStackList()[stackIndex];
+    const compIndex = this._barSession.componentIndexOf(stackKey, componentKey);
+    if (!this._isObject(stack) || compIndex < 0 || !Array.isArray(stack.components)) return false;
+    const existing = this._cloneDeep(stack.components);
+    const currentSessions = (this._barSession.components.get(stackKey) ?? []).slice();
+    existing.splice(compIndex, 1);
+    currentSessions.splice(compIndex, 1);
+    this._expandedStackComponents.delete(`${stackKey}:${componentKey}`);
+    this._stackComponentSourceModes.delete(`${stackKey}:${componentKey}`);
+    return this._commitStackComponents(stackKey, existing, { nextSessions: currentSessions });
+  }
+
+  _moveStackComponentStep(stackKey, componentKey, delta) {
+    const compIndex = this._barSession.componentIndexOf(stackKey, componentKey);
+    if (compIndex < 0) return false;
+    return this._moveStackComponentToIndex(componentKey, compIndex + delta, stackKey);
+  }
+
+  _moveStackComponentToIndex(componentKey, targetIndex, explicitStackKey = null) {
+    const stackKey = explicitStackKey ?? this._expandedBarKey;
+    if (!stackKey) return false;
+    const stackIndex = this._barSession.indexOf('stack', stackKey);
+    const stack = this._rawStackList()[stackIndex];
+    const fromIndex = this._barSession.componentIndexOf(stackKey, componentKey);
+    if (!this._isObject(stack) || !Array.isArray(stack.components) || fromIndex < 0) return false;
+    const bounded = Math.max(0, Math.min(stack.components.length - 1, targetIndex));
+    if (bounded === fromIndex) return false;
+    const existing = this._cloneDeep(stack.components);
+    const currentSessions = (this._barSession.components.get(stackKey) ?? []).slice();
+    const [movedItem] = existing.splice(fromIndex, 1);
+    const [movedSession] = currentSessions.splice(fromIndex, 1);
+    existing.splice(bounded, 0, movedItem);
+    currentSessions.splice(bounded, 0, movedSession);
+    return this._commitStackComponents(stackKey, existing, { nextSessions: currentSessions });
+  }
+
+  _toggleStackComponentExpanded(stackKey, componentKey) {
+    const fullKey = `${stackKey}:${componentKey}`;
+    const opening = !this._expandedStackComponents.has(fullKey);
+    if (opening) this._expandedStackComponents.add(fullKey);
+    else this._expandedStackComponents.delete(fullKey);
+    const row = this._barRowByKey(stackKey)?.querySelector(`.stack-component-shell[data-component-key="${componentKey}"]`);
+    if (!row) return;
+    const btn = row.querySelector('[data-action="toggle-stack-component"]');
+    if (btn) {
+      btn.setAttribute('aria-expanded', String(opening));
+      const chevron = btn.querySelector('.bar-disclosure-chevron');
+      if (chevron) chevron.textContent = opening ? '▾' : '▸';
+    }
+    const body = row.querySelector('.stack-component-body');
+    if (body) body.style.display = opening ? 'grid' : 'none';
+  }
+
+  _getStackIconMode(stack, key) {
+    if (typeof stack?.icon === 'string' && stack.icon.trim()) return 'custom';
+    if (key && this._stackIconCustomPending.has(key)) return 'custom';
+    return 'off';
+  }
+
   _resolveScopeIndex(scope) {
+    if (scope?.type === 'component') {
+      const stackKey = scope.key ?? this._barSession.keyAt('stack', Number(scope.stackIndex));
+      return scope.componentKey ? this._barSession.componentIndexOf(stackKey, scope.componentKey) : Number(scope.index);
+    }
     if (!scope?.key) return Number(scope?.index);
     return scope.type === 'stack'
       ? this._barSession.indexOf('stack', scope.key)
@@ -2408,6 +2828,11 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
   _getScopedValue(scope, keyPath) {
     const index = this._resolveScopeIndex(scope);
+    if (scope?.type === 'component') {
+      const stackIndex = scope.key ? this._barSession.indexOf('stack', scope.key) : Number(scope.stackIndex);
+      const comp = this._rawStackList()[stackIndex]?.components?.[index] ?? {};
+      return this._getPathValue(comp, this._normalizePath(keyPath));
+    }
     if (scope?.type === 'entity') {
       const entry = this._getEntityRawEntry(index);
       return this._getPathValue(entry, this._normalizePath(keyPath));
@@ -2457,6 +2882,23 @@ export class SensorBarCardPlusEditor extends HTMLElement {
         return entries;
       });
       return this._applyUserConfig(nextConfig, applyOptions);
+    }
+    if (scope?.type === 'component') {
+      const stackIndex = scope.key ? this._barSession.indexOf('stack', scope.key) : Number(scope.stackIndex);
+      const stackKey = scope.key ?? this._barSession.keyAt('stack', stackIndex);
+      const compIndex = scope.componentKey ? this._barSession.componentIndexOf(stackKey, scope.componentKey) : Number(scope.index);
+      const stacks = this._cloneDeep(this._rawStackList());
+      if (!this._isObject(stacks[stackIndex]) || !Array.isArray(stacks[stackIndex].components) || !this._isObject(stacks[stackIndex].components[compIndex])) {
+        return false;
+      }
+      stacks[stackIndex].components[compIndex] = mutator(this._cloneDeep(stacks[stackIndex].components[compIndex]));
+      const nextConfig = this._setPathValue(this._draftConfig, ['stacks'], stacks);
+      return this._applyUserConfig(nextConfig, {
+        ...applyOptions,
+        preserveRawConfig: true,
+        ...(options.paletteEdit ? { paletteScope: scope } : { rerenderItemKey: stackKey }),
+        paintScope: { type: 'component', stackIndex, index: compIndex, key: stackKey, componentKey: scope.componentKey },
+      });
     }
     if (scope?.type === 'stack') {
       const stacks = this._cloneDeep(this._rawStackList());
@@ -2770,8 +3212,13 @@ export class SensorBarCardPlusEditor extends HTMLElement {
           return key ? `entity:${key}` : `entity:${scope.index}`;
         }
         if (scope?.type === 'stack') {
-          const key = this._barSession.keyAt('stack', Number(scope.index));
+          const key = scope.key ?? this._barSession.keyAt('stack', Number(scope.index));
           return key ? `stack:${key}` : `stack:${scope.index}`;
+        }
+        if (scope?.type === 'component') {
+          const stackKey = scope.key ?? this._barSession.keyAt('stack', Number(scope.stackIndex));
+          const compKey = scope.componentKey ?? this._barSession.componentKeyAt(stackKey, Number(scope.index));
+          return `component:${stackKey}:${compKey}`;
         }
         return 'card';
       },
@@ -2787,8 +3234,8 @@ export class SensorBarCardPlusEditor extends HTMLElement {
           ? this._referenceMarkersSection._setGenericMarkerLabelSourcePart(scope, key.index, part, value) : key === 'baseline'
         ? this._persistBaselineSourcePart(scope, part, value)
         : this._setCanonicalResolvablePart(scope, key, part, value, key === 'target' ? { canonicalBasePath: ['target', 'at'], legacyFixedPath: ['target'], legacyEntityPath: ['target_entity'], prunePaths: [['target', 'at'], ['target']] } : {}),
-      destinationState: (scope, destination) => destination === STACK_PAINT
-        ? editor._getStackPaintEditorState(scope)
+      destinationState: (scope, destination) => destination === STACK_PAINT || destination === COMPONENT_PAINT
+        ? editor._getStackPaintEditorState(scope, destination)
         : getDestinationEditorState(context, scope, destination),
       resolveControlScope: (target) => editor._resolveControlScope(target),
       get hass() { return editor._hass; },
@@ -2870,7 +3317,9 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       return this._getEffectiveScopedDisplayValue(scope, ['layout', 'height'], [['height']]);
     }
     if (key === 'position') {
-      return this._getEffectiveScopedDisplayValue(scope, ['layout', 'label', 'position'], [['label_position']]);
+      const resolved = this._getEffectiveScopedDisplayValue(scope, ['layout', 'label', 'position'], [['label_position']]);
+      if (resolved !== '' && resolved !== undefined && resolved !== null) return resolved;
+      return scope?.type === 'stack' ? 'above' : '';
     }
     if (key === 'width') {
       return this._getEffectiveScopedDisplayValue(scope, ['layout', 'label', 'width'], [['label_width']]);
@@ -3830,21 +4279,28 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return this._referenceMarkersSection._toggleGenericMarkerExpanded(...args);
   }
 
-  _getOverrideGroupKey(index, group) {
-    return `${this._entityItemKey(index)}:${group}`;
+  _getOverrideGroupKey(index, group, scopeKey = null) {
+    return `${scopeKey ?? this._entityItemKey(index)}:${group}`;
   }
 
-  _isOverrideGroupExpanded(index, group) {
-    return this._expandedOverrideGroups.has(this._getOverrideGroupKey(index, group));
+  _isOverrideGroupExpanded(index, group, scopeKey = null) {
+    return this._expandedOverrideGroups.has(this._getOverrideGroupKey(index, group, scopeKey));
   }
 
-  _toggleOverrideGroupExpanded(index, group) {
-    const key = this._getOverrideGroupKey(index, group);
+  _toggleOverrideGroupExpanded(index, group, scopeKey = null) {
+    const key = this._getOverrideGroupKey(index, group, scopeKey);
     const opening = !this._expandedOverrideGroups.has(key);
-    const button = this.shadowRoot.querySelector(`#entity-${index}-group-${group}`);
+    const button = scopeKey
+      ? this.shadowRoot.querySelector(`#stack-${scopeKey}-group-${group}`)
+      : this.shadowRoot.querySelector(`#entity-${index}-group-${group}`);
     setDisclosureExpanded(this.shadowRoot, this._expandedOverrideGroups, key, opening, button);
-    if (opening && ['baseline', 'target'].includes(group)) this._applyParentContextualExpansion({ type: 'entity', index }, group);
-    const expanded = this._isOverrideGroupExpanded(index, group);
+    if (opening && ['baseline', 'target'].includes(group)) {
+      const scope = scopeKey
+        ? { type: 'stack', index: this._barSession.indexOf('stack', scopeKey), key: scopeKey }
+        : { type: 'entity', index };
+      this._applyParentContextualExpansion(scope, group);
+    }
+    const expanded = this._isOverrideGroupExpanded(index, group, scopeKey);
     const wrapper = button?.closest('.override-group');
     button?.setAttribute('aria-expanded', String(expanded));
     wrapper?.setAttribute('data-expanded', String(expanded));
@@ -3945,31 +4401,33 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return getFormattingSummary(this._createSectionContext(), scope);
   }
 
-  _renderOverrideGroup({ index, group, title, summary, content }) {
-    const expanded = this._isOverrideGroupExpanded(index, group);
+  _renderOverrideGroup({ index, group, title, summary, content, scopeKey = null }) {
+    const expanded = this._isOverrideGroupExpanded(index, group, scopeKey);
+    const idPrefix = scopeKey ? `stack-${scopeKey}` : `entity-${index}`;
+    const scopeAttr = scopeKey ? ` data-scope-key="${scopeKey}"` : '';
     return `
       <div class="override-group" data-group="${group}" data-expanded="${expanded ? 'true' : 'false'}">
         <button
           type="button"
-          id="entity-${index}-group-${group}"
+          id="${idPrefix}-group-${group}"
           class="override-group-toggle"
           data-action="toggle-override-group"
-          data-index="${index}"
+          data-index="${index}"${scopeAttr}
           data-group="${group}"
           aria-expanded="${expanded ? 'true' : 'false'}"
         >
           <span
-            id="entity-${index}-group-${group}-title"
+            id="${idPrefix}-group-${group}-title"
             class="override-group-title"
             data-action="toggle-override-group"
-            data-index="${index}"
+            data-index="${index}"${scopeAttr}
             data-group="${group}"
           >${expanded ? '▾' : '▸'} ${title}</span>
           <span
-            id="entity-${index}-group-${group}-summary"
+            id="${idPrefix}-group-${group}-summary"
             class="override-group-summary"
             data-action="toggle-override-group"
-            data-index="${index}"
+            data-index="${index}"${scopeAttr}
             data-group="${group}"
           >${this._escapeAttribute(summary)}</span>
         </button>
@@ -4145,59 +4603,221 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const stacks = this._rawStackList();
     const entries = this._getEntitiesValue();
     const sequence = buildBarSequence(entities, stacks);
+    this._ensureExpandedBar(sequence);
     const totalBars = sequence.length;
-    return sequence.map(({ kind, index }) => {
+    return sequence.map(({ kind, index }, barPosition) => {
       if (kind === 'entity') {
         return this._renderEntityBarRow(entries[index] ?? { entity: '' }, index,
-          this._barSession.keyAt('entity', index), totalBars);
+          this._barSession.keyAt('entity', index), totalBars, barPosition);
       }
       return this._renderStackBarRow(stacks[index], index,
-        this._barSession.keyAt('stack', index), totalBars);
+        this._barSession.keyAt('stack', index), totalBars, barPosition);
     }).join('');
   }
 
-  _renderStackBarRow(stack, index, key, totalBars) {
+  _renderStackBarRow(stack, index, key, totalBars, barPosition = index) {
+    const scope = { type: 'stack', index, key };
+    const expanded = key === this._expandedBarKey;
     const name = typeof stack?.name === 'string' && stack.name.trim() ? stack.name.trim() : `Stack ${index + 1}`;
-    const mode = stack?.mode === 'actual' || stack?.mode === 'proportional' ? stack.mode : 'mode required';
+    const subtitle = getStackSubtitle(stack);
+    const { normalized } = this._preparedEditorPaint();
+    const validationResult = validateNormalizedConfig(normalized);
+    const diagnostics = collectStackDiagnostics(validationResult?.issues ?? [], index);
+    const inapplicableNotes = collectInapplicableCardNotes(this._draftConfig, stack);
+    const iconMode = this._getStackIconMode(stack, key);
+    const proportional = stack?.mode === 'proportional';
+
+    const rawComponents = Array.isArray(stack?.components) ? stack.components : [];
+    const occupied = getOccupiedAvailableSides(rawComponents);
+    const canAddAvailable = !occupied.has('positive') || (!proportional && !occupied.has('negative'));
+    const validComponents = rawComponents
+      .map((component, componentIndex) => ({ component, componentIndex }))
+      .filter(({ component }) => this._isObject(component));
+
+    const componentsMarkup = validComponents.map(({ component, componentIndex }) => {
+      const componentKey = this._barSession.componentKeyAt(key, componentIndex);
+      if (!componentKey) return '';
+      const compExpanded = this._expandedStackComponents.has(`${key}:${componentKey}`);
+      return renderStackComponentRow({
+        stack,
+        stackKey: key,
+        stackIndex: index,
+        component,
+        componentIndex,
+        componentKey,
+        totalComponents: rawComponents.length,
+        expanded: compExpanded,
+        modeOverride: this._stackComponentSourceModes.get(`${key}:${componentKey}`),
+        hass: this._hass,
+        issues: diagnostics.components.get(componentIndex) ?? [],
+        paintMarkup: this._renderComponentPaintEditor(stack, index, key, componentIndex, componentKey),
+      });
+    }).join('');
+
+    const layoutInherited = !this._hasLayoutOverride(scope);
+    const effectivePosition = this._getEffectiveScopedLayoutValue(scope, 'position') || 'above';
+    const layoutGroup = this._renderOverrideGroup({
+      index,
+      scopeKey: key,
+      group: 'layout',
+      title: 'Layout',
+      summary: this._getLayoutSummary(scope),
+      content: `
+        <div class="field-row">
+          <div class="toggle">
+            <input id="stack-${key}-layout-inherit" type="checkbox" data-kind="entity-layout-inherit" data-index="${index}"${layoutInherited ? ' checked' : ''}>
+            <label for="stack-${key}-layout-inherit">Inherit card settings</label>
+          </div>
+        </div>
+        <div class="field-row">
+          <label for="stack-${key}-height">Row height</label>
+          <input id="stack-${key}-height" type="number" min="24" step="1" data-kind="entity-override-height" data-index="${index}" value="${this._escapeAttribute(this._getEffectiveScopedLayoutValue(scope, 'height'))}" placeholder="inherit card default">
+        </div>
+        <div class="field-row">
+          <label for="stack-${key}-label-position">Label position</label>
+          <select id="stack-${key}-label-position" data-kind="entity-layout-label-position" data-index="${index}" value="${this._escapeAttribute(this._getScopedLayoutValue(scope, 'position'))}">
+            <option value=""${this._getScopedLayoutValue(scope, 'position') === '' ? ' selected' : ''}>inherit (${this._escapeAttribute(effectivePosition)})</option>
+            <option value="above"${this._getScopedLayoutValue(scope, 'position') === 'above' ? ' selected' : ''}>above</option>
+            <option value="left"${this._getScopedLayoutValue(scope, 'position') === 'left' ? ' selected' : ''}>left</option>
+            <option value="inside"${this._getScopedLayoutValue(scope, 'position') === 'inside' ? ' selected' : ''}>inside</option>
+            <option value="hero"${this._getScopedLayoutValue(scope, 'position') === 'hero' ? ' selected' : ''}>hero</option>
+            <option value="off"${this._getScopedLayoutValue(scope, 'position') === 'off' ? ' selected' : ''}>off</option>
+          </select>
+        </div>
+        ${effectivePosition === 'hero' ? `
+        <div class="field-row">
+          <label for="stack-${key}-label-hero-size">Hero size</label>
+          <select id="stack-${key}-label-hero-size" data-kind="entity-layout-label-hero-size" data-index="${index}" value="${this._escapeAttribute(this._getEffectiveScopedLayoutValue(scope, 'hero_size') || 'medium')}">
+            <option value="small"${(this._getEffectiveScopedLayoutValue(scope, 'hero_size') || 'medium') === 'small' ? ' selected' : ''}>small</option>
+            <option value="medium"${(this._getEffectiveScopedLayoutValue(scope, 'hero_size') || 'medium') === 'medium' ? ' selected' : ''}>medium</option>
+            <option value="large"${(this._getEffectiveScopedLayoutValue(scope, 'hero_size') || 'medium') === 'large' ? ' selected' : ''}>large</option>
+          </select>
+        </div>
+        <div class="field-row">
+          <label for="stack-${key}-hero-value-size">Maximum font size</label>
+          <input id="stack-${key}-hero-value-size" type="number" min="12" max="112" step="1" data-kind="entity-layout-hero-value-size" data-index="${index}" value="${this._escapeAttribute(this._getEffectiveScopedLayoutValue(scope, 'value_size'))}" placeholder="use Hero size preset">
+          <div class="section-note">The hero value may render smaller when needed to fit. A custom value overrides the Hero size preset.</div>
+        </div>
+        ` : ''}
+        <div class="field-row">
+          <label for="stack-${key}-label-width">Label width</label>
+          <input id="stack-${key}-label-width" type="number" step="1" data-kind="entity-layout-label-width" data-index="${index}" value="${this._escapeAttribute(this._getEffectiveScopedLayoutValue(scope, 'width'))}" placeholder="inherit card default">
+        </div>
+      `,
+    });
+    const scaleGroup = this._renderOverrideGroup({
+      index,
+      scopeKey: key,
+      group: 'scale',
+      title: 'Scale',
+      summary: this._getScaleOverrideSummary(scope),
+      content: this._renderScaleSection(scope),
+    });
+    const formattingGroup = this._renderOverrideGroup({
+      index,
+      scopeKey: key,
+      group: 'formatting',
+      title: 'Formatting',
+      summary: this._getFormattingSummary(scope),
+      content: renderFormattingSection(this._createSectionContext(), scope, { includeUnit: true }),
+    });
+    const targetGroup = !proportional ? this._renderOverrideGroup({
+      index,
+      scopeKey: key,
+      group: 'target',
+      title: 'Target',
+      summary: this._getTargetOverrideSummary(scope),
+      content: this._targetSection.render(scope, { ...this._targetRenderOptions(scope), includePaint: false }),
+    }) : '';
+    const markersGroup = !proportional ? this._renderOverrideGroup({
+      index,
+      scopeKey: key,
+      group: 'markers',
+      title: 'Reference markers',
+      summary: this._getGenericMarkersSummary(scope),
+      content: this._renderGenericMarkersEditor(scope),
+    }) : '';
+    const actionsGroup = this._renderOverrideGroup({
+      index,
+      scopeKey: key,
+      group: 'actions',
+      title: 'Actions',
+      summary: stack && ['tap_action', 'hold_action', 'double_tap_action'].some(slot => Object.prototype.hasOwnProperty.call(stack, slot))
+        ? 'Custom row actions' : 'Inherited',
+      content: ['tap_action', 'hold_action', 'double_tap_action'].map(slot => this._renderActionSelector(slot, scope)).join(''),
+    });
+
+    const bodyMarkup = renderStackBody({
+      stack,
+      stackIndex: index,
+      stackKey: key,
+      hass: this._hass,
+      cardConfig: this._draftConfig,
+      diagnostics,
+      inapplicableNotes,
+      iconMode,
+      capacityModes: {
+        positive: this._stackCapacitySourceModes.get(`${key}:positive`),
+        negative: this._stackCapacitySourceModes.get(`${key}:negative`),
+      },
+      componentsMarkup,
+      canAddAvailable,
+      stackPaintMarkup: this._renderStackPaintEditor(stack, index, key),
+      overrideGroupsMarkup: `${layoutGroup}${scaleGroup}${formattingGroup}${targetGroup}${markersGroup}${actionsGroup}`,
+    });
+
     return `
-      <div class="bar-shell stack-shell" data-item-key="${key}" data-bar-kind="stack" data-stack-index="${index}">
+      <div class="bar-shell stack-shell" data-item-key="${key}" data-bar-kind="stack" data-stack-index="${index}" data-expanded="${expanded ? 'true' : 'false'}">
         <div class="entity-main">
           <div class="entity-header">
-            <div class="entity-header-main">
-              <div class="entity-title" data-bar-label>${this._escapeAttribute(name)}</div>
-              <div class="entity-subtitle">Stack · ${this._escapeAttribute(mode)}</div>
-            </div>
+            <button type="button" class="bar-disclosure-btn" data-action="toggle-bar" data-bar-key="${key}" aria-expanded="${expanded ? 'true' : 'false'}">
+              <span class="bar-disclosure-chevron" aria-hidden="true">${expanded ? '▾' : '▸'}</span>
+              <span class="bar-kind-badge is-stack">Stack</span>
+              <div class="entity-header-main">
+                <div class="entity-title" data-bar-label>${this._escapeAttribute(name)}</div>
+                <div class="entity-subtitle">${this._escapeAttribute(subtitle)}</div>
+              </div>
+            </button>
             <div class="entity-actions">
               <button type="button" class="drag-handle" data-action="drag-bar" data-bar-key="${key}" aria-label="Reorder ${this._escapeAttribute(name)}" title="Drag to reorder">⋮⋮</button>
-              <button type="button" data-action="move-bar-up" data-bar-key="${key}" aria-label="Move ${this._escapeAttribute(name)} up">↑</button>
-              <button type="button" data-action="move-bar-down" data-bar-key="${key}" aria-label="Move ${this._escapeAttribute(name)} down">↓</button>
+              <button type="button" data-action="move-bar-up" data-bar-key="${key}"${barPosition === 0 ? ' disabled' : ''} aria-label="Move ${this._escapeAttribute(name)} up">↑</button>
+              <button type="button" data-action="move-bar-down" data-bar-key="${key}"${barPosition === totalBars - 1 ? ' disabled' : ''} aria-label="Move ${this._escapeAttribute(name)} down">↓</button>
               <button type="button" data-action="duplicate-stack" data-stack-index="${index}">Duplicate</button>
               <button type="button" data-action="remove-stack" data-stack-index="${index}"${totalBars <= 1 ? ' disabled' : ''} aria-label="Remove" title="Remove">🗑</button>
             </div>
           </div>
-          <div class="section-note">Stack settings are added in the next editor stage.</div>
-          ${this._renderStackPaintEditor(stack, index, key)}
+        </div>
+        <div class="bar-body" style="display:${expanded ? 'grid' : 'none'};">
+          ${bodyMarkup}
         </div>
       </div>`;
   }
 
-  _renderEntityBarRow(entry, index, key, totalBars) {
+  _renderEntityBarRow(entry, index, key, totalBars, barPosition = index) {
+    const expanded = key === this._expandedBarKey;
+    const title = entry.name?.trim() || `Entity ${index + 1}`;
     return `
-	                  <div class="bar-shell entity-shell" data-item-key="${key}" data-bar-kind="entity" data-entity-shell-index="${index}">
+	                  <div class="bar-shell entity-shell" data-item-key="${key}" data-bar-kind="entity" data-entity-shell-index="${index}" data-expanded="${expanded ? 'true' : 'false'}">
 	                    <div class="entity-main">
 	                      <div class="entity-header">
-	                        <div class="entity-header-main">
-	                          <div class="entity-title" data-bar-label>Entity ${index + 1}</div>
-	                          <div class="entity-subtitle">${this._escapeAttribute(entry.entity || 'Configure entity')}</div>
-	                        </div>
+	                        <button type="button" class="bar-disclosure-btn" data-action="toggle-bar" data-bar-key="${key}" aria-expanded="${expanded ? 'true' : 'false'}">
+	                          <span class="bar-disclosure-chevron" aria-hidden="true">${expanded ? '▾' : '▸'}</span>
+	                          <span class="bar-kind-badge is-entity">Entity</span>
+	                          <div class="entity-header-main">
+	                            <div class="entity-title" data-bar-label>${this._escapeAttribute(title)}</div>
+	                            <div class="entity-subtitle">${this._escapeAttribute(entry.entity || 'Configure entity')}</div>
+	                          </div>
+	                        </button>
 	                        <div class="entity-actions">
 	                          <button type="button" class="drag-handle" data-action="drag-bar" data-bar-key="${key}" aria-label="Reorder ${this._escapeAttribute(entry.name || entry.entity || 'entity bar')}" title="Drag to reorder">⋮⋮</button>
-	                          <button type="button" data-action="move-entity-up" data-index="${index}"${index === 0 ? ' disabled' : ''} aria-label="Move entity ${index + 1} up">↑</button>
-	                          <button type="button" data-action="move-entity-down" data-index="${index}"${index === totalBars - 1 ? ' disabled' : ''} aria-label="Move entity ${index + 1} down">↓</button>
+	                          <button type="button" data-action="move-entity-up" data-index="${index}"${barPosition === 0 ? ' disabled' : ''} aria-label="Move entity ${index + 1} up">↑</button>
+	                          <button type="button" data-action="move-entity-down" data-index="${index}"${barPosition === totalBars - 1 ? ' disabled' : ''} aria-label="Move entity ${index + 1} down">↓</button>
 	                          <button type="button" data-action="duplicate-entity" data-index="${index}">Duplicate</button>
 	                          <button type="button" data-action="remove-entity" data-index="${index}"${totalBars <= 1 ? ' disabled' : ''} aria-label="Remove" title="Remove">🗑</button>
 	                        </div>
 	                      </div>
+	                    </div>
+	                    <div class="bar-body" style="display:${expanded ? 'grid' : 'none'};">
 	                      <div class="entity-fields">
 	                        ${this._renderEntityInput(entry, index)}
 	                        <input type="text" data-kind="entity-name" data-index="${index}" value="${this._escapeAttribute(entry.name ?? '')}" placeholder="Name">
@@ -4221,7 +4841,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
                           </div>`;
                         })()}
 	                      </div>
-	                    </div>
 	                    <button type="button" class="override-toggle" data-action="toggle-entity-overrides" data-index="${index}" aria-expanded="${this._isEntityOverrideExpanded(index) ? 'true' : 'false'}">
 	                      ${this._isEntityOverrideExpanded(index) ? '▾' : '▸'} Overrides
 	                    </button>
@@ -4388,6 +5007,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 	                        `;
 	                      })()}
 	                    </div>
+	                    </div>
                   </div>`;
   }
 
@@ -4425,15 +5045,21 @@ ${this._renderDecorativeEffectsSection()}
 
 	        <div class="section">
 	          <div class="section-head">
-	            <h3>Entities</h3>
-	            <div class="section-note">Overrides replace card defaults only for this entity.</div>
+	            <h3>Bars</h3>
+	            <div class="section-note">Add and arrange Entity and Stacked bars. Bar overrides replace card defaults only for that bar.</div>
 	          </div>
 	          <div class="field-grid">
               <div id="bars-list" class="list">
                 <div id="bars-rows" class="bar-row-list">
 	                  ${this._renderBarRows()}
                 </div>
-                <button type="button" data-action="add-entity">Add entity</button>
+                <div class="add-bar-menu-wrap">
+                  <button type="button" data-action="toggle-add-bar-menu" aria-haspopup="menu" aria-expanded="${this._addBarMenuOpen ? 'true' : 'false'}">Add bar ▾</button>
+                  <div class="add-bar-menu" role="menu"${this._addBarMenuOpen ? '' : ' hidden'}>
+                    <button type="button" role="menuitem" data-action="add-entity">Entity bar</button>
+                    <button type="button" role="menuitem" data-action="add-stack">Stacked bar</button>
+                  </div>
+                </div>
               </div>
           </div>
 	        </div>
@@ -4825,6 +5451,22 @@ ${this._renderFormattingSection({ type: 'card' })}
       }
 
 
+      if (kind === 'stack-capacity-entity') {
+        const stack = this._rawStackList()[owned?.kind === 'stack' ? owned.index : Number(picker.dataset.index)];
+        const side = picker.dataset.capacitySide === 'negative' ? 'negative' : 'positive';
+        picker.value = readStackSourceParts(stack?.capacity?.[side]).entity;
+        picker.label = `${side === 'negative' ? 'Negative' : 'Positive'} capacity entity`;
+        return;
+      }
+
+      if (kind === 'stack-component-entity') {
+        const comp = this._resolveOwnedComponent(picker);
+        const stack = comp ? this._rawStackList()[comp.stackIndex] : null;
+        picker.value = readStackSourceParts(stack?.components?.[comp?.index]?.value).entity;
+        picker.label = 'Component entity';
+        return;
+      }
+
       if (kind === 'generic-marker-entity') {
         const scope = this._getGenericMarkerScope(picker);
         const marker = this._getGenericMarkers(scope)[Number(picker.dataset.markerIndex)];
@@ -4851,6 +5493,8 @@ ${this._renderFormattingSection({ type: 'card' })}
       'ha-entity-picker[data-kind="entity-baseline-entity-source"]',
       'ha-entity-picker[data-kind="generic-marker-entity"]',
       'ha-entity-picker[data-kind="generic-marker-label-entity"]',
+      'ha-entity-picker[data-kind="stack-capacity-entity"]',
+      'ha-entity-picker[data-kind="stack-component-entity"]',
     ].forEach((selector) => {
       root.querySelectorAll(selector).forEach(syncPicker);
     });
@@ -4868,6 +5512,8 @@ ${this._renderFormattingSection({ type: 'card' })}
           'ha-entity-picker[data-kind="entity-baseline-entity-source"]',
           'ha-entity-picker[data-kind="generic-marker-entity"]',
           'ha-entity-picker[data-kind="generic-marker-label-entity"]',
+          'ha-entity-picker[data-kind="stack-capacity-entity"]',
+          'ha-entity-picker[data-kind="stack-component-entity"]',
         ].forEach((selector) => {
           (root.isConnected === false ? this.shadowRoot : root)?.querySelectorAll(selector).forEach(syncPicker);
         });
@@ -4966,8 +5612,11 @@ ${this._renderFormattingSection({ type: 'card' })}
       }
       const sourceKey = kind.includes('min-attribute') ? 'min' : kind.includes('max-attribute') ? 'max' : null;
       if (sourceKey && kind.startsWith('entity-override-')) {
-        const source = scopedSource(index, sourceKey);
-        return { entity: source.entity, attribute: source.attribute, label: `Entity ${index + 1} ${sourceKey} attribute` };
+        const barScope = owned?.kind === 'stack'
+          ? { type: 'stack', index: owned.index, key: owned.key }
+          : { type: 'entity', index };
+        const source = this._createSectionContext().source(barScope, sourceKey, true);
+        return { entity: source.entity, attribute: source.attribute, label: `${barScope.type === 'stack' ? 'Stack' : 'Entity'} ${barScope.index + 1} ${sourceKey} attribute` };
       }
       if (sourceKey && kind.startsWith('scale-')) {
         const source = cardSource(sourceKey);
@@ -4977,8 +5626,21 @@ ${this._renderFormattingSection({ type: 'card' })}
         const source = kind.startsWith('entity-') ? scopedSource(index, 'baseline') : cardSource('baseline');
         return { entity: source.entity, attribute: source.attribute, label: 'Baseline attribute' };
       }
+      if (kind === 'stack-capacity-attribute') {
+        const stackIndex = owned?.kind === 'stack' ? owned.index : Number(control.dataset.index);
+        const side = control.dataset.capacitySide === 'negative' ? 'negative' : 'positive';
+        const parts = readStackSourceParts(this._rawStackList()[stackIndex]?.capacity?.[side]);
+        return { entity: parts.entity, attribute: parts.attribute, label: `${side === 'negative' ? 'Negative' : 'Positive'} capacity attribute` };
+      }
+      if (kind === 'stack-component-attribute') {
+        const comp = this._resolveOwnedComponent(control);
+        const parts = comp ? readStackSourceParts(this._rawStackList()[comp.stackIndex]?.components?.[comp.index]?.value) : { entity: '', attribute: '' };
+        return { entity: parts.entity, attribute: parts.attribute, label: 'Component attribute' };
+      }
       if (kind === 'generic-marker-attribute' || kind === 'generic-marker-label-attribute') {
-        const scope = control.dataset.scopeType === 'entity' ? { type: 'entity', index } : { type: 'card' };
+        const scope = control.dataset.scopeType === 'stack'
+          ? (owned?.kind === 'stack' ? { type: 'stack', index: owned.index, key: owned.key } : { type: 'stack', index: Number(control.dataset.index) })
+          : control.dataset.scopeType === 'entity' ? { type: 'entity', index } : { type: 'card' };
         const marker = this._getGenericMarkers(scope)[Number(control.dataset.markerIndex)];
         const source = this._getGenericMarkerSource(marker, scope, Number(control.dataset.markerIndex));
         const isLabel = kind === 'generic-marker-label-attribute';
@@ -5073,6 +5735,30 @@ ${this._renderFormattingSection({ type: 'card' })}
         picker.addEventListener('value-changed', picker._sbcpIconChangeHandler);
       }
     });
+    const stacks = this._rawStackList();
+    root.querySelectorAll('ha-icon-picker[data-kind="stack-icon-picker"]').forEach((picker) => {
+      const owned = this._resolveOwnedBar(picker);
+      const index = owned?.kind === 'stack' ? owned.index : Number(picker.dataset.index);
+      const key = owned?.key ?? this._barSession.keyAt('stack', index);
+      const stack = stacks[index];
+      const mode = this._getStackIconMode(stack, key);
+      picker.value = mode === 'custom' && typeof stack?.icon === 'string' ? stack.icon : '';
+      picker.disabled = mode !== 'custom';
+      if (!picker._sbcpIconChangeHandler && typeof picker.addEventListener === 'function') {
+        picker._sbcpIconChangeHandler = (event) => {
+          if (!picker.isConnected || picker.getRootNode() !== this.shadowRoot) return;
+          const currentOwned = this._resolveOwnedBar(picker);
+          if (!currentOwned || currentOwned.kind !== 'stack') return;
+          const selectedIcon = typeof event.detail?.value === 'string' ? event.detail.value.trim() : '';
+          this._stackIconCustomPending.delete(currentOwned.key);
+          this._applyScopedMutation(
+            { type: 'stack', index: currentOwned.index, key: currentOwned.key },
+            target => mutateStackField(target, { kind: 'stack-icon-picker', value: selectedIcon }) ?? target,
+          );
+        };
+        picker.addEventListener('value-changed', picker._sbcpIconChangeHandler);
+      }
+    });
   }
 
   _handleClick(event) {
@@ -5082,6 +5768,9 @@ ${this._renderFormattingSection({ type: 'card' })}
     } else if (handlePaintSectionEvent(this._paintSections, event, 'click')) return;
     const target = event.target?.closest?.('[data-action]') ?? event.target;
     const action = target?.dataset?.action;
+    if (this._addBarMenuOpen && !event.target?.closest?.('.add-bar-menu-wrap')) {
+      this._setAddBarMenuOpen(false);
+    }
     if (!action) return;
     if (target?.disabled) return;
     if (presetManager && ['select-paint-preset', 'add-paint-preset', 'rename-paint-preset', 'delete-paint-preset'].includes(action)) {
@@ -5096,17 +5785,79 @@ ${this._renderFormattingSection({ type: 'card' })}
 
     const owned = this._resolveOwnedBar(target);
 
+    if (action === 'toggle-add-bar-menu') {
+      this._setAddBarMenuOpen(!this._addBarMenuOpen);
+      return;
+    }
+
+    if (action === 'toggle-bar') {
+      const key = owned?.key ?? target.dataset.barKey;
+      if (key) this._setExpandedBar(this._expandedBarKey === key ? null : key);
+      return;
+    }
+
     if (action === 'add-entity') {
       const entries = this._barEntries();
       const item = { entity: '' };
       const counter = { next: this._barSession.next };
       const session = this._barSession.createKey('entity', item, counter);
       entries.push({ kind: 'entity', index: -1, item, session });
+      this._expandedBarInitialized = true;
+      this._expandedBarKey = session.key;
+      this._setAddBarMenuOpen(false);
       this._commitDesiredBars(entries, {
         nextCounter: counter.next,
         revealKey: session.key,
         revealControl: '[data-kind="entity-picker"], [data-kind="entity-input"]',
       });
+      return;
+    }
+
+    if (action === 'add-stack') {
+      this._addStackBar();
+      return;
+    }
+
+    if (action === 'add-stack-component' || action === 'add-stack-available-component') {
+      const stackKey = owned?.kind === 'stack' ? owned.key : target.dataset.stackKey;
+      if (stackKey) this._addStackComponent(stackKey, { available: action === 'add-stack-available-component' });
+      return;
+    }
+
+    if (action === 'toggle-stack-component') {
+      const comp = this._resolveOwnedComponent(target);
+      const stackKey = comp?.key ?? target.dataset.stackKey;
+      const compKey = comp?.componentKey ?? target.dataset.componentKey;
+      if (stackKey && compKey) this._toggleStackComponentExpanded(stackKey, compKey);
+      return;
+    }
+
+    if (action === 'move-stack-component-up' || action === 'move-stack-component-down') {
+      const comp = this._resolveOwnedComponent(target);
+      const stackKey = comp?.key ?? target.dataset.stackKey;
+      const compKey = comp?.componentKey ?? target.dataset.componentKey;
+      if (stackKey && compKey) this._moveStackComponentStep(stackKey, compKey, action === 'move-stack-component-up' ? -1 : 1);
+      return;
+    }
+
+    if (action === 'duplicate-stack-component') {
+      const comp = this._resolveOwnedComponent(target);
+      const stackKey = comp?.key ?? target.dataset.stackKey;
+      const compKey = comp?.componentKey ?? target.dataset.componentKey;
+      if (stackKey && compKey) this._duplicateStackComponent(stackKey, compKey);
+      return;
+    }
+
+    if (action === 'remove-stack-component') {
+      const comp = this._resolveOwnedComponent(target);
+      const stackKey = comp?.key ?? target.dataset.stackKey;
+      const compKey = comp?.componentKey ?? target.dataset.componentKey;
+      if (stackKey && compKey) {
+        const compLabel = comp?.row?.querySelector?.('.stack-component-title')?.textContent?.trim() || 'this component';
+        if (this._confirmDelete(`Delete component “${compLabel}”?`)) {
+          this._removeStackComponent(stackKey, compKey);
+        }
+      }
       return;
     }
 
@@ -5145,7 +5896,9 @@ ${this._renderFormattingSection({ type: 'card' })}
     }
 
     if (action === 'toggle-override-group') {
-      this._toggleOverrideGroupExpanded(owned?.kind === 'entity' ? owned.index : Number(target.dataset.index), target.dataset.group);
+      const scopeKey = owned?.kind === 'stack' ? owned.key : (target.dataset.scopeKey || null);
+      const idx = owned ? owned.index : Number(target.dataset.index);
+      this._toggleOverrideGroupExpanded(idx, target.dataset.group, scopeKey);
       return;
     }
 
@@ -5155,12 +5908,22 @@ ${this._renderFormattingSection({ type: 'card' })}
     }
 
     if (action === 'remove-entity') {
-      this._removeEntityRow(owned?.kind === 'entity' ? owned.index : Number(target.dataset.index));
+      const idx = owned?.kind === 'entity' ? owned.index : Number(target.dataset.index);
+      const entry = this._getEntitiesValue()[idx];
+      const label = entry?.name?.trim() || entry?.entity || `Entity ${idx + 1}`;
+      if (this._confirmDelete(`Delete “${label}”?`)) {
+        this._removeEntityRow(idx);
+      }
       return;
     }
 
     if (action === 'remove-stack') {
-      this._removeStackRow(owned?.kind === 'stack' ? owned.index : Number(target.dataset.stackIndex));
+      const idx = owned?.kind === 'stack' ? owned.index : Number(target.dataset.stackIndex);
+      const stack = this._rawStackList()[idx];
+      const label = stack?.name?.trim() || `Stack ${idx + 1}`;
+      if (this._confirmDelete(`Delete “${label}”?`)) {
+        this._removeStackRow(idx);
+      }
       return;
     }
 
@@ -5214,6 +5977,11 @@ ${this._renderFormattingSection({ type: 'card' })}
   }
 
   _handleKeydown(event) {
+    if (event.key === 'Escape' && this._addBarMenuOpen) {
+      this._setAddBarMenuOpen(false);
+      this.shadowRoot?.querySelector('[data-action="toggle-add-bar-menu"]')?.focus?.({ preventScroll: true });
+      return;
+    }
     const presetManager = event.target?.closest?.('.paint-preset-manager');
     if (presetManager) {
       handlePaintPaletteEvent(this._presetPaintSections, event, 'keydown');
@@ -5262,8 +6030,12 @@ ${this._renderFormattingSection({ type: 'card' })}
       return;
     }
     const owned = this._resolveOwnedBar(target);
+    const ownedComponent = this._resolveOwnedComponent(target);
+    const barScope = owned
+      ? { type: owned.kind, index: owned.index, key: owned.key }
+      : (kind?.startsWith('entity-') ? { type: 'entity', index: Number(target?.dataset?.index) } : null);
     const entityIndex = owned?.kind === 'entity' ? owned.index : Number(target?.dataset?.index);
-    const controlIndex = owned?.kind === 'entity' ? owned.index : target?.dataset?.index;
+    const controlIndex = owned ? owned.index : target?.dataset?.index;
 
     if (kind === 'card-action') {
       const actionValue = event.detail && Object.prototype.hasOwnProperty.call(event.detail, 'value') ? detailValue : target?.value;
@@ -5273,7 +6045,83 @@ ${this._renderFormattingSection({ type: 'card' })}
     if (kind === 'entity-action') {
       const actionValue = event.detail && Object.prototype.hasOwnProperty.call(event.detail, 'value') ? detailValue : target?.value;
       const normalizedAction = actionValue === null || actionValue === '' ? undefined : actionValue;
+      if (owned?.kind === 'stack') {
+        const slot = target.dataset.slot;
+        return void this._applyScopedMutation(
+          { type: 'stack', index: owned.index, key: owned.key },
+          stack => {
+            const next = this._cloneDeep(stack);
+            if (normalizedAction === undefined) delete next[slot];
+            else next[slot] = this._cloneDeep(normalizedAction);
+            return next;
+          },
+        );
+      }
       return void this._setEntityAction(entityIndex, target.dataset.slot, normalizedAction);
+    }
+
+    if (owned?.kind === 'stack' && kind?.startsWith('stack-') && !kind.startsWith('stack-paint-')) {
+      const stackScope = { type: 'stack', index: owned.index, key: owned.key };
+      if (kind === 'stack-icon-mode') {
+        if (value === 'off') {
+          this._stackIconCustomPending.delete(owned.key);
+          this._applyScopedMutation(stackScope, stack => mutateStackField(stack, { kind: 'stack-icon-value', value: '' }) ?? stack);
+        } else if (value === 'custom') {
+          const stack = this._rawStackList()[owned.index];
+          if (!(typeof stack?.icon === 'string' && stack.icon.trim())) {
+            this._stackIconCustomPending.add(owned.key);
+          }
+          this._rerenderBarItem(owned.key);
+        }
+        return;
+      }
+      if (kind === 'stack-capacity-source-mode') {
+        const side = target.dataset.capacitySide === 'negative' ? 'negative' : 'positive';
+        if (value === 'default') {
+          this._stackCapacitySourceModes.delete(`${owned.key}:${side}`);
+          this._applyScopedMutation(stackScope, stack => mutateStackField(stack, { kind, value, side }) ?? stack);
+        } else {
+          this._stackCapacitySourceModes.set(`${owned.key}:${side}`, value);
+          this._rerenderBarItem(owned.key);
+        }
+        return;
+      }
+      if (kind === 'stack-component-source-mode' && ownedComponent) {
+        this._stackComponentSourceModes.set(`${owned.key}:${ownedComponent.componentKey}`, value);
+        this._rerenderBarItem(owned.key);
+        return;
+      }
+      if (kind.startsWith('stack-component-') && ownedComponent) {
+        const mutator = stack => mutateStackComponentField(stack, ownedComponent.index, { kind, value }) ?? stack;
+        const rerender = kind === 'stack-component-available' || kind === 'stack-component-side' || kind === 'stack-component-entity';
+        if (kind !== 'stack-component-source-mode') {
+          this._stackComponentSourceModes.delete(`${owned.key}:${ownedComponent.componentKey}`);
+        }
+        this._applyScopedMutation(stackScope, mutator, rerender ? { rerender: true } : {});
+        if (!rerender) {
+          const stack = this._rawStackList()[owned.index];
+          const comp = stack?.components?.[ownedComponent.index];
+          const titleEl = ownedComponent.row?.querySelector('.stack-component-title');
+          if (titleEl && comp) titleEl.textContent = (typeof comp.name === 'string' && comp.name.trim()) ? comp.name.trim() : titleEl.textContent;
+        }
+        return;
+      }
+      const side = target.dataset.capacitySide === 'negative' ? 'negative' : 'positive';
+      if (kind.startsWith('stack-capacity-')) {
+        this._stackCapacitySourceModes.delete(`${owned.key}:${side}`);
+      }
+      if (kind === 'stack-icon-value') {
+        this._stackIconCustomPending.delete(owned.key);
+      }
+      const rerender = kind === 'stack-mode' || kind === 'stack-capacity-entity';
+      this._applyScopedMutation(stackScope, stack => mutateStackField(stack, { kind, value, side }) ?? stack,
+        rerender ? { rerender: true } : {});
+      if (kind === 'stack-name') {
+        const stack = this._rawStackList()[owned.index];
+        const titleEl = owned.row?.querySelector('.entity-title');
+        if (titleEl) titleEl.textContent = (typeof stack?.name === 'string' && stack.name.trim()) ? stack.name.trim() : `Stack ${owned.index + 1}`;
+      }
+      return;
     }
     if (this._referenceMarkersSection.handleField({ target, kind, value })) {
       if (['generic-marker-entity', 'generic-marker-label-entity'].includes(kind)) {
@@ -5298,7 +6146,7 @@ ${this._renderFormattingSection({ type: 'card' })}
       if (kind?.endsWith('-entity-source')) this._syncEntityAttributeSource(target);
       return;
     }
-    if (this._targetSection.handleField({ field, kind, index: controlIndex, value })) return;
+    if (this._targetSection.handleField({ field, kind, index: controlIndex, value, scope: barScope })) return;
     if (this._extremaSection.handleField({ field, kind, index: controlIndex, value })) return;
     if (kind === 'entity-picker' || kind === 'entity-input') {
       const nextEntities = this._getEntitiesValue().map((entry, entryIndex) => (
@@ -5321,7 +6169,14 @@ ${this._renderFormattingSection({ type: 'card' })}
     }
 
     if (kind === 'entity-name') {
-      return void this._setEntityField(entityIndex, 'name', value);
+      const changed = this._setEntityField(entityIndex, 'name', value);
+      const row = owned?.row ?? this.shadowRoot.querySelector(`.entity-shell[data-entity-shell-index="${entityIndex}"]`);
+      const title = row?.querySelector('.entity-title');
+      if (title) {
+        const trimmed = String(value ?? '').trim();
+        title.textContent = trimmed || `Entity ${entityIndex + 1}`;
+      }
+      return void changed;
     }
 
     if (kind === 'entity-icon-mode') {
@@ -5364,39 +6219,40 @@ ${this._renderFormattingSection({ type: 'card' })}
       return;
     }
 
-    if (handleScaleField(this._createSectionContext(), { kind, index: controlIndex, value })) {
+    if (handleScaleField(this._createSectionContext(), { kind, index: controlIndex, value, scope: barScope })) {
       if (kind?.endsWith('-entity-source')) this._syncEntityAttributeSource(target);
       return;
     }
 
+    const layoutScope = barScope ?? { type: 'entity', index: entityIndex };
     if (kind === 'entity-override-height') {
-      return void this._setScopedLayoutHeight({ type: 'entity', index: entityIndex }, value);
+      return void this._setScopedLayoutHeight(layoutScope, value);
     }
 
     if (kind === 'entity-layout-inherit') {
       if (value) {
-        return void this._clearLayoutOverride({ type: 'entity', index: entityIndex });
+        return void this._clearLayoutOverride(layoutScope);
       }
       return;
     }
 
     if (kind === 'entity-layout-label-position') {
-      return void this._setScopedLayoutLabelPosition({ type: 'entity', index: entityIndex }, value);
+      return void this._setScopedLayoutLabelPosition(layoutScope, value);
     }
 
     if (kind === 'entity-layout-label-hero-size') {
-      return void this._setScopedLayoutHeroSize({ type: 'entity', index: entityIndex }, value);
+      return void this._setScopedLayoutHeroSize(layoutScope, value);
     }
 
     if (kind === 'entity-layout-hero-value-size') {
-      return void this._setScopedLayoutHeroValueSize({ type: 'entity', index: entityIndex }, value);
+      return void this._setScopedLayoutHeroValueSize(layoutScope, value);
     }
 
     if (kind === 'entity-layout-label-width') {
-      return void this._setScopedLayoutLabelWidth({ type: 'entity', index: entityIndex }, value);
+      return void this._setScopedLayoutLabelWidth(layoutScope, value);
     }
 
-    if (handleFormattingField(this._createSectionContext(), { kind, index: controlIndex, value })) return;
+    if (handleFormattingField(this._createSectionContext(), { kind, index: controlIndex, value, scope: barScope })) return;
 
     if (kind === 'entity-bar-inherit' && handleBarAppearanceField(this._createSectionContext(), { kind, index: controlIndex, value }, { animation: true })) return;
 

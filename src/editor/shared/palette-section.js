@@ -267,10 +267,10 @@ export class PaletteSection {
     return this._palettePass?.scopeKey === this._passScopeKey(scope)
       ? this._palettePass : null;
   }
-  _withPalettePass(scope, run) {
+  _withPalettePass(scope, run, paintState = undefined) {
     if (this._passFor(scope)) return run();
     const previous = this._palettePass;
-    this._palettePass = { scopeKey: this._passScopeKey(scope) };
+    this._palettePass = { scopeKey: this._passScopeKey(scope), ...(paintState ? { paintState } : {}) };
     try {
       return run();
     } finally {

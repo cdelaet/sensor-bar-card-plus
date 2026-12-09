@@ -517,7 +517,7 @@ describe('Sensor Bar Card Plus editor', () => {
     });
 
     const markup = editor.shadowRoot.innerHTML;
-    const headings = ['Basics', 'Entities', 'Layout', 'Scale', 'Bar', 'Markers', 'Formatting', 'Actions'];
+    const headings = ['Basics', 'Bars', 'Layout', 'Scale', 'Bar', 'Markers', 'Formatting', 'Actions'];
     const positions = headings.map((heading) => markup.indexOf(`<h3>${heading}</h3>`));
 
     expect(positions.every((position) => position >= 0)).toBe(true);
@@ -1897,6 +1897,7 @@ describe('Sensor Bar Card Plus editor', () => {
       custom_top_level: true,
     });
 
+    editor.ownerDocument = { defaultView: { confirm: () => true } };
     dispatchClick(editor.shadowRoot.querySelectorAll('button[data-action="remove-entity"]')[1]);
 
     expect(events.at(-1).detail.config).toEqual({

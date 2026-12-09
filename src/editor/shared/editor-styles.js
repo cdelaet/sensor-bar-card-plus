@@ -692,6 +692,174 @@ export const editorStyles = `
 	          min-width: 0;
 	          width: 100%;
 	        }
+	        .bar-disclosure-btn {
+	          display: flex;
+	          align-items: center;
+	          gap: 8px;
+	          min-height: 36px;
+	          padding: 4px 8px;
+	          text-align: left;
+	          background: transparent;
+	          border: 1px solid transparent;
+	          border-radius: 8px;
+	          min-width: 0;
+	          flex: 1 1 auto;
+	        }
+	        .bar-disclosure-btn:hover,
+	        .bar-disclosure-btn:focus {
+	          background: color-mix(in srgb, var(--secondary-background-color, var(--card-background-color, #fff)) 72%, transparent);
+	          border-color: color-mix(in srgb, var(--divider-color, #888) 28%, transparent);
+	        }
+	        .bar-disclosure-chevron {
+	          flex: 0 0 auto;
+	          font-size: 0.9rem;
+	          color: var(--secondary-text-color, #666);
+	        }
+	        .bar-kind-badge,
+	        .component-kind-badge {
+	          flex: 0 0 auto;
+	          font-size: 0.72rem;
+	          font-weight: 700;
+	          letter-spacing: 0.02em;
+	          text-transform: uppercase;
+	          padding: 2px 6px;
+	          border-radius: 999px;
+	          border: 1px solid color-mix(in srgb, var(--divider-color, #888) 32%, transparent);
+	          color: var(--secondary-text-color, #555);
+	          background: color-mix(in srgb, var(--secondary-background-color, var(--card-background-color, #fff)) 82%, transparent);
+	        }
+	        .bar-kind-badge.is-stack {
+	          color: var(--primary-color, #03a9f4);
+	          border-color: color-mix(in srgb, var(--primary-color, #03a9f4) 45%, transparent);
+	          background: color-mix(in srgb, var(--primary-color, #03a9f4) 12%, transparent);
+	        }
+	        .component-kind-badge.is-available {
+	          color: var(--accent-color, #ff9800);
+	          border-color: color-mix(in srgb, var(--accent-color, #ff9800) 45%, transparent);
+	          background: color-mix(in srgb, var(--accent-color, #ff9800) 12%, transparent);
+	        }
+	        .stack-shell {
+	          border-left: 3px solid color-mix(in srgb, var(--primary-color, #03a9f4) 65%, transparent);
+	        }
+	        .bar-body {
+	          display: grid;
+	          gap: 12px;
+	          min-width: 0;
+	        }
+	        .add-bar-menu-wrap {
+	          position: relative;
+	          display: inline-flex;
+	          flex-direction: column;
+	          align-items: flex-start;
+	          gap: 6px;
+	        }
+	        .add-bar-menu {
+	          display: grid;
+	          gap: 4px;
+	          min-width: 180px;
+	          padding: 6px;
+	          border-radius: 10px;
+	          border: 1px solid color-mix(in srgb, var(--divider-color, #888) 35%, transparent);
+	          background: var(--card-background-color, #fff);
+	          box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16);
+	          z-index: 4;
+	        }
+	        .add-bar-menu[hidden] {
+	          display: none;
+	        }
+	        .add-bar-menu button {
+	          text-align: left;
+	          width: 100%;
+	          min-height: 36px;
+	        }
+	        .stack-editor-body {
+	          display: grid;
+	          gap: 14px;
+	          min-width: 0;
+	        }
+	        .stack-subsection {
+	          display: grid;
+	          gap: 10px;
+	          padding: 10px 12px;
+	          border-radius: 10px;
+	          border: 1px solid color-mix(in srgb, var(--divider-color, #888) 24%, transparent);
+	          background: color-mix(in srgb, var(--secondary-background-color, var(--card-background-color, #fff)) 60%, transparent);
+	          min-width: 0;
+	        }
+	        .stack-subsection-head {
+	          display: flex;
+	          align-items: center;
+	          justify-content: space-between;
+	          gap: 8px;
+	          flex-wrap: wrap;
+	        }
+	        .stack-subsection-head h4 {
+	          margin: 0;
+	          font-size: 0.92rem;
+	          font-weight: 700;
+	        }
+	        .stack-capacity-grid {
+	          display: grid;
+	          gap: 12px;
+	          grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+	          min-width: 0;
+	        }
+	        .stack-capacity-side {
+	          display: grid;
+	          gap: 8px;
+	          align-content: start;
+	          min-width: 0;
+	        }
+	        .stack-component-toolbar {
+	          display: flex;
+	          gap: 6px;
+	          flex-wrap: wrap;
+	        }
+	        .stack-component-shell {
+	          display: grid;
+	          gap: 8px;
+	          padding: 8px 10px;
+	          border-radius: 10px;
+	          border: 1px solid color-mix(in srgb, var(--divider-color, #888) 26%, transparent);
+	          background: var(--card-background-color, #fff);
+	          min-width: 0;
+	        }
+	        .stack-component-header {
+	          display: flex;
+	          align-items: center;
+	          justify-content: space-between;
+	          gap: 8px;
+	          flex-wrap: wrap;
+	          min-width: 0;
+	        }
+	        .stack-component-title {
+	          font-weight: 600;
+	          min-width: 0;
+	          overflow: hidden;
+	          text-overflow: ellipsis;
+	          white-space: nowrap;
+	        }
+	        .stack-component-body {
+	          display: grid;
+	          gap: 10px;
+	          padding-top: 6px;
+	          border-top: 1px solid color-mix(in srgb, var(--divider-color, #888) 20%, transparent);
+	          min-width: 0;
+	        }
+	        .stack-diagnostic {
+	          padding: 6px 10px;
+	          border-radius: 8px;
+	          border-left: 3px solid var(--warning-color, #f59e0b);
+	          background: color-mix(in srgb, var(--warning-color, #f59e0b) 10%, transparent);
+	          color: var(--primary-text-color, #111);
+	        }
+	        .stack-diagnostic[data-severity="error"] {
+	          border-left-color: var(--error-color, #ef4444);
+	          background: color-mix(in srgb, var(--error-color, #ef4444) 10%, transparent);
+	        }
+	        .stack-applicability-note {
+	          font-style: italic;
+	        }
 	        @media (max-width: 720px) {
 	          .section {
 	            gap: 12px;

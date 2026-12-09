@@ -562,9 +562,9 @@ export class GradientStopsSection extends PaletteSection {
     return this._writeRows(scope, rows, options, operation, this._readLiveGradientStopsValue);
   }
 
-  syncRows(scope = { type: 'card' }, { deferActivePointerSync = false } = {}) {
+  syncRows(scope = { type: 'card' }, { deferActivePointerSync = false, paintState = undefined } = {}) {
     if (deferActivePointerSync && this._deferActivePointerSync(scope, () => this.syncRows(scope))) return false;
-    return this._withPalettePass(scope, () => this._syncPaletteRows(scope));
+    return this._withPalettePass(scope, () => this._syncPaletteRows(scope), paintState);
   }
 
   _syncPaletteRows(scope) {

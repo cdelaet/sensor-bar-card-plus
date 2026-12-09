@@ -242,6 +242,7 @@ describe('shared bar infrastructure', () => {
 
     const beforeDraft = structuredClone(editor._draftConfig);
     const beforeKeys = editor._barSession.entities.map(entry => entry.key);
+    editor.ownerDocument.defaultView.confirm = () => true;
     vi.spyOn(editor, '_validateBarPayload').mockReturnValueOnce(false);
 
     lastRow.querySelector('[data-action="remove-entity"]').click();
@@ -466,6 +467,7 @@ describe('shared failures, echoes and lifecycle', () => {
     expect(events).toHaveLength(2);
     expect(editor.shadowRoot.querySelectorAll('.bar-shell')).toHaveLength(4);
 
+    editor.ownerDocument.defaultView.confirm = () => true;
     editor.shadowRoot.querySelector('[data-action="remove-entity"][data-index="1"]').click();
     await flush();
     expect(render).not.toHaveBeenCalled();
