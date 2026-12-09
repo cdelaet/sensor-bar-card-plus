@@ -47,10 +47,10 @@ export function renderEntityAttributeInput(kind, index, value, entityId, hass, e
 }
 
 export function renderBuiltinMarkerLabelControls(scope, key, title, options) {
-  const isEntity = scope?.type === 'entity';
-  const prefix = isEntity ? `entity-${scope.index}-${key}` : key;
-  const attr = isEntity ? `data-kind="entity-${key}-label-` : `data-field="${key}-label-`;
-  const suffix = isEntity ? `" data-index="${scope.index}"` : '"';
+  const isBar = scope?.type === 'entity' || scope?.type === 'stack';
+  const prefix = scope?.type === 'stack' ? `stack-${scope.key}-${key}` : isBar ? `entity-${scope.index}-${key}` : key;
+  const attr = isBar ? `data-kind="entity-${key}-label-` : `data-field="${key}-label-`;
+  const suffix = isBar ? `" data-index="${scope.index}"` : '"';
   return `
       <div class="field-row"><div class="toggle">
         <input id="${prefix}-label-show" type="checkbox" ${attr}show${suffix}${options.show ? ' checked' : ''}>

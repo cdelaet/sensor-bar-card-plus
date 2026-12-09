@@ -10,6 +10,8 @@ export function createPaintSectionPair(context, ui, createArray) {
 }
 
 export function paintSectionSelector(destination, scope) {
+  if (scope?.type === 'component') return `#stack-${scope.key}-component-${scope.componentKey}-paint-editor`;
+  if (scope?.type === 'stack') return `#stack-${scope.key}-paint-editor`;
   const entity = scope?.type === 'entity' ? `entity-${scope.index}` : '';
   if (destination === BAR_PAINT) return `#${entity || 'card'}-paint-editor`;
   return `#${entity ? `${entity}-` : ''}${destination.id}-paint-editor`;
@@ -92,5 +94,5 @@ export function handlePaintPaletteEvent(sections, event, mode = event.type) {
 }
 
 export function handlePaintSectionEvent(sections, event, mode = event.type) {
-  return PAINT_DESTINATIONS.some(({ id }) => handlePaintPaletteEvent(sections[id], event, mode));
+  return Object.values(sections ?? {}).some(section => handlePaintPaletteEvent(section, event, mode));
 }

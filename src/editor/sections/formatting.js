@@ -15,7 +15,7 @@ export function getEffectiveFormattingValue(context, scope, key) {
     const value = context.read(scope, path);
     if (value !== undefined && value !== null && value !== '') return value;
   }
-  if (scope?.type === 'entity') {
+  if (scope?.type === 'entity' || scope?.type === 'stack') {
     for (const path of paths) {
       const value = context.read({ type: 'card' }, path);
       if (value !== undefined && value !== null && value !== '') return value;
@@ -70,13 +70,13 @@ export function getFormattingSummary(context, scope) {
   return parts.length ? parts.join(' • ') : 'Inherited';
 }
 
-export function handleFormattingField(context, { field, kind, index, value }) {
+export function handleFormattingField(context, { field, kind, index, value, scope: resolvedScope = null }) {
   if (field === 'formatting-unit' || field === 'formatting-decimal') {
     const setter = field === 'formatting-unit' ? setFormattingUnit : setFormattingDecimal;
     setter(context, { type: 'card' }, value);
     return true;
   }
-  const scope = { type: 'entity', index: Number(index) };
+  const scope = resolvedScope ?? { type: 'entity', index: Number(index) };
   if (kind === 'entity-formatting-inherit') {
     if (value) clearFormattingOverride(context, scope);
     return true;
@@ -90,23 +90,24 @@ export function handleFormattingField(context, { field, kind, index, value }) {
 }
 
 export function renderFormattingSection(context, scope, { includeUnit = true } = {}) {
-  if (scope?.type === 'entity') {
+  if (scope?.type === 'entity' || scope?.type === 'stack') {
     const index = scope.index;
+    const prefix = scope.type === 'stack' ? `stack-${scope.key}` : `entity-${index}`;
     const formattingInherited = !hasFormattingOverride(context, scope);
     return `
 	                      <div class="field-row">
 	                        <div class="toggle">
-	                          <input id="entity-${index}-formatting-inherit" type="checkbox" data-kind="entity-formatting-inherit" data-index="${index}"${formattingInherited ? ' checked' : ''}>
-                          <label for="entity-${index}-formatting-inherit">Inherit card settings</label>
+	                          <input id="${prefix}-formatting-inherit" type="checkbox" data-kind="entity-formatting-inherit" data-index="${index}"${formattingInherited ? ' checked' : ''}>
+                          <label for="${prefix}-formatting-inherit">Inherit card settings</label>
                         </div>
                       </div>
                       ${includeUnit ? `<div class="field-row">
-                        <label for="entity-${index}-formatting-unit">Unit</label>
-                        <input id="entity-${index}-formatting-unit" type="text" data-kind="entity-formatting-unit" data-index="${index}" value="${escapeAttribute(getEffectiveFormattingValue(context, scope, 'unit'))}" placeholder="inherit card default">
+                        <label for="${prefix}-formatting-unit">Unit</label>
+                        <input id="${prefix}-formatting-unit" type="text" data-kind="entity-formatting-unit" data-index="${index}" value="${escapeAttribute(getEffectiveFormattingValue(context, scope, 'unit'))}" placeholder="inherit card default">
                       </div>` : ''}
                       <div class="field-row">
-                        <label for="entity-${index}-formatting-decimal">Decimals</label>
-                        <input id="entity-${index}-formatting-decimal" type="number" min="0" step="1" data-kind="entity-formatting-decimal" data-index="${index}" value="${escapeAttribute(getEffectiveFormattingValue(context, scope, 'decimal'))}" placeholder="inherit card default">
+                        <label for="${prefix}-formatting-decimal">Decimals</label>
+                        <input id="${prefix}-formatting-decimal" type="number" min="0" step="1" data-kind="entity-formatting-decimal" data-index="${index}" value="${escapeAttribute(getEffectiveFormattingValue(context, scope, 'decimal'))}" placeholder="inherit card default">
                       </div>
 	                          `;
   }

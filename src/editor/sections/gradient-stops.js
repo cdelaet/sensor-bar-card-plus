@@ -591,9 +591,9 @@ export class GradientStopsSection extends PaletteSection {
   _syncGradientColorInputs(scope, rows = this._getScopedGradientStopsValue(scope) ?? []) {
     const prefix = scope?.type === 'entity' ? `entity-${scope.index}-` : '';
     const root = this._getPaletteRoot(scope);
-    rows.forEach((stop, index) => syncColorInput(root, this.paletteId(`${prefix}gradient-color-${index}`),
+    rows.forEach((stop, index) => syncColorInput(root, this.paletteId(`${prefix}gradient-color-${index}`, scope),
       stop?.color ?? '#4a9eff', '#4CAF50'));
-    syncColorInput(root, this.paletteId(`${prefix}gradient-draft-color`), this._getGradientStopsDraftState(scope).color, '#4CAF50');
+    syncColorInput(root, this.paletteId(`${prefix}gradient-draft-color`, scope), this._getGradientStopsDraftState(scope).color, '#4CAF50');
   }
 
   _syncGradientDraftControls(scope) {
@@ -602,11 +602,11 @@ export class GradientStopsSection extends PaletteSection {
     const draft = this._getGradientStopsDraftState(scope);
     const position = this._getShadowElementById(`${prefix}gradient-draft-pos`, scope);
     if (position) position.value = draft.pos;
-    syncColorInput(this._getPaletteRoot(scope), this.paletteId(`${prefix}gradient-draft-color`), draft.color, '#4CAF50');
+    syncColorInput(this._getPaletteRoot(scope), this.paletteId(`${prefix}gradient-draft-color`, scope), draft.color, '#4CAF50');
   }
 
   render(scope = { type: 'card' }, renderGroup = ({ content }) => content, { section = true } = {}) {
-    return this._withPalettePass(scope, () => this.scopeMarkup(this._renderPalette(scope, renderGroup, { section })));
+    return this._withPalettePass(scope, () => this.scopeMarkup(this._renderPalette(scope, renderGroup, { section }), scope));
   }
 
   _renderPalette(scope, renderGroup, { section }) {
@@ -686,7 +686,7 @@ export class GradientStopsSection extends PaletteSection {
 	            inactive: gradientStopsInactive,
 	            content: `
 	              <div class="section-note" data-palette-inactive="gradient-stops"${gradientStopsInactive ? '' : ' hidden'}>Only used with Gradient fill style</div>
-	              ${this._renderGradientPreview({ type: 'card' }, {
+	              ${this._renderGradientPreview(scope, {
 	                previewId: 'card-gradient-preview',
 	                trackId: 'card-gradient-preview-track',
 	              })}
@@ -695,7 +695,7 @@ export class GradientStopsSection extends PaletteSection {
 	                <div class="list gradient-stop-list">
 	                  ${this._renderListRows(gradientStops, (stop, index) => `
 	                    <div class="list-row gradient-stop-row authored-gradient-stop-row" data-palette-index="${index}" data-palette-generation="${generation}">
-	                      <input type="number" min="0" max="100" step="any" data-kind="gradient-pos" data-index="${index}" data-palette-generation="${generation}" value="${escapeAttribute(this._getGradientStopPosText({ type: 'card' }, index, stop?.pos ?? ''))}" placeholder="0">
+	                      <input type="number" min="0" max="100" step="any" data-kind="gradient-pos" data-index="${index}" data-palette-generation="${generation}" value="${escapeAttribute(this._getGradientStopPosText(scope, index, stop?.pos ?? ''))}" placeholder="0">
 	                      <div class="palette-row-actions">
 	                        ${renderColorInput({ palette: true,
 	                          id: `gradient-color-${index}`,
@@ -723,7 +723,7 @@ export class GradientStopsSection extends PaletteSection {
 	                          placeholder: 'CSS color value',
                             extraDataset: { 'palette-generation': this._getPaletteSession(scope).generation },
 	                        })}
-	                        <button type="button" data-action="add-gradient-stop" data-palette-generation="${generation}"${this._canAddGradientStop({ type: 'card' }) ? '' : ' disabled'}>Add</button>
+	                        <button type="button" data-action="add-gradient-stop" data-palette-generation="${generation}"${this._canAddGradientStop(scope) ? '' : ' disabled'}>Add</button>
 	                      </div>
 	                    </div>
 	                    ${gradientDraftMessage

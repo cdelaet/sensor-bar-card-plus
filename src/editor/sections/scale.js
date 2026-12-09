@@ -56,13 +56,14 @@ export function clearScaleOverride(context, scope) {
 
 // Events are already decoded by the host; true means the field was handled,
 // including no-op/invalid edits. The host retains delegated event lifecycle.
-export function handleScaleField(context, { field, kind, index, value }) {
+export function handleScaleField(context, { field, kind, index, value, scope: resolvedScope = null }) {
   if (field === 'scale-direction') {
     setDirectionValue(context, { type: 'card' }, ['scale', 'direction'], value);
     return true;
   }
+  const scope = resolvedScope ?? { type: 'entity', index: Number(index) };
   if (kind === 'entity-scale-direction') {
-    setDirectionValue(context, { type: 'entity', index: Number(index) }, ['scale', 'direction'], value);
+    setDirectionValue(context, scope, ['scale', 'direction'], value);
     return true;
   }
   if (field === 'scale-min' || field === 'scale-max') {
@@ -77,7 +78,6 @@ export function handleScaleField(context, { field, kind, index, value }) {
     setScalePart(context, { type: 'card' }, kind.split('-')[1], 'attribute', value);
     return true;
   }
-  const scope = { type: 'entity', index: Number(index) };
   if (kind === 'entity-scale-inherit') {
     if (value) clearScaleOverride(context, scope);
     return true;
@@ -91,22 +91,23 @@ export function handleScaleField(context, { field, kind, index, value }) {
 }
 
 export function renderScaleSection(context, scope) {
-  if (scope?.type === 'entity') {
+  if (scope?.type === 'entity' || scope?.type === 'stack') {
     const index = scope.index;
+    const prefix = scope.type === 'stack' ? `stack-${scope.key}` : `entity-${index}`;
     const minParts = getScaleParts(context, scope, 'min', true);
     const maxParts = getScaleParts(context, scope, 'max', true);
     const scaleInherited = !hasScaleOverride(context, scope);
     return `
 	                      <div class="field-row">
 	                        <div class="toggle">
-	                          <input id="entity-${index}-scale-inherit" type="checkbox" data-kind="entity-scale-inherit" data-index="${index}"${scaleInherited ? ' checked' : ''}>
-	                          <label for="entity-${index}-scale-inherit">Inherit card settings</label>
+	                          <input id="${prefix}-scale-inherit" type="checkbox" data-kind="entity-scale-inherit" data-index="${index}"${scaleInherited ? ' checked' : ''}>
+	                          <label for="${prefix}-scale-inherit">Inherit card settings</label>
                         </div>
                       </div>
 	                      <div class="section-note">Fixed values are used as fallback when entity values are unavailable.</div>
                       <div class="field-row">
-                        <label for="entity-${index}-min">Min fallback</label>
-                        <input id="entity-${index}-min" type="number" step="any" data-kind="entity-override-min" data-index="${index}" value="${escapeAttribute(minParts.fixed)}" placeholder="inherit card default">
+                        <label for="${prefix}-min">Min fallback</label>
+                        <input id="${prefix}-min" type="number" step="any" data-kind="entity-override-min" data-index="${index}" value="${escapeAttribute(minParts.fixed)}" placeholder="inherit card default">
                       </div>
                       <div class="field-row">
                         <label>Min entity</label>
@@ -117,8 +118,8 @@ export function renderScaleSection(context, scope) {
                         ${renderEntityAttributeInput('entity-override-min-attribute', index, minParts.attribute, minParts.entity, context.hass)}
                       </div>` : ''}
                       <div class="field-row">
-                        <label for="entity-${index}-max">Max fallback</label>
-                        <input id="entity-${index}-max" type="number" step="any" data-kind="entity-override-max" data-index="${index}" value="${escapeAttribute(maxParts.fixed)}" placeholder="inherit card default">
+                        <label for="${prefix}-max">Max fallback</label>
+                        <input id="${prefix}-max" type="number" step="any" data-kind="entity-override-max" data-index="${index}" value="${escapeAttribute(maxParts.fixed)}" placeholder="inherit card default">
                       </div>
                       <div class="field-row">
                         <label>Max entity</label>
@@ -129,7 +130,7 @@ export function renderScaleSection(context, scope) {
                         ${renderEntityAttributeInput('entity-override-max-attribute', index, maxParts.attribute, maxParts.entity, context.hass)}
                       </div>` : ''}
                       ${renderDirectionControl(context, scope, {
-                        path: ['scale', 'direction'], id: `entity-${index}-scale-direction`,
+                        path: ['scale', 'direction'], id: `${prefix}-scale-direction`,
                         kind: 'entity-scale-direction', label: 'Scale Direction',
                       })}
                           `;

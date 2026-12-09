@@ -255,15 +255,22 @@ export class PaletteSection {
     this._reconcilingRows = false;
   }
   _getPaletteRoot(scope) { return this.ui.root(scope); }
-  paintState(scope) { return getDestinationEditorState(this.context, scope, this.destination); }
+  paintState(scope) {
+    return this.context.destinationState?.(scope, this.destination)
+      ?? getDestinationEditorState(this.context, scope, this.destination);
+  }
+  _passScopeKey(scope) {
+    return this.context.scopeKey?.(scope)
+      ?? (scope?.type === 'entity' ? `entity:${scope.index}` : 'card');
+  }
   _passFor(scope) {
-    return this._palettePass?.scopeIndex === (scope?.type === 'entity' ? scope.index : null)
+    return this._palettePass?.scopeKey === this._passScopeKey(scope)
       ? this._palettePass : null;
   }
   _withPalettePass(scope, run) {
     if (this._passFor(scope)) return run();
     const previous = this._palettePass;
-    this._palettePass = { scopeIndex: scope?.type === 'entity' ? scope.index : null };
+    this._palettePass = { scopeKey: this._passScopeKey(scope) };
     try {
       return run();
     } finally {
@@ -300,6 +307,9 @@ export class PaletteSection {
     if (this.destination === BAR_PAINT) return readBarPaintProperty(this.context, scope, property);
     const local = this.context.read(scope, this.destination.path);
     if (Array.isArray(local?.[property])) return cloneDeep(local[property]);
+    if (scope?.type === 'stack' || scope?.type === 'component') {
+      return cloneDeep(this.resolvedPaintState(scope)?.paint?.[property]);
+    }
     const parent = scope?.type === 'entity' ? this.context.read({ type: 'card' }, this.destination.path) : null;
     if (local?.preset === undefined && parent?.preset === undefined) {
       const raw = local?.[property] ?? parent?.[property];
@@ -309,12 +319,18 @@ export class PaletteSection {
   }
   ownsPaintProperty(scope, property) { return ownsDestinationProperty(this.context, scope, this.destination, property); }
   clearPaintProperty(scope, property) { return clearDestinationProperty(this.context, scope, this.destination, property); }
-  paletteId(id) { return this.destination === BAR_PAINT ? id : `${this.destination.id}-${id}`; }
-  scopeMarkup(html) {
-    return this.destination === BAR_PAINT ? html : html.replace(/\b(id|for)="([^"]+)"/g,
-      (match, attribute, id) => id.startsWith('card-group-') ? match : `${attribute}="${this.paletteId(id)}"`);
+  paletteId(id, scope = null) {
+    if (scope?.type === 'component') return `stack-${scope.key}-component-${scope.componentKey}-${this.destination.id}-${id}`;
+    if (scope?.type === 'stack') return `stack-${scope.key}-${this.destination.id}-${id}`;
+    return this.destination === BAR_PAINT ? id : `${this.destination.id}-${id}`;
   }
-  _getShadowElementById(id, scope) { return this._getPaletteRoot(scope)?.querySelector(`#${this.paletteId(id)}`); }
+  scopeMarkup(html, scope = null) {
+    return this.destination === BAR_PAINT && scope?.type !== 'stack' && scope?.type !== 'component'
+      ? html
+      : html.replace(/\b(id|for)="([^"]+)"/g,
+        (match, attribute, id) => id.startsWith('card-group-') ? match : `${attribute}="${this.paletteId(id, scope)}"`);
+  }
+  _getShadowElementById(id, scope) { return this._getPaletteRoot(scope)?.querySelector(`#${this.paletteId(id, scope)}`); }
   _renderListRows(items, renderItem) { return items.map(renderItem).join(''); }
 
   _deferActivePointerSync(scope, synchronize) {
@@ -341,7 +357,7 @@ export class PaletteSection {
   }
 
   _syncRows(scope, { inputSelector, rowSelector, draftSelector, memberSelector, generation, rowCount }) {
-    draftSelector = `#${this.paletteId(draftSelector.slice(1))}`;
+    draftSelector = `#${this.paletteId(draftSelector.slice(1), scope)}`;
     const root = this._getPaletteRoot(scope);
     if (!root?.ownerDocument) return false;
     const liveInputs = [...root.querySelectorAll(inputSelector)];
@@ -415,9 +431,10 @@ export class PaletteSection {
     const segment = !!this._getScopedSegmentsValue;
     const prefix = segment ? 'segment' : 'gradient';
     const isEntity = (mode === 'click' ? action : kind)?.includes('entity-');
+    const resolvedScope = this.context.resolveControlScope?.(target) ?? null;
     const scope = isEntity
-      ? (this.context.resolveControlScope?.(target) ?? { type: 'entity', index: Number(target.dataset.index) })
-      : { type: 'card' };
+      ? (resolvedScope ?? { type: 'entity', index: Number(target.dataset.index) })
+      : (resolvedScope?.type === 'stack' || resolvedScope?.type === 'component' ? resolvedScope : { type: 'card' });
     if (target?.closest && target.closest('.paint-editor') !== this._getPaletteRoot(scope)) return false;
     const local = kind?.replace(/^entity-/, '');
     const index = Number(isEntity ? target.dataset[segment ? 'segmentIndex' : 'stopIndex'] : target?.dataset?.index);
@@ -439,9 +456,9 @@ export class PaletteSection {
           if (!this._isCurrentSegmentGap(scope, target)) return true;
           this._prepareSegmentDraftFromUndefined(scope, target.dataset.from, target.dataset.to, Number(target.dataset.insertIndex));
           this.syncRows?.(scope);
-          this.ui.focus(`#${this.paletteId(`${isEntity ? `entity-${scope.index}-` : ''}${prefix}-draft-from`)}`, scope, { immediate: true });
+          this.ui.focus(`#${this.paletteId(`${isEntity ? `entity-${scope.index}-` : ''}${prefix}-draft-from`, scope)}`, scope, { immediate: true });
         } else {
-          this.ui.focus(`#${this.paletteId(`${isEntity ? `entity-${scope.index}-` : ''}${prefix}-draft-${segment ? 'from' : 'pos'}`)}`, scope);
+          this.ui.focus(`#${this.paletteId(`${isEntity ? `entity-${scope.index}-` : ''}${prefix}-draft-${segment ? 'from' : 'pos'}`, scope)}`, scope);
           commit();
         }
       } else {

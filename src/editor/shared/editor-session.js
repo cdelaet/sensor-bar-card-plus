@@ -8,7 +8,7 @@ function snapshot(value) {
 }
 
 function isValidSlot(kind, value) {
-  return kind === 'stack' ? isObject(value) : true;
+  return kind === 'stack' || kind === 'component' ? isObject(value) : true;
 }
 
 function createEntry(session, kind, value) {
@@ -70,12 +70,25 @@ export class EditorBarSession {
     this.next = 0;
     this.entities = [];
     this.stacks = [];
+    this.components = new Map();
   }
 
   /** Match external raw collections to existing editor identities. */
   sync(entities, stacks) {
     this.entities = reconcileCollection(this, 'entity', entities, this.entities);
     this.stacks = reconcileCollection(this, 'stack', stacks, this.stacks);
+    const liveStackKeys = new Set();
+    const stackList = Array.isArray(stacks) ? stacks : [];
+    this.stacks.forEach((entry, index) => {
+      if (!entry?.key) return;
+      liveStackKeys.add(entry.key);
+      const rawComponents = isObject(stackList[index]) && Array.isArray(stackList[index].components)
+        ? stackList[index].components : [];
+      this.syncComponents(entry.key, rawComponents);
+    });
+    for (const stackKey of [...this.components.keys()]) {
+      if (!liveStackKeys.has(stackKey)) this.components.delete(stackKey);
+    }
     return this;
   }
 
@@ -87,6 +100,21 @@ export class EditorBarSession {
       return this.sync(entityList, stackList);
     }
     this.refreshSnapshots(entityList, stackList);
+    this.stacks.forEach((entry, index) => {
+      if (!entry?.key) return;
+      const rawComponents = isObject(stackList[index]) && Array.isArray(stackList[index].components)
+        ? stackList[index].components : [];
+      const existing = this.components.get(entry.key);
+      if (!existing || existing.length !== rawComponents.length) {
+        this.syncComponents(entry.key, rawComponents);
+      } else {
+        existing.forEach((compEntry, compIndex) => {
+          if (compEntry && isValidSlot('component', rawComponents[compIndex])) {
+            compEntry.snapshot = snapshot(rawComponents[compIndex]);
+          }
+        });
+      }
+    });
     return this;
   }
 
@@ -94,6 +122,37 @@ export class EditorBarSession {
     this.next = 0;
     this.entities = [];
     this.stacks = [];
+    this.components.clear();
+  }
+
+  syncComponents(stackKey, components) {
+    if (!stackKey) return [];
+    const previous = this.components.get(stackKey) ?? [];
+    const next = reconcileCollection(this, 'component', components, previous);
+    this.components.set(stackKey, next);
+    return next;
+  }
+
+  componentKeyAt(stackKey, index) {
+    return this.components.get(stackKey)?.[index]?.key;
+  }
+
+  componentIndexOf(stackKey, componentKey) {
+    if (!stackKey || !componentKey) return -1;
+    return (this.components.get(stackKey) ?? []).findIndex(entry => entry?.key === componentKey);
+  }
+
+  createComponentKey(item, counter = null) {
+    return this.createKey('component', item, counter);
+  }
+
+  installComponents(stackKey, entries, nextCounter = this.next) {
+    this.next = nextCounter;
+    if (stackKey) this.components.set(stackKey, entries);
+  }
+
+  pruneStackComponents(stackKey) {
+    if (stackKey) this.components.delete(stackKey);
   }
 
   keyAt(kind, index) {

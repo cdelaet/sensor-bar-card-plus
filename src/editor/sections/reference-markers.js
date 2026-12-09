@@ -70,13 +70,13 @@ export class ReferenceMarkersSection {
   _getShadowElementById(id) { return this.ui.root()?.getElementById?.(id) ?? this.ui.root()?.querySelector(`#${id}`); }
   render(scope = { type: 'card' }) { return this._renderGenericMarkersEditor(scope); }
   _hasMarkersOverride(scope) {
-    return scope?.type === 'entity'
+    return (scope?.type === 'entity' || scope?.type === 'stack')
       && this.context.read(scope, ['markers']) !== undefined;
   }
 
   _getGenericMarkers(scope, effective = true) {
     const local = this.context.read(scope, ['markers']);
-    if (scope?.type === 'entity' && local === undefined && effective) {
+    if ((scope?.type === 'entity' || scope?.type === 'stack') && local === undefined && effective) {
       const cardMarkers = this.context.read({ type: 'card' }, ['markers']);
       return Array.isArray(cardMarkers) ? cloneDeep(cardMarkers) : [];
     }
@@ -84,7 +84,7 @@ export class ReferenceMarkersSection {
   }
 
   _getGenericMarkersSummary(scope) {
-    if (scope?.type === 'entity' && !this._hasMarkersOverride(scope)) return 'Inherited';
+    if ((scope?.type === 'entity' || scope?.type === 'stack') && !this._hasMarkersOverride(scope)) return 'Inherited';
     const count = this._getGenericMarkers(scope, false).length;
     return count === 0 ? 'No reference markers' : `${count} reference marker${count === 1 ? '' : 's'}`;
   }
@@ -268,14 +268,16 @@ export class ReferenceMarkersSection {
         </div>`;
     }).join('');
 
-    const inheritControl = scopeType === 'entity' ? `
+    const isBar = scopeType === 'entity' || scopeType === 'stack';
+    const inheritId = scopeType === 'stack' ? `stack-${scope.key}-markers-inherit` : `entity-${scopeIndex}-markers-inherit`;
+    const inheritControl = isBar ? `
       <div class="field-row">
         <div class="toggle">
-          <input id="entity-${scopeIndex}-markers-inherit" type="checkbox" data-kind="entity-markers-inherit" data-index="${scopeIndex}"${override ? '' : ' checked'}>
-          <label for="entity-${scopeIndex}-markers-inherit">Inherit card markers</label>
+          <input id="${inheritId}" type="checkbox" data-kind="entity-markers-inherit" data-index="${scopeIndex}"${override ? '' : ' checked'}>
+          <label for="${inheritId}">Inherit card markers</label>
         </div>
       </div>` : '';
-    const overrideNote = scopeType === 'entity' && !override
+    const overrideNote = isBar && !override
       ? '<div class="section-note">Enable the override to replace the card marker list. An empty override clears all card markers.</div>'
       : '';
     return `
@@ -289,8 +291,9 @@ export class ReferenceMarkersSection {
   }
 
   _getGenericMarkerScope(target) {
-    if (target?.dataset?.scopeType === 'entity') {
-      return this.context.resolveControlScope?.(target) ?? { type: 'entity', index: Number(target.dataset.index) };
+    const scopeType = target?.dataset?.scopeType;
+    if (scopeType === 'entity' || scopeType === 'stack') {
+      return this.context.resolveControlScope?.(target) ?? { type: scopeType, index: Number(target.dataset.index) };
     }
     return { type: 'card' };
   }
@@ -475,9 +478,11 @@ export class ReferenceMarkersSection {
   // Safari never loses the editing row's viewport anchor during a mode change.
   syncStructure(scope = { type: 'card' }) {
     const root = this.ui.root();
-    const wrapper = root?.querySelector(scope.type === 'entity'
-      ? `.entity-shell[data-entity-shell-index="${scope.index}"] .override-group[data-group="markers"]`
-      : '.card-subgroup[data-group="generic-markers"]');
+    const wrapper = root?.querySelector(scope.type === 'stack'
+      ? `.stack-shell[data-item-key="${scope.key}"] .override-group[data-group="markers"]`
+      : scope.type === 'entity'
+        ? `.entity-shell[data-entity-shell-index="${scope.index}"] .override-group[data-group="markers"]`
+        : '.card-subgroup[data-group="generic-markers"]');
     const list = wrapper?.querySelector?.('.generic-marker-list');
     if (!list?.ownerDocument) return false;
     const markers = this._getGenericMarkers(scope), ids = this._getGenericMarkerUiIds(scope, markers.length);
@@ -541,7 +546,8 @@ export class ReferenceMarkersSection {
   // replace nodes, observe DOM or persist display defaults.
   syncControls(hass, replaced = false, scope = { type: 'card' }, options = {}) {
     const root = this.ui.root();
-    const prefix = `${scope.type}-${scope.type === 'entity' ? scope.index : 'card'}-generic-`;
+    const scopeIdx = scope.type === 'entity' || scope.type === 'stack' ? scope.index : 'card';
+    const prefix = `${scope.type}-${scopeIdx}-generic-`;
     if (!root) return;
     const markers = this._getGenericMarkers(scope), ids = this._getGenericMarkerUiIds(scope, markers.length);
     markers.forEach((marker, index) => {
@@ -564,7 +570,7 @@ export class ReferenceMarkersSection {
       }
       const labelSource = getMarkerLabelSource(label);
       for (const [field, value, title] of [['entity', source.entity ?? '', 'Reference marker entity'], ['label-entity', labelSource.entity, 'Label content entity']]) {
-        for (const tag of ['input', 'ha-entity-picker']) for (const control of Array.from(root.querySelectorAll(`${tag}[data-kind="generic-marker-${field}"]`)).filter(control => Number(control.dataset.markerIndex) === index && control.dataset.scopeType === scope.type && String(control.dataset.index) === String(scope.type === 'entity' ? scope.index : 'card'))) {
+        for (const tag of ['input', 'ha-entity-picker']) for (const control of Array.from(root.querySelectorAll(`${tag}[data-kind="generic-marker-${field}"]`)).filter(control => Number(control.dataset.markerIndex) === index && control.dataset.scopeType === scope.type && String(control.dataset.index) === String(scopeIdx))) {
           control.id = `${prefix}${ids[index]}-${field}`;
           control.setAttribute('aria-label', title);
           if (control !== root.activeElement || replaced) control.value = value;
@@ -577,7 +583,7 @@ export class ReferenceMarkersSection {
       ]) {
         const kind = `generic-marker-${field}`;
         const controls = Array.from(root.querySelectorAll(`input[data-kind="${kind}"], ha-entity-attribute-picker[data-kind="${kind}"]`))
-          .filter(control => Number(control.dataset.markerIndex) === index && control.dataset.scopeType === scope.type && String(control.dataset.index) === String(scope.type === 'entity' ? scope.index : 'card'));
+          .filter(control => Number(control.dataset.markerIndex) === index && control.dataset.scopeType === scope.type && String(control.dataset.index) === String(scopeIdx));
         for (const control of controls) {
           if (control !== root.activeElement || replaced) control.value = value;
           if (control.tagName === 'HA-ENTITY-ATTRIBUTE-PICKER') {

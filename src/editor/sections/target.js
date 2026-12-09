@@ -11,6 +11,9 @@ import { getDestinationEditorState } from '../shared/paint-destination.js';
 import { TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT } from '../../view-model/paint-destinations.js';
 import { getBuiltinMarkerLabelOptions, setBuiltinMarkerLabelField, getEffectiveMarkerDirection, setMarkerDirection } from '../shared/editor-marker-controls.js';
 
+const isBarScope = scope => scope?.type === 'entity' || scope?.type === 'stack';
+const scopePrefix = scope => (scope?.type === 'stack' ? `stack-${scope.key}-` : scope?.type === 'entity' ? `entity-${scope.index}-` : '');
+
 export class TargetSection {
   constructor(context) { this.context = context; this._expandedGroups = new Set(); }
 
@@ -39,13 +42,13 @@ export class TargetSection {
 
   _getEffectiveTargetResolvableValue(scope) {
     return getAuthoredSharedTargetSource(this.context.read(scope, []))
-      ?? (scope.type === 'entity' ? getAuthoredSharedTargetSource(this.context.read({ type: 'card' }, [])) : null)
+      ?? (isBarScope(scope) ? getAuthoredSharedTargetSource(this.context.read({ type: 'card' }, [])) : null)
       ?? {};
   }
 
   _getTargetMode(scope) {
     const enabled = this.context.read(scope, ['target', 'enabled']);
-    if (scope?.type === 'entity') {
+    if (isBarScope(scope)) {
       if (enabled === false) return 'disabled';
       if (enabled === true || this._hasTargetOverride(scope)) return 'enabled';
       return 'inherit';
@@ -58,7 +61,7 @@ export class TargetSection {
   _getTargetShow(scope) {
     const enabled = this.context.read(scope, ['target', 'enabled']);
     if (typeof enabled === 'boolean') return enabled;
-    return scope?.type === 'entity' ? this._getTargetShow({ type: 'card' }) : true;
+    return isBarScope(scope) ? this._getTargetShow({ type: 'card' }) : true;
   }
 
   _getTargetShapeValue(scope) {
@@ -71,7 +74,7 @@ export class TargetSection {
   }
 
   _getEffectiveTargetShapeValue(scope) {
-    if (scope?.type === 'entity' && !this._hasTargetShape(scope)) {
+    if (isBarScope(scope) && !this._hasTargetShape(scope)) {
       return this._getEffectiveTargetShapeValue({ type: 'card' });
     }
     return normalizeTargetMarkerShape(this._getTargetShapeValue(scope));
@@ -79,7 +82,7 @@ export class TargetSection {
 
   _setTargetShape(scope, rawValue) {
     const normalizedShape = normalizeTargetMarkerShape(rawValue);
-    if (scope?.type !== 'entity' && normalizedShape === 'diamond') {
+    if (!isBarScope(scope) && normalizedShape === 'diamond') {
       return this._remove(scope, ['target', 'shape'], {
         prunePaths: [['target']],
       });
@@ -179,7 +182,7 @@ export class TargetSection {
     if (legacyValue !== undefined) {
       return !!legacyValue;
     }
-    if (scope?.type === 'entity') {
+    if (isBarScope(scope)) {
       return this._getTargetLabelShowValue({ type: 'card' });
     }
     return false;
@@ -206,7 +209,7 @@ export class TargetSection {
   _getEffectiveTargetLabelDecimalValue(scope) {
     const local = this._getTargetLabelDecimalValue(scope);
     return local !== '' && local !== null && local !== undefined
-      ? local : (scope?.type === 'entity' ? this._getTargetLabelDecimalValue({ type: 'card' }) : '');
+      ? local : (isBarScope(scope) ? this._getTargetLabelDecimalValue({ type: 'card' }) : '');
   }
 
   _setTargetLabelDecimal(scope, rawValue) {
@@ -278,7 +281,7 @@ export class TargetSection {
   _setBuiltinMarkerLabelField(scope, key, field, value) { return setBuiltinMarkerLabelField(this.context, scope, key, field, value); }
 
   _directionalTargets(scope) {
-    return normalizeDirectionalTargets(this.context.read(scope, []), scope.type === 'entity' ? this.context.read({ type: 'card' }, []) : null);
+    return normalizeDirectionalTargets(this.context.read(scope, []), isBarScope(scope) ? this.context.read({ type: 'card' }, []) : null);
   }
 
   _directionalPropertyPath(property) {
@@ -295,7 +298,7 @@ export class TargetSection {
     const local = this._ownsDirectionalProperty(scope, side, property);
     const sharedProperty = property === 'show' ? 'enabled' : property;
     const shared = this._propertySource(scope, sharedProperty);
-    const parent = scope.type === 'entity' && this._ownsDirectionalProperty({ type: 'card' }, side, property);
+    const parent = isBarScope(scope) && this._ownsDirectionalProperty({ type: 'card' }, side, property);
     const inherited = parent || shared !== 'Default';
     return local ? inherited ? 'Override' : 'Local' : inherited ? 'Inherited' : 'Default';
   }
@@ -333,22 +336,23 @@ export class TargetSection {
   }
 
   _renderDirectionalControls(scope, side) {
-    const prefix = scope.type === 'entity' ? `entity-${scope.index}-` : '';
+    const bar = isBarScope(scope);
+    const prefix = scopePrefix(scope);
     const id = `${prefix}target-${side}`;
-    const field = name => scope.type === 'entity' ? `data-kind="entity-target-${side}-${name}" data-index="${scope.index}"` : `data-field="target-${side}-${name}"`;
+    const field = name => bar ? `data-kind="entity-target-${side}-${name}" data-index="${scope.index}"` : `data-field="target-${side}-${name}"`;
     const { source, marker } = this._directionalTargets(scope)[side];
     const appearance = `<div class="field-row"><label for="${id}-shape">Shape</label><select id="${id}-shape" ${field('shape')}>${['diamond', 'triangle'].map(shape => `<option value="${shape}">${shape}</option>`).join('')}</select></div>
       <div class="field-row"><label for="${id}-direction">Direction</label><select id="${id}-direction" ${field('direction')}><option value="inward">Inward</option><option value="outward">Outward</option></select></div>
       <div class="field-row"><label for="${id}-color">Color</label>${renderColorInput({ id: `${id}-color`, value: marker.color, fallbackHex: '#888',
-        ...(scope.type === 'entity' ? { kind: `entity-target-${side}-color`, index: scope.index } : { field: `target-${side}-color` }) })}</div>`;
+        ...(bar ? { kind: `entity-target-${side}-color`, index: scope.index } : { field: `target-${side}-color` }) })}</div>`;
     const labels = `<div class="field-row"><div class="toggle"><input id="${id}-label-show" type="checkbox" ${field('label-show')}><label for="${id}-label-show">Show label</label></div></div>
       <div class="field-row"><label for="${id}-label-text">Label text</label><input id="${id}-label-text" type="text" ${field('label-text')}></div>
       ${[['show-value', 'Show value'], ['show-unit', 'Show unit']].map(([name, title]) => `<div class="field-row"><div class="toggle"><input id="${id}-label-${name}" type="checkbox" ${field(`label-${name}`)}><label for="${id}-label-${name}">${title}</label></div></div>`).join('')}
       <div class="field-row"><label for="${id}-label-precision">Precision</label><input id="${id}-label-precision" type="number" min="0" step="1" ${field('label-precision')}></div>`;
     const threshold = renderResolvableSourceControls({ source,
-      value: { id: `${id}-value`, ...(scope.type === 'entity' ? { kind: `entity-target-${side}-value`, index: scope.index } : { field: `target-${side}-value` }) },
-      entity: { kind: `${scope.type === 'entity' ? 'entity-' : ''}target-${side}-entity-source`, index: scope.type === 'entity' ? scope.index : 'card' },
-      attribute: { kind: `${scope.type === 'entity' ? 'entity-' : ''}target-${side}-attribute`, index: scope.type === 'entity' ? scope.index : 'card' }, hass: this.context.hass,
+      value: { id: `${id}-value`, ...(bar ? { kind: `entity-target-${side}-value`, index: scope.index } : { field: `target-${side}-value` }) },
+      entity: { kind: `${bar ? 'entity-' : ''}target-${side}-entity-source`, index: bar ? scope.index : 'card' },
+      attribute: { kind: `${bar ? 'entity-' : ''}target-${side}-attribute`, index: bar ? scope.index : 'card' }, hass: this.context.hass,
     });
     return `<div class="target-directional-controls" data-target-side="${side}">
       ${this._renderGroup(scope, `${side}-threshold`, 'Threshold', threshold)}
@@ -359,7 +363,8 @@ export class TargetSection {
   }
 
   _syncDirectionalControls(root, section, scope, side, options) {
-    const prefix = scope.type === 'entity' ? `entity-${scope.index}-` : '';
+    const bar = isBarScope(scope);
+    const prefix = scopePrefix(scope);
     const id = `${prefix}target-${side}`;
     const group = section.querySelector(`[data-target-side="${side}"]`);
     if (!group) return;
@@ -377,7 +382,7 @@ export class TargetSection {
       ['label-show-value', marker.label_show_value !== false], ['label-show-unit', marker.label_show_unit !== false]]) {
       group.querySelector(`#${id}-${field}`).checked = checked;
     }
-    const entityKind = `${scope.type === 'entity' ? 'entity-' : ''}target-${side}-entity-source`;
+    const entityKind = `${bar ? 'entity-' : ''}target-${side}-entity-source`;
     const entityControl = group.querySelector(`[data-kind="${entityKind}"]`);
     entityControl.id = `${id}-entity`;
     entityControl.setAttribute('aria-label', `${side === 'above' ? 'Above' : 'Below'} Target entity`);
@@ -390,7 +395,7 @@ export class TargetSection {
     if (!attributeRow && source.entity) {
       const template = section.ownerDocument.createElement('template');
       template.innerHTML = `<div class="field-row resolvable-source-attribute"><label>Attribute</label>${renderEntityAttributeInput(attributeKind,
-        scope.type === 'entity' ? scope.index : 'card', source.attribute, source.entity, this.context.hass)}</div>`;
+        bar ? scope.index : 'card', source.attribute, source.entity, this.context.hass)}</div>`;
       entityControl.closest('.field-row').after(template.content);
       attributeRow = group.querySelector('.resolvable-source-attribute');
     }
@@ -424,7 +429,7 @@ export class TargetSection {
         clear = section.ownerDocument.createElement('button'); clear.type = 'button'; clear.className = 'paint-clear-override';
         clear.textContent = 'Clear'; clear.dataset.action = 'clear-target-property'; clear.dataset.direction = side;
         clear.dataset.property = property === 'source' && field === 'value' ? 'value' : property;
-        clear.dataset.index = scope.type === 'entity' ? scope.index : 'card'; row.append(clear);
+        clear.dataset.index = bar ? scope.index : 'card'; row.append(clear);
       }
       if (property === 'source' && field === 'value') {
         const localParts = readResolvableSourceParts(this.context.read(scope, ['target', `when_${side}`, 'at']));
@@ -437,8 +442,8 @@ export class TargetSection {
     section.querySelector(`#card-group-${id}-marker-summary`).textContent = marker.enabled === false ? 'Disabled' : `${this._directionalPropertySource(scope, side, 'show')} · ${marker.shape}`;
   }
 
-  handleField({ field, kind, index, value }) {
-    const scope = kind?.startsWith('entity-') ? { type: 'entity', index: Number(index) } : { type: 'card' };
+  handleField({ field, kind, index, value, scope: resolvedScope = null }) {
+    const scope = resolvedScope ?? (kind?.startsWith('entity-') ? { type: 'entity', index: Number(index) } : { type: 'card' });
     const control = field ?? kind?.replace(/^entity-/, '');
     const directional = control?.match(/^target-(above|below)-(value|entity-source|attribute|show|shape|direction|color|label-(?:show|text|show-value|show-unit|precision))$/);
     if (directional) { this._setDirectionalField(scope, directional[1], directional[2], value); return true; }
@@ -466,7 +471,8 @@ export class TargetSection {
 
   handleClick(target) {
     if (target?.dataset?.action === 'clear-target-property') {
-      const scope = target.dataset.index === 'card' ? { type: 'card' } : { type: 'entity', index: Number(target.dataset.index) };
+      const scope = this.context.resolveControlScope?.(target)
+        ?? (target.dataset.index === 'card' ? { type: 'card' } : { type: 'entity', index: Number(target.dataset.index) });
       if (target.dataset.property === 'value') {
         this._setDirectionalField(scope, target.dataset.direction, 'value', '');
         return true;
@@ -497,12 +503,12 @@ export class TargetSection {
   }
 
   _renderGroup(scope, group, title, content, summary = '') {
-    const key = `${scope.type === 'entity' ? `entity-${scope.index}-` : ''}target-${group}`;
+    const key = `${scopePrefix(scope)}target-${group}`;
     return renderCardGroup({ group: key, title, content, summary, action: 'toggle-target-group' }, this._expandedGroups.has(key));
   }
 
   applyContextualExpansion(scope, root, setPaletteExpanded) {
-    const prefix = scope?.type === 'entity' ? `entity-${scope.index}-` : '';
+    const prefix = scopePrefix(scope);
     for (const child of ['shared', 'appearance', 'labels']) {
       const group = `${prefix}target-${child}`;
       setDisclosureExpanded(root, this._expandedGroups, group, true);
@@ -536,15 +542,17 @@ export class TargetSection {
         || property === 'label-precision' && this.context.read(at, ['target', 'label', 'decimal']) !== undefined;
     };
     const local = owns(scope);
-    const inherited = scope.type === 'entity' && owns({ type: 'card' });
+    const inherited = isBarScope(scope) && owns({ type: 'card' });
     return local ? inherited ? 'Override' : 'Local' : inherited ? 'Inherited' : 'Default';
   }
 
   // Both hosts delegate to this section: no second Target field list in a host.
   syncControls(root, scope = { type: 'card' }, options = {}) {
-    const prefix = scope.type === 'entity' ? `entity-${scope.index}-` : '';
+    const bar = isBarScope(scope);
+    const prefix = scopePrefix(scope);
     const section = root?.querySelector(`#${prefix}target-controls`);
     if (!section) return;
+    const includePaint = options.includePaint !== false && scope.type !== 'stack';
     const source = this._getEffectiveTargetResolvableValue(scope);
     const labels = this._getBuiltinMarkerLabelOptions(scope, 'target');
     const color = this._getEffectiveTargetColorValue(scope) || '#888';
@@ -563,7 +571,7 @@ export class TargetSection {
       const control = section.querySelector(`#${prefix}target-${field}`);
       if (control) control.checked = checked;
     }
-    const kind = `${scope.type === 'entity' ? 'entity-' : ''}target-entity-source`;
+    const kind = `${bar ? 'entity-' : ''}target-entity-source`;
     const entityControl = section.querySelector(`input[data-kind="${kind}"]`) ?? section.querySelector(`ha-entity-picker[data-kind="${kind}"]`);
     if (entityControl) {
       entityControl.id = options.entityInputId ?? `${prefix}target-entity`;
@@ -579,7 +587,7 @@ export class TargetSection {
         if (!row) {
           const template = section.ownerDocument.createElement('template');
           template.innerHTML = `<div class="field-row resolvable-source-attribute"><label>Target attribute</label>${renderEntityAttributeInput(
-            attributeKind, scope.type === 'entity' ? scope.index : 'card', source.attribute, source.entity, this.context.hass)}</div>`;
+            attributeKind, bar ? scope.index : 'card', source.attribute, source.entity, this.context.hass)}</div>`;
           entityControl.closest('.field-row').after(template.content);
           row = section.querySelector('.target-shared-controls .resolvable-source-attribute');
         }
@@ -605,25 +613,35 @@ export class TargetSection {
       meta.textContent = this._propertySource(scope, property);
       meta.classList.toggle('is-overridden', meta.textContent === 'Override');
     }
-    for (const [direction, destination] of [['above', TARGET_ABOVE_PAINT], ['below', TARGET_BELOW_PAINT]]) {
-      const state = getDestinationEditorState(this.context, scope, destination,
-        options.paletteValues?.[direction], options.registry);
-      syncPaintEditor(root, `${prefix}target-${direction}-paint-editor`, state, {
-        ...options, paletteFields: options.paintChildren ? () => options.paintChildren(scope, direction) : undefined,
-      });
-      const paintSummary = section.querySelector(`#card-group-${prefix}target-${direction}-summary`);
-      if (paintSummary) paintSummary.textContent = state.enabled ? describePaint(state.paint, state.inherited) : 'Paint disabled';
+    if (includePaint) {
+      for (const [direction, destination] of [['above', TARGET_ABOVE_PAINT], ['below', TARGET_BELOW_PAINT]]) {
+        const state = getDestinationEditorState(this.context, scope, destination,
+          options.paletteValues?.[direction], options.registry);
+        syncPaintEditor(root, `${prefix}target-${direction}-paint-editor`, state, {
+          ...options, paletteFields: options.paintChildren ? () => options.paintChildren(scope, direction) : undefined,
+        });
+        const paintSummary = section.querySelector(`#card-group-${prefix}target-${direction}-summary`);
+        if (paintSummary) paintSummary.textContent = state.enabled ? describePaint(state.paint, state.inherited) : 'Paint disabled';
+      }
+    } else {
+      const directional = this._directionalTargets(scope);
+      for (const side of ['above', 'below']) {
+        const sideSummary = section.querySelector(`#card-group-${prefix}target-${side}-summary`);
+        const marker = directional[side]?.marker;
+        if (sideSummary) sideSummary.textContent = marker?.enabled === false ? 'Marker disabled' : `Marker · ${marker?.shape ?? 'diamond'}`;
+      }
     }
     for (const side of ['above', 'below']) this._syncDirectionalControls(root, section, scope, side, options);
     for (const button of section.querySelectorAll('[data-action="toggle-target-group"]')) this._syncDisclosure(button);
     const summary = section.querySelector(`#card-group-${prefix}target-shared-summary`);
-    if (summary) summary.textContent = scope.type === 'entity' ? this._getTargetOverrideSummary(scope) : this._getCardTargetMarkerSummary();
+    if (summary) summary.textContent = bar ? this._getTargetOverrideSummary(scope) : this._getCardTargetMarkerSummary();
   }
 
   render(scope = { type: 'card' }, options = {}) {
-    const entity = scope.type === 'entity';
-    const prefix = entity ? `entity-${scope.index}-` : '';
-    const field = name => entity ? `data-kind="entity-target-${name}" data-index="${scope.index}"` : `data-field="target-${name}"`;
+    const bar = isBarScope(scope);
+    const prefix = scopePrefix(scope);
+    const includePaint = options.includePaint !== false && scope.type !== 'stack';
+    const field = name => bar ? `data-kind="entity-target-${name}" data-index="${scope.index}"` : `data-field="target-${name}"`;
     const source = this._getEffectiveTargetResolvableValue(scope);
     const appearance = `
       <div class="field-row"><label for="${prefix}target-shape">Target shape</label><select id="${prefix}target-shape" ${field('shape')} value="${this._getEffectiveTargetShapeValue(scope)}">
@@ -633,15 +651,15 @@ export class TargetSection {
         ${['inward', 'outward'].map(direction => `<option value="${direction}"${direction === this._getEffectiveMarkerDirection(scope, 'target') ? ' selected' : ''}>${direction === 'inward' ? 'Inward' : 'Outward'}</option>`).join('')}
       </select></div>
       <div class="field-row"><label for="${prefix}target-color">Target color</label>${renderColorInput({ label: 'Target color', id: `${prefix}target-color`,
-        ...(entity ? { kind: 'entity-target-color', index: scope.index } : { field: 'target-color' }), value: this._getEffectiveTargetColorValue(scope), fallbackHex: '#888' })}</div>`;
+        ...(bar ? { kind: 'entity-target-color', index: scope.index } : { field: 'target-color' }), value: this._getEffectiveTargetColorValue(scope), fallbackHex: '#888' })}</div>`;
     const shared = `<div class="target-shared-controls">
-      ${entity ? `<div class="field-row"><div class="toggle"><input id="${prefix}target-inherit" type="checkbox" ${field('inherit')}${this._hasTargetOverride(scope) ? '' : ' checked'}><label for="${prefix}target-inherit">Inherit card settings</label></div></div>` : ''}
+      ${bar ? `<div class="field-row"><div class="toggle"><input id="${prefix}target-inherit" type="checkbox" ${field('inherit')}${this._hasTargetOverride(scope) ? '' : ' checked'}><label for="${prefix}target-inherit">Inherit card settings</label></div></div>` : ''}
       <div class="field-row"><div class="toggle"><input id="${prefix}target-show" type="checkbox" ${field('show')}${this._getTargetShow(scope) ? ' checked' : ''}><label for="${prefix}target-show">Show marker</label></div></div>
       ${renderResolvableSourceControls({ source,
-        value: { id: `${prefix}target-value`, ...(entity ? { kind: 'entity-target-value', index: scope.index } : { field: 'target-value' }) },
-        entity: { kind: `${entity ? 'entity-' : ''}target-entity-source`, index: entity ? scope.index : 'card' },
-        attribute: { kind: `${entity ? 'entity-' : ''}target-attribute`, index: entity ? scope.index : 'card' }, hass: this.context.hass,
-        labels: { entity: 'Target entity', attribute: 'Target attribute' }, placeholders: { entity: entity ? 'inherit card default' : 'sensor.example' },
+        value: { id: `${prefix}target-value`, ...(bar ? { kind: 'entity-target-value', index: scope.index } : { field: 'target-value' }) },
+        entity: { kind: `${bar ? 'entity-' : ''}target-entity-source`, index: bar ? scope.index : 'card' },
+        attribute: { kind: `${bar ? 'entity-' : ''}target-attribute`, index: bar ? scope.index : 'card' }, hass: this.context.hass,
+        labels: { entity: 'Target entity', attribute: 'Target attribute' }, placeholders: { entity: bar ? 'inherit card default' : 'sensor.example' },
       })}
       ${this._renderGroup(scope, 'appearance', 'Marker appearance', appearance)}
       ${this._renderGroup(scope, 'labels', 'Marker labels', this._renderBuiltinMarkerLabelControls(scope, 'target', 'Target'))}
@@ -649,19 +667,26 @@ export class TargetSection {
     const renderPaint = (direction, destination) => {
       const state = getDestinationEditorState(this.context, scope, destination, options.paletteValues?.[direction], options.registry);
       const binding = property => ({ id: `${prefix}target-${direction}-paint-${property}`,
-        ...(entity ? { kind: `entity-target-${direction}-paint-${property}`, index: scope.index } : { field: `target-${direction}-paint-${property}` }) });
+        ...(bar ? { kind: `entity-target-${direction}-paint-${property}`, index: scope.index } : { field: `target-${direction}-paint-${property}` }) });
       const fields = Object.fromEntries(['preset', 'fill_style', 'color', 'solid_fill', 'opacity'].map(property => [property, binding(property)]));
-      if (entity) fields.index = scope.index;
+      if (bar) fields.index = scope.index;
       return { state, markup: renderPaintEditor({ ...state, id: `${prefix}target-${direction}-paint-editor`, root: options.root,
-        fields, activation: binding('enabled'), resetLabel: entity ? 'Reset to Card paint settings' : 'Reset to default paint settings',
+        fields, activation: binding('enabled'), resetLabel: bar ? 'Reset to Card paint settings' : 'Reset to default paint settings',
         paletteFields: state.enabled ? options.paintChildren?.(scope, direction) : null }) };
     };
-    const above = renderPaint('above', TARGET_ABOVE_PAINT);
-    const below = renderPaint('below', TARGET_BELOW_PAINT);
+    const directional = includePaint ? null : this._directionalTargets(scope);
+    const above = includePaint ? renderPaint('above', TARGET_ABOVE_PAINT) : null;
+    const below = includePaint ? renderPaint('below', TARGET_BELOW_PAINT) : null;
+    const aboveSummary = includePaint
+      ? (above.state.enabled ? describePaint(above.state.paint, above.state.inherited) : 'Paint disabled')
+      : (directional.above?.marker?.enabled === false ? 'Marker disabled' : `Marker · ${directional.above?.marker?.shape ?? 'diamond'}`);
+    const belowSummary = includePaint
+      ? (below.state.enabled ? describePaint(below.state.paint, below.state.inherited) : 'Paint disabled')
+      : (directional.below?.marker?.enabled === false ? 'Marker disabled' : `Marker · ${directional.below?.marker?.shape ?? 'diamond'}`);
     return `<div id="${prefix}target-controls">
-      ${this._renderGroup(scope, 'shared', 'Shared Target', shared, entity ? this._getTargetOverrideSummary(scope) : this._getCardTargetMarkerSummary())}
-      ${this._renderGroup(scope, 'above', 'Above Target', this._renderDirectionalControls(scope, 'above') + above.markup, above.state.enabled ? describePaint(above.state.paint, above.state.inherited) : 'Paint disabled')}
-      ${this._renderGroup(scope, 'below', 'Below Target', this._renderDirectionalControls(scope, 'below') + below.markup, below.state.enabled ? describePaint(below.state.paint, below.state.inherited) : 'Paint disabled')}
+      ${this._renderGroup(scope, 'shared', 'Shared Target', shared, bar ? this._getTargetOverrideSummary(scope) : this._getCardTargetMarkerSummary())}
+      ${this._renderGroup(scope, 'above', 'Above Target', this._renderDirectionalControls(scope, 'above') + (above?.markup ?? ''), aboveSummary)}
+      ${this._renderGroup(scope, 'below', 'Below Target', this._renderDirectionalControls(scope, 'below') + (below?.markup ?? ''), belowSummary)}
     </div>`;
   }
 }

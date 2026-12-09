@@ -2,6 +2,8 @@ import { normalizeMarkerDirection } from '../../config/normalize.js';
 import { cloneDeep, isObject, getPathValue, setPathValue, deletePathValue,
   normalizeTextValue, normalizeDecimalValue, pruneEmptyObjectsInTarget } from './editor-config.js';
 
+const isBarScope = scope => scope?.type === 'entity' || scope?.type === 'stack';
+
 export function normalizeMarkerLabelField(field, value) {
   if (field === 'text') return normalizeTextValue(value).replace(/\s+/g, ' ').trim();
   if (field === 'entity' || field === 'attribute') return normalizeTextValue(value).trim();
@@ -12,7 +14,7 @@ export function normalizeMarkerLabelField(field, value) {
 export function getBuiltinMarkerLabelOptions(context, scope, key, show) {
   const marker = context.read(scope, [key]);
   const label = isObject(marker?.label) ? marker.label : {};
-  const cardLabel = scope?.type === 'entity'
+  const cardLabel = isBarScope(scope)
     ? (context.read({ type: 'card' }, [key, 'label']) ?? {})
     : {};
   const own = (name) => Object.prototype.hasOwnProperty.call(label, name);
@@ -40,15 +42,15 @@ export function setBuiltinMarkerLabelField(context, scope, key, field, value) {
     const marker = isObject(getPathValue(next, [key]))
       ? cloneDeep(getPathValue(next, [key])) : {};
     const label = isObject(marker.label) ? cloneDeep(marker.label) : {};
-    const inheritedLabel = scope?.type === 'entity'
+    const inheritedLabel = isBarScope(scope)
       ? (context.read({ type: 'card' }, [key, 'label']) ?? {}) : {};
     if (normalized === null || (isText && !normalized)) {
-      if (isText && scope?.type === 'entity' && typeof inheritedLabel.text === 'string' && inheritedLabel.text.trim()) {
+      if (isText && isBarScope(scope) && typeof inheritedLabel.text === 'string' && inheritedLabel.text.trim()) {
         label[publicField] = '';
       } else {
         delete label[publicField];
       }
-    } else if ((field === 'show' || field === 'showValue' || field === 'showUnit') && scope?.type !== 'entity'
+    } else if ((field === 'show' || field === 'showValue' || field === 'showUnit') && !isBarScope(scope)
       && normalized === (field === 'show' ? false : true)) {
       delete label[publicField];
     } else {
@@ -68,7 +70,7 @@ export function getEffectiveMarkerDirection(context, scope, key) {
   const local = canonical !== undefined
     ? canonical
     : context.read(scope, [`${key}_marker`, 'direction']);
-  if (scope?.type === 'entity' && local === undefined) {
+  if (isBarScope(scope) && local === undefined) {
     return getEffectiveMarkerDirection(context, { type: 'card' }, key);
   }
   return normalizeMarkerDirection(local);
@@ -76,7 +78,7 @@ export function getEffectiveMarkerDirection(context, scope, key) {
 
 export function setMarkerDirection(context, scope, key, rawValue) {
   const direction = normalizeMarkerDirection(rawValue);
-  const value = scope?.type !== 'entity' && direction === 'inward' ? undefined : direction;
+  const value = !isBarScope(scope) && direction === 'inward' ? undefined : direction;
   return context.mutate(scope, target => pruneEmptyObjectsInTarget(value === undefined
     ? deletePathValue(target, [key, 'direction']) : setPathValue(target, [key, 'direction'], value), [key]),
     { prunePaths: [[key]], markerEdit: { key, path: ['direction'], value: direction } });
