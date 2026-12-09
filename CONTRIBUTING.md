@@ -40,6 +40,16 @@ Independent reviewers must trace the affected runtime, authoring or test paths f
 
 Changes to accepted reusable infrastructure require corresponding updates to [ARCHITECTURE.md](ARCHITECTURE.md) in the same change. The reference describes accepted implementations only. Keep experimental and rejected implementations out of the reference's reusable baseline.
 
+## Assignment identity, recovery and authorization
+
+Every assignment prompt and the resulting report must explicitly identify the assignment number, for example `Assignment 107:`. If a prompt does not identify its number, ask for it before beginning and include it in the report.
+
+Frequent local recovery commits are the default, including while implementation work is not yet accepted. Commit coherent progress as it is made; acceptance is not a prerequisite for preserving work. Preserve relevant new source, test, and documentation files in those commits. Stage explicit paths, inspect the staged changes, and protect unrelated files and assets from staging, replacement, deletion, or cleanup.
+
+Before handing work to an implementation agent, making substantial corrections, or running experiments, create and verify a recovery checkpoint. Verification means confirming the commit hash and contents include the intended recovery state and that unrelated changes were not included. Record the checkpoint hash and its scope. Label it as a **recovery checkpoint**, distinct from an **independently accepted milestone**; only independent acceptance establishes the latter. Acceptance gates govern progression toward release, not permission to preserve work locally.
+
+Local commits on the current branch are permitted by default. Pushes, merges, branch changes, additional worktrees, and release activities require explicit authorization for the current assignment. Release activities include dispatching workflows, creating or moving tags, preparing or publishing releases; publication remains exclusively reserved for Chris.
+
 ## Tests and validation
 
 The package scripts in `package.json` are:
@@ -161,6 +171,8 @@ A defect fix is not approved without before-and-after evidence, or without a doc
 
 ## Release preparation
 
+Release preparation and every related external action require explicit authorization under [Assignment identity, recovery and authorization](#assignment-identity-recovery-and-authorization). The commands below document the workflow; do not dispatch or publish it without that authorization.
+
 Before preparing a release candidate, set `package.json` to the intended version. If source or any build input changes, run `npm run build`, include all three regenerated dist files, and confirm them with `npm run verify-dist`. The version, source and matching dist trio must be committed together.
 
 After the change is merged, wait for Fast Validation triggered by the push to the current `main` commit. The release workflow accepts only that successful Fast Validation push run for the exact `main` SHA; a branch dispatch, pull request run, or scheduled HACS-only run does not qualify. Then prepare the release draft:
@@ -201,4 +213,4 @@ README and documentation images are manually curated assets under `images/`. The
 2. Run the appropriate test commands and build the distributable when source changes require it.
 3. Check the Playground and screenshot board for user-facing layout or rendering changes.
 4. Update user documentation when behavior or configuration changes, keeping conceptual guidance in the README and exhaustive field detail in `docs/configuration.md`.
-5. Open a pull request with a concise description of the change, the infrastructure reused or extended and the validation commands. Include before-and-after evidence or the documented reproduction limitation for defect fixes.
+5. Prepare a concise change report with the infrastructure reused or extended and the applicable validation evidence. Open or submit a pull request only when explicitly authorized. Include before-and-after evidence or the documented reproduction limitation for defect fixes.

@@ -12,7 +12,15 @@ Introducing a parallel implementation of an existing reusable responsibility wit
 
 ## Worktrees
 
-Do not create an additional Git worktree without Chris's explicit authorization for the current assignment.
+Do not create an additional Git worktree without Chris's explicit authorization for the current assignment. Pushes, merges, branch changes, and release activities also require explicit authorization.
+
+## Assignment identity and recovery
+
+- Every assignment prompt and resulting report must explicitly identify its assignment number. Ask for the number before starting if it is missing.
+- Make frequent local recovery commits by default, including for unaccepted implementation work. Preserve relevant new source, test, and documentation files; stage only intended paths and protect unrelated files and assets.
+- Verify a recovery checkpoint before handing work to an implementation agent, making substantial corrections, or running experiments. Record its commit hash and distinguish recovery checkpoints from independently accepted milestones.
+- Acceptance gates govern progression toward release; they do not restrict preserving work in local commits.
+- Follow the authoritative [recovery and authorization policy](CONTRIBUTING.md#assignment-identity-recovery-and-authorization).
 
 ## Build & dist (critical)
 
