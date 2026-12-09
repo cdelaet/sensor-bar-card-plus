@@ -57,7 +57,7 @@ scenario('actual stack renders keyed component layers and patches them without r
       rowIndex: row.dataset.rowIndex,
       overflow: row.dataset.stackOverflow,
       clipped: row.dataset.stackClipped,
-      primary: row.querySelector('.value-right')?.textContent.trim(),
+      primary: row.querySelector('.above-bar-label-value, .value-right')?.textContent.trim(),
       layers: layers.map(layer => layer.dataset.layer),
       styles: layers.map(layer => layer.getAttribute('style')),
       rowSame: true,
@@ -88,7 +88,7 @@ scenario('actual stack renders keyed component layers and patches them without r
     return {
       rowSame: rowBefore === rowAfter,
       layersSame: layersBefore.every((layer, index) => layer === layersAfter[index]),
-      primary: rowAfter.querySelector('.value-right')?.textContent.trim(),
+      primary: rowAfter.querySelector('.above-bar-label-value, .value-right')?.textContent.trim(),
       firstStyle: layersAfter[0]?.getAttribute('style'),
     };
   });
@@ -378,6 +378,7 @@ scenario('Stack Paint samples modern colours synchronously during sensor updates
 
 scenario('mixed card keeps entity bars and interleaves actual stacks in declaration order', async ({ page, source }) => {
   const mixedConfig = {
+    label_position: 'left',
     entities: [
       { entity: 'sensor.row' },
       { entity: 'sensor.row2', icon: false },
@@ -432,6 +433,7 @@ scenario('mixed card keeps entity bars and interleaves actual stacks in declarat
 
 scenario('mixed card reconciles shared gutters when an icon-bearing entity arrives', async ({ page, source }) => {
   const config = {
+    label_position: 'left',
     entities: [
       { entity: 'sensor.plain', name: 'Plain', icon: false },
       { entity: 'sensor.arrives', name: 'Arrives', icon: 'mdi:memory' },
@@ -1208,7 +1210,7 @@ scenario('proportional stack renders composition shares and patches keyed layers
       composition: row.dataset.stackComposition,
       layers: layers.map(layer => layer.dataset.layer),
       styles: layers.map(layer => layer.getAttribute('style')),
-      primary: row.querySelector('.value-right')?.textContent.trim(),
+      primary: row.querySelector('.above-bar-label-value, .value-right')?.textContent.trim(),
       missingIndicators: row.querySelectorAll('.bar-paint-layer[data-layer^="missing:"]').length,
       markers: row.querySelectorAll('.target-marker, .generic-marker').length,
       baseline: !!row.querySelector('.baseline-indicator'),
@@ -1238,7 +1240,7 @@ scenario('proportional stack renders composition shares and patches keyed layers
     return {
       rowSame: rowBefore === rowAfter,
       layersSame: layersBefore.every((layer, index) => layer === layersAfter[index]),
-      primary: rowAfter.querySelector('.value-right')?.textContent.trim(),
+      primary: rowAfter.querySelector('.above-bar-label-value, .value-right')?.textContent.trim(),
       firstStyle: layersAfter[0]?.getAttribute('style'),
       composition: rowAfter.dataset.stackComposition,
     };
@@ -1363,8 +1365,10 @@ scenario('proportional composition preserves missing indicators, overflow and di
     const rows = [...card.shadowRoot.querySelectorAll('[data-bar-kind="stack"]')];
     const row = index => rows[index];
     const primary = element => {
-      const value = element.querySelector('.value-right');
-      return [value.querySelector('.value-right-number').textContent, value.querySelector('.unit')?.textContent]
+      const value = element.querySelector('.above-bar-label-value, .value-right');
+      const num = value.querySelector('.value-right-number') ?? value;
+      if (num === value) return value.textContent.trim();
+      return [num.textContent, value.querySelector('.unit')?.textContent]
         .filter(Boolean).join(' ');
     };
     const indicators = index => [...row(index).querySelectorAll('.bar-paint-layer[data-layer^="missing:"]')]

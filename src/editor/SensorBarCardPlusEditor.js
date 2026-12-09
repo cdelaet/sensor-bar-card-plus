@@ -2638,7 +2638,12 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const toggle = this.shadowRoot?.querySelector('[data-action="toggle-add-bar-menu"]');
     const menu = this.shadowRoot?.querySelector('.add-bar-menu');
     if (toggle) toggle.setAttribute('aria-expanded', String(this._addBarMenuOpen));
-    if (menu) menu.hidden = !this._addBarMenuOpen;
+    if (menu) {
+      menu.hidden = !this._addBarMenuOpen;
+      if (this._addBarMenuOpen) {
+        menu.querySelector('[role="menuitem"]')?.focus?.({ preventScroll: true });
+      }
+    }
   }
 
   _confirmDelete(message) {

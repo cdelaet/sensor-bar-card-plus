@@ -331,4 +331,101 @@ test.describe('shared bar infrastructure', () => {
       await context.close();
     }
   });
+
+  for (const source of ['src', 'dist']) {
+    test(`S5b Stack editor: Add bar menu, one expanded bar, mode preservation, components, D25 quantity, Paint and deletion confirmation (${source})`, async ({ page }) => {
+      const editor = await mount(page, source, {
+        entities: [{ entity: 'sensor.one', name: 'One' }],
+        stacks: [{
+          name: 'Power',
+          mode: 'actual',
+          capacity: { positive: { fixed: 100 }, negative: { fixed: 40 } },
+          target: { enabled: true, at: { fixed: 75 } },
+          components: [{ name: 'Grid', value: { fixed: 30 } }],
+        }],
+      });
+
+      // Bars heading, Entity vs Stack badges, and one-expanded-bar-at-a-time.
+      await expect(editor.locator('h3', { hasText: 'Bars' })).toBeVisible();
+      const shells = editor.locator('.bar-shell');
+      await expect(shells).toHaveCount(2);
+      await expect(shells.nth(0).locator('.bar-kind-badge')).toHaveText('Entity');
+      await expect(shells.nth(1).locator('.bar-kind-badge')).toHaveText('Stack');
+      await expect(shells.nth(0).locator(':scope > .bar-body')).toBeVisible();
+      await expect(shells.nth(1).locator(':scope > .bar-body')).toBeHidden();
+
+      // Expand Stack collapses Entity.
+      await shells.nth(1).locator('[data-action="toggle-bar"]').click();
+      await expect(shells.nth(0).locator(':scope > .bar-body')).toBeHidden();
+      await expect(shells.nth(1).locator(':scope > .bar-body')).toBeVisible();
+
+      // Actual Stack Target has no directional Target Paint editors.
+      await shells.nth(1).locator('[data-group="target"] button[data-action="toggle-override-group"]').click();
+      await expect(shells.nth(1).locator('[id$="-target-controls"]')).toBeVisible();
+      await expect(shells.nth(1).locator('[id$="-target-above-paint-editor"]')).toHaveCount(0);
+      await expect(shells.nth(1).locator('[id$="-target-below-paint-editor"]')).toHaveCount(0);
+
+      // Switch to Proportional: hides negative capacity and Target while preserving both in config.
+      await shells.nth(1).locator('[data-kind="stack-mode"]').selectOption('proportional');
+      await expect(shells.nth(1).locator('[data-capacity-side="negative"]')).toHaveCount(0);
+      await expect(shells.nth(1).locator('[data-group="target"]')).toHaveCount(0);
+      const afterMode = await page.evaluate(() => window.__barEvents.at(-1));
+      expect(afterMode.stacks[0].mode).toBe('proportional');
+      expect(afterMode.stacks[0].capacity.negative).toEqual({ fixed: 40 });
+      expect(afterMode.stacks[0].target).toEqual({ enabled: true, at: { fixed: 75 } });
+
+      // D25 quantity dropdown round-trip + Automatic clears key.
+      await shells.nth(1).locator('[data-kind="stack-display-quantity"]').selectOption('value_capacity');
+      expect((await page.evaluate(() => window.__barEvents.at(-1))).stacks[0].display).toEqual({ quantity: 'value_capacity' });
+      await shells.nth(1).locator('[data-kind="stack-display-quantity"]').selectOption('');
+      expect((await page.evaluate(() => window.__barEvents.at(-1))).stacks[0].display).toBeUndefined();
+
+      // Add Available component & verify Add Available disables in proportional once positive Available exists.
+      await shells.nth(1).locator('[data-action="add-stack-available-component"]').click();
+      await expect(shells.nth(1).locator('[data-action="add-stack-available-component"]')).toBeDisabled();
+      expect((await page.evaluate(() => window.__barEvents.at(-1))).stacks[0].components[1]).toEqual({ available: true, side: 'positive' });
+
+      // Add bar menu opens, Escape closes, and adding a Stacked bar auto-expands it.
+      const menuToggle = editor.locator('[data-action="toggle-add-bar-menu"]');
+      await menuToggle.click();
+      await expect(editor.locator('.add-bar-menu')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(editor.locator('.add-bar-menu')).toBeHidden();
+      await menuToggle.click();
+      await editor.locator('[data-action="add-stack"]').click();
+      await expect(shells).toHaveCount(3);
+      await expect(shells.nth(2).locator(':scope > .bar-body')).toBeVisible();
+      await expect(shells.nth(1).locator(':scope > .bar-body')).toBeHidden();
+
+      // Deletion confirmation: dismiss keeps bar, accept deletes it.
+      page.once('dialog', dialog => dialog.dismiss());
+      await shells.nth(2).locator('[data-action="remove-stack"]').click();
+      await expect(shells).toHaveCount(3);
+
+      page.once('dialog', dialog => dialog.accept());
+      await shells.nth(2).locator('[data-action="remove-stack"]').click();
+      await expect(shells).toHaveCount(2);
+
+      // Zero unnecessary renders / Paint syncs on unrelated hass updates.
+      const counts = await editor.evaluate(el => {
+        let renders = 0;
+        let paintSyncs = 0;
+        const origRender = el._render.bind(el);
+        const origPaint = el._syncPaintEditors.bind(el);
+        el._render = (...args) => { renders += 1; return origRender(...args); };
+        el._syncPaintEditors = (...args) => { paintSyncs += 1; return origPaint(...args); };
+        for (let i = 0; i < 10; i += 1) {
+          el.hass = {
+            ...el.hass,
+            states: {
+              ...(el.hass?.states ?? {}),
+              'sensor.unrelated_noise': { entity_id: 'sensor.unrelated_noise', state: String(i), attributes: {} },
+            },
+          };
+        }
+        return { renders, paintSyncs };
+      });
+      expect(counts).toEqual({ renders: 0, paintSyncs: 0 });
+    });
+  }
 });
