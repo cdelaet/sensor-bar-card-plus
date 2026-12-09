@@ -46,7 +46,7 @@ import {
 } from './sections/bar-appearance.js';
 
 import { createBarPaintBindings, usesGroupedBarPaint, prepareBarPaintSegments } from './shared/bar-paint-bindings.js';
-import { renderPaintEditor, syncPaintEditor, describePaint } from './shared/paint-editor.js';
+import { renderPaintEditor, renderPaletteFields, syncPaintEditor, describePaint } from './shared/paint-editor.js';
 import { renderPaintSwatch, syncPaintSwatch, getPaintPreviewScale } from './shared/paint-swatch.js';
 import { dynamicScaleStateSignature, syncDynamicPaintSwatches } from './shared/dynamic-paint-swatch.js';
 import { resolvePaintEditorPaint } from './shared/paint-editor-paint.js';
@@ -227,6 +227,8 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     this._stackCapacitySourceModes = new Map();
     this._stackComponentSourceModes = new Map();
     this._expandedStackComponents = new Set();
+    this._visitedStackKeys = new Set();
+    this._visitedComponentKeys = new Set();
     this._barSession = new EditorBarSession();
     this._draftConfig = {};
     this._pendingEmissions = [];
@@ -360,6 +362,8 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       this._barSession.reset();
       this._expandedBarKey = null;
       this._expandedBarInitialized = false;
+      this._visitedStackKeys.clear();
+      this._visitedComponentKeys.clear();
       this._syncBarSession();
       return;
     }
@@ -746,6 +750,73 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     };
   }
 
+  _shouldMountStackPaintPalette(key) {
+    if (!key) return false;
+    if (key === this._expandedBarKey || this._visitedStackKeys.has(key)) return true;
+    return this.shadowRoot?.querySelector(`#stack-${key}-paint-editor`)?.open === true;
+  }
+
+  _shouldMountComponentPaintPalette(stackKey, componentKey) {
+    if (!stackKey || !componentKey) return false;
+    const compoundKey = `${stackKey}:${componentKey}`;
+    if ((stackKey === this._expandedBarKey || this._visitedStackKeys.has(stackKey))
+      && (this._expandedStackComponents.has(compoundKey) || this._visitedComponentKeys.has(compoundKey))) {
+      return true;
+    }
+    return this.shadowRoot?.querySelector(`#stack-${stackKey}-component-${componentKey}-paint-editor`)?.open === true;
+  }
+
+  _hydrateStackPaintPalette(key) {
+    if (!key) return false;
+    this._visitedStackKeys.add(key);
+    const editorEl = this.shadowRoot?.querySelector(`#stack-${key}-paint-editor`);
+    const placeholder = editorEl?.querySelector('.paint-palette-lazy');
+    if (!placeholder) return false;
+    const index = this._barSession.indexOf('stack', key);
+    if (index < 0 || !this._isObject(this._rawStackList()[index])) return false;
+    const scope = { type: 'stack', index, key };
+    const state = this._getStackPaintEditorState(scope, STACK_PAINT);
+    if (!state) return false;
+    const paletteFields = renderPaintPalette(
+      this._paintSections.stack,
+      scope,
+      opts => this._renderCardGroup({ ...opts, group: `stack-${key}-paint-${opts.group}` }),
+      { paintState: state },
+    );
+    const template = this.ownerDocument.createElement('template');
+    template.innerHTML = renderPaletteFields(paletteFields, { ...state, fields: {} });
+    placeholder.replaceWith(template.content);
+    this._numericDrafts.apply(editorEl);
+    return true;
+  }
+
+  _hydrateComponentPaintPalette(stackKey, componentKey) {
+    if (!stackKey || !componentKey) return false;
+    this._visitedStackKeys.add(stackKey);
+    this._visitedComponentKeys.add(`${stackKey}:${componentKey}`);
+    const editorEl = this.shadowRoot?.querySelector(`#stack-${stackKey}-component-${componentKey}-paint-editor`);
+    const placeholder = editorEl?.querySelector('.paint-palette-lazy');
+    if (!placeholder) return false;
+    const stackIndex = this._barSession.indexOf('stack', stackKey);
+    const compIndex = this._barSession.componentIndexOf(stackKey, componentKey);
+    const stack = this._rawStackList()[stackIndex];
+    if (stackIndex < 0 || compIndex < 0 || !this._isObject(stack?.components?.[compIndex])) return false;
+    const scope = { type: 'component', stackIndex, index: compIndex, key: stackKey, componentKey };
+    const state = this._getStackPaintEditorState(scope, COMPONENT_PAINT);
+    if (!state) return false;
+    const paletteFields = renderPaintPalette(
+      this._paintSections.component,
+      scope,
+      opts => this._renderCardGroup({ ...opts, group: `stack-${stackKey}-comp-${componentKey}-paint-${opts.group}` }),
+      { paintState: state },
+    );
+    const template = this.ownerDocument.createElement('template');
+    template.innerHTML = renderPaletteFields(paletteFields, { ...state, fields: {} });
+    placeholder.replaceWith(template.content);
+    this._numericDrafts.apply(editorEl);
+    return true;
+  }
+
   _renderStackPaintEditor(stack, index, key) {
     const scope = { type: 'stack', index, key };
     const state = this._getStackPaintEditorState(scope, STACK_PAINT);
@@ -758,11 +829,15 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       solid_fill: { id: `stack-${key}-paint-solid-fill`, kind: 'stack-paint-solid_fill' },
       opacity: { id: `stack-${key}-paint-opacity`, kind: 'stack-paint-opacity' },
     };
-    const paletteFields = renderPaintPalette(
-      this._paintSections.stack,
-      scope,
-      opts => this._renderCardGroup({ ...opts, group: `stack-${key}-paint-${opts.group}` }),
-    );
+    const mountPalette = this._shouldMountStackPaintPalette(key);
+    const paletteFields = mountPalette
+      ? renderPaintPalette(
+        this._paintSections.stack,
+        scope,
+        opts => this._renderCardGroup({ ...opts, group: `stack-${key}-paint-${opts.group}` }),
+        { paintState: state },
+      )
+      : null;
     return renderPaintEditor({
       ...state,
       id,
@@ -772,6 +847,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       scopeKey: key,
       resetLabel: 'Reset Stack paint',
       paletteFields,
+      paletteContent: mountPalette ? '' : '<div class="paint-palette-lazy" data-lazy-palette="stack"></div>',
     });
   }
 
@@ -787,11 +863,15 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       solid_fill: { id: `stack-${stackKey}-comp-${componentKey}-paint-solid-fill`, kind: 'component-paint-solid_fill' },
       opacity: { id: `stack-${stackKey}-comp-${componentKey}-paint-opacity`, kind: 'component-paint-opacity' },
     };
-    const paletteFields = renderPaintPalette(
-      this._paintSections.component,
-      scope,
-      opts => this._renderCardGroup({ ...opts, group: `stack-${stackKey}-comp-${componentKey}-paint-${opts.group}` }),
-    );
+    const mountPalette = this._shouldMountComponentPaintPalette(stackKey, componentKey);
+    const paletteFields = mountPalette
+      ? renderPaintPalette(
+        this._paintSections.component,
+        scope,
+        opts => this._renderCardGroup({ ...opts, group: `stack-${stackKey}-comp-${componentKey}-paint-${opts.group}` }),
+        { paintState: state },
+      )
+      : null;
     return renderPaintEditor({
       ...state,
       id,
@@ -801,6 +881,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       scopeKey: stackKey,
       resetLabel: 'Reset Component paint',
       paletteFields,
+      paletteContent: mountPalette ? '' : '<div class="paint-palette-lazy" data-lazy-palette="component"></div>',
     });
   }
 
@@ -811,13 +892,19 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const syncOneStack = (index, key, onlyComponentKey = null) => {
       if (index < 0 || !this._isObject(rawStacks[index])) return;
       if (!onlyComponentKey) {
-        const stackScope = { type: 'stack', index, key };
-        const state = this._getStackPaintEditorState(stackScope, STACK_PAINT);
-        if (state) {
-          syncPaintEditor(this.shadowRoot, `stack-${key}-paint-editor`, state, {
-            numericDrafts: this._numericDrafts, ...colorOptions, showPresetSelector: true,
-          });
-          syncPaintSectionRows(this._paintSections.stack, stackScope, { ...rowOptions, paintState: state });
+        const stackEditorId = `stack-${key}-paint-editor`;
+        const stackEditorEl = this.shadowRoot.querySelector(`#${stackEditorId}`);
+        if (stackEditorEl) {
+          const stackScope = { type: 'stack', index, key };
+          const state = this._getStackPaintEditorState(stackScope, STACK_PAINT);
+          if (state) {
+            syncPaintEditor(this.shadowRoot, stackEditorId, state, {
+              numericDrafts: this._numericDrafts, ...colorOptions, showPresetSelector: true,
+            });
+            if (!stackEditorEl.querySelector('.paint-palette-lazy')) {
+              syncPaintSectionRows(this._paintSections.stack, stackScope, { ...rowOptions, paintState: state });
+            }
+          }
         }
       }
       const components = Array.isArray(rawStacks[index].components) ? rawStacks[index].components : [];
@@ -825,13 +912,18 @@ export class SensorBarCardPlusEditor extends HTMLElement {
         if (!this._isObject(components[compIndex])) continue;
         const componentKey = this._barSession.componentKeyAt(key, compIndex);
         if (!componentKey || (onlyComponentKey && componentKey !== onlyComponentKey)) continue;
+        const compEditorId = `stack-${key}-component-${componentKey}-paint-editor`;
+        const compEditorEl = this.shadowRoot.querySelector(`#${compEditorId}`);
+        if (!compEditorEl) continue;
         const compScope = { type: 'component', stackIndex: index, index: compIndex, key, componentKey };
         const compState = this._getStackPaintEditorState(compScope, COMPONENT_PAINT);
         if (!compState) continue;
-        syncPaintEditor(this.shadowRoot, `stack-${key}-component-${componentKey}-paint-editor`, compState, {
+        syncPaintEditor(this.shadowRoot, compEditorId, compState, {
           numericDrafts: this._numericDrafts, ...colorOptions, showPresetSelector: true,
         });
-        syncPaintSectionRows(this._paintSections.component, compScope, { ...rowOptions, paintState: compState });
+        if (!compEditorEl.querySelector('.paint-palette-lazy')) {
+          syncPaintSectionRows(this._paintSections.component, compScope, { ...rowOptions, paintState: compState });
+        }
       }
     };
     if (targetKey) {
@@ -936,8 +1028,20 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     for (const scope of scopes) {
       if (scope.type === 'stack') {
         const swatch = this.shadowRoot?.querySelector(`#stack-${scope.key}-paint-editor .paint-editor-swatch`);
-        const state = swatch ? this._getStackPaintEditorState(scope) : null;
+        const state = swatch ? this._getStackPaintEditorState(scope, STACK_PAINT) : null;
         if (swatch && state) syncPaintSwatch(swatch, state.paint, state.previewScale ?? state.scale);
+        const rawStack = this._rawStackList()[scope.index];
+        const components = Array.isArray(rawStack?.components) ? rawStack.components : [];
+        for (let compIndex = 0; compIndex < components.length; compIndex += 1) {
+          if (!this._isObject(components[compIndex])) continue;
+          const componentKey = this._barSession.componentKeyAt(scope.key, compIndex);
+          if (!componentKey) continue;
+          const compSwatch = this.shadowRoot?.querySelector(`#stack-${scope.key}-component-${componentKey}-paint-editor .paint-editor-swatch`);
+          if (!compSwatch) continue;
+          const compScope = { type: 'component', stackIndex: scope.index, index: compIndex, key: scope.key, componentKey };
+          const compState = this._getStackPaintEditorState(compScope, COMPONENT_PAINT);
+          if (compState) syncPaintSwatch(compSwatch, compState.paint, compState.previewScale ?? compState.scale);
+        }
         continue;
       }
       syncDynamicPaintSwatches(this.shadowRoot, context, scope, this._paintSections, this._paintPresetRegistry);
@@ -2547,7 +2651,10 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       if (chevron) chevron.textContent = expanded ? '▾' : '▸';
     }
     const barBody = Array.from(row.children).find(child => child.classList?.contains('bar-body'));
-    if (barBody) barBody.style.display = expanded ? 'grid' : 'none';
+    if (barBody) {
+      if (kind === 'stack' && expanded) this._hydrateStackPaintPalette(key);
+      barBody.style.display = expanded ? 'grid' : 'none';
+    }
 
     if (kind === 'entity') {
       const oldIndex = Number(row.dataset.entityShellIndex ?? index);
@@ -2784,6 +2891,9 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     }
     this._expandedStackComponents = new Set([...this._expandedStackComponents]
       .filter(k => !String(k).startsWith(`${key}:`)));
+    this._visitedStackKeys.delete(key);
+    this._visitedComponentKeys = new Set([...this._visitedComponentKeys]
+      .filter(k => !String(k).startsWith(`${key}:`)));
     this._expandedEntityOverrides.delete(key);
     this._expandedOverrideGroups = new Set([...this._expandedOverrideGroups]
       .filter(groupKey => !String(groupKey).startsWith(`${key}:`)));
@@ -2797,6 +2907,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     if (!stackKey || !componentKey) return;
     const compoundKey = `${stackKey}:${componentKey}`;
     this._expandedStackComponents.delete(compoundKey);
+    this._visitedComponentKeys.delete(compoundKey);
     this._stackComponentSourceModes.delete(compoundKey);
     clearPaintSectionState(this._paintSections.component, { type: 'component', key: stackKey, componentKey });
     const prefix = `stack-${stackKey}-comp-${componentKey}-`;
@@ -2836,7 +2947,12 @@ export class SensorBarCardPlusEditor extends HTMLElement {
         if (chevron) chevron.textContent = expanded ? '▾' : '▸';
       }
       const body = Array.from(row.children).find(child => child.classList?.contains('bar-body'));
-      if (body) body.style.display = expanded ? 'grid' : 'none';
+      if (body) {
+        if (expanded && row.dataset.barKind === 'stack') {
+          this._hydrateStackPaintPalette(row.dataset.itemKey);
+        }
+        body.style.display = expanded ? 'grid' : 'none';
+      }
     }
   }
 
@@ -2968,7 +3084,9 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   _renderStackComponentRowMarkup(stack, stackIndex, stackKey, component, componentIndex, visibleIndex, totalComponents, diagnostics) {
     const componentKey = this._barSession.componentKeyAt(stackKey, componentIndex);
     if (!componentKey) return '';
-    const compExpanded = this._expandedStackComponents.has(`${stackKey}:${componentKey}`);
+    const compoundKey = `${stackKey}:${componentKey}`;
+    const compExpanded = this._expandedStackComponents.has(compoundKey);
+    if (compExpanded) this._visitedComponentKeys.add(compoundKey);
     return renderStackComponentRow({
       stack,
       stackKey,
@@ -2979,7 +3097,8 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       componentKey,
       totalComponents,
       expanded: compExpanded,
-      modeOverride: this._stackComponentSourceModes.get(`${stackKey}:${componentKey}`),
+      mountBody: true,
+      modeOverride: this._stackComponentSourceModes.get(compoundKey),
       hass: this._hass,
       issues: diagnostics.components.get(componentIndex) ?? [],
       paintMarkup: this._renderComponentPaintEditor(stack, stackIndex, stackKey, componentIndex, componentKey),
@@ -3254,6 +3373,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     else this._expandedStackComponents.delete(fullKey);
     const row = this._barRowByKey(stackKey)?.querySelector(`.stack-component-shell[data-component-key="${componentKey}"]`);
     if (!row) return;
+    if (opening) this._hydrateComponentPaintPalette(stackKey, componentKey);
     const btn = row.querySelector('[data-action="toggle-stack-component"]');
     if (btn) {
       btn.setAttribute('aria-expanded', String(opening));
@@ -5070,11 +5190,8 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     }).join('');
   }
 
-  _renderStackBarRow(stack, index, key, totalBars, barPosition = index) {
+  _renderStackBodyMarkup(stack, index, key) {
     const scope = { type: 'stack', index, key };
-    const expanded = key === this._expandedBarKey;
-    const name = typeof stack?.name === 'string' && stack.name.trim() ? stack.name.trim() : `Stack ${index + 1}`;
-    const subtitle = getStackSubtitle(stack);
     const diagnostics = collectStackDiagnostics(this._getValidationDiagnostics(), index);
     const inapplicableNotes = collectInapplicableCardNotes(this._draftConfig, stack);
     const iconMode = this._getStackIconMode(stack, key);
@@ -5186,7 +5303,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       content: ['tap_action', 'hold_action', 'double_tap_action'].map(slot => this._renderActionSelector(slot, scope)).join(''),
     });
 
-    const bodyMarkup = renderStackBody({
+    return renderStackBody({
       stack,
       stackIndex: index,
       stackKey: key,
@@ -5204,6 +5321,14 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       stackPaintMarkup: this._renderStackPaintEditor(stack, index, key),
       overrideGroupsMarkup: `${layoutGroup}${scaleGroup}${formattingGroup}${targetGroup}${markersGroup}${actionsGroup}`,
     });
+  }
+
+  _renderStackBarRow(stack, index, key, totalBars, barPosition = index) {
+    const expanded = key === this._expandedBarKey;
+    if (expanded) this._visitedStackKeys.add(key);
+    const name = typeof stack?.name === 'string' && stack.name.trim() ? stack.name.trim() : `Stack ${index + 1}`;
+    const subtitle = getStackSubtitle(stack);
+    const bodyMarkup = this._renderStackBodyMarkup(stack, index, key);
 
     return `
       <div class="bar-shell stack-shell" data-item-key="${key}" data-bar-kind="stack" data-stack-index="${index}" data-expanded="${expanded ? 'true' : 'false'}">
@@ -5816,11 +5941,21 @@ ${this._renderFormattingSection({ type: 'card' })}
     this.shadowRoot.addEventListener('input', this._boundHandleInput);
     this.shadowRoot.addEventListener('value-changed', this._boundHandleValueChanged);
     this.shadowRoot.addEventListener('keydown', this._boundHandleKeydown);
+    this.shadowRoot.addEventListener('toggle', event => {
+      const target = event.target;
+      if (!target?.open || !target.matches?.('details.paint-editor')) return;
+      if (target.dataset.scopeKind === 'stack' && target.dataset.scopeKey) {
+        this._hydrateStackPaintPalette(target.dataset.scopeKey);
+      } else if (target.dataset.scopeKind === 'component') {
+        const comp = this._resolveOwnedComponent(target);
+        if (comp) this._hydrateComponentPaintPalette(comp.key, comp.componentKey);
+      }
+    }, true);
     this.shadowRoot.addEventListener('focusout', event => {
       if (event.target?.type === 'color' || event.target?.dataset?.cssColor === 'true'
         || /^(?:entity-)?(?:segment|gradient)-/.test(event.target?.dataset?.kind ?? '')) {
         const scope = this._resolveControlScope(event.target);
-        const options = scope?.type === 'stack' ? { paintScope: scope } : { skipStackPaintSync: true };
+        const options = scope?.type === 'stack' || scope?.type === 'component' ? { paintScope: scope } : { skipStackPaintSync: true };
         const synchronize = () => this._syncPaintEditors(options);
         if (!deferPaletteSyncUntilClick(event, synchronize, this.shadowRoot, this)) queueMicrotask(() => {
           if (this._canPerformDomWork()) synchronize();

@@ -605,8 +605,8 @@ export class GradientStopsSection extends PaletteSection {
     syncColorInput(this._getPaletteRoot(scope), this.paletteId(`${prefix}gradient-draft-color`, scope), draft.color, '#4CAF50');
   }
 
-  render(scope = { type: 'card' }, renderGroup = ({ content }) => content, { section = true } = {}) {
-    return this._withPalettePass(scope, () => this.scopeMarkup(this._renderPalette(scope, renderGroup, { section }), scope));
+  render(scope = { type: 'card' }, renderGroup = ({ content }) => content, { section = true, paintState = undefined } = {}) {
+    return this._withPalettePass(scope, () => this.scopeMarkup(this._renderPalette(scope, renderGroup, { section }), scope), paintState);
   }
 
   _renderPalette(scope, renderGroup, { section }) {
@@ -649,7 +649,7 @@ export class GradientStopsSection extends PaletteSection {
                               </div>
                             </div>
                           `)}
-                          <div class="gradient-stop-draft">
+                          <div class="gradient-stop-draft" data-palette-generation="${generation}">
                             <div class="list-row gradient-stop-row">
                               <input id="entity-${index}-gradient-draft-pos" type="number" min="0" max="100" step="any" data-kind="entity-gradient-draft-pos" data-index="${index}" data-palette-generation="${generation}" value="${escapeAttribute(entityGradientDraft.pos)}" placeholder="0">
                               <div class="palette-row-actions">
@@ -710,7 +710,7 @@ export class GradientStopsSection extends PaletteSection {
 	                      </div>
 	                    </div>
 	                  `)}
-	                  <div class="gradient-stop-draft">
+	                  <div class="gradient-stop-draft" data-palette-generation="${generation}">
 	                    <div class="list-row gradient-stop-row">
 	                      <input id="gradient-draft-pos" type="number" min="0" max="100" step="any" data-kind="gradient-draft-pos" data-palette-generation="${generation}" value="${escapeAttribute(gradientDraft.pos)}" placeholder="0">
 	                      <div class="palette-row-actions">

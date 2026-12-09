@@ -50,10 +50,10 @@ export function readDirectionalPaintPalettes(sections, marker, scope) {
   };
 }
 
-export function renderPaintPalette(sections, scope, renderGroup) {
+export function renderPaintPalette(sections, scope, renderGroup, options = {}) {
   return {
-    segments: sections.segments.render(scope, renderGroup, { section: false }),
-    gradient_stops: sections.gradientStops.render(scope, renderGroup, { section: false }),
+    segments: sections.segments.render(scope, renderGroup, { section: false, ...options }),
+    gradient_stops: sections.gradientStops.render(scope, renderGroup, { section: false, ...options }),
   };
 }
 

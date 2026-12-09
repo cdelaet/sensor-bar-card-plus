@@ -938,8 +938,8 @@ export class SegmentsSection extends PaletteSection {
       segment?.color ?? '#4a9eff', '#4a9eff'));
   }
 
-  render(scope = { type: 'card' }, renderGroup = ({ content }) => content, { section = true } = {}) {
-    return this._withPalettePass(scope, () => this.scopeMarkup(this._renderPalette(scope, renderGroup, { section }), scope));
+  render(scope = { type: 'card' }, renderGroup = ({ content }) => content, { section = true, paintState = undefined } = {}) {
+    return this._withPalettePass(scope, () => this.scopeMarkup(this._renderPalette(scope, renderGroup, { section }), scope), paintState);
   }
 
   _renderPalette(scope, renderGroup, { section }) {
@@ -980,7 +980,7 @@ export class SegmentsSection extends PaletteSection {
                             </div>
                           `;
                           })}
-                          <div class="segment-draft">
+                          <div class="segment-draft" data-palette-generation="${generation}">
                             <div class="segment-draft-heading">Add Segment</div>
                             <div class="list-row segment-row">
                               <input id="entity-${index}-segment-draft-from" type="text" data-kind="entity-segment-draft-from" data-index="${index}" data-palette-generation="${generation}" value="${escapeAttribute(this._getSegmentDraftState(scope).from)}" placeholder="0%">
@@ -1028,7 +1028,7 @@ export class SegmentsSection extends PaletteSection {
                       </div>
                   `;
                   })}
-                    <div class="segment-draft">
+                    <div class="segment-draft" data-palette-generation="${generation}">
                       <div class="segment-draft-heading">Add Segment</div>
                       <div class="list-row segment-row">
                         <input id="segment-draft-from" type="text"${this.array.autoEnds ? ' aria-label="New segment start"' : ''} data-kind="segment-draft-from" data-palette-generation="${generation}" value="${escapeAttribute(this._getSegmentDraftState(scope).from)}" placeholder="0%">

@@ -284,16 +284,13 @@ export function renderCapacitySideEditor({
     </div>`;
 }
 
-export function renderStackComponentRow({
+export function renderStackComponentBody({
   stack,
   stackKey,
   stackIndex,
   component,
   componentIndex,
-  visibleIndex = componentIndex,
   componentKey,
-  totalComponents,
-  expanded,
   modeOverride,
   hass,
   issues,
@@ -306,8 +303,6 @@ export function renderStackComponentRow({
   const parts = readStackSourceParts(component?.value);
   const detectedMode = detectStackSourceMode(component?.value, { allowDefault: false });
   const sourceMode = modeOverride ?? detectedMode;
-  const title = getComponentSummary(component, componentIndex);
-  const badge = getComponentBadge(component);
   const idPrefix = `stack-${stackKey}-comp-${componentKey}`;
 
   let sourceBody = '';
@@ -364,6 +359,55 @@ export function renderStackComponentRow({
 
   const availableDisabled = !isAvailable && resolveAvailableConversionSide(stack, stack?.components, componentIndex) === null;
   return `
+    <div class="field-row">
+      <label for="${idPrefix}-name">Name</label>
+      <input id="${idPrefix}-name" type="text" data-kind="stack-component-name" data-index="${stackIndex}" data-component-key="${componentKey}" value="${escapeAttribute(component?.name ?? '')}" placeholder="Optional component name">
+    </div>
+    <div class="field-row">
+      <div class="toggle">
+        <input id="${idPrefix}-available" type="checkbox" data-kind="stack-component-available" data-index="${stackIndex}" data-component-key="${componentKey}"${isAvailable ? ' checked' : ''}${availableDisabled ? ' disabled' : ''}>
+        <label for="${idPrefix}-available">Available (remaining capacity)</label>
+      </div>
+    </div>
+    ${sourceBody}
+    <div class="stack-component-diagnostics">${renderDiagnosticNotes(issues)}</div>
+    ${paintMarkup ? `<div class="stack-component-paint">${paintMarkup}</div>` : ''}`;
+}
+
+export function renderStackComponentRow({
+  stack,
+  stackKey,
+  stackIndex,
+  component,
+  componentIndex,
+  visibleIndex = componentIndex,
+  componentKey,
+  totalComponents,
+  expanded,
+  mountBody = true,
+  modeOverride,
+  hass,
+  issues,
+  paintMarkup,
+}) {
+  const isAvailable = component?.available === true;
+  const title = getComponentSummary(component, componentIndex);
+  const badge = getComponentBadge(component);
+  const bodyHtml = mountBody
+    ? renderStackComponentBody({
+      stack,
+      stackKey,
+      stackIndex,
+      component,
+      componentIndex,
+      componentKey,
+      modeOverride,
+      hass,
+      issues,
+      paintMarkup,
+    })
+    : '';
+  return `
     <div class="stack-component-shell" data-item-key="${componentKey}" data-component-key="${componentKey}" data-component-index="${componentIndex}" data-stack-key="${stackKey}">
       <div class="stack-component-header">
         <button type="button" class="bar-disclosure-btn" data-action="toggle-stack-component" data-component-key="${componentKey}" data-stack-key="${stackKey}" aria-expanded="${expanded ? 'true' : 'false'}">
@@ -379,20 +423,8 @@ export function renderStackComponentRow({
           <button type="button" data-action="remove-stack-component" data-component-key="${componentKey}" data-stack-key="${stackKey}" aria-label="Remove ${escapeAttribute(title)}" title="Remove">🗑</button>
         </div>
       </div>
-      <div class="stack-component-body" style="display:${expanded ? 'grid' : 'none'};">
-        <div class="field-row">
-          <label for="${idPrefix}-name">Name</label>
-          <input id="${idPrefix}-name" type="text" data-kind="stack-component-name" data-index="${stackIndex}" data-component-key="${componentKey}" value="${escapeAttribute(component?.name ?? '')}" placeholder="Optional component name">
-        </div>
-        <div class="field-row">
-          <div class="toggle">
-            <input id="${idPrefix}-available" type="checkbox" data-kind="stack-component-available" data-index="${stackIndex}" data-component-key="${componentKey}"${isAvailable ? ' checked' : ''}${availableDisabled ? ' disabled' : ''}>
-            <label for="${idPrefix}-available">Available (remaining capacity)</label>
-          </div>
-        </div>
-        ${sourceBody}
-        <div class="stack-component-diagnostics">${renderDiagnosticNotes(issues)}</div>
-        ${paintMarkup ? `<div class="stack-component-paint">${paintMarkup}</div>` : ''}
+      <div class="stack-component-body"${mountBody ? '' : ' data-lazy-body="true"'} style="display:${expanded ? 'grid' : 'none'};">
+        ${bodyHtml}
       </div>
     </div>`;
 }

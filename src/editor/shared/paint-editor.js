@@ -31,7 +31,7 @@ function renderPropertyMeta(property, label, { sources = {}, overrides = {}, fie
     : '';
 }
 
-function renderPaletteFields(paletteFields, options) {
+export function renderPaletteFields(paletteFields, options) {
   return ['segments', 'gradient_stops'].map(property => {
     const content = paletteFields[property];
     if (!content) return '';
