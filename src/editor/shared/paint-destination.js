@@ -1,7 +1,7 @@
 import { PAINT_PROPERTIES } from '../../config/paint-defaults.js';
 import { normalizeScaleConfig, INVALID_PAINT_OPACITY } from '../../config/normalize.js';
 import { getResolvedScale } from '../../config/resolve.js';
-import { BAR_PAINT, BASELINE_PAINTS, TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT, resolveConfiguredDestination } from '../../view-model/paint-destinations.js';
+import { BAR_PAINT, BASELINE_PAINTS, TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT, STACK_PAINT, COMPONENT_PAINT, resolveConfiguredDestination } from '../../view-model/paint-destinations.js';
 import { createPaintBindings } from './paint-bindings.js';
 import { createBarPaintBindings, ownsBarPaintProperty, clearBarPaintProperties } from './bar-paint-bindings.js';
 import { cloneDeep, getPathValue, setPathValue, deletePathValue, isObject, removePathsFromTarget, pruneEmptyObjectsInTarget, serializeConfig, normalizeNumberValue } from './editor-config.js';
@@ -202,10 +202,24 @@ export function reapplyDestinationPreset(context, scope, destination, { confirm 
 }
 
 function controlDestination(target) {
-  const id = target?.closest?.('.paint-editor')?.dataset?.paintDestination;
-  return [BAR_PAINT, ...BASELINE_PAINTS, TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT].find(destination => destination.id === id)
+  const root = target?.closest?.('.paint-editor');
+  const id = root?.dataset?.paintDestination;
+  return [BAR_PAINT, ...BASELINE_PAINTS, TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT, STACK_PAINT, COMPONENT_PAINT]
+    .find(destination => destination.id === id)
     ?? [...BASELINE_PAINTS, TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT].find(destination => (target?.dataset?.field ?? target?.dataset?.kind)?.includes(`${destination.id}-paint-`))
     ?? BAR_PAINT;
+}
+
+function controlScope(context, target) {
+  const root = target?.closest?.('.paint-editor');
+  if (root?.dataset?.scopeKind === 'component') {
+    return { type: 'component', key: root.dataset.scopeKey, stackKey: root.dataset.stackKey };
+  }
+  const resolved = context?.resolveControlScope?.(target);
+  if (resolved) return resolved;
+  if (root?.dataset?.scopeKind === 'stack') return { type: 'stack', key: root.dataset.scopeKey };
+  return target?.dataset?.index === undefined ? { type: 'card' }
+    : { type: 'entity', index: Number(target.dataset.index) };
 }
 
 export function handlePaintPresetControl(context, target, value, { eventType } = {}) {
@@ -222,14 +236,15 @@ export function handlePaintPresetControl(context, target, value, { eventType } =
     }
   }
   const destination = controlDestination(target);
-  const scope = target.dataset.index === undefined ? { type: 'card' } : { type: 'entity', index: Number(target.dataset.index) };
+  const scope = controlScope(context, target);
   const window = target.ownerDocument?.defaultView;
   const selected = selectDestinationPreset(context, scope, destination, value, {
     confirm: name => window?.confirm?.(`Applying paint preset “${name}” replaces local paint properties. Continue?`) === true,
   });
   // Inherited, None and named presets have separate selector values. The
   // active local reference always wins when the control is resynchronized.
-  const state = getDestinationEditorState(context, scope, destination);
+  const state = context.destinationState?.(scope, destination)
+    ?? getDestinationEditorState(context, scope, destination);
   const restored = state.presetInherited ? INHERITED_PAINT_PRESET_VALUE : String(state.presetReference ?? '');
   target.value = restored;
   if (eventType === 'input' && selected === false) {
@@ -243,7 +258,7 @@ export function handlePaintPropertyControl(context, target, value, options = {})
   const activation = target?.dataset?.paintEnabled === 'true';
   if (!property && !activation) return false;
   const destination = controlDestination(target);
-  const scope = target.dataset.index === undefined ? { type: 'card' } : { type: 'entity', index: Number(target.dataset.index) };
+  const scope = controlScope(context, target);
   if (activation) setDestinationEnabled(context, scope, destination, !!value);
   else setDestinationProperty(context, scope, destination, property, value, options);
   return true;
@@ -254,7 +269,7 @@ export function handlePaintAction(context, target) {
   if (!['reset-paint', 'clear-paint-property', 'reapply-paint-preset'].includes(action)) return false;
   if (target.disabled) return true;
   const destination = controlDestination(target);
-  const scope = target.dataset.index === undefined ? { type: 'card' } : { type: 'entity', index: Number(target.dataset.index) };
+  const scope = controlScope(context, target);
   if (action === 'reapply-paint-preset') {
     reapplyDestinationPreset(context, scope, destination, {
       confirm: name => target.ownerDocument?.defaultView?.confirm?.(

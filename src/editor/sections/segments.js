@@ -76,6 +76,7 @@ export class SegmentsSection extends PaletteSection {
     this._paletteSessions = new Map();
     this._segmentDrafts = new Map();
     this._segmentUiRows = new Map();
+    this._forceReconcileScopes = new Set();
   }
 
   clearScopeState(scope) {
@@ -86,8 +87,13 @@ export class SegmentsSection extends PaletteSection {
   }
 
   prepareExternalSync(scope) {
-    if (scope) this._segmentUiRows.delete(this._getSegmentsScopeKey(scope));
-    else this._segmentUiRows.clear();
+    if (scope) {
+      this._segmentUiRows.delete(this._getSegmentsScopeKey(scope));
+      this._forceReconcileScopes.add(this._getSegmentsScopeKey(scope));
+    } else {
+      this._segmentUiRows.clear();
+      for (const key of this._paletteSessions.keys()) this._forceReconcileScopes.add(key);
+    }
   }
 
   _setSegments(segments, options = {}) {
@@ -104,14 +110,20 @@ export class SegmentsSection extends PaletteSection {
   }
 
   _getSegmentsScopeKey(scope = { type: 'card' }) {
-    return scope?.type === 'entity' ? `entity:${scope.index}` : 'card';
+    return this.context.scopeKey?.(scope)
+      ?? (scope?.type === 'entity' ? `entity:${scope.index}` : 'card');
   }
 
-  _getPaletteSession(scope, rows = this._getScopedSegmentsValue(scope)) {
+  _getPaletteSession(scope, rows = null) {
     const key = this._getSegmentsScopeKey(scope);
     if (!this._paletteSessions.has(key)) this._paletteSessions.set(key, new PaletteRowSession());
     const session = this._paletteSessions.get(key);
-    if (session.reconcile(rows ?? [])) {
+    const force = this._forceReconcileScopes.delete(key);
+    const preserveDrafts = !force && session.drafts.size > 0;
+    const liveRows = rows ?? this._readLiveSegmentsValue(scope);
+    const state = this.paintState(scope);
+    const source = `${state.sources?.segments ?? 'Default'}:${state.presetReference ?? ''}`;
+    if (session.reconcile(liveRows ?? [], { preserveDrafts, source }) && !preserveDrafts) {
       this._segmentDrafts.set(key, this._createSegmentDraftState(scope));
       this._segmentUiRows.delete(key);
     }
@@ -119,7 +131,7 @@ export class SegmentsSection extends PaletteSection {
   }
 
   _clearSegmentScopeTextState(scope) {
-    this._paletteSessions.get(this._getSegmentsScopeKey(scope))?.drafts.clear();
+    this._paletteSessions.get(this._getSegmentsScopeKey(scope))?.clearAllDrafts();
   }
 
   _getSegmentBoundaryTextKey(scope, segmentIndex, field) {
@@ -817,7 +829,7 @@ export class SegmentsSection extends PaletteSection {
     const normalizedText = normalizeTextValue(rawValue).trim();
     const parsedValue = this._parseSegmentBoundaryInput(rawValue);
     const nextValue = this.array.autoEnds && field === 'to' && !normalizedText ? undefined : parsedValue === null ? normalizedText : parsedValue;
-    const currentSegments = this._getSegmentsUiRows(scope) ?? this._getScopedSegmentsValue(scope);
+    const currentSegments = this._getScopedSegmentsValue(scope);
     const nextSegments = currentSegments.map((segment, currentIndex) => (
       currentIndex === segmentIndex
         ? { ...segment, [field]: nextValue }
@@ -842,7 +854,7 @@ export class SegmentsSection extends PaletteSection {
     return applied;
   }
 
-  _getScopedSegmentsValue(scope) {
+  _readLiveSegmentsValue(scope) {
     if (this.array.rows) return this.array.rows(scope, this);
     const uiRows = this._getSegmentsUiRows(scope);
     if (uiRows !== null) {
@@ -853,6 +865,12 @@ export class SegmentsSection extends PaletteSection {
       return this._sortSegmentsForEditor(storedSegments);
     }
     return this._sortSegmentsForEditor(this._getFallbackSegments(scope));
+  }
+
+  _getScopedSegmentsValue(scope) {
+    const session = this._paletteSessions.get(this._getSegmentsScopeKey(scope));
+    if (session?.isPinned) return session.editingRows();
+    return this._readLiveSegmentsValue(scope);
   }
 
   _hasSegmentsOverride(scope) {
@@ -879,7 +897,7 @@ export class SegmentsSection extends PaletteSection {
     const entity = scope?.type === 'entity';
     const index = Number(scope?.index);
     const rows = this._getScopedSegmentsValue(scope) ?? [];
-    const session = this._getPaletteSession(scope, rows);
+    const session = this._getPaletteSession(scope);
     const changed = this._syncRows(scope, {
       inputSelector: entity ? `input[data-kind="entity-segment-from"][data-index="${index}"]` : 'input[data-kind="segment-from"]',
       rowSelector: '.segment-editor-row',

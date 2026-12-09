@@ -352,12 +352,12 @@ for (const source of ['src', 'dist']) {
       expect(selection).toMatchObject({ trusted: true, start: 0, end: 4 });
       await expect(editor.locator('ha-entity-attribute-picker').first()).toBeAttached();
       expect(await color.evaluate(input => ({
-        replaced: input !== window.__externalFocusNode && !window.__externalFocusNode.isConnected,
+        sameNode: input === window.__externalFocusNode && input.isConnected,
         focused: input.getRootNode().activeElement === input,
         start: input.selectionStart, end: input.selectionEnd, direction: input.selectionDirection,
         value: input.value, invalid: input.getAttribute('aria-invalid'),
         page: scrollY, nested: document.querySelector('#mount').scrollTop,
-      }))).toEqual({ replaced: true, focused: true, start: 0, end: 4, direction: selection.direction, value: 'var(', invalid: 'true',
+      }))).toEqual({ sameNode: true, focused: true, start: 0, end: 4, direction: selection.direction, value: 'var(', invalid: 'true',
         page: before.page, nested: before.nested });
       expect(await d.count(page)).toBe(beforeEvents);
     });
@@ -562,7 +562,7 @@ for (const source of ['src', 'dist']) {
     await expect(replacement).toHaveValue('var(');
     await expect(replacement).toHaveAttribute('aria-invalid', 'true');
     await expect.poll(() => replacement.evaluate(node => node.getRootNode().activeElement === node)).toBe(true);
-    expect(await replacement.evaluate(node => node !== window.__externalFocusNode)).toBe(true);
+    expect(await replacement.evaluate(node => node === window.__externalFocusNode && node.isConnected)).toBe(true);
     expect(await page.evaluate(() => scrollY)).toBe(before);
     expect(await d.count(page)).toBe(beforeEvents);
   });

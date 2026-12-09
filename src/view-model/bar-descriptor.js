@@ -12,7 +12,7 @@
 
 export const LIVE_BAR_ROW_SELECTOR = '.row[data-bar]';
 
-const COLLECTION_RANK = Object.freeze({ entity: 0, stack: 1 });
+export const BAR_COLLECTION_RANK = Object.freeze({ entity: 0, stack: 1 });
 
 export function entityBarKey(index) {
   return `entity:${index}`;
@@ -22,6 +22,23 @@ export function stackBarKey(index) {
   return `stack:${index}`;
 }
 
+/** Implicit order for one authored bar at its collection index. */
+export function implicitBarOrder(kind, declarationIndex, entityCount = 0) {
+  return kind === 'stack'
+    ? 100 * (entityCount + declarationIndex + 1)
+    : 100 * (declarationIndex + 1);
+}
+
+/**
+ * The authoritative runtime bar order. Editor transactions use this same
+ * comparator before emitting a structural change.
+ */
+export function compareBarOrder(first, second) {
+  return first.effectiveOrder - second.effectiveOrder
+    || BAR_COLLECTION_RANK[first.kind] - BAR_COLLECTION_RANK[second.kind]
+    || first.declarationIndex - second.declarationIndex;
+}
+
 function entityDescriptors(normalizedConfig, rawConfig) {
   const rows = Array.isArray(normalizedConfig?.entities) ? normalizedConfig.entities : [];
   const rawRows = Array.isArray(rawConfig?.entities) ? rawConfig.entities : null;
@@ -29,7 +46,7 @@ function entityDescriptors(normalizedConfig, rawConfig) {
     kind: 'entity',
     key: entityBarKey(index),
     declarationIndex: index,
-    effectiveOrder: Number.isFinite(row.order) ? row.order : 100 * (index + 1),
+    effectiveOrder: Number.isFinite(row.order) ? row.order : implicitBarOrder('entity', index),
     config: row,
     raw: rawRows?.[index] ?? row,
     requiresState: true,
@@ -51,7 +68,7 @@ function stackDescriptors(normalizedConfig, rawConfig) {
         ? stack.order
         // Implicit order follows the original declaration index so a rejected
         // entry leaves the gap the authored list implies.
-        : 100 * (entityCount + declarationIndex + 1),
+        : implicitBarOrder('stack', declarationIndex, entityCount),
       config: stack,
       raw: rawStacks?.[declarationIndex] ?? stack,
       requiresState: false,
@@ -74,7 +91,5 @@ export function buildBarDescriptors(normalizedConfig, rawConfig) {
   ];
   // Array.prototype.sort is stable; the explicit tie-break makes the contract
   // independent of engine stability.
-  return bars.sort((a, b) => a.effectiveOrder - b.effectiveOrder
-    || COLLECTION_RANK[a.kind] - COLLECTION_RANK[b.kind]
-    || a.declarationIndex - b.declarationIndex);
+  return bars.sort(compareBarOrder);
 }

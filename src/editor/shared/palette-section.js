@@ -191,24 +191,55 @@ export class PaletteRowSession {
     this.generation = ++paletteGeneration;
     this.drafts = new Map();
     this.snapshot = null;
+    this.currentRows = null;
+    this.currentSource = null;
+    this.pinnedRows = null;
+    this.pinnedSource = null;
   }
 
-  reconcile(rows) {
-    const snapshot = rows.map(row => serializeConfig(row));
+  get isPinned() {
+    return this.drafts.size > 0 && this.pinnedRows !== null;
+  }
+
+  editingRows(fallbackRows = []) {
+    return this.isPinned ? cloneDeep(this.pinnedRows) : fallbackRows;
+  }
+
+  reconcile(rows, { preserveDrafts = false, source = null } = {}) {
+    const list = Array.isArray(rows) ? rows : [];
+    const snapshot = list.map(row => serializeConfig(row));
     const changed = this.snapshot && serializeConfig(snapshot) !== serializeConfig(this.snapshot);
-    if (changed) {
+    if (changed && !preserveDrafts) {
       this.generation = ++paletteGeneration;
       this.drafts.clear();
+      this.pinnedRows = null;
+      this.pinnedSource = null;
+    }
+    if (!this.isPinned) {
+      this.currentRows = cloneDeep(list);
+      if (source !== null) this.currentSource = source;
     }
     this.snapshot = snapshot;
     return !!changed;
   }
 
-  record(rows) {
-    this.snapshot = rows.map(row => serializeConfig(row));
+  record(rows, source = null) {
+    const list = Array.isArray(rows) ? rows : [];
+    this.snapshot = list.map(row => serializeConfig(row));
+    this.currentRows = cloneDeep(list);
+    if (source !== null) this.currentSource = source;
+    if (this.isPinned) {
+      this.pinnedRows = cloneDeep(list);
+      if (source !== null) this.pinnedSource = source;
+    }
   }
 
-  setDraft(index, field, value) {
+  setDraft(index, field, value, rows = null, source = null) {
+    if (!this.pinnedRows) {
+      const base = rows ?? this.currentRows;
+      if (Array.isArray(base)) this.pinnedRows = cloneDeep(base);
+      this.pinnedSource = source ?? this.currentSource;
+    }
     if (!this.drafts.has(index)) this.drafts.set(index, new Map());
     this.drafts.get(index).set(field, value);
   }
@@ -218,6 +249,15 @@ export class PaletteRowSession {
   clearDraft(index, field) {
     this.drafts.get(index)?.delete(field);
     if (!this.drafts.get(index)?.size) this.drafts.delete(index);
+    if (!this.drafts.size) {
+      this.pinnedRows = null;
+      this.pinnedSource = null;
+    }
+  }
+  clearAllDrafts() {
+    this.drafts.clear();
+    this.pinnedRows = null;
+    this.pinnedSource = null;
   }
 }
 
@@ -237,6 +277,7 @@ export class PaletteSection {
   readPaintProperty(scope, property) {
     if (this.destination === BAR_PAINT) return readBarPaintProperty(this.context, scope, property);
     const local = this.context.read(scope, this.destination.path);
+    if (Array.isArray(local?.[property])) return cloneDeep(local[property]);
     const parent = scope?.type === 'entity' ? this.context.read({ type: 'card' }, this.destination.path) : null;
     if (local?.preset === undefined && parent?.preset === undefined) {
       const raw = local?.[property] ?? parent?.[property];
@@ -352,7 +393,9 @@ export class PaletteSection {
     const segment = !!this._getScopedSegmentsValue;
     const prefix = segment ? 'segment' : 'gradient';
     const isEntity = (mode === 'click' ? action : kind)?.includes('entity-');
-    const scope = isEntity ? { type: 'entity', index: Number(target.dataset.index) } : { type: 'card' };
+    const scope = isEntity
+      ? (this.context.resolveControlScope?.(target) ?? { type: 'entity', index: Number(target.dataset.index) })
+      : { type: 'card' };
     if (target?.closest && target.closest('.paint-editor') !== this._getPaletteRoot(scope)) return false;
     const local = kind?.replace(/^entity-/, '');
     const index = Number(isEntity ? target.dataset[segment ? 'segmentIndex' : 'stopIndex'] : target?.dataset?.index);

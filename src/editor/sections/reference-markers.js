@@ -1,4 +1,5 @@
 import { normalizeMarkerDirection } from '../../config/normalize.js';
+import { placeKeyedRows } from '../shared/keyed-rows.js';
 import { cloneDeep, isObject, setPathValue, deletePathValue, normalizeTextValue } from '../shared/editor-config.js';
 import { escapeAttribute, getEntityAttributeSuggestions, normalizeEditorColorValue, renderColorInput, renderEntityAttributeInput, renderEntitySourceInput, syncColorInput } from '../shared/editor-controls.js';
 import { renderResolvableSourceControls } from '../shared/resolvable-source-controls.js';
@@ -89,7 +90,8 @@ export class ReferenceMarkersSection {
   }
 
   _getGenericMarkerScopeKey(scope) {
-    return scope?.type === 'entity' ? `entity:${scope.index}` : 'card';
+    return this.context.scopeKey?.(scope)
+      ?? (scope?.type === 'entity' ? `entity:${scope.index}` : 'card');
   }
 
   _getGenericMarkerUiIds(scope, count) {
@@ -287,9 +289,10 @@ export class ReferenceMarkersSection {
   }
 
   _getGenericMarkerScope(target) {
-    return target?.dataset?.scopeType === 'entity'
-      ? { type: 'entity', index: Number(target.dataset.index) }
-      : { type: 'card' };
+    if (target?.dataset?.scopeType === 'entity') {
+      return this.context.resolveControlScope?.(target) ?? { type: 'entity', index: Number(target.dataset.index) };
+    }
+    return { type: 'card' };
   }
 
   _setGenericMarkerList(scope, markers, options = {}) {
@@ -420,7 +423,7 @@ export class ReferenceMarkersSection {
 
   handleField({ target, kind, value }) {
     if (kind === 'entity-markers-inherit') {
-      const scope = { type: 'entity', index: Number(target.dataset.index) };
+      const scope = this.context.resolveControlScope?.(target) ?? { type: 'entity', index: Number(target.dataset.index) };
       this._resetGenericMarkerUiScope(scope);
       if (value) this.context.mutate(scope, config => deletePathValue(config, ['markers']), { rerender: true });
       else this._setGenericMarkerList(scope, this._getGenericMarkers(scope), { rerender: true });
@@ -485,7 +488,7 @@ export class ReferenceMarkersSection {
     const active = root.activeElement;
     const owner = active?.closest?.('.generic-marker-item');
     const focus = owner && { id: owner.dataset.markerUiId, kind: active.dataset.kind, action: active.dataset.action };
-    let cursor = list.firstElementChild;
+    const orderedRows = [];
     for (const next of nextRows) {
       const id = next.dataset.markerUiId;
       const row = oldRows.get(id) ?? next;
@@ -520,10 +523,9 @@ export class ReferenceMarkersSection {
       row.setAttribute('data-expanded', String(expanded));
       row.querySelector('.generic-marker-toggle').setAttribute('aria-expanded', String(expanded));
       row.querySelector('.generic-marker-body').style.display = expanded ? 'grid' : 'none';
-      if (row !== cursor) list.insertBefore(row, cursor);
-      cursor = row.nextElementSibling;
+      orderedRows.push(row);
     }
-    for (const row of oldRows.values()) row.remove();
+    placeKeyedRows(list, orderedRows, { keyAttribute: 'markerUiId' });
     // Moving a row can blur its control. Recover within that same surviving UI
     // ID only; removal intentionally has no other-row focus fallback.
     if (focus && active !== root.activeElement) {

@@ -5,6 +5,7 @@ import { cloneDeep, isObject, getPathValue, setPathValue, deletePathValue, remov
 import { escapeAttribute, normalizeEditorColorValue, normalizeColorComparisonValue, renderColorInput, renderBuiltinMarkerLabelControls, formatScaleValueInput, renderEntityAttributeInput, getEntityAttributeSuggestions, syncColorInput } from '../shared/editor-controls.js';
 import { renderResolvableSourceControls } from '../shared/resolvable-source-controls.js';
 import { renderPaintEditor, syncPaintEditor, describePaint } from '../shared/paint-editor.js';
+import { draftKeyFor } from '../shared/editor-numeric-drafts.js';
 import { applyEnabledPaintDisclosureDefaults, renderCardGroup, setDisclosureExpanded } from '../shared/editor-disclosures.js';
 import { getDestinationEditorState } from '../shared/paint-destination.js';
 import { TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT } from '../../view-model/paint-destinations.js';
@@ -365,7 +366,7 @@ export class TargetSection {
     const { source, marker } = this._directionalTargets(scope)[side];
     const syncValue = (control, value) => {
       if (control && (control !== root.activeElement || options.replaced)
-        && !options.numericDrafts?.values?.has(control.id) && !options.cssColorDrafts?.has(control.id)
+        && !options.numericDrafts?.values?.has(draftKeyFor(control)) && !options.cssColorDrafts?.has(control.id)
         && String(control.value ?? '') !== String(value ?? '')) control.value = String(value ?? '');
     };
     const values = { value: formatScaleValueInput(source), shape: marker.shape, direction: marker.direction,
@@ -555,7 +556,7 @@ export class TargetSection {
     for (const [field, value] of Object.entries(values)) {
       const control = section.querySelector(`#${prefix}target-${field}`);
       if (control && (control !== root.activeElement || options.replaced)
-        && !options.numericDrafts?.values?.has(control.id) && !options.cssColorDrafts?.has(control.id)) control.value = String(value ?? '');
+        && !options.numericDrafts?.values?.has(draftKeyFor(control)) && !options.cssColorDrafts?.has(control.id)) control.value = String(value ?? '');
     }
     for (const [field, checked] of [['show', this._getTargetShow(scope)], ['inherit', !this._hasTargetOverride(scope)],
       ['label-show', labels.show], ['label-show-value', labels.showValue], ['label-show-unit', labels.showUnit]]) {

@@ -1,0 +1,274 @@
+const { test, expect } = require('./visual-test.cjs');
+
+async function mount(page, source, config, { height = 520, pageScroll = false } = {}) {
+  await page.goto(`/tests/visual/fixtures/harness.html?source=${source}`);
+  await page.evaluate(async ({ config, height, pageScroll }) => {
+    const tag = 'sensor-bar-card-plus';
+    await customElements.whenDefined(tag);
+    const editor = await customElements.get(tag).getConfigElement();
+    window.__barEvents = [];
+    editor.addEventListener('config-changed', event => {
+      window.__barEvents.push(structuredClone(event.detail.config));
+      editor.setConfig(event.detail.config);
+    });
+    editor.setConfig(config);
+    editor.hass = { states: {} };
+    const mount = document.querySelector('#mount');
+    mount.style.cssText = pageScroll
+      ? 'width:360px;position:relative'
+      : `width:360px;height:${height}px;overflow:auto;position:relative`;
+    const before = document.createElement('div');
+    before.style.height = '40px';
+    const after = document.createElement('div');
+    after.style.height = '1200px';
+    mount.append(before, editor, after);
+    window.__mount = mount;
+    window.__editor = editor;
+    await editor.updateComplete;
+  }, { config, height, pageScroll });
+  return page.locator('sensor-bar-card-plus-editor');
+}
+
+const keys = editor => editor.evaluate(el => ({
+  entities: el._barSession.entities.map(entry => entry.key),
+  stacks: el._barSession.stacks.map(entry => entry.key),
+}));
+
+async function rowBox(editor, key) {
+  return (await editor.locator(`.bar-shell[data-item-key="${key}"]`).boundingBox());
+}
+
+test.describe('shared bar infrastructure', () => {
+  for (const source of ['src', 'dist']) {
+    test(`mouse drag reorders a mixed list once (${source})`, async ({ page }) => {
+      const editor = await mount(page, source, {
+        entities: [{ entity: 'sensor.one', name: 'One' }, { entity: 'sensor.two', name: 'Two' }, { entity: 'sensor.three', name: 'Three' }],
+        stacks: [{ name: 'Power stack', mode: 'actual', components: [] }],
+      }, { height: 800 });
+      const current = await keys(editor);
+      const entityKey = current.entities[0];
+      const beforeEvents = await page.evaluate(() => window.__barEvents.length);
+      const handle = editor.locator(`.bar-shell[data-item-key="${entityKey}"] [data-action="drag-bar"]`);
+      await handle.scrollIntoViewIfNeeded();
+      const targetBox = await rowBox(editor, current.entities[2]);
+      await handle.hover();
+      await page.mouse.down();
+      await page.mouse.move(targetBox.x + 20, targetBox.y + targetBox.height - 8, { steps: 8 });
+      await page.mouse.up();
+      await expect.poll(() => page.evaluate(() => window.__barEvents.length)).toBe(beforeEvents + 1);
+      const after = await editor.evaluate(el => ({
+        bodies: el.shadowRoot.querySelectorAll('.bar-shell').length,
+        firstKey: el.shadowRoot.querySelector('.bar-shell')?.dataset.itemKey,
+        keys: el._barSession.entities.map(entry => entry.key),
+      }));
+      expect(after.bodies).toBe(4);
+      expect(after.firstKey).not.toBe(entityKey);
+      expect(after.keys[2]).toBe(entityKey);
+    });
+
+    test(`keyboard reorder preserves disclosure, draft, focus and viewport (${source})`, async ({ page }) => {
+      const editor = await mount(page, source, {
+        entities: [{ entity: 'sensor.one' }, { entity: 'sensor.two' }, { entity: 'sensor.three' }],
+      });
+      const before = await keys(editor);
+      const key = before.entities[0];
+      await editor.locator(`.bar-shell[data-item-key="${key}"] [data-action="toggle-entity-overrides"]`).click();
+      await editor.locator(`.bar-shell[data-item-key="${key}"] #entity-0-group-target`).click();
+      const draft = editor.locator(`.bar-shell[data-item-key="${key}"] #entity-0-target-value`);
+      await draft.fill('-');
+      await draft.focus();
+      const beforeEvents = await page.evaluate(() => window.__barEvents.length);
+      const handle = editor.locator(`.bar-shell[data-item-key="${key}"] [data-action="drag-bar"]`);
+      await handle.focus();
+      await handle.scrollIntoViewIfNeeded();
+      const beforeScroll = await page.evaluate(() => window.__mount.scrollTop);
+      await handle.press('Space');
+      await handle.press('ArrowDown');
+      await handle.press('Enter');
+      await expect.poll(() => page.evaluate(() => window.__barEvents.length)).toBe(beforeEvents + 1);
+      const after = await editor.evaluate(el => {
+        const row = el.shadowRoot.querySelector(`.bar-shell[data-item-key="${el._barSession.entities[1].key}"]`);
+        return {
+          expanded: row.querySelector('#entity-1-group-target')?.getAttribute('aria-expanded'),
+          draft: row.querySelector('[data-kind="entity-target-value"]')?.value,
+          focused: el.shadowRoot.activeElement?.dataset?.action,
+          scroll: window.__mount.scrollTop,
+          keys: el._barSession.entities.map(entry => entry.key),
+        };
+      });
+      expect(after.keys[0]).toBe(before.entities[1]);
+      expect(after.keys[1]).toBe(key);
+      expect(after.expanded).toBe('true');
+      expect(after.draft).toBe('-');
+      expect(after.focused).toBe('drag-bar');
+      expect(after.scroll).toBe(beforeScroll);
+    });
+  }
+
+  test('dragging near the bottom edge auto-scrolls the nested editor viewport', async ({ page }) => {
+    const entities = Array.from({ length: 14 }, (_, index) => ({ entity: `sensor.s${index}`, name: `Sensor ${index}` }));
+    const editor = await mount(page, 'src', { entities }, { height: 300 });
+    const current = await keys(editor);
+    const firstKey = current.entities[0];
+    const handle = editor.locator(`.bar-shell[data-item-key="${firstKey}"] [data-action="drag-bar"]`);
+    await handle.scrollIntoViewIfNeeded();
+    const mountBox = await page.evaluate(() => {
+      const rect = window.__mount.getBoundingClientRect();
+      return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+    });
+    await handle.hover();
+    await page.mouse.down();
+    await page.mouse.move(mountBox.x + mountBox.width / 2, mountBox.y + mountBox.height - 6, { steps: 6 });
+    await page.waitForTimeout(350);
+    const scrolled = await page.evaluate(() => window.__mount.scrollTop);
+    expect(scrolled).toBeGreaterThan(0);
+    await page.mouse.up();
+    await expect.poll(() => page.evaluate(() => window.__barEvents.length)).toBe(1);
+    expect(await page.evaluate(() => window.__barEvents.length)).toBe(1);
+  });
+
+  test('page-scrolled drag auto-scrolls with bounded speed, stops at limits and cancels on Escape', async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 520 });
+    const entities = Array.from({ length: 16 }, (_, index) => ({ entity: `sensor.p${index}`, name: `Page ${index}` }));
+    const editor = await mount(page, 'src', { entities }, { pageScroll: true });
+    const current = await keys(editor);
+    const firstKey = current.entities[0];
+    const handle = editor.locator(`.bar-shell[data-item-key="${firstKey}"] [data-action="drag-bar"]`);
+    const handleBox = await handle.boundingBox();
+
+    await page.evaluate(() => {
+      window.__rafSteps = [];
+      window.__rafCallsAtLimit = 0;
+      let lastY = window.scrollY;
+      const origRaf = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = callback => origRaf(ts => {
+        const before = window.scrollY;
+        callback(ts);
+        const step = Math.abs(window.scrollY - before);
+        if (step > 0) window.__rafSteps.push(step);
+        const maxY = document.scrollingElement.scrollHeight - window.innerHeight;
+        if (before >= maxY - 1) window.__rafCallsAtLimit += 1;
+        lastY = window.scrollY;
+      });
+    });
+
+    await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2);
+    await page.mouse.down();
+    // Move past the bottom viewport edge to exercise both page-edge detection and speed clamping.
+    await page.mouse.move(handleBox.x + handleBox.width / 2, 560, { steps: 6 });
+    await page.waitForTimeout(300);
+
+    const scrollMetrics = await page.evaluate(() => ({
+      scrollY: window.scrollY,
+      maxStep: window.__rafSteps.length ? Math.max(...window.__rafSteps) : 0,
+      reordering: !!window.__editor.shadowRoot.querySelector('.bar-shell.is-reordering'),
+    }));
+    expect(scrollMetrics.scrollY).toBeGreaterThan(0);
+    expect(scrollMetrics.maxStep).toBeLessThanOrEqual(14);
+    expect(scrollMetrics.reordering).toBe(true);
+
+    // Jump to the bottom scroll limit and confirm the edge rAF loop terminates instead of spinning.
+    await page.evaluate(() => {
+      window.scrollTo(0, document.scrollingElement.scrollHeight);
+      window.__rafCallsAtLimit = 0;
+    });
+    await page.mouse.move(handleBox.x + handleBox.width / 2, 518);
+    await page.waitForTimeout(180);
+    expect(await page.evaluate(() => window.__rafCallsAtLimit)).toBeLessThanOrEqual(2);
+
+    // Pressing Escape during pointer drag must cancel immediately and emit nothing on mouse-up.
+    await page.keyboard.press('Escape');
+    const afterEscape = await editor.evaluate(el => ({
+      reordering: !!el.shadowRoot.querySelector('.bar-shell.is-reordering'),
+      indicator: !!el.shadowRoot.querySelector('.bar-drop-indicator'),
+    }));
+    expect(afterEscape).toEqual({ reordering: false, indicator: false });
+
+    await page.mouse.up();
+    await page.waitForTimeout(40);
+    expect(await page.evaluate(() => window.__barEvents.length)).toBe(0);
+    expect((await keys(editor)).entities).toEqual(current.entities);
+  });
+
+  test('row-local replacement preserves native number badInput buffer and visible drafts', async ({ page }) => {
+    const editor = await mount(page, 'src', {
+      entities: [{ entity: 'sensor.one', name: 'One' }, { entity: 'sensor.two', name: 'Two' }],
+    });
+    const current = await keys(editor);
+    const key = current.entities[0];
+    const row = editor.locator(`.bar-shell[data-item-key="${key}"]`);
+    await row.locator('[data-action="toggle-entity-overrides"]').click();
+    await row.locator('#entity-0-group-layout').click();
+    await row.locator('#entity-0-group-target').click();
+
+    const targetInput = row.locator('#entity-0-target-value');
+    await targetInput.fill('-');
+
+    const heightInput = row.locator('#entity-0-height');
+    await heightInput.evaluate(node => { window.__heightDraftNode = node; });
+    await heightInput.focus();
+    await page.keyboard.type('-');
+    expect(await heightInput.evaluate(node => node.validity.badInput)).toBe(true);
+
+    await row.locator('#entity-0-label-position').selectOption('hero');
+    await expect(row.locator('#entity-0-label-hero-size')).toBeAttached();
+    await expect(row.locator('#entity-0-target-value')).toHaveValue('-');
+    expect(await row.locator('#entity-0-height').evaluate(node => ({
+      sameNode: node === window.__heightDraftNode,
+      badInput: node.validity.badInput,
+    }))).toEqual({ sameNode: true, badInput: true });
+  });
+
+  test('Chromium native touch drag reorders and cancellation leaves the list unchanged', async ({ browser, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Native touch dispatch uses Chromium CDP');
+    const context = await browser.newContext({ hasTouch: true, baseURL: 'http://127.0.0.1:4173', viewport: { width: 900, height: 720 } });
+    try {
+      const page = await context.newPage();
+      const editor = await mount(page, 'src', {
+        entities: [{ entity: 'sensor.one' }, { entity: 'sensor.two' }, { entity: 'sensor.three' }],
+      });
+      const before = await keys(editor);
+      const cdp = await context.newCDPSession(page);
+      const handle = await editor.locator(`.bar-shell[data-item-key="${before.entities[0]}"] [data-action="drag-bar"]`).boundingBox();
+      const target = await rowBox(editor, before.entities[2]);
+      const point = (x, y) => [{ x, y, id: 1, radiusX: 2, radiusY: 2, force: 1 }];
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point(handle.x + handle.width / 2, handle.y + handle.height / 2) });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: point(target.x + 12, target.y + target.height - 4) });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await expect.poll(() => page.evaluate(() => window.__barEvents.length)).toBe(1);
+      const after = await keys(editor);
+      expect(after.entities[0]).not.toBe(before.entities[0]);
+
+      const cancelBefore = await page.evaluate(() => window.__barEvents.length);
+      const cancelHandleLocator = editor.locator(`.bar-shell[data-item-key="${after.entities[0]}"] [data-action="drag-bar"]`);
+      await cancelHandleLocator.scrollIntoViewIfNeeded();
+      const cancelHandle = await cancelHandleLocator.boundingBox();
+      const cancelTarget = await rowBox(editor, after.entities[1]);
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: point(cancelHandle.x + cancelHandle.width / 2, cancelHandle.y + cancelHandle.height / 2),
+      });
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: point(cancelHandle.x + cancelHandle.width / 2, cancelTarget.y + cancelTarget.height - 4),
+      });
+      // Verify the touch drag genuinely activated from the drag handle before cancelling.
+      expect(await editor.evaluate(el => ({
+        reordering: el.shadowRoot.querySelector('.bar-shell')?.classList.contains('is-reordering') ?? false,
+        indicator: !!el.shadowRoot.querySelector('.bar-drop-indicator'),
+      }))).toEqual({ reordering: true, indicator: true });
+
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+      await page.waitForTimeout(50);
+      expect(await editor.evaluate(el => ({
+        reordering: !!el.shadowRoot.querySelector('.bar-shell.is-reordering'),
+        indicator: !!el.shadowRoot.querySelector('.bar-drop-indicator'),
+      }))).toEqual({ reordering: false, indicator: false });
+      expect(await page.evaluate(() => window.__barEvents.length)).toBe(cancelBefore);
+      expect((await keys(editor)).entities).toEqual(after.entities);
+      await cdp.detach();
+    } finally {
+      await context.close();
+    }
+  });
+});

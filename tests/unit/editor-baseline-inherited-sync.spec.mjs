@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createDomEditorFixture, dispatchDomEvent } from '../support/dom-editor-fixture.mjs';
+import { draftKeyFor } from '../../src/editor/shared/editor-numeric-drafts.js';
 
 // This full-editor fixture can exceed Vitest's default on a contended CI worker.
 const editorFixtureTestTimeout = 10_000;
@@ -63,7 +64,7 @@ for (const source of ['src', 'dist']) describe(`Baseline inherited synchronizati
     inherited.focus();
     inherited.value = '.';
     dispatchDomEvent(inherited, 'input');
-    expect(editor._numericDrafts.values.get(inherited.id)).toBe('.');
+    expect(editor._numericDrafts.values.get(draftKeyFor(inherited))).toBe('.');
     const eventCount = events.length;
 
     const target = editor.shadowRoot.querySelector('#entity-0-target-value');
@@ -71,7 +72,7 @@ for (const source of ['src', 'dist']) describe(`Baseline inherited synchronizati
     dispatchDomEvent(target, 'input');
     expect(events).toHaveLength(eventCount + 1);
     expect(inherited.value).toBe('.');
-    expect(editor._numericDrafts.values.get(inherited.id)).toBe('.');
+    expect(editor._numericDrafts.values.get(draftKeyFor(inherited))).toBe('.');
     expect(localPercent.value).toBe('12%');
     expect(localFixed.value).toBe('7');
     expect(editor._draftConfig.entities[2]).toEqual({ entity: 'sensor.pending' });

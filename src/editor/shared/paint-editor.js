@@ -1,4 +1,5 @@
 import { escapeAttribute, renderColorInput, renderScalePercentageInput, syncColorInput } from './editor-controls.js';
+import { draftKeyFor } from './editor-numeric-drafts.js';
 import { renderPaintSwatch, syncPaintSwatch } from './paint-swatch.js';
 
 const styleNames = { solid: 'Solid', gradient: 'Gradient', bands: 'Bands', soft_bands: 'Soft bands', band_gradient: 'Band gradient' };
@@ -47,7 +48,8 @@ export function renderPaintEditor({ id, bindings, paint = bindings.read() ?? {},
   scale, previewScale = scale, fields = {}, root, paletteContent = '', paletteFields = null,
   presetReference, presetInherited = false, presetEntity = false, presetInheritedReference, presetOptions = [], overrides = {}, diagnostics = [], registryStatus = 'unknown',
   showPropertyMeta = true, showPresetSelector = true, bodyId = null, resetLabel, resetDisabled = true,
-  sources = {}, activation = null, enabled = true, destination = 'bar' }) {
+  sources = {}, activation = null, enabled = true, destination = 'bar', scopeKind = null, scopeKey = null,
+  stackKey = null }) {
   const controls = Object.fromEntries(['fill_style', 'solid_fill', 'color', 'opacity'].map(key => [key,
     fields[key] ?? { id: `${id}-${key}`, field: key },
   ]));
@@ -87,7 +89,7 @@ export function renderPaintEditor({ id, bindings, paint = bindings.read() ?? {},
     : registryStatus === 'empty' && !presetOptions.length && !feedbackText
       ? 'No dashboard paint presets available.' : '';
   const resetAction = resetLabel ? `<div class="paint-editor-actions"><button type="button" data-action="reset-paint"${fields.index !== undefined ? ` data-index="${fields.index}"` : ''}${resetDisabled ? ' disabled' : ''}>${escapeAttribute(resetLabel)}</button></div>` : '';
-  return `<details id="${id}" class="paint-editor" data-paint-destination="${destination}"${open ? ' open' : ''}>
+  return `<details id="${id}" class="paint-editor" data-paint-destination="${destination}"${scopeKind ? ` data-scope-kind="${escapeAttribute(scopeKind)}"` : ''}${scopeKey ? ` data-scope-key="${escapeAttribute(scopeKey)}"` : ''}${stackKey ? ` data-stack-key="${escapeAttribute(stackKey)}"` : ''}${open ? ' open' : ''}>
     <summary class="paint-editor-summary">
       ${renderPaintSwatch('paint-editor-swatch', paint, previewScale)}
       <span class="paint-editor-heading">Paint</span>
@@ -184,7 +186,7 @@ export function syncPaintEditor(root, id, state, { numericDrafts, cssColorDrafts
   if (picker) syncColorInput(editor, picker.id, paint.color, '#4a9eff', { cssColorDrafts, replaced });
   for (const property of ['fill_style', 'solid_fill', 'opacity']) {
     for (const control of editor.querySelectorAll?.(`[data-paint-property="${property}"]`) ?? []) {
-      if (control === root.activeElement || property === 'opacity' && numericDrafts?.values?.has(control.id)) continue;
+      if (control === root.activeElement || property === 'opacity' && numericDrafts?.values?.has(draftKeyFor(control))) continue;
       if (property === 'solid_fill') control.checked = !!paint.solid_fill;
       else if (property === 'fill_style') control.value = paint.fill_style ?? 'bands';
       else if (property === 'opacity') control.value = String(paint.opacity ?? 100);
@@ -192,7 +194,7 @@ export function syncPaintEditor(root, id, state, { numericDrafts, cssColorDrafts
   }
   const opacity = editor.querySelector?.('[data-paint-property="opacity"]');
   const opacityValue = String(paint.opacity ?? 100);
-  if (opacity && opacity !== root.activeElement && !numericDrafts?.values?.has(opacity.id) && opacity.value !== opacityValue) opacity.value = opacityValue;
+  if (opacity && opacity !== root.activeElement && !numericDrafts?.values?.has(draftKeyFor(opacity)) && opacity.value !== opacityValue) opacity.value = opacityValue;
   for (const property of ['fill_style', 'color', 'solid_fill', 'segments', 'gradient_stops', 'opacity']) {
     const source = editor.querySelector?.(`[data-paint-source="${property}"]`);
     const clear = editor.querySelector?.(`[data-action="clear-paint-property"][data-property="${property}"]`);

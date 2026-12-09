@@ -3,28 +3,70 @@ import { parseScaleValueInput } from './editor-controls.js';
 
 // Native entry fields without a section-owned text draft. Palette and built-in
 // percentage controls retain their existing draft stores and commit policies.
+
+function itemKeyFor(input) {
+  try {
+    return input?.closest?.('[data-item-key]')?.dataset?.itemKey ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function draftKeyFor(input) {
+  const rawId = input?.dataset?.draftKey ?? input?.id ?? '';
+  const itemKey = itemKeyFor(input);
+  if (!itemKey) return rawId;
+  // Entity/Stack indices in DOM ids move with a row, but the draft does not.
+  const stableId = rawId.replace(/^(?:entity|stack)-\d+-/, '');
+  return `${itemKey}::${stableId}`;
+}
+
+function inputList(root) {
+  if (!root?.querySelectorAll) return [];
+  return [...root.querySelectorAll('input, textarea, select')];
+}
+
+function findInput(root, key) {
+  if (!key) return null;
+  if (!key.includes('::')) {
+    return root?.getElementById?.(key) ?? root?.querySelector?.(`#${key}`) ?? null;
+  }
+  return inputList(root).find(input => draftKeyFor(input) === key) ?? null;
+}
+
 export class NumericInputDrafts {
   constructor() { this.values = new Map(); }
   reset() { this.values.clear(); }
 
+  prune(keys) {
+    for (const key of keys ?? []) this.values.delete(key);
+  }
+
+  pruneMatching(predicate) {
+    for (const key of [...this.values.keys()]) {
+      if (predicate(key)) this.values.delete(key);
+    }
+  }
+
   handle(event, rendering = false) {
     const input = event.target;
     const route = input?.dataset?.field ?? input?.dataset?.kind ?? '';
+    const key = draftKeyFor(input);
     // innerHTML replacement can dispatch a native change before detaching the
     // old focused control; that is not a user's blank reset commit.
     const scaleValue = input?.dataset?.resolvableSourceValue === 'true'
       || route === 'generic-marker-fixed' || /^(?:entity-)?(?:target|baseline)-value$/.test(route);
     if (rendering && (input?.type === 'number' || scaleValue && input?.type === 'text')) return true;
-    if (scaleValue && input?.type === 'text' && input.id) {
+    if (scaleValue && input?.type === 'text' && key) {
       if (input.isConnected === false) return true;
       const value = input.value.trim();
       const complete = parseScaleValueInput(value) !== null;
       const clear = event.type === 'change' && value === '';
-      if (complete || clear) { this.values.delete(input.id); return false; }
-      this.values.set(input.id, input.value);
+      if (complete || clear) { this.values.delete(key); return false; }
+      this.values.set(key, input.value);
       return true;
     }
-    if (input?.type !== 'number' || !input.id || /^(?:entity-)?gradient-/.test(route)
+    if (input?.type !== 'number' || !key || /^(?:entity-)?gradient-/.test(route)
       || /^(?:target|baseline)-percent$/.test(route)) return false;
     if (input.isConnected === false) return true;
     const value = input.value;
@@ -34,24 +76,24 @@ export class NumericInputDrafts {
       && (!/(?:layout-height|override-height)$/.test(route) || number >= 24);
     // Blank reset/inherit is an intentional commit on change (blur), never input.
     const clear = event.type === 'change' && value === '' && !input.validity?.badInput;
-    if (complete || clear) { this.values.delete(input.id); return false; }
-    this.values.set(input.id, value);
+    if (complete || clear) { this.values.delete(key); return false; }
+    this.values.set(key, value);
     return true;
   }
 
   captureFocus(root) {
     const input = root.activeElement;
-    return input && this.values.has(input.id) ? input.id : null;
+    return input && this.values.has(draftKeyFor(input)) ? draftKeyFor(input) : null;
   }
 
-  apply(root, focusId = null) {
-    for (const [id, value] of this.values) {
-      const input = root.getElementById?.(id) ?? root.querySelector(`#${id}`);
-      if (!input) { this.values.delete(id); continue; }
+  apply(root, focusKey = null) {
+    for (const [key, value] of this.values) {
+      const input = findInput(root, key);
+      if (!input) continue;
       // Native number inputs expose bad-input text as ""; preserve their mounted
       // editing buffer rather than assigning .value and erasing it.
       if (input !== root.activeElement) input.value = value;
     }
-    if (focusId) (root.getElementById?.(focusId) ?? root.querySelector(`#${focusId}`))?.focus?.({ preventScroll: true });
+    if (focusKey) findInput(root, focusKey)?.focus?.({ preventScroll: true });
   }
 }

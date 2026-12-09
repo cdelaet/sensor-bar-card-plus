@@ -383,6 +383,42 @@ export const editorStyles = `
 	          background: color-mix(in srgb, var(--primary-text-color, #111) 72%, transparent);
 	          box-shadow: 0 0 0 1px color-mix(in srgb, var(--card-background-color, #fff) 52%, transparent);
 	        }
+	        .bar-row-list {
+	          display: grid;
+	          gap: 10px;
+	          min-width: 0;
+	        }
+	        .bar-shell {
+	          min-width: 0;
+	        }
+	        .bar-shell.is-reordering {
+	          opacity: 0.72;
+	        }
+	        .drag-handle {
+	          cursor: grab;
+	          touch-action: none;
+	          user-select: none;
+	        }
+	        .drag-handle:active {
+	          cursor: grabbing;
+	        }
+	        .bar-drop-indicator {
+	          height: 3px;
+	          margin: -2px 0;
+	          border-radius: 999px;
+	          background: var(--primary-color, #03a9f4);
+	        }
+	        .bar-reorder-status {
+	          position: absolute;
+	          width: 1px;
+	          height: 1px;
+	          padding: 0;
+	          margin: -1px;
+	          overflow: hidden;
+	          clip: rect(0, 0, 0, 0);
+	          white-space: nowrap;
+	          border: 0;
+	        }
 	        .entity-shell {
 	          display: grid;
 	          gap: 10px;
@@ -390,6 +426,14 @@ export const editorStyles = `
 	          min-width: 0;
 	          background: color-mix(in srgb, var(--secondary-background-color, var(--card-background-color, #fff)) 68%, transparent);
 	          border: 1px solid color-mix(in srgb, var(--divider-color, #888) 30%, transparent);
+	          border-radius: 14px;
+	        }
+	        .stack-shell {
+	          display: grid;
+	          gap: 10px;
+	          padding: 12px;
+	          background: color-mix(in srgb, var(--secondary-background-color, var(--card-background-color, #fff)) 52%, transparent);
+	          border: 1px dashed color-mix(in srgb, var(--divider-color, #888) 42%, transparent);
 	          border-radius: 14px;
 	        }
 	        .entity-main {

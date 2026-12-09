@@ -95,8 +95,23 @@ it('restores owned drafts through DOM replacement, preserves native buffers and 
   old.isConnected = false; expect(drafts.handle({ type: 'change', target: old })).toBe(true);
 });
 
-it('discards drafts for controls removed from the editor', () => {
+it('retains drafts for temporarily unmounted controls until they are pruned explicitly', () => {
   const drafts = new NumericInputDrafts();
-  drafts.values.set('removed', '-'); drafts.apply({ getElementById: () => null, querySelector: () => null });
+  drafts.values.set('entity-1::entity-0-height', '-');
+  drafts.apply({ getElementById: () => null, querySelector: () => null });
+  expect(drafts.values.size).toBe(1);
+  drafts.pruneMatching(key => key.startsWith('entity-1::'));
   expect(drafts.values.size).toBe(0);
+});
+
+it('keys drafts by their owning item so a moved row keeps its incomplete entry', () => {
+  const drafts = new NumericInputDrafts();
+  const row = { dataset: { itemKey: 'entity-7' } };
+  const input = { id: 'entity-2-height', type: 'number', value: '-', dataset: { kind: 'entity-override-height' },
+    closest: selector => selector === '[data-item-key]' ? row : null };
+  expect(drafts.handle({ type: 'input', target: input })).toBe(true);
+  expect([...drafts.values.keys()]).toEqual(['entity-7::height']);
+  const moved = { ...input, id: 'entity-0-height', value: '44', closest: input.closest };
+  drafts.apply({ activeElement: null, querySelectorAll: () => [moved] });
+  expect(moved.value).toBe('-');
 });

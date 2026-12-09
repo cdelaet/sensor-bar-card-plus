@@ -152,6 +152,12 @@ export function getScopedPath(scope, keyPath) {
   if (scope.type === 'entity') {
     return ['entities', scope.index, ...normalizedPath];
   }
+  if (scope.type === 'stack') {
+    return ['stacks', scope.index, ...normalizedPath];
+  }
+  if (scope.type === 'component') {
+    return ['stacks', scope.stackIndex, 'components', scope.index, ...normalizedPath];
+  }
   return normalizedPath;
 }
 

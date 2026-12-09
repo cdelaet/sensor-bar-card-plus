@@ -1,0 +1,444 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createDomEditorFixture, dispatchDomEvent } from '../support/dom-editor-fixture.mjs';
+import { createEditorBarSession } from '../../src/editor/shared/editor-session.js';
+import { writeBarOrder } from '../../src/editor/shared/editor-bar-order.js';
+import { normalizeCardConfig } from '../../src/config/normalize.js';
+import { buildBarDescriptors } from '../../src/view-model/bar-descriptor.js';
+
+const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+
+function emit(editor) {
+  const events = [];
+  editor.addEventListener('config-changed', event => events.push(event.detail.config));
+  return events;
+}
+
+function row(editor, key) {
+  return editor.shadowRoot.querySelector(`[data-item-key="${key}"]`);
+}
+
+function entityKey(editor, index) {
+  return editor._barSession.keyAt('entity', index);
+}
+
+async function setup(config) {
+  const { editor } = await createDomEditorFixture({ source: 'src' });
+  editor.setConfig(config);
+  await editor.updateComplete;
+  return editor;
+}
+
+describe('editor bar session', () => {
+  it('keeps identities attached to items through reorder and in-place edits that make values identical', () => {
+    const session = createEditorBarSession();
+    session.sync(['sensor.a', 'sensor.b'], []);
+    const first = session.entities.map(entry => entry.key);
+    expect(first).toEqual(['entity-1', 'entity-2']);
+
+    // Editing Entity 0 in place to equal Entity 1 must preserve both existing keys.
+    session.sync(['sensor.b', 'sensor.b'], []);
+    expect(session.entities.map(entry => entry.key)).toEqual(['entity-1', 'entity-2']);
+
+    session.sync([{ entity: 'sensor.a' }, { entity: 'sensor.b' }], []);
+    session.move('entity', 0, 1);
+    session.sync([{ entity: 'sensor.b' }, { entity: 'sensor.a' }], []);
+    expect(session.entities.map(entry => entry.key)).toEqual([first[1], first[0]]);
+    const copy = session.createKey('entity', { entity: 'sensor.b' });
+    expect(copy.key).not.toContain(first[0]);
+  });
+});
+
+describe('editor order writer', () => {
+  it('preserves valid sequences, rejected Stack slots and unrelated tail explicit orders', () => {
+    const entities = [{ entity: 'sensor.a' }, { entity: 'sensor.b' }];
+    const stacks = [{ name: 'Stack', mode: 'actual' }];
+    const unchanged = writeBarOrder(entities, stacks, [
+      { kind: 'entity', index: 0 }, { kind: 'entity', index: 1 }, { kind: 'stack', index: 0 },
+    ]);
+    expect(unchanged.changed).toBe(false);
+    expect(unchanged.entities).toEqual(entities);
+
+    const moved = writeBarOrder(entities, stacks, [
+      { kind: 'stack', index: 0 }, { kind: 'entity', index: 0 }, { kind: 'entity', index: 1 },
+    ]);
+    expect(moved.changed).toBe(true);
+    const config = { entities: moved.entities, stacks: moved.stacks };
+    const normalized = normalizeCardConfig(config);
+    expect(buildBarDescriptors(normalized, config).map(bar => bar.key))
+      .toEqual(['stack:0', 'entity:0', 'entity:1']);
+
+    // Bounded gap conflict must not rewrite an unrelated explicit tail order.
+    const bounded = writeBarOrder([
+      { entity: 'sensor.a', order: 10 },
+      { entity: 'sensor.b', order: 11 },
+      { entity: 'sensor.c', order: 12 },
+      { entity: 'sensor.tail', order: 1000 },
+    ], [], [
+      { kind: 'entity', index: 0 },
+      { kind: 'entity', index: 2 },
+      { kind: 'entity', index: 1 },
+      { kind: 'entity', index: 3 },
+    ]);
+    expect(bounded.entities[0].order).toBe(10);
+    expect(bounded.entities[3].order).toBe(1000);
+    const boundedConfig = { entities: bounded.entities };
+    expect(buildBarDescriptors(normalizeCardConfig(boundedConfig), boundedConfig).map(bar => bar.config.entity))
+      .toEqual(['sensor.a', 'sensor.c', 'sensor.b', 'sensor.tail']);
+  });
+});
+
+describe('shared bar infrastructure', () => {
+  it('reconciles DOM before dispatching config-changed and preserves draft, focus and disclosure', async () => {
+    const editor = await setup({
+      entities: [{ entity: 'sensor.one', name: 'One' }, { entity: 'sensor.two', name: 'Two' }],
+    });
+    const observedDomAtDispatch = [];
+    const events = [];
+    editor.addEventListener('config-changed', event => {
+      events.push(event.detail.config);
+      observedDomAtDispatch.push(
+        Array.from(editor.shadowRoot.querySelectorAll('.bar-shell .entity-subtitle'), node => node.textContent.trim()),
+      );
+    });
+    const render = vi.spyOn(editor, '_render');
+    const paintSync = vi.spyOn(editor, '_syncPaintEditors');
+    const key = entityKey(editor, 0);
+    const secondKey = entityKey(editor, 1);
+    const shell = row(editor, key);
+    editor.shadowRoot.querySelector('[data-action="toggle-entity-overrides"]').click();
+    editor.shadowRoot.querySelector('#entity-0-group-target').click();
+    const draft = editor.shadowRoot.querySelector('#entity-0-target-value');
+    draft.value = '-';
+    dispatchDomEvent(draft, 'input');
+    draft.focus();
+
+    expect(editor._moveBarToIndex(key, 1)).toBe(true);
+    await flush();
+
+    expect(render).not.toHaveBeenCalled();
+    expect(paintSync).not.toHaveBeenCalled();
+    expect(events).toHaveLength(1);
+    expect(observedDomAtDispatch[0]).toEqual(['sensor.two', 'sensor.one']);
+    expect(row(editor, key)).toBe(shell);
+    expect(editor.shadowRoot.querySelector('#entity-1-target-value')).toBe(draft);
+    expect(draft.value).toBe('-');
+    expect(editor.shadowRoot.activeElement).toBe(draft);
+    expect(editor.shadowRoot.querySelector('#entity-1-group-target').getAttribute('aria-expanded')).toBe('true');
+    expect(editor.shadowRoot.querySelectorAll('.bar-shell')).toHaveLength(2);
+    expect(editor.shadowRoot.querySelectorAll('.bar-shell')[0].dataset.itemKey).toBe(secondKey);
+  });
+
+  it('reorders repeated primitive entities and keeps existing identities when entity values become identical', async () => {
+    const editor = await setup({
+      entities: ['sensor.same', 'sensor.same', 'sensor.other'],
+    });
+    const events = emit(editor);
+    const initialKeys = editor._barSession.entities.map(entry => entry.key);
+    expect(initialKeys).toEqual(['entity-1', 'entity-2', 'entity-3']);
+
+    editor.shadowRoot.querySelector('[data-action="move-entity-up"][data-index="2"]').click();
+    await flush();
+
+    expect(events).toHaveLength(1);
+    expect(events[0].entities).toEqual(['sensor.same', 'sensor.other', 'sensor.same']);
+    expect(editor._barSession.entities.map(entry => entry.key)).toEqual(['entity-1', 'entity-3', 'entity-2']);
+
+    // Editing Entity 1 ('sensor.other') to 'sensor.same' must preserve session keys in place.
+    const middleRow = row(editor, 'entity-3');
+    const entityControl = middleRow.querySelector('[data-kind="entity-picker"], [data-kind="entity-input"]');
+    if (entityControl.tagName === 'HA-ENTITY-PICKER') {
+      dispatchDomEvent(entityControl, 'value-changed', { detail: { value: 'sensor.same' } });
+    } else {
+      entityControl.value = 'sensor.same';
+      dispatchDomEvent(entityControl, 'input');
+    }
+    expect(editor._barSession.entities.map(entry => entry.key)).toEqual(['entity-1', 'entity-3', 'entity-2']);
+  });
+
+  it('keeps every surviving draft, wires the duplicated HA icon picker and avoids full renders on Custom icon mode', async () => {
+    const { editor } = await createDomEditorFixture({ source: 'src', withIconPicker: true });
+    editor.setConfig({
+      entities: [{ entity: 'sensor.one', name: 'One', icon: 'mdi:battery' }, { entity: 'sensor.two', name: 'Two' }],
+    });
+    await editor.updateComplete;
+    const events = emit(editor);
+    const render = vi.spyOn(editor, '_render');
+    const originalKey = entityKey(editor, 0);
+    editor.shadowRoot.querySelector('[data-action="toggle-entity-overrides"]').click();
+    const draft = editor.shadowRoot.querySelector('#entity-0-target-value');
+    draft.value = '-';
+    dispatchDomEvent(draft, 'input');
+
+    editor.shadowRoot.querySelector('[data-action="duplicate-entity"][data-index="0"]').click();
+    await flush();
+
+    const keys = editor._barSession.entities.map(entry => entry.key);
+    expect(keys[0]).toBe(originalKey);
+    expect(new Set(keys).size).toBe(3);
+    expect(editor.shadowRoot.querySelector('#entity-0-target-value')).toBe(draft);
+    expect(draft.value).toBe('-');
+    expect(editor.shadowRoot.querySelector('#entity-1-target-value').value).toBe('');
+
+    const duplicateRow = row(editor, keys[1]);
+    const duplicatePicker = duplicateRow.querySelector('ha-icon-picker[data-kind="entity-icon-picker"]');
+    expect(duplicatePicker.disabled).toBe(false);
+    dispatchDomEvent(duplicatePicker, 'value-changed', { detail: { value: 'mdi:flash' } });
+    expect(events.at(-1).entities[1]).toMatchObject({ entity: 'sensor.one', name: 'One copy', icon: 'mdi:flash' });
+
+    const thirdRow = row(editor, keys[2]);
+    const customRadio = thirdRow.querySelector('input[data-kind="entity-icon-mode"][value="custom"]');
+    customRadio.checked = true;
+    dispatchDomEvent(customRadio, 'change');
+    expect(render).not.toHaveBeenCalled();
+    expect(thirdRow.querySelector('ha-icon-picker[data-kind="entity-icon-picker"]').disabled).toBe(false);
+  });
+
+  it('restores visible drafts after a row-local replacement', async () => {
+    const editor = await setup({
+      entities: [{ entity: 'sensor.one', name: 'One' }, { entity: 'sensor.two', name: 'Two' }],
+    });
+    const render = vi.spyOn(editor, '_render');
+    const key = entityKey(editor, 0);
+    editor.shadowRoot.querySelector('[data-action="toggle-entity-overrides"]').click();
+    editor.shadowRoot.querySelector('#entity-0-group-layout').click();
+    editor.shadowRoot.querySelector('#entity-0-group-target').click();
+    const targetDraft = editor.shadowRoot.querySelector('#entity-0-target-value');
+    targetDraft.value = '-';
+    dispatchDomEvent(targetDraft, 'input');
+
+    const labelPosition = editor.shadowRoot.querySelector('#entity-0-label-position');
+    labelPosition.value = 'hero';
+    dispatchDomEvent(labelPosition, 'change');
+    await flush();
+
+    expect(render).not.toHaveBeenCalled();
+    expect(row(editor, key).querySelector('#entity-0-label-hero-size')).not.toBeNull();
+    expect(row(editor, key).querySelector('#entity-0-target-value').value).toBe('-');
+  });
+
+  it('rejects a failed deletion without discarding live drafts, disclosures, DOM or identities', async () => {
+    const editor = await setup({
+      entities: ['sensor.same', 'sensor.same', 'sensor.last'],
+    });
+    const events = emit(editor);
+    const lastKey = entityKey(editor, 2);
+    const lastRow = row(editor, lastKey);
+    lastRow.querySelector('[data-action="toggle-entity-overrides"]').click();
+    lastRow.querySelector('#entity-2-group-target').click();
+    const draft = lastRow.querySelector('#entity-2-target-value');
+    draft.value = '-';
+    dispatchDomEvent(draft, 'input');
+
+    const beforeDraft = structuredClone(editor._draftConfig);
+    const beforeKeys = editor._barSession.entities.map(entry => entry.key);
+    vi.spyOn(editor, '_validateBarPayload').mockReturnValueOnce(false);
+
+    lastRow.querySelector('[data-action="remove-entity"]').click();
+    await flush();
+
+    expect(events).toHaveLength(0);
+    expect(editor._draftConfig).toEqual(beforeDraft);
+    expect(editor._barSession.entities.map(entry => entry.key)).toEqual(beforeKeys);
+    expect(editor._expandedEntityOverrides.has(lastKey)).toBe(true);
+    expect(editor._expandedOverrideGroups.has(`${lastKey}:target`)).toBe(true);
+    expect(row(editor, lastKey).querySelector('#entity-2-target-value').value).toBe('-');
+    expect([...editor._numericDrafts.values.values()]).toContain('-');
+  });
+
+  it('renders mixed Entity and Stack bars, preserves rejected Stack slots and skips Stack Paint sync on Entity-only moves', async () => {
+    const editor = await setup({
+      entities: [{ entity: 'sensor.one' }, { entity: 'sensor.two' }],
+      stacks: [null, {
+        name: 'Power stack',
+        mode: 'actual',
+        scale: { min: { fixed: -20 }, max: { entity: 'sensor.max', fixed: 80 } },
+        paint: { color: '#123456' },
+        components: [],
+      }],
+    });
+    editor.hass = { states: { 'sensor.max': { state: '120', attributes: {} } } };
+    const events = emit(editor);
+    const stackKey = editor._barSession.keyAt('stack', 1);
+    expect(editor.shadowRoot.querySelectorAll('.bar-shell')).toHaveLength(3);
+    expect(row(editor, stackKey)).not.toBeNull();
+
+    const stackPaintState = editor._getStackPaintEditorState({ type: 'stack', index: 1, key: stackKey });
+    expect(stackPaintState.scale).toEqual({ minValue: -20, maxValue: 120, scaleDirection: 'normal' });
+
+    const stackPaintSync = vi.spyOn(editor, '_syncStackPaintEditors');
+    expect(editor._moveBarToIndex(entityKey(editor, 0), 1)).toBe(true);
+    await flush();
+    expect(stackPaintSync).not.toHaveBeenCalled();
+
+    expect(editor._moveBarToIndex(stackKey, 0)).toBe(true);
+    await flush();
+
+    expect(events).toHaveLength(2);
+    expect(events[1].stacks[0]).toBeNull();
+    const normalized = normalizeCardConfig(events[1]);
+    expect(buildBarDescriptors(normalized, events[1]).map(bar => bar.key))
+      .toEqual(['stack:1', 'entity:0', 'entity:1']);
+  });
+
+  it('commits an in-progress palette edit against its pinned editing source after a registry refresh', async () => {
+    const { editor, window } = await createDomEditorFixture({ source: 'src' });
+    const realmClone = value => window.JSON.parse(JSON.stringify(value));
+    editor.setConfig({
+      entities: [{ entity: 'sensor.one' }],
+      bar: { paint: { preset: 'warm' } },
+    });
+    editor._paintPresetRegistry = realmClone({
+      status: 'ready',
+      presets: {
+        warm: {
+          fill_style: 'gradient',
+          gradient_stops: [{ pos: 0, color: '#000000' }, { pos: 40, color: '#222222' }],
+        },
+      },
+    });
+    editor._syncPaintEditors();
+    const events = emit(editor);
+
+    const stopInput = editor.shadowRoot.querySelector('#card-paint-editor input[data-kind="gradient-pos"][data-index="1"]');
+    expect(stopInput.value).toBe('40');
+    stopInput.value = '42';
+    dispatchDomEvent(stopInput, 'input');
+
+    // Registry refresh replaces the preset stop behind the editor.
+    editor._paintPresetRegistry = realmClone({
+      status: 'ready',
+      presets: {
+        warm: {
+          fill_style: 'gradient',
+          gradient_stops: [{ pos: 0, color: '#000000' }, { pos: 70, color: '#777777' }],
+        },
+      },
+    });
+    editor._syncPaintEditors({ deferActivePointerSync: true });
+    expect(stopInput.value).toBe('42');
+
+    dispatchDomEvent(stopInput, 'keydown', { key: 'Enter' });
+    expect(events).toHaveLength(1);
+    expect(events[0].bar.paint.gradient_stops).toEqual([
+      { pos: 0, color: '#000000' },
+      { pos: 42, color: '#222222' },
+    ]);
+  });
+
+  it('authors one repeated Stack Paint destination without overwriting the Card paint', async () => {
+    const editor = await setup({
+      bar: { paint: { color: '#abcdef' } },
+      entities: [{ entity: 'sensor.one' }],
+      stacks: [{ name: 'Power stack', mode: 'actual', components: [] }],
+    });
+    const events = emit(editor);
+    const stackKey = editor._barSession.keyAt('stack', 0);
+    const input = editor.shadowRoot.querySelector(`#stack-${stackKey}-paint-color`);
+    expect(input).not.toBeNull();
+    input.value = '#123456';
+    dispatchDomEvent(input, 'input');
+    await flush();
+
+    expect(events).toHaveLength(1);
+    expect(events[0].stacks[0].paint).toMatchObject({ color: '#123456' });
+    expect(events[0].bar.paint).toEqual({ color: '#abcdef' });
+  });
+});
+
+describe('shared failures, echoes and lifecycle', () => {
+  it('resolves a retained picker through its item key after a move', async () => {
+    const { editor } = await createDomEditorFixture({ source: 'src', withIconPicker: true });
+    editor.setConfig({ entities: [{ entity: 'sensor.one' }, { entity: 'sensor.two' }] });
+    await editor.updateComplete;
+    const events = emit(editor);
+    const key = entityKey(editor, 0);
+    const picker = row(editor, key).querySelector('ha-icon-picker[data-kind="entity-icon-picker"]');
+    expect(picker).not.toBeNull();
+    expect(editor._moveBarToIndex(key, 1)).toBe(true);
+    await flush();
+    dispatchDomEvent(picker, 'value-changed', { detail: { value: 'mdi:flash' } });
+    expect(events).toHaveLength(2);
+    expect(events.at(-1).entities[1]).toMatchObject({ entity: 'sensor.one', icon: 'mdi:flash' });
+    expect(events.at(-1).entities[0]).toEqual({ entity: 'sensor.two' });
+  });
+
+  it('ignores an older local acknowledgement but still accepts a genuine external replacement', async () => {
+    const editor = await setup({ title: 'Original', entities: [{ entity: 'sensor.one' }] });
+    const events = emit(editor);
+    const title = editor.shadowRoot.querySelector('#title');
+    dispatchDomEvent(title, 'input');
+    title.value = 'First';
+    dispatchDomEvent(title, 'input');
+    const first = structuredClone(events[0]);
+    title.value = 'Second';
+    dispatchDomEvent(title, 'input');
+    const second = structuredClone(events[1]);
+    expect(second.title).toBe('Second');
+
+    editor.setConfig(first);
+    expect(editor._draftConfig.title).toBe('Second');
+    editor.setConfig(second);
+    expect(editor._draftConfig.title).toBe('Second');
+    // Once the latest local edit is acknowledged, restoring an earlier payload externally must succeed.
+    editor.setConfig(first);
+    expect(editor._draftConfig.title).toBe('First');
+    editor.setConfig({ ...first, title: 'External' });
+    expect(editor._draftConfig.title).toBe('External');
+  });
+
+  it('retains an incomplete draft across disconnect and reconnect of the same editor', async () => {
+    const editor = await setup({ entities: [{ entity: 'sensor.one' }] });
+    editor.shadowRoot.querySelector('[data-action="toggle-entity-overrides"]').click();
+    const input = editor.shadowRoot.querySelector('#entity-0-target-value');
+    input.value = '-';
+    dispatchDomEvent(input, 'input');
+    const key = entityKey(editor, 0);
+    editor.remove();
+    editor.ownerDocument.body.append(editor);
+    await flush();
+    const restored = row(editor, key)?.querySelector('[data-kind="entity-target-value"]');
+    expect(restored?.value).toBe('-');
+  });
+
+  it('adds, duplicates and deletes without a full editor reconstruction', async () => {
+    const editor = await setup({ entities: [{ entity: 'sensor.one' }, { entity: 'sensor.two' }] });
+    const events = emit(editor);
+    const render = vi.spyOn(editor, '_render');
+    const add = editor.shadowRoot.querySelector('[data-action="add-entity"]');
+    add.click();
+    await flush();
+    expect(render).not.toHaveBeenCalled();
+    expect(events).toHaveLength(1);
+    expect(editor.shadowRoot.querySelectorAll('.bar-shell')).toHaveLength(3);
+
+    editor.shadowRoot.querySelector('[data-action="duplicate-entity"][data-index="0"]').click();
+    await flush();
+    expect(render).not.toHaveBeenCalled();
+    expect(events).toHaveLength(2);
+    expect(editor.shadowRoot.querySelectorAll('.bar-shell')).toHaveLength(4);
+
+    editor.shadowRoot.querySelector('[data-action="remove-entity"][data-index="1"]').click();
+    await flush();
+    expect(render).not.toHaveBeenCalled();
+    expect(events).toHaveLength(3);
+    expect(editor.shadowRoot.querySelectorAll('.bar-shell')).toHaveLength(3);
+  });
+});
+
+describe('draft visibility lifecycle', () => {
+  it('keeps an incomplete draft while its row is collapsed and after another edit synchronizes the editor', async () => {
+    const editor = await setup({ entities: [{ entity: 'sensor.one' }], formatting: { decimal: 2 } });
+    const key = entityKey(editor, 0);
+    editor.shadowRoot.querySelector('[data-action="toggle-entity-overrides"]').click();
+    const input = editor.shadowRoot.querySelector(`.bar-shell[data-item-key="${key}"] #entity-0-target-value`);
+    input.value = '-';
+    dispatchDomEvent(input, 'input');
+    editor.shadowRoot.querySelector('[data-action="toggle-entity-overrides"]').click();
+    const cardDecimal = editor.shadowRoot.querySelector('#formatting-decimal');
+    cardDecimal.value = '3';
+    dispatchDomEvent(cardDecimal, 'input');
+    editor.shadowRoot.querySelector('[data-action="toggle-entity-overrides"]').click();
+    expect(editor.shadowRoot.querySelector(`[data-item-key="${key}"] #entity-0-target-value`)).toBe(input);
+    expect(input.value).toBe('-');
+  });
+});

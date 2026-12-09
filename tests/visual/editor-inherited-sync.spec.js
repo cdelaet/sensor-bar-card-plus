@@ -159,7 +159,7 @@ for (const source of ['src', 'dist']) {
     await expect(inherited).toBeFocused();
     await expect(localPercent).toHaveValue('35%');
     await expect(localFixed).toHaveValue('12');
-    await expect.poll(() => editor.evaluate(el => el._numericDrafts.values.get('entity-0-baseline-value'))).toBe('.');
+    await expect.poll(() => editor.evaluate(el => [...el._numericDrafts.values].find(([key]) => key.endsWith('::baseline-value'))?.[1])).toBe('.');
     expect(await editor.evaluate(el => el._draftConfig.entities)).toEqual([
       { entity: 'sensor.inherited', target: { at: { fixed: 65 } } },
       { entity: 'sensor.percent', baseline: { at: { percent: 35 } } },
@@ -238,7 +238,7 @@ for (const source of ['src', 'dist']) {
     const entityDecimal = editor.locator('#entity-0-formatting-decimal');
     await entityDecimal.fill('');
     await expect(entityDecimal).toBeFocused();
-    await expect.poll(() => editor.evaluate(el => el._numericDrafts.values.get('entity-0-formatting-decimal'))).toBe('');
+    await expect.poll(() => editor.evaluate(el => [...el._numericDrafts.values].find(([key]) => key.endsWith('::formatting-decimal'))?.[1])).toBe('');
 
     await editor.locator('#formatting-decimal').evaluate(input => {
       input.value = '3';
@@ -247,7 +247,7 @@ for (const source of ['src', 'dist']) {
     await expect.poll(() => editor.evaluate(el => el._draftConfig.formatting.decimal)).toBe(3);
     await expect(entityDecimal).toBeFocused();
     await expect(entityDecimal).toHaveValue('');
-    await expect.poll(() => editor.evaluate(el => el._numericDrafts.values.get('entity-0-formatting-decimal'))).toBe('');
+    await expect.poll(() => editor.evaluate(el => [...el._numericDrafts.values].find(([key]) => key.endsWith('::formatting-decimal'))?.[1])).toBe('');
     expect(await editor.evaluate(el => el._draftConfig.entities[0])).toEqual({ entity: 'sensor.a' });
   });
 
@@ -261,13 +261,13 @@ for (const source of ['src', 'dist']) {
     const entityValue = editor.locator('#entity-0-baseline-value');
     await entityValue.fill('pending');
     await entityValue.press('Tab');
-    await expect.poll(() => editor.evaluate(el => el._numericDrafts.values.get('entity-0-baseline-value'))).toBe('pending');
+    await expect.poll(() => editor.evaluate(el => [...el._numericDrafts.values].find(([key]) => key.endsWith('::baseline-value'))?.[1])).toBe('pending');
 
     const cardValue = editor.locator('#baseline-value');
     await cardValue.fill('55');
     await cardValue.press('Tab');
     await expect(entityValue).toHaveValue('pending');
-    await expect.poll(() => editor.evaluate(el => el._numericDrafts.values.get('entity-0-baseline-value'))).toBe('pending');
+    await expect.poll(() => editor.evaluate(el => [...el._numericDrafts.values].find(([key]) => key.endsWith('::baseline-value'))?.[1])).toBe('pending');
     expect(await editor.evaluate(el => el._draftConfig.baseline.at.fixed)).toBe(55);
     expect(await editor.evaluate(el => el._draftConfig.entities[0])).toEqual({ entity: 'sensor.a' });
   });

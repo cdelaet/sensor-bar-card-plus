@@ -496,8 +496,11 @@ for (const source of ['src', 'dist']) {
       const sync = el._syncPaintEditors.bind(el);
       el._syncPaintEditors = options => { scopes.push(options?.paletteScope?.type === 'entity'
         ? `entity:${options.paletteScope.index}` : 'all'); return sync(options); };
+      let rowReconciles = 0;
       const render = el._render.bind(el);
       el._render = (...args) => { renderCount += 1; return render(...args); };
+      const reconcile = el._reconcileBarRows.bind(el);
+      el._reconcileBarRows = (...args) => { rowReconciles += 1; return reconcile(...args); };
       const segmentScope = el._draftConfig.entities.reduce((best, entity, index, entities) =>
         (entity.bar?.segments?.length ?? 0) > (entities[best]?.bar?.segments?.length ?? 0) ? index : best, 0);
       const segmentRows = structuredClone(el._draftConfig.entities[segmentScope].bar.segments);
@@ -538,14 +541,15 @@ for (const source of ['src', 'dist']) {
       const removeEntityRenders = renderCount - beforeRemove;
       return { scopes, segmentScope, segmentEditMs, gradientEditMs, entitySelectionMs,
         disclosureMs, overrideMs, selectionSyncs, addEntityMs, addEntityRenders,
-        removeEntityMs, removeEntityRenders,
+        removeEntityMs, removeEntityRenders, rowReconciles,
         entityCount: el._draftConfig.entities.length, segmentCount };
     });
     console.log(`Issue #36 local edit profile ${source}: ${JSON.stringify(profile)}`);
     expect(profile.scopes.slice(0, 2)).toEqual([`entity:${profile.segmentScope}`, `entity:${profile.segmentScope}`]);
     expect(profile.selectionSyncs).toBe(0);
-    expect(profile.addEntityRenders).toBeGreaterThan(0);
-    expect(profile.removeEntityRenders).toBeGreaterThan(0);
+    expect(profile.addEntityRenders).toBe(0);
+    expect(profile.removeEntityRenders).toBe(0);
+    expect(profile.rowReconciles).toBeGreaterThanOrEqual(2);
     expect(profile.entityCount).toBe(6);
     expect(profile.segmentCount).toBeGreaterThan(0);
   });

@@ -42,12 +42,19 @@ export function barPaintSource(context, scope, property) {
 }
 
 export function readBarPaintProperty(context, scope, property) {
-  if (['segments', 'gradient_stops'].includes(property) && context.paintPresetRegistry) {
-    const local = context.read(scope, []) ?? {};
-    const inheritedConfig = scope?.type === 'entity' ? context.read({ type: 'card' }, []) : null;
-    const resolved = resolveConfiguredDestination(local, inheritedConfig, BAR_PAINT, context.paintPresetRegistry);
-    if (resolved.presetReference !== undefined) {
-      return cloneDeep(resolved.paint[property]);
+  if (['segments', 'gradient_stops'].includes(property)) {
+    if (ownsBarPaintProperty(context, scope, property)) {
+      const path = barPaintSource(context, scope, property);
+      const raw = path ? context.read(scope, path) : undefined;
+      if (Array.isArray(raw)) return cloneDeep(raw);
+    }
+    if (context.paintPresetRegistry) {
+      const local = context.read(scope, []) ?? {};
+      const inheritedConfig = scope?.type === 'entity' ? context.read({ type: 'card' }, []) : null;
+      const resolved = resolveConfiguredDestination(local, inheritedConfig, BAR_PAINT, context.paintPresetRegistry);
+      if (resolved.presetReference !== undefined) {
+        return cloneDeep(resolved.paint[property]);
+      }
     }
   }
   const path = barPaintSource(context, scope, property);

@@ -158,9 +158,17 @@ function getColorTextInput(picker) {
 }
 
 // Returns false when an invalid color edit should stay local to the text input.
+export function cssColorDraftKeyFor(input) {
+  const id = String(input?.id ?? '');
+  const itemKey = input?.closest?.('[data-item-key]')?.dataset?.itemKey ?? '';
+  const stable = id.replace(/^(?:entity|stack)-\d+-/, '');
+  return itemKey ? `${itemKey}::${stable}` : id;
+}
+
 export function handleCssColorInput(target, drafts, value, draftKey = target?.id) {
   if (target?.type === 'color') {
     drafts.delete(`${target.id}-text-fallback`);
+    if (draftKey !== target.id) drafts.delete(`${draftKey}-text-fallback`);
     const text = getColorTextInput(target);
     if (text) {
       if (text.value !== target.value) text.value = target.value;
@@ -212,7 +220,7 @@ export function syncColorInput(root, id, value, fallbackHex = '#000000', { cssCo
 
 export function syncCssColorDrafts(root, cssColorDrafts) {
   for (const control of root?.querySelectorAll?.('input[data-css-color="true"]') ?? []) {
-    const draft = cssColorDrafts?.get(control.id);
+    const draft = cssColorDrafts?.get(cssColorDraftKeyFor(control));
     if (draft !== undefined && control.value !== draft) control.value = draft;
     control.setAttribute('aria-invalid', draft === undefined ? 'false' : 'true');
     control.setCustomValidity?.(draft === undefined ? '' : 'Enter a valid CSS color.');

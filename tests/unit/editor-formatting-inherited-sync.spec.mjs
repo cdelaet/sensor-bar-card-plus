@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createDomEditorFixture, dispatchDomEvent } from '../support/dom-editor-fixture.mjs';
+import { draftKeyFor } from '../../src/editor/shared/editor-numeric-drafts.js';
 
 for (const source of ['src', 'dist']) describe(`Formatting inherited synchronization (${source})`, () => {
   it('updates mounted inherited Unit and Decimals without creating Entity overrides', async () => {
@@ -31,14 +32,14 @@ for (const source of ['src', 'dist']) describe(`Formatting inherited synchroniza
     entityDecimal.focus();
     entityDecimal.value = '';
     dispatchDomEvent(entityDecimal, 'input');
-    expect(editor._numericDrafts.values.get(entityDecimal.id)).toBe('');
+    expect(editor._numericDrafts.values.get(draftKeyFor(entityDecimal))).toBe('');
 
     const cardDecimal = editor.shadowRoot.querySelector('#formatting-decimal');
     cardDecimal.value = '3';
     dispatchDomEvent(cardDecimal, 'input');
 
     expect(entityDecimal.value).toBe('');
-    expect(editor._numericDrafts.values.get(entityDecimal.id)).toBe('');
+    expect(editor._numericDrafts.values.get(draftKeyFor(entityDecimal))).toBe('');
     expect(editor._draftConfig.formatting.decimal).toBe(3);
     expect(editor._draftConfig.entities[0]).toEqual({ entity: 'sensor.power' });
   });

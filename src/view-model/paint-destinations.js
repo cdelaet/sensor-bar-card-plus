@@ -45,12 +45,12 @@ export const TARGET_BELOW_PAINT = {
 export const PAINT_DESTINATIONS = [BAR_PAINT, ...BASELINE_PAINTS, TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT];
 
 export const STACK_PAINT = {
-  id: 'stack', path: ['paint'], parentId: 'bar', repeated: true,
+  id: 'stack', path: ['paint'], parentId: 'bar', repeated: true, aliases: {},
   readNormalized(config) { return config; },
 };
 
 export const COMPONENT_PAINT = {
-  id: 'component', path: ['paint'], parentId: 'stack', repeated: true,
+  id: 'component', path: ['paint'], parentId: 'stack', repeated: true, aliases: {},
   readNormalized(config) { return config; },
 };
 
