@@ -1897,7 +1897,7 @@ describe('Sensor Bar Card Plus editor', () => {
       custom_top_level: true,
     });
 
-    editor.ownerDocument = { defaultView: { confirm: () => true } };
+    editor.ownerDocument = { defaultView: { confirm: () => true, scrollTo: () => {} } };
     dispatchClick(editor.shadowRoot.querySelectorAll('button[data-action="remove-entity"]')[1]);
 
     expect(events.at(-1).detail.config).toEqual({

@@ -611,7 +611,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const presetInherited = ownPreset === undefined && !record.authored && presetReference === parentRecord?.presetReference;
     const registryPresets = this._paintPresetRegistry?.presets ?? {};
     const presetOptions = Object.keys(registryPresets)
-      .filter(name => name.trim() && isPaintPresetCompatible(registryPresets[name], anchorSpace))
+      .filter(name => name.trim() && isPaintPresetCompatible(this._cloneDeep(registryPresets[name]), anchorSpace))
       .map(name => ({ value: name, label: name }));
     const presetName = String(presetReference ?? '');
     const conflicts = this._paintPresetRegistry?.conflicts;
@@ -621,7 +621,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       const existsInRegistry = Object.hasOwn(registryPresets, presetName);
       const statusLabel = conflictCount > 1
         ? 'conflict'
-        : (existsInRegistry && !isPaintPresetCompatible(registryPresets[presetName], anchorSpace) ? 'incompatible' : 'unavailable');
+        : (existsInRegistry && !isPaintPresetCompatible(this._cloneDeep(registryPresets[presetName]), anchorSpace) ? 'incompatible' : 'unavailable');
       presetOptions.push({
         value: presetName,
         label: `${String(presetName || '(empty name)')} (${statusLabel})`,
@@ -2687,6 +2687,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const nextConfig = this._setPathValue(this._draftConfig, ['stacks'], stacks);
     return this._applyUserConfig(nextConfig, {
       preserveRawConfig: true,
+      rerender: true,
       rerenderItemKey: stackKey,
       paintScope: { type: 'stack', index: stackIndex, key: stackKey },
     });
@@ -4622,7 +4623,10 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const subtitle = getStackSubtitle(stack);
     const { normalized } = this._preparedEditorPaint();
     const validationResult = validateNormalizedConfig(normalized);
-    const diagnostics = collectStackDiagnostics(validationResult?.issues ?? [], index);
+    const diagnostics = collectStackDiagnostics(
+      [...(validationResult?.errors ?? []), ...(validationResult?.warnings ?? [])],
+      index,
+    );
     const inapplicableNotes = collectInapplicableCardNotes(this._draftConfig, stack);
     const iconMode = this._getStackIconMode(stack, key);
     const proportional = stack?.mode === 'proportional';

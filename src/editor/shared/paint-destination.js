@@ -215,12 +215,12 @@ function controlDestination(target) {
 }
 
 function controlScope(context, target) {
+  const resolved = context?.resolveControlScope?.(target);
+  if (resolved) return resolved;
   const root = target?.closest?.('.paint-editor');
   if (root?.dataset?.scopeKind === 'component') {
     return { type: 'component', key: root.dataset.scopeKey, stackKey: root.dataset.stackKey };
   }
-  const resolved = context?.resolveControlScope?.(target);
-  if (resolved) return resolved;
   if (root?.dataset?.scopeKind === 'stack') return { type: 'stack', key: root.dataset.scopeKey };
   return target?.dataset?.index === undefined ? { type: 'card' }
     : { type: 'entity', index: Number(target.dataset.index) };

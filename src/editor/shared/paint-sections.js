@@ -1,6 +1,6 @@
 import { SegmentsSection } from '../sections/segments.js';
 import { GradientStopsSection } from '../sections/gradient-stops.js';
-import { BAR_PAINT, PAINT_DESTINATIONS } from '../../view-model/paint-destinations.js';
+import { BAR_PAINT, STACK_PAINT, COMPONENT_PAINT } from '../../view-model/paint-destinations.js';
 
 export function createPaintSectionPair(context, ui, createArray) {
   return {
@@ -10,8 +10,13 @@ export function createPaintSectionPair(context, ui, createArray) {
 }
 
 export function paintSectionSelector(destination, scope) {
-  if (scope?.type === 'component') return `#stack-${scope.key}-component-${scope.componentKey}-paint-editor`;
-  if (scope?.type === 'stack') return `#stack-${scope.key}-paint-editor`;
+  if (scope?.type === 'component') {
+    return destination === COMPONENT_PAINT ? `#stack-${scope.key}-component-${scope.componentKey}-paint-editor` : null;
+  }
+  if (scope?.type === 'stack') {
+    return destination === STACK_PAINT ? `#stack-${scope.key}-paint-editor` : null;
+  }
+  if (destination === STACK_PAINT || destination === COMPONENT_PAINT) return null;
   const entity = scope?.type === 'entity' ? `entity-${scope.index}` : '';
   if (destination === BAR_PAINT) return `#${entity || 'card'}-paint-editor`;
   return `#${entity ? `${entity}-` : ''}${destination.id}-paint-editor`;
@@ -20,8 +25,14 @@ export function paintSectionSelector(destination, scope) {
 export function scopePaintSectionUi(root, ui, selector) {
   return {
     ...ui,
-    root: scope => root?.querySelector(selector(scope)),
-    focus: (control, scope, options) => ui.focus(`${selector(scope)} ${control}`, scope, options),
+    root: scope => {
+      const sel = selector(scope);
+      return sel ? root?.querySelector(sel) : null;
+    },
+    focus: (control, scope, options) => {
+      const sel = selector(scope);
+      if (sel) ui.focus(`${sel} ${control}`, scope, options);
+    },
   };
 }
 

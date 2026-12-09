@@ -978,12 +978,18 @@ export function normalizeLayoutConfig(entityConfig, cardConfig, options = {}) {
   const heroFontSize = labelPosition === 'hero'
     ? normalizeHeroFontSize(entityHero?.value_size ?? cardHero?.value_size)
     : null;
+  const label = {
+    position: labelPosition,
+    width: entityLabel?.width ?? entityConfig.label_width ?? cardLabel?.width ?? cardLayout?.label_width ?? cardConfig?.label_width ?? 100,
+  };
+  if (isCardLevelNormalization) {
+    Object.defineProperty(label, 'position_explicit', {
+      value: options.labelPositionExplicit !== undefined ? options.labelPositionExplicit : ownLabelPosition !== undefined,
+      enumerable: false,
+    });
+  }
   return {
-    label: {
-      position: labelPosition,
-      ...(isCardLevelNormalization ? { position_explicit: ownLabelPosition !== undefined } : {}),
-      width: entityLabel?.width ?? entityConfig.label_width ?? cardLabel?.width ?? cardLayout?.label_width ?? cardConfig?.label_width ?? 100,
-    },
+    label,
     hero: {
       size: normalizeHeroSize(
         entityHero?.size ?? entityLabel?.hero_size ?? entityLabel?.heroSize ?? entityConfig.hero_size ?? entityConfig.heroSize ?? cardHero?.size ?? cardLabel?.hero_size ?? cardLabel?.heroSize ?? cardLayout?.hero_size ?? cardLayout?.heroSize ?? cardConfig?.hero_size ?? cardConfig?.heroSize,
@@ -1540,7 +1546,9 @@ export function normalizeCardConfig(rawConfig) {
   if (rawCardDecimal !== null && rawCardDecimal !== undefined && rawCardDecimal !== ''
     && normalizeDecimalPlaces(rawCardDecimal) === null) normalizedCard.decimal_invalid = true;
   normalizedCard.entities_invalid = entitiesInvalid;
-  normalizedCard.layout = normalizeLayoutConfig(baseConfig, null);
+  normalizedCard.layout = normalizeLayoutConfig(baseConfig, null, {
+    labelPositionExplicit: rawConfig?.layout?.label?.position !== undefined || rawConfig?.label_position !== undefined,
+  });
   normalizedCard.scale = normalizeScaleConfig(rawConfig, null);
   normalizedCard.bar = normalizeBarConfig(baseConfig, null, {
     rawConfig,

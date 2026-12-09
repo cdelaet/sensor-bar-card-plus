@@ -7,6 +7,7 @@ import {
 import { normalizeCardConfig } from '../../src/config/normalize.js';
 import { validateNormalizedConfig } from '../../src/config/validate.js';
 import { buildBarDescriptors } from '../../src/view-model/bar-descriptor.js';
+import { isPaintPresetCompatible } from '../../src/view-model/paint-preset-resolver.js';
 import { getEntityNumericValue } from '../../src/config/resolve.js';
 import { getFiniteNumber } from '../../src/config/values.js';
 import { createCard } from '../support/load-card-class.cjs';
@@ -444,6 +445,41 @@ describe('stack bar descriptors and display order', () => {
     const found = codes(config);
     expect(found).toContain('order.invalid');
     expect(found).toContain('order.duplicate');
+  });
+
+  it('defaults Stack label position to above while preserving explicit Card and Stack overrides', () => {
+    const defaultCfg = normalizeCardConfig({
+      entities: ['sensor.a'],
+      stacks: [{ mode: 'actual', components: [] }],
+    });
+    expect(defaultCfg.entities[0].layout.label.position).toBe('left');
+    expect(defaultCfg.stacks[0].layout.label.position).toBe('above');
+    expect(defaultCfg.stacks[0].label_position).toBe('above');
+
+    const cardExplicit = normalizeCardConfig({
+      label_position: 'inside',
+      entities: ['sensor.a'],
+      stacks: [{ mode: 'actual', components: [] }, { mode: 'proportional', layout: { label: { position: 'left' } }, components: [] }],
+    });
+    expect(cardExplicit.entities[0].layout.label.position).toBe('inside');
+    expect(cardExplicit.stacks[0].layout.label.position).toBe('inside');
+    expect(cardExplicit.stacks[1].layout.label.position).toBe('left');
+  });
+
+  it('checks Paint preset compatibility with proportional composition anchor space through runtime helper', () => {
+    const pctBands = {
+      fill_style: 'bands',
+      segments: [{ from: '0%', to: '50%', color: '#22c55e' }, { from: '50%', to: '100%', color: '#ef4444' }],
+    };
+    const absBands = {
+      fill_style: 'bands',
+      segments: [{ from: 0, to: 50, color: '#22c55e' }, { from: 50, to: 100, color: '#ef4444' }],
+    };
+    const solid = { fill_style: 'solid', color: '#3b82f6' };
+    expect(isPaintPresetCompatible(pctBands, 'composition')).toBe(true);
+    expect(isPaintPresetCompatible(solid, 'composition')).toBe(true);
+    expect(isPaintPresetCompatible(absBands, 'composition')).toBe(false);
+    expect(isPaintPresetCompatible(absBands, 'scale')).toBe(true);
   });
 });
 
