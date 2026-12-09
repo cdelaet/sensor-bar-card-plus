@@ -127,9 +127,10 @@ export class GradientStopsSection extends PaletteSection {
     if (!this._paletteSessions.has(key)) this._paletteSessions.set(key, new PaletteRowSession());
     const session = this._paletteSessions.get(key);
     const force = this._forceReconcileScopes.delete(key);
-    const preserveDrafts = !force && session.drafts.size > 0;
     const liveRows = rows ?? this._readLiveGradientStopsValue(scope);
     const state = this.paintState(scope);
+    const isPresetDerived = state.sources?.gradient_stops !== 'Local';
+    const preserveDrafts = !force && session.drafts.size > 0 && isPresetDerived;
     const source = `${state.sources?.gradient_stops ?? 'Default'}:${state.presetReference ?? ''}`;
     if (session.reconcile(liveRows ?? [], { preserveDrafts, source }) && !preserveDrafts) {
       this._gradientStopsDrafts.set(key, this._createGradientStopDraftState(scope));

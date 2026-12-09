@@ -119,9 +119,10 @@ export class SegmentsSection extends PaletteSection {
     if (!this._paletteSessions.has(key)) this._paletteSessions.set(key, new PaletteRowSession());
     const session = this._paletteSessions.get(key);
     const force = this._forceReconcileScopes.delete(key);
-    const preserveDrafts = !force && session.drafts.size > 0;
     const liveRows = rows ?? this._readLiveSegmentsValue(scope);
     const state = this.paintState(scope);
+    const isPresetDerived = state.sources?.segments !== 'Local';
+    const preserveDrafts = !force && session.drafts.size > 0 && isPresetDerived;
     const source = `${state.sources?.segments ?? 'Default'}:${state.presetReference ?? ''}`;
     if (session.reconcile(liveRows ?? [], { preserveDrafts, source }) && !preserveDrafts) {
       this._segmentDrafts.set(key, this._createSegmentDraftState(scope));

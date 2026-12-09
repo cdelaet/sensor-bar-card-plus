@@ -92,7 +92,7 @@ export class NumericInputDrafts {
       if (!input) continue;
       // Native number inputs expose bad-input text as ""; preserve their mounted
       // editing buffer rather than assigning .value and erasing it.
-      if (input !== root.activeElement) input.value = value;
+      if (input !== root.activeElement && !input.validity?.badInput) input.value = value;
     }
     if (focusKey) findInput(root, focusKey)?.focus?.({ preventScroll: true });
   }

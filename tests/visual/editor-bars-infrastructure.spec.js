@@ -116,12 +116,11 @@ test.describe('shared bar infrastructure', () => {
       const rect = window.__mount.getBoundingClientRect();
       return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
     });
+    const beforeScroll = await page.evaluate(() => window.__mount.scrollTop);
     await handle.hover();
     await page.mouse.down();
     await page.mouse.move(mountBox.x + mountBox.width / 2, mountBox.y + mountBox.height - 6, { steps: 6 });
-    await page.waitForTimeout(350);
-    const scrolled = await page.evaluate(() => window.__mount.scrollTop);
-    expect(scrolled).toBeGreaterThan(0);
+    await expect.poll(() => page.evaluate(() => window.__mount.scrollTop)).toBeGreaterThan(beforeScroll + 540);
     await page.mouse.up();
     await expect.poll(() => page.evaluate(() => window.__barEvents.length)).toBe(1);
     expect(await page.evaluate(() => window.__barEvents.length)).toBe(1);
