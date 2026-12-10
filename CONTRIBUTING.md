@@ -42,7 +42,7 @@ Changes to accepted reusable infrastructure require corresponding updates to [AR
 
 ## Architectural simplicity and requirement escalation
 
-**SBNS (Simple But Not Stupid).** Prefer simpler product requirements and architectures when they preserve correctness and reliability.
+**Permanent engineering principle — SBNS (Simple But Not Stupid).** Prefer the simplest product requirement and architecture that preserves correctness and reliability. Apply this principle to routine engineering decisions and consolidation work.
 
 Prefer consolidation, reuse and extension over new abstractions or corrective coordination. Remove superseded implementations, redundant state, unnecessary wrappers and duplicated responsibilities. Assess maintainability, simplicity and architectural cohesion explicitly as acceptance criteria. Explain and justify substantial bundle growth in terms of its cause, benefit and constraints. Do not pursue arbitrary byte-reduction targets or cosmetic refactoring.
 
