@@ -670,7 +670,8 @@ for(const host of hosts)test(`${host}: entity ownership and structural persisten
   await d.commit(page,editor,()=>editor.locator('[data-action="duplicate-entity"][data-index="2"]').click());expect((await d.saved(page)).entities).toHaveLength(4);
   await d.commit(page,editor,()=>editor.locator('[data-action="move-entity-up"][data-index="2"]').click());await expect(name(1)).toHaveValue('Third');
   await d.commit(page,editor,()=>editor.locator('[data-action="move-entity-down"][data-index="1"]').click());
-  await d.commit(page,editor,()=>editor.locator('[data-action="remove-entity"][data-index="0"]').click());await d.reopen(page,editor);await expect(name(0)).toHaveValue('Other');
+  const deletion=page.waitForEvent('dialog').then(dialog=>dialog.accept());
+  await d.commit(page,editor,()=>editor.locator('[data-action="remove-entity"][data-index="0"]').click());await deletion;await d.reopen(page,editor);await expect(name(0)).toHaveValue('Other');
  }
 });
 test('standalone: Scale and Bar Direction entity overrides preserve Inherit, Normal and Reverse',async({page})=>{
