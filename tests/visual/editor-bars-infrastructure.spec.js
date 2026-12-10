@@ -427,5 +427,267 @@ test.describe('shared bar infrastructure', () => {
       });
       expect(counts).toEqual({ renders: 0, paintSyncs: 0 });
     });
+
+    test(`Stack acceptance corrections: Component keyboard reorder, palette retirement, native buffer, diagnostics, D22 disabled preset, outside click and dynamic swatch (${source})`, async ({ page }) => {
+      // 1. Component keyboard reorder focus & rejected raw slot preservation (Item 2).
+      const editor = await mount(page, source, {
+        bar: {
+          paint: {
+            fill_style: 'bands',
+            segments: [
+              { from: '0%', to: '50%', color: '#ff0000' },
+              { from: '50%', to: '100%', color: '#00ff00' },
+            ],
+          },
+        },
+        stacks: [{
+          name: 'Load',
+          mode: 'actual',
+          scale: { min: 0, max: { entity: 'sensor.dyn_max' } },
+          capacity: { positive: { fixed: 100 }, negative: { fixed: 20 } },
+          components: [
+            { name: 'Alpha', value: { fixed: 10 } },
+            { name: 'Bravo', value: { fixed: 20 } },
+            { name: 'Charlie', value: { fixed: 30 } },
+          ],
+        }],
+      }, { height: 760 });
+
+      const reorderResult = await editor.evaluate(el => {
+        window.__stackRowBefore = el.shadowRoot.querySelector('.stack-shell');
+        window.__charlieRowBefore = el.shadowRoot.querySelectorAll('.stack-component-shell')[2];
+        const handle = window.__charlieRowBefore.querySelector('[data-action="drag-component"]');
+        handle.focus();
+        return {
+          charlieKey: window.__charlieRowBefore.dataset.componentKey,
+          scrollBefore: window.__mount.scrollTop,
+        };
+      });
+      await page.keyboard.press('Space');
+      await page.keyboard.press('ArrowUp');
+      await page.keyboard.press('Space');
+      const afterReorder = await editor.evaluate((el, charlieKey) => ({
+        names: window.__barEvents.at(-1).stacks[0].components.map(c => c.name),
+        sameStackRow: window.__stackRowBefore === el.shadowRoot.querySelector('.stack-shell'),
+        sameCharlieRow: window.__charlieRowBefore === el.shadowRoot.querySelector(`.stack-component-shell[data-component-key="${charlieKey}"]`),
+        focusedKey: el.shadowRoot.activeElement?.dataset?.componentKey ?? null,
+        focusedAction: el.shadowRoot.activeElement?.dataset?.action ?? null,
+      }), reorderResult.charlieKey);
+      expect(afterReorder.names).toEqual(['Alpha', 'Charlie', 'Bravo']);
+      expect(afterReorder.sameStackRow).toBe(true);
+      expect(afterReorder.sameCharlieRow).toBe(true);
+      expect(afterReorder.focusedKey).toBe(reorderResult.charlieKey);
+      expect(afterReorder.focusedAction).toBe('drag-component');
+
+      // 2. Authoritative replacement retires stale Component palette draft (Item 3).
+      const firstComp = editor.locator('.stack-component-shell').nth(0);
+      await firstComp.locator('[data-action="toggle-stack-component"]').click();
+      await firstComp.locator('details.paint-editor summary').click();
+      const segTo = firstComp.locator('[data-kind="segment-to"][data-index="0"]');
+      await segTo.fill('abc');
+      const eventsBeforeExternal = await page.evaluate(() => window.__barEvents.length);
+      await editor.evaluate(el => {
+        const next = structuredClone(el._draftConfig);
+        next.bar.paint.segments = [
+          { from: '0%', to: '65%', color: '#ff0000' },
+          { from: '65%', to: '100%', color: '#ff00ff' },
+        ];
+        el.setConfig(next);
+      });
+      await expect(segTo).toHaveValue('65%');
+      await segTo.fill('55%');
+      await segTo.dispatchEvent('change');
+      await expect.poll(() => page.evaluate(() => window.__barEvents.length)).toBeGreaterThan(eventsBeforeExternal);
+      const emittedCompSegs = await page.evaluate(() => window.__barEvents.at(-1).stacks[0].components[0].paint.segments);
+      expect(emittedCompSegs[1].color).toBe('#ff00ff');
+
+      // 3. Negative-capacity native badInput buffer survives Actual -> Proportional -> Actual (Item 4).
+      const negCap = editor.locator('[data-kind="stack-capacity-fixed"][data-capacity-side="negative"]');
+      await negCap.evaluate(node => { window.__negCapNode = node; });
+      await negCap.focus();
+      await page.keyboard.press('ControlOrMeta+a');
+      await page.keyboard.press('Backspace');
+      await page.keyboard.type('-');
+      const beforeRoundTrip = await negCap.evaluate(el => ({
+        badInput: el.validity.badInput,
+        authored: window.__editor._draftConfig.stacks[0].capacity.negative.fixed,
+      }));
+      expect(beforeRoundTrip).toEqual({ badInput: true, authored: 20 });
+
+      await editor.locator('[data-kind="stack-mode"]').selectOption('proportional');
+      await expect(editor.locator('[data-capacity-side="negative"]')).toHaveCount(0);
+      await editor.locator('[data-kind="stack-mode"]').selectOption('actual');
+      const afterRoundTrip = await editor.locator('[data-kind="stack-capacity-fixed"][data-capacity-side="negative"]').evaluate(el => ({
+        sameNode: el === window.__negCapNode,
+        badInput: el.validity.badInput,
+        authored: window.__editor._draftConfig.stacks[0].capacity.negative.fixed,
+      }));
+      expect(afterRoundTrip).toEqual({ sameNode: true, badInput: true, authored: 20 });
+
+      // 4. Capacity diagnostic updates immediately on -5 (Item 6).
+      const posCap = editor.locator('[data-kind="stack-capacity-fixed"][data-capacity-side="positive"]');
+      await posCap.fill('-5');
+      await expect(editor.locator('.stack-capacity-side-diagnostics[data-capacity-side="positive"] .stack-diagnostic')).toHaveCount(1);
+      await posCap.fill('100');
+      await expect(editor.locator('.stack-capacity-side-diagnostics[data-capacity-side="positive"] .stack-diagnostic')).toHaveCount(0);
+
+      // 4b. Available side cardinality guard when an ordinary component has authored side: positive (Item 5)
+      //     and authored incompatible D22 preset stays visible but disabled (Item 8).
+      const guardCheck = await editor.evaluate(el => {
+        el._paintPresetRegistry = {
+          status: 'ready',
+          presets: {
+            pct_ok: { fill_style: 'bands', segments: [{ from: '0%', to: '100%', color: '#00ff00' }] },
+            abs_only: { fill_style: 'bands', segments: [{ from: 0, to: 50, color: '#ff0000' }] },
+          },
+        };
+        el.setConfig({
+          stacks: [{
+            name: 'Guard',
+            mode: 'proportional',
+            paint: { preset: 'abs_only' },
+            components: [
+              { name: 'Free', available: true, side: 'positive' },
+              { name: 'Load', side: 'positive', value: { fixed: 35 }, paint: { preset: 'abs_only' } },
+            ],
+          }],
+        });
+        const beforeEvents = window.__barEvents.length;
+        const boxes = el.shadowRoot.querySelectorAll('[data-kind="stack-component-available"]');
+        const initiallyDisabled = boxes[1].disabled;
+        boxes[1].disabled = false;
+        boxes[1].checked = true;
+        boxes[1].dispatchEvent(new Event('change', { bubbles: true }));
+        const stackPresetOpt = Array.from(el.shadowRoot.querySelector('[data-kind="stack-paint-preset"]').options).find(o => o.value === 'abs_only');
+        const compPresetOpt = Array.from(el.shadowRoot.querySelectorAll('[data-kind="component-paint-preset"]')[1].options).find(o => o.value === 'abs_only');
+        return {
+          initiallyDisabled,
+          emitted: window.__barEvents.length - beforeEvents,
+          preservedComp: el._draftConfig.stacks[0].components[1],
+          stackOptDisabled: stackPresetOpt?.disabled ?? false,
+          stackOptText: stackPresetOpt?.textContent ?? '',
+          compOptDisabled: compPresetOpt?.disabled ?? false,
+          compOptText: compPresetOpt?.textContent ?? '',
+        };
+      });
+      expect(guardCheck.initiallyDisabled).toBe(true);
+      expect(guardCheck.emitted).toBe(0);
+      expect(guardCheck.preservedComp).toEqual({ name: 'Load', side: 'positive', value: { fixed: 35 }, paint: { preset: 'abs_only' } });
+      expect(guardCheck.stackOptDisabled).toBe(true);
+      expect(guardCheck.stackOptText).toContain('(incompatible)');
+      expect(guardCheck.compOptDisabled).toBe(true);
+      expect(guardCheck.compOptText).toContain('(incompatible)');
+
+      // 5. Add bar menu dismisses on click outside the editor host (Item 9).
+      await editor.locator('[data-action="toggle-add-bar-menu"]').click();
+      await expect(editor.locator('.add-bar-menu')).toBeVisible();
+      await page.evaluate(() => {
+        const outside = document.createElement('button');
+        outside.id = 'outside-click-target';
+        outside.textContent = 'Outside';
+        document.body.prepend(outside);
+      });
+      await page.locator('#outside-click-target').click();
+      await expect(editor.locator('.add-bar-menu')).toBeHidden();
+
+      // 6. Dynamic Scale bound update syncs BOTH Stack and Component swatches (Item 12).
+      const swatchUpdate = await editor.evaluate(el => {
+        el.setConfig({
+          stacks: [{
+            name: 'Dyn',
+            mode: 'actual',
+            scale: { min: 0, max: { entity: 'sensor.dyn_max' } },
+            paint: {
+              fill_style: 'bands', solid_fill: true,
+              segments: [{ from: 0, to: 75, color: '#123456' }, { from: 75, to: 200, color: '#abcdef' }],
+            },
+            components: [{
+              name: 'Part',
+              value: { fixed: 10 },
+              paint: {
+                fill_style: 'bands', solid_fill: true,
+                segments: [{ from: 0, to: 75, color: '#224466' }, { from: 75, to: 200, color: '#88aaee' }],
+              },
+            }],
+          }],
+        });
+        el.hass = { states: { 'sensor.dyn_max': { state: '100' } } };
+        const stackKey = el._barSession.keyAt('stack', 0);
+        const compKey = el._barSession.componentKeyAt(stackKey, 0);
+        const sSwatch = el.shadowRoot.querySelector(`#stack-${stackKey}-paint-editor .paint-editor-swatch`);
+        const cSwatch = el.shadowRoot.querySelector(`#stack-${stackKey}-component-${compKey}-paint-editor .paint-editor-swatch`);
+        const before = { stack: sSwatch.style.cssText, comp: cSwatch.style.cssText };
+        el.hass = { states: { 'sensor.dyn_max': { state: '200' } } };
+        const after = { stack: sSwatch.style.cssText, comp: cSwatch.style.cssText };
+        return { before, after };
+      });
+      expect(swatchUpdate.after.stack).not.toBe(swatchUpdate.before.stack);
+      expect(swatchUpdate.after.comp).not.toBe(swatchUpdate.before.comp);
+    });
+
+    test(`Multi-Stack collapsed setup skips unnecessary palette templates and does zero work on unrelated hass updates (${source})`, async ({ page }) => {
+      await page.goto(`/tests/visual/fixtures/harness.html?source=${source}`);
+      const metrics = await page.evaluate(async () => {
+        const tag = 'sensor-bar-card-plus';
+        await customElements.whenDefined(tag);
+        const editor = await customElements.get(tag).getConfigElement();
+        let stackTemplates = 0;
+        let destStates = 0;
+        for (const section of [
+          editor._paintSections.stack.segments,
+          editor._paintSections.stack.gradientStops,
+          editor._paintSections.component.segments,
+          editor._paintSections.component.gradientStops,
+        ]) {
+          const orig = section.render.bind(section);
+          section.render = (...args) => { stackTemplates += 1; return orig(...args); };
+        }
+        const origState = editor._getStackPaintEditorState.bind(editor);
+        editor._getStackPaintEditorState = (...args) => { destStates += 1; return origState(...args); };
+
+        const stacks = Array.from({ length: 4 }, (_, s) => ({
+          name: `Stack ${s + 1}`,
+          mode: 'actual',
+          components: Array.from({ length: 3 }, (__, c) => ({
+            name: `C${s + 1}-${c + 1}`,
+            value: { fixed: 10 },
+          })),
+        }));
+        editor.setConfig({ entities: [{ entity: 'sensor.one' }], stacks });
+        editor.hass = { states: { 'sensor.one': { state: '10' } } };
+        document.querySelector('#mount').append(editor);
+        await editor.updateComplete;
+        const setupMetrics = { stackTemplates, destStates };
+
+        let renders = 0;
+        let paintSyncs = 0;
+        stackTemplates = 0;
+        destStates = 0;
+        const origRender = editor._render.bind(editor);
+        const origPaint = editor._syncPaintEditors.bind(editor);
+        editor._render = (...args) => { renders += 1; return origRender(...args); };
+        editor._syncPaintEditors = (...args) => { paintSyncs += 1; return origPaint(...args); };
+        for (let i = 0; i < 100; i += 1) {
+          editor.hass = {
+            states: {
+              'sensor.one': { state: '10' },
+              'sensor.unrelated': { state: String(i), attributes: {} },
+            },
+          };
+        }
+        return {
+          setupMetrics,
+          unrelatedMetrics: { renders, paintSyncs, stackTemplates, destStates },
+        };
+      });
+      // All 4 Stacks collapsed: 0 Stack/Component palette templates built on setup!
+      expect(metrics.setupMetrics.stackTemplates).toBe(0);
+      expect(metrics.unrelatedMetrics).toEqual({
+        renders: 0,
+        paintSyncs: 0,
+        stackTemplates: 0,
+        destStates: 0,
+      });
+    });
   }
 });

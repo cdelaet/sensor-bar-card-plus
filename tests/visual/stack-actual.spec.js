@@ -431,6 +431,71 @@ scenario('mixed card keeps entity bars and interleaves actual stacks in declarat
   expect(new Set(above.map(({ labelLeft }) => Math.round(labelLeft))).size).toBe(1);
 });
 
+scenario('shared icon gutter uses each Stack effective label position (default Above, Left, and mixed overrides)', async ({ page, source }) => {
+  // 1. Two default-Above Stacks (no explicit card label_position): one with icon, one without.
+  await mountCard(page, source, {
+    stacks: [
+      {
+        name: 'With icon',
+        icon: 'mdi:memory',
+        mode: 'actual',
+        capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+        components: [{ name: 'App', value: { fixed: 30 } }],
+      },
+      {
+        name: 'No icon',
+        mode: 'actual',
+        capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+        components: [{ name: 'App', value: { fixed: 30 } }],
+      },
+    ],
+  }, {});
+  const defaultAbove = await page.evaluate(() => [...window.__card.shadowRoot.querySelectorAll('.row[data-bar]')].map(row => ({
+    trackLeft: Math.round(row.querySelector('.bar-track').getBoundingClientRect().left),
+    labelLeft: Math.round(row.querySelector('.above-bar-label-name').getBoundingClientRect().left),
+    hasGutter: !!row.querySelector('.label-gutter'),
+  })));
+  expect(defaultAbove[0].trackLeft).toBe(defaultAbove[1].trackLeft);
+  expect(defaultAbove[0].labelLeft).toBe(defaultAbove[1].labelLeft);
+  expect(defaultAbove[1].hasGutter).toBe(true);
+
+  // 2. Mixed per-Stack layout overrides: two Above Stacks (one with icon) + one Left Stack (without icon).
+  const mixed = await page.evaluate(async () => {
+    window.__card.setConfig({
+      stacks: [
+        {
+          name: 'Above icon',
+          icon: 'mdi:memory',
+          mode: 'actual',
+          capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+          components: [{ name: 'App', value: { fixed: 30 } }],
+        },
+        {
+          name: 'Above plain',
+          mode: 'actual',
+          capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+          components: [{ name: 'App', value: { fixed: 30 } }],
+        },
+        {
+          name: 'Left plain',
+          layout: { label: { position: 'left' } },
+          mode: 'actual',
+          capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+          components: [{ name: 'App', value: { fixed: 30 } }],
+        },
+      ],
+    });
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return [...window.__card.shadowRoot.querySelectorAll('.row[data-bar]')].map(row => ({
+      trackLeft: Math.round(row.querySelector('.bar-track').getBoundingClientRect().left),
+      hasGutter: !!row.querySelector('.label-gutter'),
+    }));
+  });
+  expect(mixed[0].trackLeft).toBe(mixed[1].trackLeft);
+  expect(mixed[1].hasGutter).toBe(true);
+  expect(mixed[2].hasGutter).toBe(false);
+});
+
 scenario('mixed card reconciles shared gutters when an icon-bearing entity arrives', async ({ page, source }) => {
   const config = {
     label_position: 'left',

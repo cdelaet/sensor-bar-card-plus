@@ -492,4 +492,172 @@ describe('draft visibility lifecycle', () => {
     expect(editor.shadowRoot.querySelector(`[data-item-key="${key}"] #entity-0-target-value`)).toBe(input);
     expect(input.value).toBe('-');
   });
+
+  it('rejects failed Stack duplication and Component structural preflight without mutating disclosure, sessions or DOM', async () => {
+    const editor = await setup({
+      stacks: [{
+        name: 'Power',
+        mode: 'actual',
+        components: [{ name: 'Alpha', value: { fixed: 10 } }],
+      }],
+    });
+    const events = emit(editor);
+    const stackKey = editor._barSession.keyAt('stack', 0);
+    const compKey = editor._barSession.componentKeyAt(stackKey, 0);
+    expect(editor._expandedBarKey).toBe(stackKey);
+    const stackRowBefore = row(editor, stackKey);
+    const compRowBefore = editor.shadowRoot.querySelector(`.stack-component-shell[data-component-key="${compKey}"]`);
+
+    // 1. Rejected Stack duplicate must keep _expandedBarKey on the original Stack.
+    const preflightSpy = vi.spyOn(editor, '_validateBarPayload').mockReturnValueOnce(false);
+    editor.shadowRoot.querySelector('[data-action="duplicate-stack"]').click();
+    await flush();
+    expect(preflightSpy).toHaveBeenCalledTimes(1);
+    expect(events).toHaveLength(0);
+    expect(editor._expandedBarKey).toBe(stackKey);
+    expect(row(editor, stackKey)?.dataset.expanded).toBe('true');
+    expect(editor.shadowRoot.querySelectorAll('.bar-shell')).toHaveLength(1);
+    expect(editor._barSession.stacks).toHaveLength(1);
+
+    // 2. Rejected Component add must leave sessions, disclosures, and DOM unchanged.
+    preflightSpy.mockClear();
+    preflightSpy.mockReturnValueOnce(false);
+    editor.shadowRoot.querySelector('[data-action="add-stack-component"]').click();
+    await flush();
+    expect(preflightSpy).toHaveBeenCalledTimes(1);
+    expect(events).toHaveLength(0);
+    expect(editor._barSession.components.get(stackKey)).toHaveLength(1);
+    expect(editor._expandedStackComponents.size).toBe(0);
+    expect(editor.shadowRoot.querySelectorAll('.stack-component-shell')).toHaveLength(1);
+    expect(row(editor, stackKey)).toBe(stackRowBefore);
+    expect(editor.shadowRoot.querySelector(`.stack-component-shell[data-component-key="${compKey}"]`)).toBe(compRowBefore);
+
+    // 3. Rejected Component removal must preserve expanded/source-mode state and DOM.
+    editor.shadowRoot.querySelector('[data-action="toggle-stack-component"]').click();
+    expect(editor._expandedStackComponents.has(`${stackKey}:${compKey}`)).toBe(true);
+    editor.ownerDocument.defaultView.confirm = () => true;
+    vi.spyOn(editor, '_validateBarPayload').mockReturnValueOnce(false);
+    editor.shadowRoot.querySelector('[data-action="remove-stack-component"]').click();
+    await flush();
+    expect(events).toHaveLength(0);
+    expect(editor._barSession.components.get(stackKey)).toHaveLength(1);
+    expect(editor._expandedStackComponents.has(`${stackKey}:${compKey}`)).toBe(true);
+    expect(editor.shadowRoot.querySelectorAll('.stack-component-shell')).toHaveLength(1);
+  });
+
+  it('reconciles Component rows by key, preserves rejected raw slots and restores focus to the grabbed Component', async () => {
+    const editor = await setup({
+      stacks: [{
+        name: 'Power',
+        mode: 'actual',
+        components: [
+          { name: 'Alpha', value: { fixed: 10 } },
+          null,
+          { name: 'Bravo', value: { fixed: 20 } },
+        ],
+      }],
+    });
+    const events = emit(editor);
+    const stackKey = editor._barSession.keyAt('stack', 0);
+    const alphaKey = editor._barSession.componentKeyAt(stackKey, 0);
+    const bravoKey = editor._barSession.componentKeyAt(stackKey, 2);
+    const stackRowBefore = row(editor, stackKey);
+    const alphaRowBefore = editor.shadowRoot.querySelector(`.stack-component-shell[data-component-key="${alphaKey}"]`);
+    const bravoRowBefore = editor.shadowRoot.querySelector(`.stack-component-shell[data-component-key="${bravoKey}"]`);
+    const bravoHandle = bravoRowBefore.querySelector('[data-action="drag-component"]');
+    bravoHandle.focus();
+
+    // Move Bravo (visible index 1) above Alpha (visible index 0).
+    editor._moveStackComponentToIndex(bravoKey, 0, stackKey);
+    await flush();
+
+    expect(events).toHaveLength(1);
+    expect(events[0].stacks[0].components).toEqual([
+      { name: 'Bravo', value: { fixed: 20 } },
+      null,
+      { name: 'Alpha', value: { fixed: 10 } },
+    ]);
+    // Outer Stack row and both Component rows were reconciled in place, not replaced.
+    expect(row(editor, stackKey)).toBe(stackRowBefore);
+    expect(editor.shadowRoot.querySelector(`.stack-component-shell[data-component-key="${bravoKey}"]`)).toBe(bravoRowBefore);
+    expect(editor.shadowRoot.querySelector(`.stack-component-shell[data-component-key="${alphaKey}"]`)).toBe(alphaRowBefore);
+    const orderedKeys = Array.from(
+      editor.shadowRoot.querySelectorAll('.stack-component-shell'),
+      el => el.dataset.componentKey,
+    );
+    expect(orderedKeys).toEqual([bravoKey, alphaKey]);
+    expect(editor.shadowRoot.activeElement).toBe(bravoHandle);
+  });
+
+  it('retires stale Component palette drafts on authoritative replacement while preserving pinned drafts across registry refreshes', async () => {
+    const initialConfig = {
+      bar: {
+        paint: {
+          fill_style: 'bands',
+          segments: [
+            { from: '0%', to: '50%', color: '#ff0000' },
+            { from: '50%', to: '100%', color: '#00ff00' },
+          ],
+        },
+      },
+      stacks: [{
+        name: 'Power',
+        mode: 'actual',
+        components: [{ name: 'Load', value: { fixed: 40 } }],
+      }],
+    };
+    const editor = await setup(initialConfig);
+    const events = emit(editor);
+    const stackKey = editor._barSession.keyAt('stack', 0);
+    const compKey = editor._barSession.componentKeyAt(stackKey, 0);
+
+    // Expand Component so its palette mounts, then type an incomplete boundary draft.
+    editor.shadowRoot.querySelector('[data-action="toggle-stack-component"]').click();
+    const compPaint = editor.shadowRoot.querySelector(`#stack-${stackKey}-component-${compKey}-paint-editor`);
+    const segTo = compPaint.querySelector('[data-kind="segment-to"][data-index="0"]');
+    expect(segTo).not.toBeNull();
+    // Type an incomplete boundary so the session pins the inherited rows.
+    segTo.value = 'abc';
+    dispatchDomEvent(segTo, 'input');
+    await flush();
+    expect(events).toHaveLength(0);
+    const session = editor._paintSections.component.segments._getPaletteSession({
+      type: 'component', stackIndex: 0, index: 0, key: stackKey, componentKey: compKey,
+    });
+    expect(session.isPinned).toBe(true);
+
+    // Registry refresh (non-authoritative) must preserve the pinned draft.
+    editor._paintPresetRegistry = { status: 'ready', presets: { extra: { fill_style: 'solid', color: '#112233' } } };
+    editor._syncPaintEditors();
+    await flush();
+    expect(session.isPinned).toBe(true);
+    expect(compPaint.querySelector('[data-kind="segment-to"][data-index="0"]').value).toBe('abc');
+
+    // Authoritative external setConfig changing Card segment 2 from green@50% to magenta@65% must retire the draft.
+    editor.setConfig({
+      ...initialConfig,
+      bar: {
+        paint: {
+          fill_style: 'bands',
+          segments: [
+            { from: '0%', to: '65%', color: '#ff0000' },
+            { from: '65%', to: '100%', color: '#ff00ff' },
+          ],
+        },
+      },
+    });
+    await flush();
+    expect(session.isPinned).toBe(false);
+    const updatedTo = compPaint.querySelector('[data-kind="segment-to"][data-index="0"]');
+    expect(updatedTo.value).toBe('65%');
+
+    // Completing a new edit now localizes against the authoritative magenta rows, never the old green rows.
+    updatedTo.value = '55%';
+    dispatchDomEvent(updatedTo, 'change');
+    await flush();
+    expect(events).toHaveLength(1);
+    const emittedSegments = events[0].stacks[0].components[0].paint.segments;
+    expect(emittedSegments[1].color).toBe('#ff00ff');
+    expect(emittedSegments[1].color).not.toBe('#00ff00');
+  });
 });

@@ -307,4 +307,129 @@ describe('S5b Stack editor and unified Bars section', () => {
     expect(html).toContain('Card Needle does not apply to Stacked bars.');
     expect(editor.shadowRoot.querySelectorAll('.stack-diagnostic').length).toBeGreaterThan(0);
   });
+
+  it('rejects Available conversion when an ordinary component has an already-occupied authored side and updates capacity diagnostics immediately', async () => {
+    const { editor } = await setup({
+      stacks: [{
+        name: 'Battery',
+        mode: 'actual',
+        capacity: { positive: { fixed: 100 } },
+        components: [
+          { name: 'Free', available: true, side: 'positive' },
+          { name: 'Load', side: 'positive', value: { fixed: 35 } },
+        ],
+      }],
+    });
+    const events = collectEvents(editor);
+
+    // Second component has authored side: 'positive' while positive Available is already occupied.
+    const checkboxes = editor.shadowRoot.querySelectorAll('[data-kind="stack-component-available"]');
+    expect(checkboxes[1].disabled).toBe(true);
+    // Even a forced programmatic change must reject without emitting or discarding value.
+    checkboxes[1].disabled = false;
+    checkboxes[1].checked = true;
+    dispatchDomEvent(checkboxes[1], 'change');
+    await flush();
+    expect(events).toHaveLength(0);
+    expect(checkboxes[1].checked).toBe(false);
+    expect(editor._draftConfig.stacks[0].components[1]).toEqual({ name: 'Load', side: 'positive', value: { fixed: 35 } });
+
+    // Entering -5 into positive capacity immediately displays a validation warning beside the field.
+    const posCap = editor.shadowRoot.querySelector('[data-kind="stack-capacity-fixed"][data-capacity-side="positive"]');
+    const posDiagSlot = editor.shadowRoot.querySelector('.stack-capacity-side-diagnostics[data-capacity-side="positive"]');
+    expect(posDiagSlot.querySelectorAll('.stack-diagnostic')).toHaveLength(0);
+    posCap.value = '-5';
+    dispatchDomEvent(posCap, 'input');
+    await flush();
+    expect(events).toHaveLength(1);
+    expect(posDiagSlot.querySelectorAll('.stack-diagnostic').length).toBeGreaterThan(0);
+
+    // Correcting to 100 immediately clears the warning.
+    posCap.value = '100';
+    dispatchDomEvent(posCap, 'input');
+    await flush();
+    expect(posDiagSlot.querySelectorAll('.stack-diagnostic')).toHaveLength(0);
+  });
+
+  it('keeps authored incompatible D22 presets visible but non-selectable and dismisses Add bar menu on outside clicks', async () => {
+    const presets = {
+      pct_ok: { fill_style: 'bands', segments: [{ from: '0%', to: '100%', color: '#00ff00' }] },
+      abs_only: { fill_style: 'bands', segments: [{ from: 0, to: 50, color: '#ff0000' }] },
+    };
+    const { editor, window } = await setup({
+      stacks: [{
+        name: 'Share',
+        mode: 'proportional',
+        paint: { preset: 'abs_only' },
+        components: [{ name: 'A', value: { fixed: 40 }, paint: { preset: 'abs_only' } }],
+      }],
+    }, { presets });
+
+    for (const selector of ['[data-kind="stack-paint-preset"]', '[data-kind="component-paint-preset"]']) {
+      const select = editor.shadowRoot.querySelector(selector);
+      const opt = Array.from(select.options).find(o => o.value === 'abs_only');
+      expect(opt).toBeDefined();
+      expect(opt.textContent).toContain('(incompatible)');
+      expect(opt.disabled).toBe(true);
+    }
+
+    // Outside click dismisses Add bar menu.
+    editor.shadowRoot.querySelector('[data-action="toggle-add-bar-menu"]').click();
+    const menu = editor.shadowRoot.querySelector('.add-bar-menu');
+    expect(menu.hidden).toBe(false);
+    const outside = window.document.createElement('button');
+    window.document.body.append(outside);
+    outside.click();
+    await flush();
+    expect(menu.hidden).toBe(true);
+  });
+
+  it('skips palette templates for collapsed unvisited Stacks/Components, reuses Paint state and updates Component swatches on dynamic Scale changes', async () => {
+    const stacks = Array.from({ length: 4 }, (_, s) => ({
+      name: `Stack ${s + 1}`,
+      mode: 'actual',
+      scale: { min: 0, max: { entity: 'sensor.dyn_max' } },
+      components: Array.from({ length: 3 }, (__, c) => ({
+        name: `Comp ${s + 1}-${c + 1}`,
+        value: { fixed: 10 },
+        paint: {
+          fill_style: 'bands',
+          solid_fill: true,
+          segments: [
+            { from: 0, to: 75, color: '#123456' },
+            { from: 75, to: 200, color: '#abcdef' },
+          ],
+        },
+      })),
+    }));
+    const { editor } = await setup(
+      { entities: [{ entity: 'sensor.first' }], stacks },
+      { hass: { states: { 'sensor.first': { state: '10' }, 'sensor.dyn_max': { state: '100' } } } },
+    );
+
+    // All 4 Stacks are collapsed (Entity 1 is expanded): 0 Stack/Component palette fields mounted.
+    expect(editor.shadowRoot.querySelectorAll('.stack-shell .paint-palette-field')).toHaveLength(0);
+    expect(editor.shadowRoot.querySelectorAll('.stack-shell .paint-palette-lazy')).toHaveLength(16);
+
+    // Expanding Stack 1 hydrates only Stack 1's palette using 1 Paint-state resolution (not 3).
+    const stackKey = editor._barSession.keyAt('stack', 0);
+    const compKey = editor._barSession.componentKeyAt(stackKey, 0);
+    const stateSpy = vi.spyOn(editor, '_getStackPaintEditorState');
+    const stackToggle = editor.shadowRoot.querySelector(`.stack-shell[data-item-key="${stackKey}"] [data-action="toggle-bar"]`);
+    stackToggle.click();
+    await flush();
+    expect(stateSpy).toHaveBeenCalledTimes(1);
+    expect(editor.shadowRoot.querySelectorAll(`#stack-${stackKey}-paint-editor .paint-palette-field`)).toHaveLength(2);
+    // Its 3 collapsed unvisited Components still have lazy palettes.
+    expect(editor.shadowRoot.querySelectorAll(`.stack-shell[data-item-key="${stackKey}"] .stack-component-paint .paint-palette-lazy`)).toHaveLength(3);
+
+    // Dynamic Scale update syncs BOTH Stack and mounted Component swatches.
+    const stackSwatch = editor.shadowRoot.querySelector(`#stack-${stackKey}-paint-editor .paint-editor-swatch`);
+    const compSwatch = editor.shadowRoot.querySelector(`#stack-${stackKey}-component-${compKey}-paint-editor .paint-editor-swatch`);
+    const beforeCompBg = compSwatch.style.cssText;
+    editor.hass = { states: { 'sensor.first': { state: '10' }, 'sensor.dyn_max': { state: '200' } } };
+    await flush();
+    expect(stackSwatch).not.toBeNull();
+    expect(compSwatch.style.cssText).not.toBe(beforeCompBg);
+  });
 });
