@@ -2597,7 +2597,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       ...(scopeKey && !options.paletteEdit ? { rerenderItemKey: scopeKey } : {}),
     };
     if (scope?.type === 'entity') {
-      // This flag keeps an untouched string Entity entry raw while a scoped field is edited.
+      // Preserve other shorthand Entity strings while one Entity is edited.
       if (options.preserveRawConfig && Array.isArray(this._draftConfig.entities)) {
         const entries = this._cloneDeep(this._draftConfig.entities);
         const rawEntry = entries[index];
