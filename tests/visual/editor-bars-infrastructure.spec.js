@@ -89,6 +89,16 @@ test.describe('shared bar infrastructure', () => {
       await handle.scrollIntoViewIfNeeded();
       const beforeScroll = await page.evaluate(() => window.__mount.scrollTop);
       await handle.press('Space');
+      await page.keyboard.press('ArrowDown');
+      await expect(editor.locator('.bar-drop-indicator')).toBeAttached();
+      await page.keyboard.press('Escape');
+      await expect(editor.locator('.bar-drop-indicator')).toHaveCount(0);
+      await expect(handle).toBeFocused();
+      await expect(draft).toHaveValue('-');
+      expect(await page.evaluate(() => window.__mount.scrollTop)).toBe(beforeScroll);
+      expect(await page.evaluate(() => window.__barEvents.length)).toBe(beforeEvents);
+
+      await handle.press('Space');
       await expect(editor.locator('.bar-drop-indicator')).toBeAttached();
       await page.keyboard.down('Enter');
       expect(await editor.locator('.bar-drop-indicator').count()).toBe(0);
@@ -591,10 +601,26 @@ test.describe('shared bar infrastructure', () => {
 
       const load = editor.locator('.stack-shell').first();
       const charlie = load.locator('.stack-component-shell').nth(2);
-      await charlie.locator('[data-action="toggle-stack-component"]').click();
+      const charlieDisclosure = charlie.locator('[data-action="toggle-stack-component"]');
+      await charlieDisclosure.click();
       await charlie.locator('details.paint-editor summary').click();
       const secondBoundary = '[data-kind="segment-from"][data-index="1"]';
       await charlie.locator(secondBoundary).evaluate(node => { window.__secondBoundary = node; });
+
+      const componentEventsBefore = await page.evaluate(() => window.__barEvents.length);
+      await charlie.locator('[data-action="drag-component"]').focus();
+      await page.keyboard.press('Space');
+      await page.keyboard.press('ArrowUp');
+      await expect(editor.locator('.bar-drop-indicator')).toHaveCount(1);
+      await page.keyboard.press('Shift+Tab');
+      await expect(charlieDisclosure).toBeFocused();
+      expect.soft(await editor.locator('.bar-drop-indicator').count(), 'Shift+Tab cancels the Component grab').toBe(0);
+      await page.keyboard.press('Enter');
+      await expect(charlieDisclosure).toHaveAttribute('aria-expanded', 'false');
+      await expect(charlieDisclosure).toBeFocused();
+      expect(await page.evaluate(() => window.__barEvents.length)).toBe(componentEventsBefore);
+      await page.keyboard.press('Space');
+      await expect(charlieDisclosure).toHaveAttribute('aria-expanded', 'true');
 
       const reorderResult = await editor.evaluate(el => {
         window.__stackRowBefore = el.shadowRoot.querySelector('.stack-shell');

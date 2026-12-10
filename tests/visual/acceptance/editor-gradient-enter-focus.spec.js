@@ -7,11 +7,31 @@ for (const source of ['src', 'dist']) for (const scope of ['root', 'entity']) {
     const control = editor.locator(paletteSelector(scope, 'pos')).nth(1);
     const eventsBefore = await d.count(page);
     await editor.locator('#title').evaluate(element => { window.__unaffectedControl = element; });
+    if (scope === 'entity') {
+      await editor.locator('[data-action="drag-bar"]').first().focus();
+      await page.keyboard.press('Space');
+      const indicator = editor.locator('.bar-drop-indicator');
+      await expect(indicator).toHaveCount(1);
+      for (let tabs = 0; tabs < 80 && !await control.evaluate(node => node.getRootNode().activeElement === node); tabs++) {
+        await page.keyboard.press('Tab');
+      }
+      await expect(control).toBeFocused();
+      expect.soft(await indicator.count(), 'Tab away cancels the reorder before Enter').toBe(0);
+      expect(await d.count(page)).toBe(eventsBefore);
+      await control.evaluate(node => {
+        window.__gradientEnterSeen = false;
+        node.addEventListener('keydown', event => { if (event.key === 'Enter') window.__gradientEnterSeen = true; });
+      });
+    }
     const viewportBefore = await focusAndMeasure(page, control);
 
     await control.fill('60');
     await page.keyboard.press('Enter');
 
+    if (scope === 'entity') {
+      expect.soft(await page.evaluate(() => window.__gradientEnterSeen), 'Enter reaches the focused input').toBe(true);
+      expect.soft(await editor.locator('.bar-drop-indicator').count()).toBe(0);
+    }
     await expect.poll(() => d.count(page)).toBe(eventsBefore + 1);
     await expectFocusAndViewport(editor, page, control, viewportBefore);
     const path = scope === 'entity' ? 'entities.0.bar.paint.gradient_stops' : 'bar.paint.gradient_stops';
@@ -45,3 +65,30 @@ for (const source of ['src', 'dist']) for (const scope of ['root', 'entity']) {
     ]);
   });
 }
+
+test('Tab from a keyboard grab into a nested Home Assistant picker preserves its keyboard input (src)', async ({ page }) => {
+  const config = d.seed('standalone');
+  const editor = await d.mount(page, 'standalone', config, { source: 'src', picker: true });
+  const row = editor.locator('.bar-shell').first();
+  const picker = row.locator('ha-entity-picker[data-kind="entity-picker"] input');
+  await row.locator('[data-action="drag-bar"]').focus();
+  await page.keyboard.press('Space');
+  await expect(editor.locator('.bar-drop-indicator')).toHaveCount(1);
+  for (let tabs = 0; tabs < 10 && !await picker.evaluate(node => node.getRootNode().activeElement === node); tabs++) {
+    await page.keyboard.press('Tab');
+  }
+  await expect(picker).toBeFocused();
+  expect.soft(await editor.locator('.bar-drop-indicator').count()).toBe(0);
+  expect(await d.saved(page)).toEqual(config);
+  await picker.evaluate(node => {
+    node.addEventListener('keydown', event => {
+      if (event.key === 'Enter') node.dataset.enterReceived = 'true';
+    });
+  });
+  await picker.fill('sensor.replacement');
+  await page.keyboard.press('Enter');
+  await expect(picker).toHaveAttribute('data-enter-received', 'true');
+  await expect(picker).toBeFocused();
+  expect(await d.count(page)).toBe(1);
+  expect((await d.saved(page)).entities).toEqual([{ ...config.entities[0], entity: 'sensor.replacement' }, config.entities[1]]);
+});
