@@ -66,6 +66,7 @@ export function setBarAnimated(context, scope, value) {
 }
 
 export function clearBarAppearanceOverride(context, scope) {
+  if (scope?.type === 'entity' && getBarPaintEditorState(context, scope).malformedLocalPalette) return false;
   context.clearPaintPaletteState?.(scope, BAR_PAINT);
   return context.mutate(scope, target => {
     if (scope?.type === 'entity') {
@@ -145,6 +146,10 @@ export function getBarPaintEditorState(context, scope, paletteValues, registry =
 export function syncBarPaintEditor(root, context, scope, paletteValues, options) {
   const id = scope?.type === 'entity' ? `entity-${scope.index}-paint-editor` : 'card-paint-editor';
   const state = getBarPaintEditorState(context, scope, paletteValues, options?.registry);
+  if (scope?.type === 'entity') {
+    const inherit = root?.querySelector(`#entity-${scope.index}-bar-inherit`);
+    if (inherit) inherit.disabled = state.malformedLocalPalette;
+  }
   syncPaintEditor(root, id, state, options);
   return state;
 }
@@ -164,8 +169,9 @@ export function renderBarAppearanceSection(context, scope, renderChildren = () =
     ? { id: `entity-${index}-bar-${key}`, kind: `entity-bar-${key}`, index }
     : { id: `bar-${key}`, field: `bar-${key}` };
   const palette = options.paintChildren?.() ?? '';
+  const paintState = getBarPaintEditorState(context, scope, options.paletteValues, options.paintPresetRegistry);
   const paintEditor = renderPaintEditor({
-    ...getBarPaintEditorState(context, scope, options.paletteValues, options.paintPresetRegistry),
+    ...paintState,
     id: entity ? `entity-${index}-paint-editor` : 'card-paint-editor', root: options.root,
     resetLabel: entity ? 'Reset to Card paint settings' : 'Reset to default paint settings',
     resetDisabled: !hasLocalBarPaintConfiguration(context, scope),
@@ -182,7 +188,7 @@ export function renderBarAppearanceSection(context, scope, renderChildren = () =
   </div></div>` : '';
   if (entity) return `
     <div class="field-row"><div class="toggle">
-      <input id="entity-${index}-bar-inherit" type="checkbox" data-kind="entity-bar-inherit" data-index="${index}"${!hasBarAppearanceOverride(context, scope) ? ' checked' : ''}>
+      <input id="entity-${index}-bar-inherit" type="checkbox" data-kind="entity-bar-inherit" data-index="${index}"${!hasBarAppearanceOverride(context, scope) ? ' checked' : ''}${paintState.malformedLocalPalette ? ' disabled' : ''}>
       <label for="entity-${index}-bar-inherit">Inherit card settings</label>
     </div></div>
     ${direction}${animation}${paintEditor}`;

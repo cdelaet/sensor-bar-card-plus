@@ -113,7 +113,7 @@ export function renderPaintEditor({ id, bindings, paint = bindings.read() ?? {},
         <label for="${controls.preset.id}">Paint preset</label>
         <div class="paint-preset-control">
           <select ${fieldAttributes(controls.preset)} data-paint-preset="true">${options}</select>
-          <button type="button" data-action="reapply-paint-preset"${fields.index !== undefined ? ` data-index="${fields.index}"` : ''}${(canReapplyPreset ?? stateCanReapply(presetReference, presetInherited, overrides)) ? '' : ' hidden'}>Reapply preset</button>
+          <button type="button" data-action="reapply-paint-preset"${fields.index !== undefined ? ` data-index="${fields.index}"` : ''}${canReapplyPreset ? '' : ' hidden'}>Reapply preset</button>
         </div>
       </div>` : ''}
       ${activation ? '' : resetAction}
@@ -137,11 +137,6 @@ export function renderPaintEditor({ id, bindings, paint = bindings.read() ?? {},
       ${activation ? '</div>' : ''}
     </div>
   </details>`;
-}
-
-function stateCanReapply(presetReference, presetInherited, overrides) {
-  return typeof presetReference === 'string' && presetReference.trim() !== '' && !presetInherited
-    && Object.values(overrides).some(Boolean);
 }
 
 export function syncPaintEditor(root, id, state, { numericDrafts, cssColorDrafts, replaced, paletteFields, showPresetSelector = true } = {}) {

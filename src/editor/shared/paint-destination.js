@@ -215,7 +215,7 @@ export function getDestinationEditorState(context, scope, destination = BAR_PAIN
   return { bindings, paint, enabled, destination: destination.id, inherited: !!parent && !configured, resetDisabled: !configured,
     presetReference, presetInherited: scope?.type === 'entity' && ownPreset === undefined,
     presetEntity: scope?.type === 'entity', presetInheritedReference: inheritedPreset,
-    presetOptions, overrides: authored, canReapplyPreset, sources, diagnostics, blockedPalettes,
+    presetOptions, overrides: authored, canReapplyPreset, sources, diagnostics, blockedPalettes, malformedLocalPalette,
     registryStatus: registry?.status ?? 'loading', scale, previewScale: getPaintPreviewScale(paint, scale) };
 }
 
@@ -234,7 +234,10 @@ export function resetDestinationPaint(context, scope, destination = BAR_PAINT) {
 
 export function clearDestinationProperty(context, scope, destination, property) {
   if (!['preset', ...PAINT_PROPERTIES].includes(property)) return false;
-  if (['segments', 'gradient_stops'].includes(property)) context.clearPaintPaletteState?.(scope, destination, property);
+  if (paletteProperties.includes(property)) {
+    if (destination === BAR_PAINT && malformedLegacyPalette(context.read(scope, []), property)) return false;
+    context.clearPaintPaletteState?.(scope, destination, property);
+  }
   if (property === 'preset' && ownsDestinationProperty(context, scope, destination, property)) {
     context.invalidatePresetPaletteDrafts?.(scope, destination);
   }

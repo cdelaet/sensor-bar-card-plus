@@ -69,9 +69,11 @@ Assignment 132 independently accepted the YAML emission simplification at public
 
 The accepted editor companion baseline is **588,223 raw bytes**. The qualification baseline is **3,359 passing unit tests**. Assignment 126 finding N5, direction-policy consolidation, remains deferred to marker/control consolidation. Product decisions 4 (legacy Paint authoring) and 5 (manual bar ordering) remain pending. See the [Assignment 133 implementation plan](private/PLAN-v1.12.md#42t-assignment-133-yaml-emission-simplification-closure-2026-12-10) and [qualification record](private/validation/v1.12/ASSIGNMENT-132-ACCEPTANCE.md).
 
-### Assignments 134 and 136 implementation checkpoints
+### Assignments 134, 136 and 138 implementation checkpoints
 
 The corrected legacy Paint candidate awaits independent acceptance. Runtime normalization supplies alias precedence and effective Paint. The shared editor destination uses the existing validators to check legacy palettes as authored. Malformed palettes get a contextual warning and read-only controls. Reset stays with the destination owner. The existing Card and Feature transactions write canonical properties for explicit edits to valid palettes. Severity units and inferred ends are interpreted before valid rows are captured for editing. Repeated Stack and Component previews and control comparisons use the existing prepared Paint records. See the [Assignment 134 implementation record](private/validation/v1.12/ASSIGNMENT-134.md) and [Assignment 136 correction record](private/validation/v1.12/ASSIGNMENT-136.md).
+
+The Entity Bar inheritance control and transaction consume the local palette lock from the shared Paint destination. The shared property Clear transaction uses the same legacy palette check. See the [Assignment 138 qualification record](private/validation/v1.12/ASSIGNMENT-138.md).
 
 ## Testing infrastructure
 

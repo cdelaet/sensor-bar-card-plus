@@ -140,16 +140,16 @@ describe('shared Paint Editor', () => {
     expect(paint).toEqual({ fill_style: 'solid', color: '#123456', opacity: 65 });
   });
 
-  it('shows Reapply preset only for an explicit named preset with local overrides', () => {
+  it('uses the supplied Reapply preset eligibility when rendering', () => {
     const { bindings } = bindingFor({}, []);
     const visible = renderPaintEditor({ id: 'paint', bindings, presetReference: 'Thermal',
-      overrides: { opacity: true }, fields: { opacity: { id: 'opacity' } } });
-    expect(visible).toMatch(/data-action="reapply-paint-preset"[^>]*>Reapply preset/);
+      canReapplyPreset: true, overrides: { opacity: true } });
+    expect(visible).toMatch(/data-action="reapply-paint-preset">Reapply preset/);
     const noOverrides = renderPaintEditor({ id: 'paint', bindings, presetReference: 'Thermal' });
     expect(noOverrides).toMatch(/data-action="reapply-paint-preset"[^>]* hidden>/);
-    const inherited = renderPaintEditor({ id: 'paint', bindings, presetReference: 'Thermal', presetInherited: true,
+    const locked = renderPaintEditor({ id: 'paint', bindings, presetReference: 'Thermal', canReapplyPreset: false,
       overrides: { opacity: true } });
-    expect(inherited).toMatch(/data-action="reapply-paint-preset"[^>]* hidden>/);
+    expect(locked).toMatch(/data-action="reapply-paint-preset"[^>]* hidden>/);
   });
 
   it('updates Reapply preset visibility after local overrides change', () => {

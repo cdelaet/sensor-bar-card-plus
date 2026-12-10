@@ -1948,7 +1948,7 @@ The listed legacy aliases and compatibility forms remain accepted. Unlisted or a
 
 The Visual Editor reads legacy Paint as authored. A changed Paint control writes the edited property at its canonical destination and removes the aliases for that property. Other Paint properties and destinations retain their authored forms. Opening the editor, refreshing presets, and editing fields outside Paint preserve the legacy forms. Use the property's **Clear** control or the destination's **Reset** control to return to inherited Paint or defaults. Editing a palette to match its inherited colors retains the explicit palette.
 
-The Visual Editor makes malformed legacy palettes read-only. Edit the palette in the YAML editor or use **Reset** in its Paint section to restore inheritance or defaults. Other edits preserve the authored palette and its released runtime behavior.
+The Visual Editor makes malformed legacy palettes read-only. Edit the palette in the YAML editor or use **Reset** in its Paint section to restore inheritance or defaults. Other edits preserve the authored palette and its released runtime behavior. The Entity Bar's **Inherit card settings** control is disabled until you correct or reset a malformed local palette.
 
 | Legacy | Recognized compatibility path | Card Feature |
 |---|---|---|
