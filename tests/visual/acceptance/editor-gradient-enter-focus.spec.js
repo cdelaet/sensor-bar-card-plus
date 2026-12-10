@@ -14,7 +14,7 @@ for (const source of ['src', 'dist']) for (const scope of ['root', 'entity']) {
 
     await expect.poll(() => d.count(page)).toBe(eventsBefore + 1);
     await expectFocusAndViewport(editor, page, control, viewportBefore);
-    const path = scope === 'entity' ? 'entities.0.bar.gradient_stops' : 'bar.gradient_stops';
+    const path = scope === 'entity' ? 'entities.0.bar.paint.gradient_stops' : 'bar.paint.gradient_stops';
     expect(d.read(await d.saved(page), path)).toEqual([
       { pos: 0, color: '#112233' },
       { pos: 60, color: '#445566' },
@@ -38,7 +38,7 @@ for (const source of ['src', 'dist']) for (const scope of ['root', 'entity']) {
     await expect(moved).toHaveValue('90');
     await expect(moved).toBeFocused();
     expect(await page.evaluate(() => ({ windowY: window.scrollY, mountTop: document.querySelector('#mount').scrollTop }))).toEqual(viewportBefore);
-    const path = scope === 'entity' ? 'entities.0.bar.gradient_stops' : 'bar.gradient_stops';
+    const path = scope === 'entity' ? 'entities.0.bar.paint.gradient_stops' : 'bar.paint.gradient_stops';
     expect(d.read(await d.saved(page), path)).toEqual([
       { pos: 80, color: '#445566' },
       { pos: 90, color: '#112233' },

@@ -40,13 +40,13 @@ for(const source of ['src','dist'])for(const width of [360,240])test(`Feature ca
  const color=editor.locator('#segment-color-0-text-fallback');await color.evaluate(el=>window.__capabilityColorNode=el);await color.fill('var(');await expect(color).toBeFocused();
  const count=await page.evaluate(()=>window.__capabilityEvents.length);await editor.evaluate(async el=>{el.setConfig(el._config);el.context={entity_id:'sensor.changed'};el.hass={states:{}};await el.updateComplete;});
  expect(await page.evaluate(()=>window.__capabilityEvents.length)).toBe(count);await expect(color).toHaveValue('var(');await expect(color).toHaveAttribute('aria-invalid','true');expect(await color.evaluate(el=>el===window.__capabilityColorNode)).toBe(true);
- await color.fill('rgba(0, 100, 0, .5)');await expect(color).toBeFocused();expect((await saved(editor)).bar.segments[0].color).toBe('rgba(0, 100, 0, .5)');expect((await saved(editor)).bar.segments.every(row=>!Object.hasOwn(row,'to'))).toBe(true);
- await end(editor,0,'40');expect((await saved(editor)).bar.segments[0].to).toBe(40);await end(editor,0,'');expect(Object.hasOwn((await saved(editor)).bar.segments[0],'to')).toBe(false);
+ await color.fill('rgba(0, 100, 0, .5)');await expect(color).toBeFocused();expect((await saved(editor)).bar.paint.segments[0].color).toBe('rgba(0, 100, 0, .5)');expect((await saved(editor)).bar.paint.segments.every(row=>!Object.hasOwn(row,'to'))).toBe(true);
+ await end(editor,0,'40');expect((await saved(editor)).bar.paint.segments[0].to).toBe(40);await end(editor,0,'');expect(Object.hasOwn((await saved(editor)).bar.paint.segments[0],'to')).toBe(false);
  await editor.locator('#target-value').fill('50%');expect((await saved(editor)).target.at).toBe('50%');
  await editor.locator('#baseline-value').fill('42.5%');expect((await saved(editor)).baseline.at).toEqual({percent:42.5,future:{keep:true}});
  const config=await saved(editor);for(const key of ['peak','floor','markers','formatting','scale','future'])expect(config[key]).toEqual(original[key]);
  expect(config.target).toEqual({...original.target,at:'50%'});expect(config.baseline).toEqual({...original.baseline,at:{percent:42.5,future:{keep:true}}});
- expect(config.bar.gradient_stops).toEqual(original.bar.gradient_stops);expect(config.bar.needle).toEqual(original.bar.needle);expect(config.bar.segments.slice(1)).toEqual(original.bar.segments.slice(1));expect(config.entity).toBeUndefined();
+ expect(config.bar.gradient_stops).toEqual(original.bar.gradient_stops);expect(config.bar.needle).toEqual(original.bar.needle);expect(config.bar.paint.segments.slice(1)).toEqual(original.bar.segments.slice(1));expect(config.entity).toBeUndefined();
  const after=await page.evaluate(()=>window.__capabilityEvents.length);await editor.evaluate(async el=>{el.setConfig(el._config);await el.updateComplete;});expect(await page.evaluate(()=>window.__capabilityEvents.length)).toBe(after);
 });
 for(const source of ['src','dist'])for(const key of ['target','baseline'])test(`Feature ${key} direct Value ${source}: conversion, entity fallback, drafts and foreign replacement`,async({page})=>{
@@ -84,7 +84,7 @@ for(const source of ['src','dist'])test(`Feature CSS colors ${source}: all direc
   await control.fill('orange');await control.press('Tab');await expect(control).toHaveValue('orange');
  }
  const before=await saved(editor);expect(before.markers[0]).toEqual({...await page.evaluate(()=>window.__capabilityOriginal.markers[0]),color:'orange'});
- await editor.locator('#bar-color-text-fallback').fill('var(');await editor.evaluate(async el=>{el.setConfig({...el._config,bar:{...el._config.bar,color:'blue'}});await el.updateComplete;});await expect(editor.locator('#bar-color-text-fallback')).toHaveValue('blue');await expect(editor.locator('#bar-color-text-fallback')).toHaveAttribute('aria-invalid','false');
+ await editor.locator('#bar-color-text-fallback').fill('var(');await editor.evaluate(async el=>{el.setConfig({...el._config,bar:{...el._config.bar,paint:{...el._config.bar.paint,color:'blue'}}});await el.updateComplete;});await expect(editor.locator('#bar-color-text-fallback')).toHaveValue('blue');await expect(editor.locator('#bar-color-text-fallback')).toHaveAttribute('aria-invalid','false');
  await editor.locator('#bar-fill-style').selectOption('gradient');await expect(editor.locator('#gradient-color-0-text-fallback')).toHaveValue(before.bar.gradient_stops[0].color);await expect(editor.locator('#gradient-draft-color-text-fallback')).toHaveValue(/^#/);
  expect((await saved(editor)).bar.gradient_stops).toEqual(before.bar.gradient_stops);
 });
@@ -94,7 +94,9 @@ for(const source of ['src','dist'])test(`Feature automatic Segment draft ${sourc
  const add=editor.locator('#card-paint-editor [data-action="add-segment"]');await expect(add).toBeDisabled();expect(await page.evaluate(()=>window.__capabilityEvents.length)).toBe(0);
  await editor.evaluate(async el=>{el.setConfig(el._config);el.hass={states:{}};await el.updateComplete;});await expect(editor.locator('#segment-draft-color-text-fallback')).toHaveValue('var(');
  await editor.locator('#segment-draft-color-text-fallback').fill('var(--warning-color)');await expect(add).toBeEnabled();await add.click();
- expect((await saved(editor)).bar.segments).toEqual([...original.bar.segments,{from:90,color:'var(--warning-color)'}]);
- await editor.locator('#card-paint-editor [data-action="remove-segment"][data-index="3"]').click();expect(await saved(editor)).toEqual(original);
- await end(editor,0,'70');expect(await saved(editor)).toEqual(original);await expect(editor.locator('#segment-row-hint-0')).toHaveText('Segments overlap.');
+ expect((await saved(editor)).bar.paint.segments).toEqual([...original.bar.segments,{from:90,color:'var(--warning-color)'}]);
+ await editor.locator('#card-paint-editor [data-action="remove-segment"][data-index="3"]').click();
+ const {segments,...bar}=original.bar, canonical={...original,bar:{...bar,paint:{segments}}};
+ expect(await saved(editor)).toEqual(canonical);
+ await end(editor,0,'70');expect(await saved(editor)).toEqual(canonical);await expect(editor.locator('#segment-row-hint-0')).toHaveText('Segments overlap.');
 });

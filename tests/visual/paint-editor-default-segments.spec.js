@@ -71,7 +71,9 @@ for (const source of ['src', 'dist']) {
       await colorInput.press('Tab');
       await expect.poll(() => page.evaluate(() => window.__paletteEvents.length)).toBe(1);
       const edited = await page.evaluate(() => window.__paletteEvents.at(-1));
-      const editedSegments = host === 'Entity' ? edited.entities[0].bar.segments : edited.bar.segments;
+      const editedScope = host === 'Entity' ? edited.entities[0] : edited;
+      expect(editedScope.bar.segments).toBeUndefined();
+      const editedSegments = editedScope.bar.paint.segments;
       expect(editedSegments[0].color).toBe('#123456');
       expect(editedSegments).toHaveLength(3);
     });

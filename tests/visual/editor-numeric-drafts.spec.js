@@ -196,13 +196,13 @@ for (const source of ['src', 'dist']) for (const host of ['feature', 'standalone
     await from.fill(value); await from.press('Tab'); await echoAndRender(editor);
     expect(await saved(editor)).toEqual(before); expect(await page.evaluate(() => window.__numericEvents.length)).toBe(count); await expect(from).toHaveValue(value);
   }
-  await from.fill('-10'); await from.press('Tab'); expect((await saved(editor)).bar.segments[0].from).toBe(-10);
+  await from.fill('-10'); await from.press('Tab'); expect((await saved(editor)).bar.paint.segments[0].from).toBe(-10);
   const to = editor.locator('[data-kind="segment-to"]').last(), beforeEnd = await saved(editor);
   await to.fill(''); expect(await saved(editor)).toEqual(beforeEnd); await to.press('Tab');
-  if (host === 'feature') expect((await saved(editor)).bar.segments[1].to).toBeUndefined();
+  if (host === 'feature') expect((await saved(editor)).bar.paint.segments[1].to).toBeUndefined();
   else expect(await saved(editor)).toEqual(beforeEnd);
   await editor.locator('#bar-fill-style').selectOption('gradient'); await ensureDisclosureOpen(editor.locator('#card-group-gradient-stops'));
   const pos = editor.locator('[data-kind="gradient-pos"]').first(), beforePos = await saved(editor);
   await pos.fill(''); await pos.press('Tab'); await echoAndRender(editor); await expect(pos).toHaveValue(''); expect(await saved(editor)).toEqual(beforePos);
-  await pos.fill('25'); await pos.press('Tab'); expect((await saved(editor)).bar.gradient_stops[0].pos).toBe(25);
+  await pos.fill('25'); await pos.press('Tab'); expect((await saved(editor)).bar.paint.gradient_stops[0].pos).toBe(25);
 });

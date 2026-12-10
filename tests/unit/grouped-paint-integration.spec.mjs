@@ -5,6 +5,7 @@ import { buildBarRenderModel, getColor, getSegmentsForRendering } from '../../sr
 import { renderBar } from '../../src/render/bar-renderer.js';
 import { validateNormalizedConfig } from '../../src/config/validate.js';
 import { loadCardClass } from '../support/load-card-class.cjs';
+import { BAR_PAINT, resolveConfiguredDestination } from '../../src/view-model/paint-destinations.js';
 
 const entity = 'sensor.power';
 const segments = [{ from: 0, to: '40%', color: '#123456' }, { from: '60%', to: 200, color: '#abcdef' }];
@@ -149,6 +150,18 @@ it('does not let legacy default elision make a child override ineffective', asyn
   await edit(s.editor, 'entity-0-bar-color-text-fallback', '#4a9eff');
   await edit(s.editor, 'entity-0-bar-solid-fill', false, 'change');
   expect(normalizeCardConfig(s.config()).entities[0].bar.paint).toMatchObject({ color: '#4a9eff', solid_fill: false });
+});
+
+it('retains the inherited preset fill style when sampling a legacy Entity color', async () => {
+  const config = { bar: { paint: { preset: 'night' } }, entities: [{ entity, color: '#abcdef' }] };
+  const registry = { status: 'ready', presets: { night: { fill_style: 'gradient', gradient_stops } } };
+  const s = await setup('src', 'Card', config);
+  await edit(s.editor, 'entity-0-bar-solid-fill', true, 'change');
+  const emitted = s.events.at(-1);
+  expect(emitted.bar).toEqual(config.bar);
+  expect(emitted.entities[0]).toEqual({ ...config.entities[0], bar: { paint: { solid_fill: true } } });
+  const resolved = resolveConfiguredDestination(emitted.entities[0], emitted, BAR_PAINT, registry);
+  expect(resolved.paint).toMatchObject({ fill_style: 'gradient', color: '#abcdef', solid_fill: true });
 });
 
 it('Card save preserves the legacy coordinate hint and grouped percentage semantics', async () => {

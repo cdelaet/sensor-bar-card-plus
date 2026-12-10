@@ -51,7 +51,7 @@ async function pressWithUpdate(page, editor, add, update) {
   await page.mouse.up();
   await expect.poll(() => d.count(page)).toBe(beforeEvents + 1);
   await expect.poll(async () => {
-    const rows = (await d.saved(page)).bar.segments ?? [];
+    const rows = (await d.saved(page)).bar.paint?.segments ?? [];
     return rows.some(row => row.from === 20 && row.to === 40 && row.color === '#aabbcc');
   }).toBe(true);
   return { initial, during, eventDelta: (await d.count(page)) - beforeEvents };

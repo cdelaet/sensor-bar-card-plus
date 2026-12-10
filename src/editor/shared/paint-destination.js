@@ -79,7 +79,8 @@ export function createDestinationBindings(context, scope, destination = BAR_PAIN
           // A sampling toggle makes the runtime consider the Bar explicitly
           // painted. Retain the Solid style inferred from a local color alone.
           if (local.color && !local.paint && !getPaintExplicitness(parent).paint) {
-            next = setPathValue(next, [...destination.path, 'fill_style'], 'solid');
+            const { presetReference } = resolveConfiguredDestination(target, parent, destination);
+            if (presetReference == null) next = setPathValue(next, [...destination.path, 'fill_style'], 'solid');
           }
         }
         return removePathsFromTarget(next, destination.aliases[property] ?? []);
@@ -118,7 +119,7 @@ function mapSegmentBoundaries(rows, convert) {
 // Keep raw row metadata. Severity's ordered, inferred end and percent units
 // come from the runtime reader before the rows can become a pinned edit base.
 export function readBarPalette(config, property, parent) {
-  const bar = BAR_PAINT.normalize(config);
+  const bar = BAR_PAINT.normalize(config ?? {});
   const source = bar.paint[PAINT_PROPERTY_SOURCES][property];
   if (!source) return undefined;
   const rows = getPathValue(config, source.split('.'));

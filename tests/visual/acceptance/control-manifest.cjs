@@ -65,13 +65,13 @@ for (const marker of ['target', 'peak', 'floor']) {
     ['precision', 'number', '3', 'precision'],
   ]) field(`${marker}-label-${suffix}`, section, type, `${marker}.label.${publicName}`, value, { clear: type === 'text' });
 }
-field('bar-fill-style', 'Bar Appearance', 'select', 'bar.fill_style', ['gradient', 'soft_bands', 'band_gradient', 'solid']);
-field('bar-solid-fill', 'Bar Appearance', 'checkbox', 'bar.solid_fill', null);
+field('bar-fill-style', 'Bar Appearance', 'select', 'bar.paint.fill_style', ['gradient', 'soft_bands', 'band_gradient', 'solid']);
+field('bar-solid-fill', 'Bar Appearance', 'checkbox', 'bar.paint.solid_fill', null);
 field('bar-opacity', 'Bar Appearance', 'number', 'bar.paint.opacity', '37');
 field('bar-paint-preset', 'Bar Appearance', 'select', 'bar.paint.preset', [''], { journey: 'paint-preset' });
 field('bar-direction', 'Bar Appearance', 'select', 'bar.direction', ['normal', 'reverse'], { journey: 'direction' });
 field('bar-animated', 'Bar Appearance', 'checkbox', 'bar.animated', null);
-color('field', 'bar-color', 'Bar Appearance', 'bar.color');
+color('field', 'bar-color', 'Bar Appearance', 'bar.paint.color');
 field('bar-needle-mode', 'Needle', 'checkbox', 'bar.needle.show', null);
 color('field', 'bar-needle-color', 'Needle', 'bar.needle.color');
 field('baseline-show', 'Baseline', 'checkbox', 'baseline.enabled', null);

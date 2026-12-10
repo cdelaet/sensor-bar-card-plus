@@ -219,10 +219,12 @@ for(const host of hosts) {
   await palette.locator(`button.segment-undefined-action[data-action="add-${entity?'entity-':''}segment-from-undefined"]${entity?'[data-index="0"]':''}`).click();
   await expect(from).toHaveValue('50');await expect(to).toHaveValue('60');await expect(color).toHaveValue('#123456');
   await d.commit(page,editor,()=>draft.locator(`button[data-action="add-${entity?'entity-':''}segment"]${entity?'[data-index="0"]':''}`).click());
-  const after=await d.saved(page),updated=entity?after.entities[0].bar.segments:after.bar.segments;
+  const after=await d.saved(page),updated=entity?after.entities[0].bar.paint.segments:after.bar.paint.segments;
+  expect((entity?after.entities[0]:after).bar.segments).toBeUndefined();
   expect(updated).toHaveLength(3);
   expect(updated).toEqual(expect.arrayContaining([{from:0,to:50,color:'red'},{from:50,to:60,color:'#123456'},{from:60,to:100,color:'blue'}]));
-  const stripSegments=value=>{const copy=structuredClone(value);if(entity)delete copy.entities[0].bar.segments;else delete copy.bar.segments;return copy;};
+  const stripSegments=value=>{const copy=structuredClone(value),bar=(entity?copy.entities[0]:copy).bar;
+   delete bar.segments;if(bar.paint){delete bar.paint.segments;if(!Object.keys(bar.paint).length)delete bar.paint;}return copy;};
   expect(stripSegments(after)).toEqual(stripSegments(before));
  });
  test(`${host}: disclosures retain state through echo and normal close/reopen`,async({page})=>{
@@ -309,7 +311,7 @@ for(const host of hosts)for(const scope of host==='standalone'?['root','entity']
  const openPalette=async()=>{if(scope==='entity'){await d.openDisclosure(editor.locator('[data-action="toggle-entity-overrides"][data-index="0"]'));await d.openDisclosure(editor.locator('#entity-0-group-bar'));}await d.openSection(editor,entry);};
  await openPalette();
  const prefix=scope==='entity'?'entity-':'',kind=(name,index=0)=>palette.locator(`[data-kind="${prefix}${family}-${name}"]${scope==='entity'?'[data-index="0"]':''}`).nth(index);
- const configPath=`${scope==='entity'?'entities.0.':''}bar.${family==='segment'?'segments':'gradient_stops'}`;
+ const configPath=`${scope==='entity'?'entities.0.':''}bar.paint.${family==='segment'?'segments':'gradient_stops'}`;
  const field=kind(family==='segment'?'from':'pos');const original=await d.saved(page);
  for(const draft of family==='segment'?['','-','.','-.']:['']){
   const before=await d.saved(page),events=await d.count(page);await field.fill(draft);await field.press('Tab');await d.echo(page,editor);
@@ -410,7 +412,7 @@ for(const source of ['src','dist'])for(const [host,scope] of [['standalone','roo
  const palette=editor.locator(entity?'#entity-0-group-segments':'#card-group-segments').locator('xpath=..');
  const kind=name=>palette.locator(`input[data-kind="${prefix}segment-${name}"]${index}`).first();
  const add=palette.locator(`button[data-action="add-${prefix}segment"]${index}`);
- const path=entity?'entities.0.bar.segments':'bar.segments';
+ const path=entity?'entities.0.bar.paint.segments':'bar.paint.segments';
  const rows=[{from:10,to:15,color:'#112233'},{from:40,to:60,color:'#445566'}];
  const scenarios=[
   {name:'Start',from:'20',to:'40',color:'#aabbcc',last:'from'},
@@ -471,7 +473,7 @@ for(const source of ['src','dist'])test(`Card Segment Add remains stable for tou
   expect(pointerLog).toHaveLength(3);
   expect(await page.evaluate(()=>window.__segmentStableAtUp)).toBe(true);
   await expect.poll(()=>d.count(page)).toBe(events+1);
-  expect(d.read(await d.saved(page),'bar.segments')).toEqual([
+  expect(d.read(await d.saved(page),'bar.paint.segments')).toEqual([
    {from:10,to:15,color:'#112233'},{from:20,to:40,color:'#aabbcc'},{from:40,to:60,color:'#445566'},
   ]);
  }finally{await context.close();}
@@ -491,7 +493,7 @@ for(const source of ['src','dist'])for(const [host,scope] of [['standalone','roo
  const events=await d.count(page);
  await pointerClick(page,add);
  await expect.poll(()=>d.count(page)).toBe(events+1);
- const path=entity?'entities.0.bar.segments':'bar.segments';
+ const path=entity?'entities.0.bar.paint.segments':'bar.paint.segments';
  expect(d.read(await d.saved(page),path)).toEqual(host==='feature' ? [
   {from:10,to:15,color:'#112233'},{from:40,to:60,color:'#445566'},{from:20,to:40,color:'#aabbcc'},
  ] : [
@@ -507,7 +509,7 @@ for(const source of ['src','dist'])for(const [host,scope] of [['standalone','roo
  await d.openSection(editor,{section:'Segments',scope:entity?'entity':'root'});
  const prefix=entity?'entity-':'',index=entity?'[data-index="0"]':'',idPrefix=entity?'entity-0-':'';
  const palette=editor.locator(entity?'#entity-0-group-segments':'#card-group-segments').locator('xpath=..');
- const path=entity?'entities.0.bar.segments':'bar.segments';
+ const path=entity?'entities.0.bar.paint.segments':'bar.paint.segments';
  const rows=()=>palette.locator('.segment-editor-row');
  const edit=palette.locator(`input[data-kind="${prefix}segment-from"]${index}`).first();
  const remove=palette.locator(`button[data-action="remove-${prefix}segment"]${index}`).last();

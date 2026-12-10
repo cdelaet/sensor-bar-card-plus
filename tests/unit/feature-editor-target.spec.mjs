@@ -72,7 +72,7 @@ for (const source of ['src', 'dist']) describe(`Feature Target (${source})`, () 
   });
   it('clears owned label/color fields and aliases without normalizing other defaults', async () => {
     const config = raw(), { editor } = await setup(source, config);
-    await edit(editor, '#target-label-text', ''); await edit(editor, '#target-label-precision', '', 'change'); await edit(editor, '#target-color', '#888888');
+    await edit(editor, '#target-label-text', ''); await edit(editor, '#target-label-precision', '', 'change'); await edit(editor, '#target-color-text-fallback', '');
     const expected = structuredClone(config); delete expected.target.label.text; delete expected.target.label.precision; delete expected.target.label.decimal;
     delete expected.target.color; delete expected.target_color;
     expect(editor._config).toEqual(expected);
