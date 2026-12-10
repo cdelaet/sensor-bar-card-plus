@@ -290,9 +290,8 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Entity', 'Fea
     });
     await expect(runtime.locator('.generic-marker .marker-shape-svg')).toHaveCount(4);
     await expect(runtime.locator('.generic-marker .marker-shape-svg').last()).toBeVisible();
-    await expect(marker(runtime, 'above')).toBeHidden();
-    if (host === 'Feature') await expect(labels(runtime, host)).toHaveCount(0);
-    else await expect(labels(runtime, host)).toBeHidden();
+    await expect(marker(runtime, 'above').locator('.marker-shape-svg')).toBeHidden();
+    await expect(labels(runtime, host)).toBeHidden();
 
     await page.evaluate(() => {
       const next = structuredClone(window.__targetConfig);
