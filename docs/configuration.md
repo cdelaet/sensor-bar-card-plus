@@ -1946,6 +1946,8 @@ Invalid configuration is reported through non-fatal diagnostics where applicable
 
 The listed legacy aliases and compatibility forms remain accepted. Unlisted or accidental parser behavior is not part of the public configuration contract. The converter preserves recognized flat Bar fields in its minimal structured output for compatibility; new Paint authoring uses `bar.paint` with the six Paint properties.
 
+The Visual Editor reads legacy Paint as authored. A changed Paint control writes the edited property at its canonical destination and removes the aliases for that property. Other Paint properties and destinations retain their authored forms. Opening the editor, refreshing presets, and editing fields outside Paint preserve the legacy forms. Use the property's **Clear** control or the destination's **Reset** control to return to inherited Paint or defaults. Editing a palette to match its inherited colors retains the explicit palette.
+
 | Legacy | Recognized compatibility path | Card Feature |
 |---|---|---|
 | `color_mode: single` | `bar.fill_style: solid` | Yes |

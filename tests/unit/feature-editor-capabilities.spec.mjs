@@ -73,11 +73,12 @@ for(const source of ['src','dist']) describe(`Feature capability closure (${sour
   for(let i=0;i<3;i++)expect(section._getSegmentRowValidationMessage(root,i)).toBe('');
   const expected=starts[0]===-100?[[-100,'50%'],['50%',60],[60,null]]:starts[0]==='0%'?[["0%","50%"],["50%","80%"],["80%","100%"]]:[[0,50],[50,80],[80,null]];
   expect(section._getSegmentPreviewRows(root).map(row=>[row.from,row.to])).toEqual(expected);
-  const untouched=editor._config.bar.segments[1];await segment(editor,'color-text-fallback',0,'green');expect(editor._config.bar.segments[1]).toBe(untouched);
-  expect(editor._config.bar.segments.every(row=>!Object.hasOwn(row,'to'))).toBe(true);
-  await segment(editor,'to',0,starts[1]===50?'40':'40%');expect(editor._config.bar.segments[0].to).toBe(starts[1]===50?40:'40%');
-  await segment(editor,'to',0,'');expect(Object.hasOwn(editor._config.bar.segments[0],'to')).toBe(false);expect(editor._config.bar.segments[0].color).toBe('green');
-  expect(editor._config.markers).toEqual(config.markers);expect(Object.hasOwn(editor._config.bar.segments[0].future,'unset')).toBe(true);
+  const untouched=editor._config.bar.segments[1];await segment(editor,'color-text-fallback',0,'green');expect(editor._config.bar.paint.segments[1]).toEqual(untouched);
+  expect(editor._config.bar.segments).toBeUndefined();
+  expect(editor._config.bar.paint.segments.every(row=>!Object.hasOwn(row,'to'))).toBe(true);
+  await segment(editor,'to',0,starts[1]===50?'40':'40%');expect(editor._config.bar.paint.segments[0].to).toBe(starts[1]===50?40:'40%');
+  await segment(editor,'to',0,'');expect(Object.hasOwn(editor._config.bar.paint.segments[0],'to')).toBe(false);expect(editor._config.bar.paint.segments[0].color).toBe('green');
+  expect(editor._config.markers).toEqual(config.markers);expect(Object.hasOwn(editor._config.bar.paint.segments[0].future,'unset')).toBe(true);
  });
  it('auto final end, null ends, add/remove and invalid geometry keep raw order and local drafts',async()=>{
   const config=raw();config.bar.segments=[{from:0,to:null,color:'red',...metadata()},{from:50,to:75,color:'orange',...metadata()}];config.scale={min:0,max:100};
@@ -87,11 +88,13 @@ for(const source of ['src','dist']) describe(`Feature capability closure (${sour
   section._setSegmentDraftField(root,'from','80');section._setSegmentDraftField(root,'to','');section._setSegmentDraftField(root,'color','var(--high)');
   expect(section._getSegmentPreviewRows(root)).toEqual(committedPreview);
   expect(section._getValidSegmentDraft(root)).toEqual({from:80,color:'var(--high)'});section._commitSegmentDraft(root);await editor.updateComplete;
-  expect(editor._config.bar.segments).toEqual([...config.bar.segments,{from:80,color:'var(--high)'}]);
+  expect(editor._config.bar.paint.segments).toEqual([...config.bar.segments,{from:80,color:'var(--high)'}]);
   expect(section._getSegmentPreviewRows(root)).not.toEqual(committedPreview);
-  section.handle({type:'click',target:{dataset:{action:'remove-segment',index:'2',paletteGeneration:String(section._getPaletteSession(root).generation)}}});await editor.updateComplete;expect(editor._config).toEqual(config);
-  const count=events.length;await segment(editor,'to',0,'70');expect(editor._config).toEqual(config);expect(section._getSegmentRowValidationMessage(root,0)).toBe('Segments overlap.');expect(events).toHaveLength(count);
-  await segment(editor,'to',0,'-1');expect(editor._config).toEqual(config);
+  section.handle({type:'click',target:{dataset:{action:'remove-segment',index:'2',paletteGeneration:String(section._getPaletteSession(root).generation)}}});await editor.updateComplete;
+  const {segments,...bar}=config.bar, canonical={...config,bar:{...bar,paint:{segments}}};
+  expect(editor._config).toEqual(canonical);
+  const count=events.length;await segment(editor,'to',0,'70');expect(editor._config).toEqual(canonical);expect(section._getSegmentRowValidationMessage(root,0)).toBe('Segments overlap.');expect(events).toHaveLength(count);
+  await segment(editor,'to',0,'-1');expect(editor._config).toEqual(canonical);
  });
  it('Segment Undefined action seeds the shared composer locally with effective Bar color',async()=>{
   const config={type,bar:{fill_style:'bands',color:'#123456',segments:[{from:0,to:50,color:'red'},{from:60,to:100,color:'blue'}]}};
@@ -115,7 +118,7 @@ for(const source of ['src','dist']) describe(`Feature capability closure (${sour
  for(const [id,path] of colors)it(`${id} accepts direct CSS text verbatim, patches one path and retains invalid drafts`,async()=>{
   const config=expectedAt(raw(),path,'var(--original-color)'),{editor,events,calls}=await setup(source,config);
   for(const color of ['#123456','#abc','red','rgb(1, 2, 3)','var(--warning-color)','  rgba(1, 2, 3, .5)  ']){
-   await edit(editor,`#${id}`,color);const expected=expectedAt(config,path,color);if(id.startsWith('baseline-'))delete expected.baseline[path[1]].color;if(id.startsWith('target-above-paint'))delete expected.target.when_exceeded.fill_color;expect(editor._config).toEqual(expected);
+   await edit(editor,`#${id}`,color);const expected=expectedAt(config,id==='bar-color-text-fallback'?['bar','paint','color']:path,color);if(id==='bar-color-text-fallback')delete expected.bar.color;if(id.startsWith('baseline-'))delete expected.baseline[path[1]].color;if(id.startsWith('target-above-paint'))delete expected.target.when_exceeded.fill_color;expect(editor._config).toEqual(expected);
   }
   const saved=structuredClone(editor._config),count=events.length;await edit(editor,`#${id}`,'var(');editor.context={entity_id:'sensor.changed'};editor.setConfig(editor._config);await editor.updateComplete;
   expect(editor._config).toEqual(saved);expect(events).toHaveLength(count);expect(editor.shadowRoot.querySelector(`#${id}`).value).toBe('var(');expect(calls).toContainEqual(['color','var(']);

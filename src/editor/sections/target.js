@@ -2,7 +2,7 @@ import { readResolvableSourceParts, updateResolvableSourceParts, writeResolvable
 import { getAuthoredSharedTargetSource, normalizeDirectionalTargets, normalizeTargetMarkerShape } from '../../config/normalize.js';
 import { cloneDeep, isObject, getPathValue, setPathValue, deletePathValue, removePathsFromTarget,
   pruneEmptyObjectsInTarget, normalizeDecimalValue, getEffectiveDisplayValue } from '../shared/editor-config.js';
-import { escapeAttribute, normalizeEditorColorValue, normalizeColorComparisonValue, renderColorInput, renderBuiltinMarkerLabelControls, formatScaleValueInput, renderEntityAttributeInput, getEntityAttributeSuggestions, syncColorInput } from '../shared/editor-controls.js';
+import { escapeAttribute, isUnchangedColorControl, normalizeEditorColorValue, normalizeColorComparisonValue, renderColorInput, renderBuiltinMarkerLabelControls, formatScaleValueInput, renderEntityAttributeInput, getEntityAttributeSuggestions, syncColorInput } from '../shared/editor-controls.js';
 import { renderResolvableSourceControls } from '../shared/resolvable-source-controls.js';
 import { renderPaintEditor, syncPaintEditor, describePaint } from '../shared/paint-editor.js';
 import { draftKeyFor } from '../shared/editor-numeric-drafts.js';
@@ -443,11 +443,17 @@ export class TargetSection {
     section.querySelector(`#card-group-${id}-marker-summary`).textContent = marker.enabled === false ? 'Disabled' : `${this._directionalPropertySource(scope, side, 'show')} · ${marker.shape}`;
   }
 
-  handleField({ field, kind, index, value, scope: resolvedScope = null }) {
+  handleField({ target, field, kind, index, value, scope: resolvedScope = null }) {
     const scope = resolvedScope ?? (kind?.startsWith('entity-') ? { type: 'entity', index: Number(index) } : { type: 'card' });
     const control = field ?? kind?.replace(/^entity-/, '');
     const directional = control?.match(/^target-(above|below)-(value|entity-source|attribute|show|shape|direction|color|label-(?:show|text|show-value|show-unit|precision))$/);
-    if (directional) { this._setDirectionalField(scope, directional[1], directional[2], value); return true; }
+    if (directional) {
+      const [, side, property] = directional;
+      if (property !== 'color' || !target || !isUnchangedColorControl(target, value, this._directionalTargets(scope)[side].marker.color, '#888')) {
+        this._setDirectionalField(scope, side, property, value);
+      }
+      return true;
+    }
     if (this._handleValueField(control, value, scope)) return true;
     if (control === 'target-inherit') {
       if (value) this._clearTargetOverride(scope);
@@ -460,7 +466,12 @@ export class TargetSection {
     if (control === 'target-attribute') { this._setTargetResolvablePart(scope, 'attribute', value); return true; }
     if (control === 'target-shape') { this._setTargetShape(scope, value); return true; }
     if (control === 'target-direction') { this._setMarkerDirection(scope, 'target', value); return true; }
-    if (control === 'target-color') { this._setTargetColor(scope, value); return true; }
+    if (control === 'target-color') {
+      if (!target || !isUnchangedColorControl(target, value, this._getEffectiveTargetColorValue(scope), '#888')) {
+        this._setTargetColor(scope, value);
+      }
+      return true;
+    }
     const label = control?.match(/^target-label-(show|text|show-value|show-unit|precision)$/);
     if (label) {
       const option = label[1];

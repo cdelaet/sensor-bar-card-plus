@@ -1,7 +1,7 @@
 import { normalizeMarkerDirection } from '../../config/normalize.js';
 import { placeKeyedRows } from '../shared/keyed-rows.js';
 import { cloneDeep, isObject, setPathValue, deletePathValue, normalizeTextValue } from '../shared/editor-config.js';
-import { escapeAttribute, getEntityAttributeSuggestions, normalizeEditorColorValue, renderColorInput, renderEntityAttributeInput, renderEntitySourceInput, syncColorInput } from '../shared/editor-controls.js';
+import { escapeAttribute, getEntityAttributeSuggestions, isUnchangedColorControl, normalizeEditorColorValue, renderColorInput, renderEntityAttributeInput, renderEntitySourceInput, syncColorInput } from '../shared/editor-controls.js';
 import { renderResolvableSourceControls } from '../shared/resolvable-source-controls.js';
 import { readResolvableSourceParts, updateResolvableSourceParts, writeResolvableSourceParts } from '../shared/resolvable-source.js';
 import { normalizeMarkerLabelField } from '../shared/editor-marker-controls.js';
@@ -433,7 +433,13 @@ export class ReferenceMarkersSection {
       return true;
     }
     if (!kind?.startsWith('generic-marker-')) return false;
-    this._setGenericMarkerField(this._getGenericMarkerScope(target), Number(target.dataset.markerIndex), kind, value);
+    const scope = this._getGenericMarkerScope(target);
+    const index = Number(target.dataset.markerIndex);
+    if (kind === 'generic-marker-color') {
+      const color = this._getGenericMarkers(scope)[index]?.color ?? '#888888';
+      if (isUnchangedColorControl(target, value, color, '#888888')) return true;
+    }
+    this._setGenericMarkerField(scope, index, kind, value);
     return true;
   }
 

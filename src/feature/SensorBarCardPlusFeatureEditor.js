@@ -24,7 +24,7 @@ import { getFeatureScaleSource, patchFeatureScaleSource, getFeatureBaselineSourc
 
 import { createFeaturePaletteArray } from './feature-editor-palettes.js';
 import { BAR_PAINT, BASELINE_PAINTS, TARGET_ABOVE_PAINT, PAINT_DESTINATIONS } from '../view-model/paint-destinations.js';
-import { handlePaintAction, handlePaintPresetControl, handlePaintPropertyControl, paintSourceSignature } from '../editor/shared/paint-destination.js';
+import { handlePaintAction, handlePaintPresetControl, handlePaintPropertyControl, paintSourceSignature, readBarPalette } from '../editor/shared/paint-destination.js';
 import { dynamicScaleStateSignature, syncDynamicPaintSwatches } from '../editor/shared/dynamic-paint-swatch.js';
 import {
   createPaintSectionPair, paintSectionSelector, scopePaintSectionUi, readPaintPalette, readDirectionalPaintPalettes,
@@ -394,7 +394,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
   _mutate(mutation, options = {}) {
     const next = mutation(this._config);
     if (serializeConfig(next) === serializeConfig(this._config)) return false;
-    if (next.bar?.segments?.length !== this._config.bar?.segments?.length || next.segments?.length !== this._config.segments?.length || next.severity?.length !== this._config.severity?.length) {
+    if (this._cssColorDrafts.size && readBarPalette(next, 'segments')?.length !== readBarPalette(this._config, 'segments')?.length) {
       for (const key of this._cssColorDrafts.keys()) if (key.startsWith('segment-')) this._cssColorDrafts.delete(key);
     }
     this._config = next;
@@ -464,7 +464,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     }
     if (handlePaintPresetControl(this._createSectionContext(), target, value, { eventType: event.type })) return;
     if (handlePaintPropertyControl(this._createSectionContext(), target, value)) return;
-    if (this._needleSection.handleField({ field, kind, value }) || this._baselineSection.handleField({ field, kind, value }) || this._targetSection.handleField({ field, kind, value }) || this._extremaSection.handleField({ field, kind, value })) return;
+    if (this._needleSection.handleField({ field, kind, value }) || this._baselineSection.handleField({ field, kind, value }) || this._targetSection.handleField({ target, field, kind, value }) || this._extremaSection.handleField({ field, kind, value })) return;
     const context = this._createSectionContext();
     if (handleScaleField(context, { field, kind, value })) return;
     if (handleFormattingField(context, { field, kind, value })) return;

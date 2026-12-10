@@ -121,7 +121,7 @@ for (const source of ['src', 'dist']) describe(`Bar Appearance characterization 
       editor.setConfig(events.at(-1).detail.config);
       editor._render();
       expect(editor._getFillStyleValue()).toBe(style);
-      expect(editor._draftConfig.bar).toMatchObject({ fill_style: style, color: 'red', solid_fill: true, segments, gradient_stops, future: true });
+      expect(editor._draftConfig.bar).toMatchObject({ paint: { fill_style: style }, color: 'red', solid_fill: true, segments, gradient_stops, future: true });
       expect(editor._draftConfig.extra).toEqual({ keep: true });
       const paint = editor.shadowRoot.querySelector('#card-paint-editor');
       expect(paint.querySelector('div[data-palette-inactive="gradient-stops"]').getAttribute('hidden') !== null).toBe(style === 'gradient');
@@ -171,12 +171,12 @@ for (const source of ['src', 'dist']) describe(`Bar Appearance characterization 
     editor.setConfig(events.at(-1).detail.config);
     expect(editor.shadowRoot.querySelector('[data-field="bar-color-text-fallback"]')).toBe(control);
     expect(editor._draftConfig.color).toBeUndefined();
-    expect(editor._draftConfig.bar.color).toBe(' var(--accent-color) ');
+    expect(editor._draftConfig.bar.paint.color).toBe(' var(--accent-color) ');
     expect(editor._getFillStyleValue()).toBe('solid');
     edit(editor, '[data-kind="entity-bar-color-text-fallback"]', 'blue');
     expect(editor._getEffectiveScopedBarColorValue(row)).toBe('blue');
     edit(editor, 'entity-0-bar-color', '#abcdef');
-    expect(editor._draftConfig.entities[0].bar.color).toBe('#abcdef');
+    expect(editor._draftConfig.entities[0].bar.paint.color).toBe('#abcdef');
   });
 
   it('preserves explicit default color and false-solid-fill overrides', async () => {
@@ -190,11 +190,11 @@ for (const source of ['src', 'dist']) describe(`Bar Appearance characterization 
     expect(editor._getEffectiveScopedBarSolidFillValue(row)).toBe(false);
     editor._setScopedBarColor(row, '#4A9EFF');
     expect(editor._getEffectiveScopedBarColorValue(row)).toBe('#4A9EFF');
-    expect(events.at(-1).detail.config.entities[0]).toEqual({ entity: 'sensor.power', bar: { color: '#4A9EFF', solid_fill: false } });
+    expect(events.at(-1).detail.config.entities[0]).toEqual({ entity: 'sensor.power', bar: { paint: { color: '#4A9EFF' }, solid_fill: false } });
     edit(editor, 'bar-solid-fill', false, 'change');
     expect(editor._getEffectiveScopedBarSolidFillValue(root)).toBe(false);
     edit(editor, 'bar-solid-fill', true, 'change');
-    expect(editor._draftConfig.bar.solid_fill).toBe(true);
+    expect(editor._draftConfig.bar.paint.solid_fill).toBe(true);
   });
 
   it('edits canonical opacity including zero while preserving legacy paint and config echo', async () => {
@@ -409,7 +409,7 @@ describe('Bar Appearance with a root-only host context', () => {
     expect(handleBarAppearanceField(host.context, { field: 'bar-fill-style', value: ' gradient ' })).toBe(true);
     expect(handleBarAppearanceField(host.context, { field: 'bar-color', value: ' var(--accent-color) ' })).toBe(true);
     expect(handleBarAppearanceField(host.context, { field: 'bar-solid-fill', value: true })).toBe(true);
-    expect(host.config()).toEqual({ extra: { keep: true }, bar: { future: true, fill_style: 'gradient', color: ' var(--accent-color) ', solid_fill: true } });
+    expect(host.config()).toEqual({ extra: { keep: true }, bar: { future: true, paint: { fill_style: 'gradient', color: ' var(--accent-color) ', solid_fill: true } } });
     expect(getEffectiveBarSolidFillValue(host.context, root)).toBe(true);
     expect(getBarAppearanceSummary(host.context, root)).toBe('gradient • Custom color');
     expect(hasBarAppearanceOverride(host.context, root)).toBe(true);
@@ -426,21 +426,21 @@ describe('Bar Appearance with a root-only host context', () => {
     });
     handleBarAppearanceField(host.context, { field: 'bar-color', value: '#4A9EFF' });
     expect(host.config().color).toBeUndefined();
-    expect(host.config().bar.color).toBe('#4A9EFF');
+    expect(host.config().bar.paint.color).toBe('#4A9EFF');
     handleBarAppearanceField(host.context, { field: 'bar-solid-fill', value: false });
     expect(getEffectiveBarSolidFillValue(host.context, root)).toBe(false);
     // There is no top-level solid_fill alias in the existing appearance reader.
     expect(host.config().solid_fill).toBe(true);
     handleBarAppearanceField(host.context, { field: 'bar-fill-style', value: '' });
     expect(host.config().color_mode).toBeUndefined();
-    expect(host.config().bar.color_mode).toBe('single');
+    expect(host.config().bar.color_mode).toBeUndefined();
     clearBarAppearanceOverride(host.context, root);
     expect(host.edits.at(-1)).toEqual({ rerender: true });
     expect(host.config()).toEqual({
       solid_fill: true, extra: { keep: true },
-      bar: { color_mode: 'single', needle: { show: true }, segments: [], future: true },
+      bar: { needle: { show: true }, segments: [], future: true },
     });
     expect(hasBarAppearanceOverride(host.context, root)).toBe(true);
-    expect(getEffectiveFillStyleValue(host.context, root)).toBe('solid');
+    expect(getEffectiveFillStyleValue(host.context, root)).toBe('bands');
   });
 });

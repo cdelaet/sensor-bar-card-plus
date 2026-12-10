@@ -1,4 +1,4 @@
-import { normalizeBarConfig } from '../../config/normalize.js';
+import { normalizeBarConfig, PAINT_PROPERTY_SOURCES } from '../../config/normalize.js';
 import {
   isObject, setPathValue, deletePathValue,
   removePathsFromTarget, pruneEmptyObjectsInTarget,
@@ -12,7 +12,8 @@ import { getDestinationEditorState, resetDestinationPaint, selectDestinationPres
 const LEGACY_BAR_PAINT_PATHS = Object.values(BAR_PAINT.aliases).flat().filter(path => path.length === 1);
 
 export function getFillStyleValue(context, scope) {
-  return BAR_PAINT.normalize(context.read(scope, []) ?? {}).paint.fill_style;
+  const { paint } = BAR_PAINT.normalize(context.read(scope, []) ?? {});
+  return paint[PAINT_PROPERTY_SOURCES].fill_style ? paint.fill_style : 'bands';
 }
 
 export function getEffectiveFillStyleValue(context, scope) {
@@ -94,9 +95,10 @@ export function hasBarAppearanceOverride(context, scope) {
 
 export function getBarAppearanceSummary(context, scope) {
   const parts = [];
-  const { fill_style: fillStyle, color } = BAR_PAINT.normalize(context.read(scope, []) ?? {}).paint;
+  const { paint } = BAR_PAINT.normalize(context.read(scope, []) ?? {});
+  const { fill_style: fillStyle, color } = paint;
   const direction = context.read(scope, ['bar', 'direction']);
-  if (fillStyle && fillStyle !== 'bands') parts.push(fillStyle.replace(/_/g, ' '));
+  if (paint[PAINT_PROPERTY_SOURCES].fill_style && fillStyle && fillStyle !== 'bands') parts.push(fillStyle.replace(/_/g, ' '));
   if (color && normalizeColorComparisonValue(color) !== normalizeColorComparisonValue('#4a9eff')) parts.push('Custom color');
   if (direction !== undefined) parts.push(`Direction ${direction === 'reverse' ? 'Reverse' : 'Normal'}`);
   return parts.length ? parts.join(' • ')

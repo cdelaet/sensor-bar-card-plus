@@ -268,7 +268,7 @@ export class SegmentsSection extends PaletteSection {
       if (Number.isFinite(value.percent)) {
         return `${value.percent}%`;
       }
-      const fixed = getFiniteNumber(value.fixed);
+      const fixed = getFiniteNumber(value.fixed ?? value.value);
       if (fixed !== null) {
         return String(fixed);
       }
@@ -557,7 +557,7 @@ export class SegmentsSection extends PaletteSection {
       if (Number.isFinite(value.percent)) {
         return value.percent;
       }
-      const fixedValue = getFiniteNumber(value.fixed);
+      const fixedValue = getFiniteNumber(value.fixed ?? value.value);
       if (fixedValue !== null) {
         return fixedValue;
       }

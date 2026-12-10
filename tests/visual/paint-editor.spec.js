@@ -89,7 +89,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
     await solidFill.uncheck();
 
     const savedConfig = await saved(editor);
-    expect(savedConfig.bar).toEqual({ color: '#7799aa', animated: false });
+    expect(savedConfig.bar).toEqual({ color: '#7799aa', animated: false, paint: { fill_style: 'solid', solid_fill: false } });
     expect(savedConfig.extra).toEqual({ keep: true });
     await editor.evaluate((el, next) => el.setConfig(next), savedConfig);
     await expect(editor.locator('#bar-fill-style')).toHaveValue('solid');
@@ -108,7 +108,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
     await solidFill.check();
     await solidFill.uncheck();
 
-    expect((await saved(editor)).bar).toEqual({ color: '#7799aa', solid_fill: false });
+    expect((await saved(editor)).bar).toEqual({ color: '#7799aa', paint: { solid_fill: false } });
   });
 }
 
@@ -1049,11 +1049,11 @@ for (const source of ['src', 'dist']) for (const palette of ['segments', 'gradie
       await editor.locator('#entity-0-segment-draft-from').fill('60%');
       await editor.locator('#entity-0-segment-draft-to').fill('100%');
       await editor.locator('button[data-action="add-entity-segment"][data-index="0"]').click();
-      expect((await saved(editor)).entities[0].bar.segments.at(-1).color).toBe('#00aa00');
+      expect((await saved(editor)).entities[0].bar.paint.segments.at(-1).color).toBe('#00aa00');
     } else {
       await editor.locator('#entity-0-gradient-draft-pos').fill('50');
       await editor.locator('button[data-action="add-entity-gradient-stop"][data-index="0"]').click();
-      expect((await saved(editor)).entities[0].bar.gradient_stops.find(stop => stop.pos === 50).color).toBe('#00aa00');
+      expect((await saved(editor)).entities[0].bar.paint.gradient_stops.find(stop => stop.pos === 50).color).toBe('#00aa00');
     }
     expect((await saved(editor)).entities[1].bar[palette].every(row => row.color !== '#00aa00')).toBe(true);
     await expect(editor.locator(colorSelector(1))).toHaveValue('#0000dd');
@@ -1088,11 +1088,11 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) fo
       await editor.locator('#segment-draft-from').fill('60%');
       await editor.locator('#segment-draft-to').fill('100%');
       await editor.locator('button[data-action="add-segment"]').click();
-      expect((await saved(editor)).bar.segments.at(-1).color).toBe(afterSyncColor);
+      expect((await saved(editor)).bar.paint.segments.at(-1).color).toBe(afterSyncColor);
     } else {
       await editor.locator('#gradient-draft-pos').fill('50');
       await editor.locator('button[data-action="add-gradient-stop"]').click();
-      expect((await saved(editor)).bar.gradient_stops.find(stop => stop.pos === 50).color).toBe(afterSyncColor);
+      expect((await saved(editor)).bar.paint.gradient_stops.find(stop => stop.pos === 50).color).toBe(afterSyncColor);
     }
   });
 }
@@ -1374,23 +1374,24 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
       await expect(paint).toHaveAttribute('open');
       await expect(paint.locator('.paint-editor-description')).toContainText({ solid: 'Solid', gradient: 'Gradient', bands: 'Bands', soft_bands: 'Soft bands', band_gradient: 'Band gradient' }[style]);
       const config = await saved(editor), original = await page.evaluate(() => window.__paintOriginal);
-      expect(config.bar).toEqual({ ...original.bar, fill_style: style });
+      const { fill_style, ...unchangedBar } = original.bar;
+      expect(config.bar).toEqual({ ...unchangedBar, paint: { fill_style: style } });
       expect(config.extra).toEqual(original.extra);
     }
     await editor.locator('#bar-solid-fill').check();
-    expect((await saved(editor)).bar.solid_fill).toBe(true);
+    expect((await saved(editor)).bar.paint.solid_fill).toBe(true);
     await expect(paint.locator('.paint-editor-description')).toContainText('Sampled color');
     // Structural palette updates preserve the parent disclosure and manual data.
     await ensureDisclosureOpen(editor.locator('#card-group-gradient-stops'));
     await editor.locator('#gradient-draft-pos').fill('50');
     await editor.locator('button[data-action="add-gradient-stop"]').click();
     await expect(paint).toHaveAttribute('open');
-    expect((await saved(editor)).bar.gradient_stops).toHaveLength(3);
+    expect((await saved(editor)).bar.paint.gradient_stops).toHaveLength(3);
     await ensureDisclosureOpen(editor.locator('#card-group-segments'));
     await editor.locator('#segment-draft-from').fill('100%');
     await editor.locator('#segment-draft-to').fill('120%');
     await editor.locator('button[data-action="add-segment"]').click();
-    expect((await saved(editor)).bar.segments).toHaveLength(2);
+    expect((await saved(editor)).bar.paint.segments).toHaveLength(2);
     const roundTrip = await saved(editor);
     await editor.evaluate(el => { el.setConfig(structuredClone(el._draftConfig ?? el._config)); });
     expect(await saved(editor)).toEqual(roundTrip);
@@ -1637,7 +1638,7 @@ for (const source of ['src', 'dist']) for (const width of [240, 360]) {
       node.value = '#abcdef'; node.dispatchEvent(new Event('input', { bubbles: true }));
     });
     await paint.locator('#entity-0-bar-solid-fill').check();
-    expect((await saved(editor)).entities[0]).toEqual({ entity: 'sensor.power', bar: { direction: 'reverse', fill_style: 'gradient', color: '#abcdef', solid_fill: true } });
+    expect((await saved(editor)).entities[0]).toEqual({ entity: 'sensor.power', bar: { direction: 'reverse', paint: { fill_style: 'gradient', color: '#abcdef', solid_fill: true } } });
     expect((await saved(editor)).bar).toEqual(original.bar);
     const edited = await saved(editor);
     await editor.evaluate(el => el.setConfig(structuredClone(el._draftConfig)));

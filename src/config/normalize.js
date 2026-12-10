@@ -632,7 +632,7 @@ function isPaintColor(value) {
   return isSafeCssColorValue(value);
 }
 
-function isValidGroupedPaintProperty(property, value) {
+export function isValidGroupedPaintProperty(property, value) {
   switch (property) {
     case 'color': return isPaintColor(value);
     case 'fill_style': return ['solid', 'gradient', 'bands', 'soft_bands', 'band_gradient'].includes(value);

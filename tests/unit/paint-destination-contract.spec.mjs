@@ -275,7 +275,7 @@ for (const destination of [BAR_PAINT, ...BASELINE_PAINTS, TARGET_ABOVE_PAINT, TA
       expect(f.paint()).toEqual({ preset: null, color: '#abcdef' });
       selectDestinationPreset(f.context, f.scope, destination, 'cool', { confirm: () => true });
       expect(f.paint()).toEqual({ preset: 'cool' });
-      expect(f.mutations.at(-1)).toMatchObject({ preserveRawConfig: true });
+      expect(f.mutations.at(-1)).toMatchObject({ preservePaintViewport: true });
       expect(f.mutations.at(-1)).not.toHaveProperty('rerender');
       expect(f.cleared.at(-1)).toEqual([f.scope, destination]);
     });
@@ -311,7 +311,7 @@ for (const destination of [BAR_PAINT, ...BASELINE_PAINTS, TARGET_ABOVE_PAINT, TA
 
       expect(reapplyDestinationPreset(f.context, f.scope, destination, { confirm: () => true })).toBe(true);
       expect(f.paint()).toEqual({ preset: 'warm' });
-      expect(f.mutations.at(-1)).toMatchObject({ preserveRawConfig: true });
+      expect(f.mutations.at(-1)).toMatchObject({ preservePaintViewport: true });
       expect(f.mutations.at(-1)).not.toHaveProperty('rerender');
       expect(f.config().baseline.at).toBe(50);
       expect(f.config().future).toBe(true);

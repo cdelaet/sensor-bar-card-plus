@@ -2889,6 +2889,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       destinationState: (scope, destination) => destination === STACK_PAINT || destination === COMPONENT_PAINT
         ? editor._getStackPaintEditorState(scope)
         : getDestinationEditorState(context, scope, destination),
+      repeatedPaint: scope => editor._getRepeatedPaintRecord(scope).record?.paint,
       resolveControlScope: (target) => editor._resolveControlScope(target),
       get hass() { return editor._hass; },
       get paintPresetRegistry() { return editor._paintPresetRegistry; },
@@ -5128,7 +5129,7 @@ ${this._renderFormattingSection({ type: 'card' })}
       if (kind?.endsWith('-entity-source')) this._syncEntityAttributeSource(target);
       return;
     }
-    if (this._targetSection.handleField({ field, kind, index: controlIndex, value, scope: barScope })) return;
+    if (this._targetSection.handleField({ target, field, kind, index: controlIndex, value, scope: barScope })) return;
     if (this._extremaSection.handleField({ field, kind, index: controlIndex, value })) return;
     if (kind === 'entity-picker' || kind === 'entity-input') {
       const selectedEntity = this._normalizeTextValue(value);

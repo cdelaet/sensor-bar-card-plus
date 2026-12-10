@@ -71,7 +71,8 @@ test('shared fields preserve raw advanced config, focused nodes and config echoe
   await editor.locator('#bar-solid-fill').check();
   const saved = await configOf(editor);
   expect(saved.scale.min).toEqual({ fixed: 12, entity: 'sensor.new_minimum', extra: true });
-  expect(saved.bar).toEqual({ ...config.bar, fill_style: 'bands', color: 'var(--accent-color)', solid_fill: true });
+  expect(saved.bar).toEqual({ animated: false, extra: true, segments: config.bar.segments,
+    paint: { fill_style: 'bands', color: 'var(--accent-color)', solid_fill: true } });
   expect(saved.formatting).toEqual({ unit: 'kW', decimal: 0 });
   expect(saved.unit).toBeUndefined();
   expect(saved.color_mode).toBeUndefined();
@@ -135,7 +136,7 @@ test('late HA picker loading and CSS-to-hex typing preserve focus', async ({ pag
   await page.evaluate(() => { customElements.define('ha-entity-picker', class extends HTMLElement {}); });
   await expect(editor.locator('ha-entity-picker[data-kind="scale-min-entity-source"]')).toHaveCount(1);
   await expect(editor.locator('#formatting-unit')).toBeFocused();
-  expect((await configOf(editor)).bar.color).toBe('#ff0000');
+  expect((await configOf(editor)).bar.paint.color).toBe('#ff0000');
   const eventCount = await page.evaluate(() => window.__featureEditorEvents.length);
   await editor.evaluate(element => element.setConfig({ ...element._config, formatting: { unit: 'kW' }, future: true }));
   await expect(editor.locator('#formatting-unit')).toHaveValue('kW');

@@ -63,11 +63,13 @@ for (const source of ['src', 'dist']) describe(`shared Feature palettes (${sourc
       await field(editor, `${kind}-${fieldName}`, 0, value);
       const key = kind === 'segment' ? 'segments' : 'gradient_stops';
       const expected = structuredClone(original);
-      expected.bar[key][0][fieldName] = fieldName === 'pos' ? 90 : value;
+      expected.bar.paint = { [key]: expected.bar[key] };
+      delete expected.bar[key];
+      expected.bar.paint[key][0][fieldName] = fieldName === 'pos' ? 90 : value;
       expect(editor._config).toEqual(expected);
-      expect(Object.hasOwn(editor._config.bar[key][0], 'extra')).toBe(true);
-      expect(Object.hasOwn(editor._config.bar[key][0].nested, 'empty')).toBe(true);
-      expect(editor._config.bar[key][0].nested.array[1]).toBeUndefined();
+      expect(Object.hasOwn(editor._config.bar.paint[key][0], 'extra')).toBe(true);
+      expect(Object.hasOwn(editor._config.bar.paint[key][0].nested, 'empty')).toBe(true);
+      expect(editor._config.bar.paint[key][0].nested.array[1]).toBeUndefined();
       expect(events).toHaveLength(1);
       editor.setConfig(events[0]); await editor.updateComplete;
       expect(events).toHaveLength(1);
@@ -80,8 +82,9 @@ for (const source of ['src', 'dist']) describe(`shared Feature palettes (${sourc
     ] } };
     const { editor } = await setup(source, config);
     await field(editor, 'segment-color', 0, '#222222');
-    expect(editor._config).toEqual({ ...config, bar: { ...config.bar, segments: [{ ...config.bar.segments[0], color: '#222222' }, config.bar.segments[1]] } });
-    expect(editor._config.bar.segments[0]).not.toHaveProperty('to');
+    expect(editor._config).toEqual({ ...config, bar: { fill_style: 'bands',
+      paint: { segments: [{ ...config.bar.segments[0], color: '#222222' }, config.bar.segments[1]] } } });
+    expect(editor._config.bar.paint.segments[0]).not.toHaveProperty('to');
   });
   it('preserves inactive palettes and advanced config through fill-style switching', async () => {
     const config = raw('bands'), { editor } = await setup(source, config);
@@ -101,12 +104,12 @@ for (const source of ['src', 'dist']) describe(`shared Feature palettes (${sourc
     else { section._setGradientStopsDraftField(root, 'pos', '50'); section._commitGradientStopDraft(root); }
     await editor.updateComplete;
     const key = kind === 'segment' ? 'segments' : 'gradient_stops';
-    expect(editor._config.bar[key].slice(0, 2)).toEqual(config.bar[key]);
-    expect(editor._config.bar[key]).toHaveLength(3);
+    expect(editor._config.bar.paint[key].slice(0, 2)).toEqual(config.bar[key]);
+    expect(editor._config.bar.paint[key]).toHaveLength(3);
     section.handle({ type: 'click', target: { dataset: { action: kind === 'segment' ? 'remove-segment' : 'remove-gradient-stop', index: '0', paletteGeneration: String(section._getPaletteSession(root).generation) } } });
     await editor.updateComplete;
-    expect(editor._config.bar[key][0]).toEqual(config.bar[key][1]);
-    expect(editor._config.bar[key]).toHaveLength(2);
+    expect(editor._config.bar.paint[key][0]).toEqual(config.bar[key][1]);
+    expect(editor._config.bar.paint[key]).toHaveLength(2);
   });
   it('keeps malformed/overlapping Segment edits local, then commits a valid value', async () => {
     const config = raw('bands'), { editor, events, segment } = await setup(source, config);
@@ -117,7 +120,7 @@ for (const source of ['src', 'dist']) describe(`shared Feature palettes (${sourc
       expect(segment._getSegmentBoundaryText(root, 0, 'from')).toBe(value);
     }
     await field(editor, 'segment-from', 0, '65%');
-    expect(editor._config.bar.segments[0].from).toBe('65%');
+    expect(editor._config.bar.paint.segments[0].from).toBe('65%');
     expect(events).toHaveLength(1);
   });
   it('validates unsorted Gradient positions using raw row indices', async () => {
@@ -126,7 +129,10 @@ for (const source of ['src', 'dist']) describe(`shared Feature palettes (${sourc
     await field(editor, 'gradient-pos', 0, '-1');
     expect(events).toHaveLength(0); expect(editor._config).toEqual(config);
     await field(editor, 'gradient-pos', 0, '80');
-    expect(editor._config.bar.gradient_stops[0].pos).toBe(80);
+    expect(events).toHaveLength(0);
+    expect(editor._config).toEqual(config);
+    await field(editor, 'gradient-pos', 0, '85');
+    expect(editor._config.bar.paint.gradient_stops[0].pos).toBe(85);
     expect(events).toHaveLength(1);
   });
   for (const kind of ['segment', 'gradient']) it(`preserves ${kind} drafts and mounted nodes on ordinary updates/echoes`, async () => {
@@ -141,15 +147,23 @@ for (const source of ['src', 'dist']) describe(`shared Feature palettes (${sourc
     if (kind === 'segment') expect(editor.shadowRoot.querySelector(id)).toBe(node);
     expect(events).toHaveLength(0);
   });
-  it('keeps legacy palette paths/aliases and malformed untouched raw rows', async () => {
+  it('retains a malformed legacy Gradient until removing the rejected row can produce canonical Paint', async () => {
     const config = { type, bar: { fill_style: 'gradient', segments: raw('bands').bar.segments }, gradient_stops: [
       { pos: '80%', color: '#123456', ...metadata() }, null, { pos: 0, color: '#abcdef' },
     ] };
-    const { editor } = await setup(source, config);
+    const { editor, events, gradient } = await setup(source, config);
     await field(editor, 'gradient-color', 0, '#222222');
-    expect(editor._config.gradient_stops.slice(1)).toEqual(config.gradient_stops.slice(1));
-    expect(editor._config.bar).toEqual(config.bar);
-    expect(editor._config.bar).not.toHaveProperty('gradient_stops');
+    expect(editor._config).toEqual(config);
+    expect(events).toHaveLength(0);
+    gradient.handle({ type: 'click', target: { dataset: {
+      action: 'remove-gradient-stop', index: '1', paletteGeneration: String(gradient._getPaletteSession(root).generation),
+    } } });
+    await editor.updateComplete;
+    const validRows = [config.gradient_stops[0], config.gradient_stops[2]];
+    expect(events).toHaveLength(1);
+    expect(events[0]).not.toHaveProperty('gradient_stops');
+    expect(events[0].bar).toEqual({ ...config.bar, paint: { gradient_stops: validRows } });
+    expect(normalizeBarConfig(events[0]).paint.gradient_stops).toEqual(normalizeBarConfig({ gradient_stops: validRows }).paint.gradient_stops);
   });
   it('preserves palette drafts on unchanged external config replacement without emitting', async () => {
     const { editor, events, segment, gradient } = await setup(source, raw('gradient'));
@@ -194,8 +208,8 @@ for (const source of ['src', 'dist']) describe(`shared Feature palettes (${sourc
     const { editor, events } = await setup(source, { type, bar: { fill_style: 'bands', extra: true } });
     expect(editor._config.bar).not.toHaveProperty('segments');
     await field(editor, 'segment-color', 0, '#112233');
-    expect(editor._config.bar.segments).toHaveLength(3);
-    expect(editor._config.bar.segments[0]).toEqual({ from: '0%', to: '33%', color: '#112233' });
+    expect(editor._config.bar.paint.segments).toHaveLength(3);
+    expect(editor._config.bar.paint.segments[0]).toEqual({ from: '0%', to: '33%', color: '#112233' });
     expect(editor._config.bar.extra).toBe(true); expect(events).toHaveLength(1);
   });
   it('uses the same extracted templates and controller methods in both hosts', async () => {

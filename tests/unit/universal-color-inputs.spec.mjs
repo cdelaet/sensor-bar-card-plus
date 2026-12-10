@@ -88,16 +88,16 @@ for (const source of ['src', 'dist']) {
 
       rowText.value = 'rgb(12, 34, 56)';
       dispatchDomEvent(rowText, 'input');
-      expect(editor._draftConfig.entities[0].bar.color).toBe('rgb(12, 34, 56)');
+      expect(editor._draftConfig.entities[0].bar.paint.color).toBe('rgb(12, 34, 56)');
       const saved = structuredClone(editor._draftConfig);
-      expect(emitted.at(-1).entities[0].bar.color).toBe('rgb(12, 34, 56)');
+      expect(emitted.at(-1).entities[0].bar.paint.color).toBe('rgb(12, 34, 56)');
 
       const reopened = await createDomEditorFixture({ source });
       reopened.editor.setConfig(saved);
       expect(reopened.editor.shadowRoot.querySelector('#entity-0-bar-color-text-fallback').value).toBe('rgb(12, 34, 56)');
       changeColorPicker(reopened.editor.shadowRoot.querySelector('#entity-0-bar-color'), '#445566');
       await reopened.editor.updateComplete;
-      expect(reopened.editor._draftConfig.entities[0].bar.color).toBe('#445566');
+      expect(reopened.editor._draftConfig.entities[0].bar.paint.color).toBe('#445566');
       expect(reopened.editor.shadowRoot.querySelector('#entity-0-bar-color-text-fallback').value).toBe('#445566');
       reopened.dispose();
     });

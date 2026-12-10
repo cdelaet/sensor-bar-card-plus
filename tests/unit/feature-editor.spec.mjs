@@ -198,20 +198,22 @@ for (const source of ['src', 'dist']) describe(`Feature editor foundation (${sou
     const config = raw();
     const { editor } = await setup(source, config);
     await edit(editor, '#bar-color', '#abcdef');
-    expect(editor._config.bar).toEqual({ ...config.bar, color: '#abcdef' });
+    const { color, fill_style, solid_fill, ...otherBarFields } = config.bar;
+    expect(editor._config.bar).toEqual({ ...otherBarFields, ...(fill_style !== undefined ? { fill_style } : {}),
+      ...(solid_fill !== undefined ? { solid_fill } : {}), paint: { color: '#abcdef' } });
     expect(editor._config.color).toBeUndefined();
     expect(editor._config.color_mode).toBe('gradient');
     await edit(editor, '#bar-fill-style', 'solid', 'change');
     expect(editor._config.color_mode).toBeUndefined();
     await edit(editor, '#bar-solid-fill', true, 'change');
-    expect(editor._config.bar).toEqual({ ...config.bar, color: '#abcdef', fill_style: 'solid', solid_fill: true });
+    expect(editor._config.bar).toEqual({ ...otherBarFields, paint: { color: '#abcdef', fill_style: 'solid', solid_fill: true } });
     expect(editor._config.scale).toEqual(config.scale);
     expect(editor._config.formatting).toEqual(config.formatting);
     expect(editor._config.markers).toEqual(config.markers);
     await edit(editor, '#bar-color', '#4a9eff');
-    expect(editor._config.bar.color).toBe('#4a9eff');
+    expect(editor._config.bar.paint.color).toBe('#4a9eff');
     await edit(editor, '#bar-solid-fill', false, 'change');
-    expect(editor._config.bar.solid_fill).toBe(false);
+    expect(editor._config.bar.paint.solid_fill).toBe(false);
   });
 
   it('patches Scale parts without dropping bound metadata, other parts or inactive aliases', async () => {

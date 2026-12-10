@@ -1,5 +1,5 @@
 import { PAINT_PROPERTIES } from '../../config/paint-defaults.js';
-import { getFiniteNumber, getPaintExplicitness, normalizeScaleConfig, normalizeSeverityToSegments, INVALID_PAINT_OPACITY, PAINT_PROPERTY_SOURCES } from '../../config/normalize.js';
+import { getFiniteNumber, getPaintExplicitness, normalizeScaleConfig, INVALID_PAINT_OPACITY, PAINT_PROPERTY_SOURCES } from '../../config/normalize.js';
 import { getResolvedScale } from '../../config/resolve.js';
 import { BAR_PAINT, BASELINE_PAINTS, TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT, STACK_PAINT, COMPONENT_PAINT, resolveConfiguredDestination } from '../../view-model/paint-destinations.js';
 import { createPaintBindings } from './paint-bindings.js';
@@ -45,8 +45,9 @@ export function ownsDestinationProperty(context, scope, destination, property) {
 }
 
 export function hasDestinationConfiguration(context, scope, destination) {
-  return context.read(scope, destination.path) !== undefined
-    || ['preset', ...PAINT_PROPERTIES].some(property => ownsDestinationProperty(context, scope, destination, property));
+  const config = context.read(scope, []);
+  return getPathValue(config, destination.path) !== undefined
+    || PAINT_PROPERTIES.some(property => ownsProperty(config, destination, property));
 }
 
 export function clearDestinationConfiguration(target, destination) {
@@ -127,7 +128,7 @@ export function readBarPalette(config, property, parent) {
   }
   if (source !== 'severity') return cloneDeep(rows);
   const ordered = rows.filter(row => Number.isFinite(row?.from) && row.color).sort((a, b) => a.from - b.from);
-  return normalizeSeverityToSegments(rows).map(({ from, to }, index) => {
+  return bar.paint.segments.map(({ from, to }, index) => {
     const row = { ...ordered[index], from: `${from}%` };
     if (Number.isFinite(ordered[index].to) || index === ordered.length - 1) row.to = `${to}%`;
     else delete row.to;
@@ -309,14 +310,18 @@ export function handlePaintPropertyControl(context, target, value) {
   if (!property && !activation) return false;
   const destination = controlDestination(target);
   const scope = controlScope(context, target);
-  const { paint, enabled } = context.destinationState?.(scope, destination) ?? getDestinationEditorState(context, scope, destination);
+  const local = context.read(scope, []) ?? {};
+  const parent = scope.type === 'entity' ? context.read({ type: 'card' }, []) : null;
+  const paint = destination.repeated ? context.repeatedPaint?.(scope)
+    : resolveConfiguredDestination(local, parent, destination, context.paintPresetRegistry).paint;
   if (activation) {
-    if (!!value !== enabled) setDestinationEnabled(context, scope, destination, !!value);
-  } else {
-    const unchanged = property === 'color' ? isUnchangedColorControl(target, value, paint.color, '#4a9eff')
-      : property === 'opacity' ? value !== '' && normalizeNumberValue(value) === (paint.opacity ?? 100)
-        : property === 'solid_fill' ? !!value === !!paint.solid_fill
-          : value === (paint.fill_style ?? 'bands');
+    if (!!value !== (paint != null)) setDestinationEnabled(context, scope, destination, !!value);
+  } else if (paint || !destination.repeated) {
+    const displayed = paint ?? getDestinationEditorState(context, scope, destination).paint;
+    const unchanged = property === 'color' ? isUnchangedColorControl(target, value, displayed.color, '#4a9eff')
+      : property === 'opacity' ? value !== '' && normalizeNumberValue(value) === (displayed.opacity ?? 100)
+        : property === 'solid_fill' ? !!value === !!displayed.solid_fill
+          : value === (displayed.fill_style ?? 'bands');
     if (!unchanged) setDestinationProperty(context, scope, destination, property, value);
   }
   return true;

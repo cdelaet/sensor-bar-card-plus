@@ -27,7 +27,7 @@ for (const source of ['src', 'dist']) describe(`standalone palette characterizat
     expect(editor._gradientStopsSection._getGradientStopsDraftState(root).pos).toBe('90');
     expect(editor._segmentsSection._getSegmentDraftState(row).from).toBe('20%');
     editor._gradientStopsSection._commitGradientStopPosEdit(root, 0, '10%');
-    expect(editor._draftConfig.bar.gradient_stops).toEqual([
+    expect(editor._draftConfig.bar.paint.gradient_stops).toEqual([
       { pos: 10, color: '#abcdef' }, { pos: 80, color: ' red ', extra: { keep: true } },
     ]);
   });
