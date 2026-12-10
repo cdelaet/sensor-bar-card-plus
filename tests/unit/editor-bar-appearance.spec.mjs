@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createEditor } from '../support/load-card-class.cjs';
 import { getPathValue } from '../../src/editor/shared/editor-config.js';
+import { normalizeCardConfig } from '../../src/config/normalize.js';
 import {
   getFillStyleValue, getEffectiveFillStyleValue, getBarColorValue,
   getEffectiveBarSolidFillValue, getBarAppearanceSummary, hasBarAppearanceOverride,
@@ -55,6 +56,40 @@ for (const source of ['src', 'dist']) describe(`Bar Appearance characterization 
     expect(getBarPaintEditorState(invalid._createSectionContext(), root).diagnostics).toContainEqual({
       code: 'paint_opacity_invalid', severity: 'warning', path: 'paint.opacity', reference: null, fallback: 'default_opacity',
     });
+  });
+
+  it('only emits the edited legacy Paint property, including after an echo and reopen', async () => {
+    const config = {
+      entities: [{ entity: 'sensor.power', color_mode: 'single', color: '#334455' }],
+      color_mode: 'severity_gradient', color: '#123456',
+      severity: [{ from: 20, color: '#22aa66', future: true }, { from: 55, color: '#ffaa55' }],
+      bar: { animated: true, future: true },
+      target: 60, target_entity: 'sensor.target', target_color: '#abcdef',
+      above_target_color: '#bb6600', baseline: { at: 30, above: '#998877' },
+      markers: [{ at: 50, color: '#998811', future: true }],
+    };
+    const { editor, events } = await setup(source, config);
+    edit(editor, 'bar-fill-style', 'band_gradient', 'change');
+    expect.soft(events).toHaveLength(0);
+    edit(editor, 'bar-animated', false, 'change');
+    const unrelated = { ...config, bar: { ...config.bar, animated: false } };
+    expect.soft(events.at(-1)?.detail.config).toEqual(unrelated);
+    expect(normalizeCardConfig(events.at(-1).detail.config).bar.paint).toEqual(normalizeCardConfig(config).bar.paint);
+    editor.setConfig(events.at(-1).detail.config);
+    edit(editor, 'bar-fill-style', 'gradient', 'change');
+    const expected = { ...unrelated, bar: { ...unrelated.bar, paint: { fill_style: 'gradient' } } };
+    delete expected.color_mode;
+    expect.soft(events.at(-1).detail.config).toEqual(expected);
+    const before = normalizeCardConfig(config);
+    const after = normalizeCardConfig(events.at(-1).detail.config);
+    expect(after.bar.paint).toEqual({ ...before.bar.paint, fill_style: 'gradient' });
+    expect(after.entities[0].bar.paint).toEqual(before.entities[0].bar.paint);
+    expect(after.entities[0].target_directions).toEqual(before.entities[0].target_directions);
+    expect(after.entities[0].baseline).toEqual(before.entities[0].baseline);
+    expect(after.entities[0].generic_markers).toEqual(before.entities[0].generic_markers);
+    const reopened = await setup(source, events.at(-1).detail.config);
+    edit(reopened.editor, 'entity-0-bar-fill-style', 'solid', 'change');
+    expect(reopened.events).toHaveLength(0);
   });
 
   it('retains all legacy color modes, including nested read-only override behavior', async () => {

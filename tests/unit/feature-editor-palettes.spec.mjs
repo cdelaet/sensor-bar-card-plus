@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { loadCardClass } from '../support/load-card-class.cjs';
+import { normalizeBarConfig } from '../../src/config/normalize.js';
 const root = { type: 'card' };
 const type = 'custom:sensor-bar-card-plus-feature';
 const metadata = () => ({ flag: true, nested: { array: [1, undefined, { deep: true }], empty: undefined }, extra: undefined });
@@ -24,6 +25,31 @@ async function field(editor, kind, index, value, type = 'change') {
   editor._handleField({ type, target: control }); await editor.updateComplete;
 }
 for (const source of ['src', 'dist']) describe(`shared Feature palettes (${source})`, () => {
+  it('writes severity edits as canonical percentages and preserves the released inferred end', async () => {
+    const config = { type, color_mode: 'severity_gradient', scale: { min: 20, max: 200 },
+      bar: { gradient_stops: [{ pos: '0%', color: '#333333' }], future: true },
+      severity: [{ from: 25, to: 55, color: '#123456', future: true }, { from: 55, color: '#abcdef' }],
+    };
+    const { editor, events } = await setup(source, config);
+    await field(editor, 'segment-color', 0, '#123456');
+    expect.soft(events).toHaveLength(0);
+    await field(editor, 'segment-color', 0, '#223344');
+    const emitted = events.at(-1);
+    const expected = { ...config, bar: { ...config.bar, paint: { segments: [
+      { from: '25%', to: '55%', color: '#223344', future: true }, { from: '55%', to: '100%', color: '#abcdef' },
+    ] } } };
+    delete expected.severity;
+    expect.soft(emitted).toEqual(expected);
+    const before = normalizeBarConfig(config).paint;
+    const after = normalizeBarConfig(emitted).paint;
+    expect(after).toMatchObject({ fill_style: before.fill_style, gradient_stops: before.gradient_stops,
+      segments: [
+        { from: { percent: 25 }, to: { percent: 55 }, color: '#223344' },
+        { from: { percent: 55 }, to: { percent: 100 }, color: '#abcdef' },
+      ] });
+    editor.setConfig(emitted); await editor.updateComplete;
+    expect(events).toHaveLength(1);
+  });
   for (const style of ['bands', 'soft_bands', 'band_gradient', 'gradient', 'solid']) it(`keeps both canonical palette disclosures for ${style}`, async () => {
     const { editor, events } = await setup(source, raw(style));
     expect(editor.shadowRoot.innerHTML).toContain('id="segment-draft-from"');

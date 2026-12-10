@@ -608,6 +608,17 @@ for (const source of ['src', 'dist']) for (const host of hosts) test(`${host} le
 
   await expect(preset).toHaveValue(host === 'Entity' ? '__paint_preset_inherited__' : '');
   expect(await page.evaluate(() => structuredClone(window.__paintConfig))).toEqual(before);
+
+  const fillStyle = section.locator('[data-paint-property="fill_style"]');
+  await expect(fillStyle).toHaveValue('solid');
+  await fillStyle.dispatchEvent('change');
+  expect.soft(await page.evaluate(() => window.__paintEvents)).toEqual([]);
+  await fillStyle.selectOption('gradient');
+  const expected = structuredClone(before);
+  const editedScope = host === 'Entity' ? expected.entities[0] : expected;
+  editedScope.bar.paint = { fill_style: 'gradient' };
+  expect(await page.evaluate(() => window.__paintEvents.at(-1))).toEqual(expected);
+  await expect(fillStyle).toHaveValue('gradient');
 });
 
 for (const source of ['src', 'dist']) test(`Card bar canceled replacement preserves an existing preset reference (${source})`, async ({ page }) => {
