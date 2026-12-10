@@ -1,4 +1,4 @@
-import { getNormalizedResolvableNumericValue, getResolvedScale, resolveEntitySource, resolveEntityState } from '../config/resolve.js';
+import { getNormalizedResolvableNumericValue, getResolvedScale, resolveEntityState } from '../config/resolve.js';
 import { getFiniteNumber } from '../config/normalize.js';
 import { projectScalePercent } from './scale-projection.js';
 import { historyDiagnostics, historyReason } from '../history/history-status.js';
@@ -8,9 +8,9 @@ import {
   createTextPresentation,
 } from '../utils/format.js';
 import {
+  buildGenericMarkerModels,
   buildMarkerModels,
-  createMarkerModel,
-  hasMarkerLabelContent,
+  buildTargetMarkerModels,
   getMarkerLabelLaneOccupancy,
   getMarkerLaneOccupancy,
 } from './marker-view-model.js';
@@ -140,22 +140,10 @@ export function buildRowViewModel(options) {
     : createNumericPresentation(numericValue, targetUnit, decimal, numberLocale);
 
   const targets = resolveDirectionalTargets(entityConfig, hass, safeMin, safeMax);
-  const targetMarkers = targets.markerSides.map(side => {
-    const { marker, value } = targets[side];
-    const enabled = marker?.enabled !== false;
-    const label = Number.isFinite(value) ? createMarkerLabelPresentation(value, targetUnit,
-      marker?.label_precision ?? marker?.label_decimal ?? decimal, {
-        text: marker?.label_text, showValue: marker?.label_show_value, showUnit: marker?.label_show_unit,
-      }, numberLocale) : null;
-    return createMarkerModel({ id: side === 'above' ? 'target' : 'target-below', type: 'target',
-      value, position: Number.isFinite(value) ? projectScalePercent(toScalePct(value, safeMin, safeMax), scaleDirection) : null,
-      lane: 'below', visible: enabled && Number.isFinite(value), color: marker?.color,
-      shape: marker?.shape ?? 'diamond', direction: marker?.direction,
-      label, labelVisible: enabled && marker?.show_label === true && hasMarkerLabelContent({
-        text: marker.label_text, showValue: marker.label_show_value, showUnit: marker.label_show_unit,
-      }),
-    });
-  });
+  const markerPresentation = {
+    min: safeMin, max: safeMax, direction: scaleDirection, unit: targetUnit, decimal, locale: numberLocale,
+  };
+  const targetMarkers = buildTargetMarkerModels(targets, markerPresentation);
   const firstTarget = targetMarkers[0];
   const targetValue = firstTarget?.visible ? firstTarget.value : null;
   const targetPercent = targetValue !== null ? toScalePct(targetValue, safeMin, safeMax) : null;
@@ -205,55 +193,8 @@ export function buildRowViewModel(options) {
       showUnit: entityConfig?.floor_marker?.label_show_unit,
     }, numberLocale)
     : null;
-  const genericMarkers = (entityConfig?.generic_markers ?? [])
-    .filter((marker) => marker.accepted)
-    .map((marker) => {
-      const value = getNormalizedResolvableNumericValue(hass, marker.source, safeMin, safeMax);
-      const visible = Number.isFinite(value);
-      const markerPrecision = marker.label.precision ?? decimal;
-      const labelSource = marker.label.entity
-        ? resolveEntitySource(hass, marker.label.entity, marker.label.attribute)
-        : null;
-      const rawLabelValue = labelSource?.value;
-      const cleanLabelValue = typeof rawLabelValue === 'string' ? rawLabelValue.trim() : rawLabelValue;
-      const usableLabelValue = labelSource?.found && labelSource.available && labelSource.attributeFound
-        && cleanLabelValue !== null && cleanLabelValue !== undefined && cleanLabelValue !== ''
-        && !(['unknown', 'unavailable'].includes(String(cleanLabelValue).trim().toLowerCase()));
-      const labelValue = marker.label.entity
-        ? usableLabelValue ? getFiniteNumber(cleanLabelValue) ?? String(cleanLabelValue) : null
-        : value;
-      const labelUnit = marker.label.entity
-        ? (usableLabelValue ? labelSource.stateObj?.attributes?.unit_of_measurement ?? '' : '')
-        : targetUnit;
-      const label = marker.label.show
-        ? createMarkerLabelPresentation(labelValue, labelUnit, markerPrecision, {
-          text: marker.label.text,
-          showValue: marker.label.showValue,
-          showUnit: marker.label.showUnit,
-        }, numberLocale)
-        : null;
-      return {
-        id: marker.id,
-        value,
-        scalePercent: visible ? toScalePct(value, safeMin, safeMax) : null,
-        position: visible ? projectScalePercent(toScalePct(value, safeMin, safeMax), scaleDirection) : null,
-        lane: marker.lane,
-        visible,
-        color: marker.color,
-        shape: marker.shape,
-        direction: marker.direction,
-        showMarker: marker.showMarker,
-        label,
-        labelVisible: marker.label.show,
-      };
-    });
-  const markers = [...targetMarkers, ...buildMarkerModels({
+  const extremaMarkers = buildMarkerModels({
     entityConfig,
-    targetValue,
-    targetPosition: targetPositionPercent,
-    targetPresentation,
-    targetLabelPresentation,
-    targetVisible,
     peakValue: peakState.value,
     peakPosition: projectScalePercent(peakState.percent, scaleDirection),
     peakPresentation,
@@ -268,8 +209,12 @@ export function buildRowViewModel(options) {
     floorVisible: floorState.visible,
     floorStatus: floorState.status,
     floorReason: floorState.reason,
-    genericMarkers,
-  }).filter(marker => marker.type !== 'target')];
+  }).filter(marker => marker.type !== 'target');
+  const markers = [
+    ...targetMarkers,
+    ...extremaMarkers,
+    ...buildGenericMarkerModels(entityConfig?.generic_markers, hass, markerPresentation),
+  ];
 
   return {
     entityId,

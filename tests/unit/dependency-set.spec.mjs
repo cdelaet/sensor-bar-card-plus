@@ -60,8 +60,16 @@ describe('compiled dependency set (M3)', () => {
 
   it('captures stack component, capacity, generic marker and unit metadata sources', () => {
     const { compiled } = compile({
+      markers: [{ at: 10 }, { at: 20 }, {
+        at: { entity: { id: 'sensor.marker', attribute: 'limit' } },
+        label: { show: true, entity: { id: 'sensor.marker_label', attribute: 'label' } },
+      }, {
+        at: { entity: 'sensor.rejected_marker' },
+        label: { show: true, entity: 'sensor.rejected_label' },
+      }],
       stacks: [{
         mode: 'actual',
+        target: { at: 50 },
         min_entity: 'sensor.stack_min',
         max: 100,
         components: [
@@ -72,7 +80,6 @@ describe('compiled dependency set (M3)', () => {
           positive: { entity: 'sensor.budget' },
           negative: { fixed: 0 },
         },
-        markers: [{ at: { entity: 'sensor.marker' } }],
       }],
     });
     expect(compiled.stateIds.has('sensor.stack_min')).toBe(true);
@@ -82,37 +89,37 @@ describe('compiled dependency set (M3)', () => {
     expect(compiled.unitIds.has('sensor.app')).toBe(true);
     expect(compiled.unitIds.has('sensor.wired')).toBe(true);
     expect(compiled.unitIds.has('sensor.budget')).toBe(true);
+    expect([...compiled.attributeIds.get('sensor.marker').keys()]).toEqual(['limit', 'unit_of_measurement']);
+    expect([...compiled.attributeIds.get('sensor.marker_label').keys()]).toEqual(['label']);
+    expect(compiled.stateIds.has('sensor.rejected_marker')).toBe(false);
+    expect(compiled.stateIds.has('sensor.rejected_label')).toBe(false);
     expect([...compiled.attributeIds.get('sensor.app').keys()].sort())
       .toEqual(['power', 'unit_of_measurement']);
     expect(compiled.usesDynamicScale).toBe(true);
   });
 
-  it('watches stack Target entity sources, including directional and inherited forms', () => {
+  it('watches effective stack Target sources, including directional attributes and inheritance', () => {
     const raw = {
       stacks: [{
         mode: 'actual',
         target: {
           at: { entity: 'sensor.shared' },
-          when_above: { at: { entity: 'sensor.above' } },
+          when_above: { at: { entity: { id: 'sensor.above', attribute: 'limit' } } },
           when_below: { at: { entity: 'sensor.below' } },
         },
         components: [{ name: 'App', value: { fixed: 10 } }],
       }],
     };
-    const config = normalizeCardConfig(raw);
-    const compiled = compileBarDependencies(buildBarDescriptors(config, raw), config);
-    expect(compiled.stateIds.has('sensor.shared')).toBe(true);
+    const { compiled } = compile(raw);
+    expect(compiled.stateIds.has('sensor.shared')).toBe(false);
     expect(compiled.stateIds.has('sensor.above')).toBe(true);
     expect(compiled.stateIds.has('sensor.below')).toBe(true);
+    expect([...compiled.attributeIds.get('sensor.above').keys()]).toEqual(['limit']);
 
-    const inherited = normalizeCardConfig({
+    const { compiled: inheritedCompiled } = compile({
       target: { at: { entity: 'sensor.card_target' } },
       stacks: [{ mode: 'actual', components: [{ name: 'App', value: { fixed: 10 } }] }],
     });
-    const inheritedCompiled = compileBarDependencies(
-      buildBarDescriptors(inherited, {}),
-      inherited,
-    );
     expect(inheritedCompiled.stateIds.has('sensor.card_target')).toBe(true);
   });
 

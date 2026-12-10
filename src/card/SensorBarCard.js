@@ -3546,7 +3546,7 @@ ${barMarkerStyles}
     // delivered by the quantity and geometry stages.
     this._renderBars = this._bars.filter((bar) => bar.renderable !== false);
     this._barsByKey = new Map(this._bars.map((bar) => [bar.key, bar]));
-    this._dependencySet = compileBarDependencies(this._bars, this._config);
+    this._dependencySet = compileBarDependencies(this._bars);
     this._stackViewCache = new WeakMap();
     // Configuration-derived host demands. Compiled once per generation so the
     // public `hass` setter never re-walks configuration.

@@ -562,20 +562,22 @@ describe('S3 actual stack render model', () => {
     expect(target.label.unit).toBe('GB');
     expect(generic).toMatchObject({ visible: true, position: 25, lane: 'below' });
     expect(generic.label.text).toContain('Low');
-    expect(view.markerLaneOccupancy.below).toBe(true);
   });
 
   it('uses a generic marker label entity value through ordinary-bar label resolution', () => {
     const view = build({
       mode: 'actual',
       capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
-      markers: [{ at: 25, label: { show: true, entity: 'sensor.label' } }],
+      markers: [{ at: 25, show_marker: false, label: { show: true, entity: 'sensor.label' } }],
       components: [{ name: 'App', value: { fixed: 30 } }],
     }, { states: { 'sensor.label': state(80, { unit_of_measurement: 'x' }) } });
     const generic = view.markers.find((marker) => marker.type === 'generic');
     expect(generic.label.text).toContain('80');
     expect(generic.label.text).not.toContain('25');
     expect(generic.label.unit).toBe('x');
+    expect(generic).toMatchObject({ visible: true, showMarker: false, labelVisible: true });
+    expect(view.markerLaneOccupancy).toEqual({ above: false, below: true });
+    expect(view.markerLabelLaneOccupancy).toEqual({ above: false, below: true });
   });
 
   it('presents selected quantities and unavailable/overflow states', () => {

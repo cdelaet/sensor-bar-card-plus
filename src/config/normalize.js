@@ -1427,18 +1427,20 @@ export function normalizeStackConfig(stackConfig, cardConfig, index) {
   normalized.decimal = normalized.formatting.decimal;
   normalized.unit = normalized.formatting.unit;
 
-  // Generic markers follow the existing whole-list replacement rule: an own
-  // list replaces the inherited card list, including an explicit empty list.
-  // Target/Peak/Floor marker config is owned by their later stages.
-  const normalizedMarkers = stackConfig.markers === undefined
+  normalized.target_directions = normalizeDirectionalTargets(normalized, cardConfig);
+  // Only an actual Stack participates in marker lanes, with Target as its
+  // sole built-in. Keep proportional marker inputs for diagnostics.
+  const actual = normalized.mode === 'actual';
+  normalized.markers_inherited = stackConfig.markers === undefined;
+  const inheritedMarkers = cardConfig?.generic_markers ?? [];
+  const normalizedMarkers = normalized.markers_inherited
     ? {
-      markers: (cardConfig?.generic_markers ?? []).map((marker) => ({ ...marker })),
+      markers: actual ? applyGenericMarkerCapacity(inheritedMarkers, normalized) : inheritedMarkers,
       invalidList: cardConfig?.generic_markers_invalid === true,
     }
-    : normalizeGenericMarkerList(stackConfig.markers, normalized);
+    : normalizeGenericMarkerList(stackConfig.markers, actual ? normalized : null);
   normalized.generic_markers = normalizedMarkers.markers;
   normalized.generic_markers_invalid = normalizedMarkers.invalidList;
-  normalized.markers_inherited = stackConfig.markers === undefined;
 
   // Ranges are retained for the ranges branch, which owns the endpoint model.
   // A bar list replaces the card list; `null` means "inherit".

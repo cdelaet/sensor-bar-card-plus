@@ -213,6 +213,8 @@ Markers can occupy the `above` or `below` lane. Their shapes are Circle, Diamond
 
 Each lane holds up to four markers. Peak uses an above slot; Floor and Target use below slots, and distinct enabled Above/Below Targets can reserve two below slots. A marker label can display a different entity with `label.entity`, and `show_marker: false` makes it a label-only information anchor that still uses a slot. In the standalone card, nearby labels can overlap; hovering a marker on pointer-based devices brings its label to the front. Card Feature labels adapt to available width without hover promotion. For units, unavailable states, inheritance, clamping, and full syntax, see [Generic Reference Markers](docs/configuration.md#generic-reference-markers).
 
+Actual Stacks share those four slots per lane between their Target and Reference Markers. Peak and Floor apply to Entity bars. Proportional Stacks suppress markers.
+
 ## Practical examples
 
 The [recipe catalogue](examples/recipes/README.md) contains copyable dashboard patterns with descriptions of when they fit. A few starting points:

@@ -6,11 +6,7 @@
 // primary presentation. It never resolves quantities,
 // re-applies percentages or recomputes completeness/overflow.
 
-import { normalizeDirectionalTargets } from '../config/normalize.js';
-import { getNormalizedResolvableNumericValue, resolveEntitySource } from '../config/resolve.js';
-import { getFiniteNumber } from '../config/values.js';
 import {
-  createMarkerLabelPresentation,
   createNumericPresentation,
   createTextPresentation,
 } from '../utils/format.js';
@@ -23,11 +19,10 @@ import {
 import { compilePaintLayer, paintOpacityFraction, sampleCompiledPaint } from './paint-compiler.js';
 import { concreteColorToRgba, resolveConcreteColor } from '../utils/css-values.js';
 import {
-  buildMarkerModels,
-  createMarkerModel,
+  buildGenericMarkerModels,
+  buildTargetMarkerModels,
   getMarkerLabelLaneOccupancy,
   getMarkerLaneOccupancy,
-  hasMarkerLabelContent,
 } from './marker-view-model.js';
 import { resolveDirectionalTargets } from './directional-targets.js';
 import { projectScalePercent, toScalePct } from './scale-projection.js';
@@ -83,106 +78,22 @@ function colorDistance(first, second) {
   return Math.hypot(first.r - second.r, first.g - second.g, first.b - second.b);
 }
 
-function buildStackMarkers({ stackConfig, cardConfig, hass, model }) {
-  const markerConfig = {
-    target_directions: normalizeDirectionalTargets(stackConfig, cardConfig),
+function buildStackMarkers({ stackConfig, hass, model }) {
+  const { min, max, direction } = model.scale;
+  const targets = resolveDirectionalTargets(stackConfig, hass, min, max);
+  const presentation = {
+    min, max, direction,
+    unit: model.effectiveUnit ?? '',
+    decimal: stackConfig.formatting?.decimal ?? null,
+    locale: hass?.locale ?? null,
   };
-  const targetUnit = model.effectiveUnit ?? '';
-  const decimal = stackConfig.formatting?.decimal ?? cardConfig?.formatting?.decimal ?? null;
-  const locale = hass?.locale ?? null;
-  const min = model.scale.min;
-  const max = model.scale.max;
-  const direction = model.scale.direction;
-  const targets = resolveDirectionalTargets(markerConfig, hass, min, max);
-  const targetMarkers = targets.markerSides.map((side) => {
-    const { marker, value } = targets[side];
-    const enabled = marker?.enabled !== false;
-    const label = Number.isFinite(value) ? createMarkerLabelPresentation(value, targetUnit,
-      marker?.label_precision ?? marker?.label_decimal ?? decimal, {
-        text: marker?.label_text,
-        showValue: marker?.label_show_value,
-        showUnit: marker?.label_show_unit,
-      }, locale) : null;
-    return createMarkerModel({
-      id: side === 'above' ? 'target' : 'target-below',
-      type: 'target',
-      value,
-      position: Number.isFinite(value)
-        ? projectScalePercent(((value - min) / (max - min)) * 100, direction) : null,
-      lane: 'below',
-      visible: enabled && Number.isFinite(value),
-      color: marker?.color,
-      shape: marker?.shape ?? 'diamond',
-      direction: marker?.direction,
-      label,
-      labelVisible: enabled && marker?.show_label === true && hasMarkerLabelContent({
-        text: marker.label_text,
-        showValue: marker.label_show_value,
-        showUnit: marker.label_show_unit,
-      }),
-    });
-  });
-  const firstTarget = targetMarkers[0];
-  const targetValue = firstTarget?.visible ? firstTarget.value : null;
-  const targetPosition = firstTarget?.position ?? null;
-  const targetPresentation = targetValue !== null
-    ? createNumericPresentation(targetValue, targetUnit,
-      targets[targets.markerSides[0]].marker?.label_decimal ?? decimal, locale) : null;
-
-  const genericMarkers = (stackConfig.generic_markers ?? [])
-    .filter((marker) => marker.accepted)
-    .map((marker) => {
-      const value = getNormalizedResolvableNumericValue(hass, marker.source, min, max);
-      const visible = Number.isFinite(value);
-      const markerPrecision = marker.label.precision ?? decimal;
-      const labelSource = marker.label.entity
-        ? resolveEntitySource(hass, marker.label.entity, marker.label.attribute)
-        : null;
-      const rawLabelValue = labelSource?.value;
-      const cleanLabelValue = typeof rawLabelValue === 'string' ? rawLabelValue.trim() : rawLabelValue;
-      const usableLabelValue = labelSource?.found && labelSource.available && labelSource.attributeFound
-        && cleanLabelValue !== null && cleanLabelValue !== undefined && cleanLabelValue !== ''
-        && !['unknown', 'unavailable'].includes(String(cleanLabelValue).trim().toLowerCase());
-      const labelValue = marker.label.entity
-        ? usableLabelValue ? getFiniteNumber(cleanLabelValue) ?? String(cleanLabelValue) : null
-        : value;
-      const labelUnit = marker.label.entity
-        ? (usableLabelValue ? labelSource.stateObj?.attributes?.unit_of_measurement ?? '' : '')
-        : targetUnit;
-      const label = marker.label.show
-        ? createMarkerLabelPresentation(labelValue, labelUnit, markerPrecision, {
-          text: marker.label.text,
-          showValue: marker.label.showValue,
-          showUnit: marker.label.showUnit,
-        }, locale)
-        : null;
-      return {
-        id: marker.id,
-        value,
-        position: visible ? projectScalePercent(((value - min) / (max - min)) * 100, direction) : null,
-        lane: marker.lane,
-        visible,
-        color: marker.color,
-        shape: marker.shape,
-        direction: marker.direction,
-        showMarker: marker.showMarker,
-        label,
-        labelVisible: marker.label.show,
-      };
-    });
-
   return {
-    markers: [...targetMarkers, ...buildMarkerModels({
-      entityConfig: markerConfig,
-      targetValue,
-      targetPosition,
-      targetPresentation,
-      targetLabelPresentation: firstTarget?.label,
-      targetVisible: firstTarget?.visible ?? false,
-      genericMarkers,
-    }).filter((marker) => marker.type !== 'target')],
-    markerLaneOccupancy: getMarkerLaneOccupancy(markerConfig),
-    markerLabelLaneOccupancy: getMarkerLabelLaneOccupancy(markerConfig),
+    markers: [
+      ...buildTargetMarkerModels(targets, presentation),
+      ...buildGenericMarkerModels(stackConfig.generic_markers, hass, presentation),
+    ],
+    markerLaneOccupancy: getMarkerLaneOccupancy(stackConfig),
+    markerLabelLaneOccupancy: getMarkerLabelLaneOccupancy(stackConfig),
     diagnostics: targets.diagnostics.map((diagnostic) => ({
       ...diagnostic, path: `stacks[${stackConfig.stack_index ?? 0}].target`,
     })),
@@ -381,7 +292,7 @@ export function buildStackRenderModel({
   const primary = primaryPresentation(model, stackConfig.formatting?.decimal, hass?.locale ?? null);
   const markerView = proportional
     ? { markers: [], markerLaneOccupancy: {}, markerLabelLaneOccupancy: {}, diagnostics: [] }
-    : buildStackMarkers({ stackConfig, cardConfig, hass, model });
+    : buildStackMarkers({ stackConfig, hass, model });
   const state = proportional ? resolveCompositionState(model, geometry) : null;
   const animated = cardConfig?.bar?.animated !== false;
   const layout = stackConfig.layout ?? cardConfig?.layout ?? {};

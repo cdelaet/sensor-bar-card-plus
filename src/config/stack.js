@@ -404,7 +404,7 @@ export function normalizeStackShape(rawStack) {
     display: { quantity: display.quantity, quantity_invalid: !display.valid },
     bar: isRecord(rawStack.bar) ? { ...rawStack.bar } : (rawStack.bar ?? null),
     sort: isRecord(rawStack.sort) ? { ...rawStack.sort } : (rawStack.sort ?? null),
-    // Retain source forms for the marker adapters and later extrema work.
+    // Retain authored marker settings for normalization and applicability diagnostics.
     target: isRecord(rawStack.target) ? { ...rawStack.target } : (rawStack.target ?? null),
     peak: isRecord(rawStack.peak) ? { ...rawStack.peak } : (rawStack.peak ?? null),
     floor: isRecord(rawStack.floor) ? { ...rawStack.floor } : (rawStack.floor ?? null),

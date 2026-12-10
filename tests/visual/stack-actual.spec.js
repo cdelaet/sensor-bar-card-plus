@@ -999,42 +999,66 @@ scenario('stack Target and generic label entity changes patch immediately', asyn
   await mountCard(page, source, {
     stacks: [{
       name: 'Markers', mode: 'actual',
+      scale: { direction: 'reverse' },
       capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
-      target: { when_above: { at: { entity: 'sensor.target' } } },
-      markers: [{ at: 25, label: { show: true, text: 'Low', entity: 'sensor.label' } }],
+      target: { when_above: { at: { entity: { id: 'sensor.target', attribute: 'limit' } } } },
+      markers: [{
+        at: { entity: { id: 'sensor.marker', attribute: 'limit' } },
+        lane: 'above', show_marker: false,
+        label: { show: true, text: 'Low', entity: 'sensor.label' },
+      }],
       components: [{ name: 'A', value: { fixed: 20 } }],
     }],
   }, {
-    'sensor.target': state(60),
+    'sensor.target': state('ready', { limit: 60 }),
+    'sensor.marker': state('ready', { limit: 25 }),
     'sensor.label': state(10),
   });
   const result = await page.evaluate(async () => {
     const card = window.__card;
-    const target = () => card.shadowRoot.querySelector('[data-bar-key="stack:0"] .target-marker')?.getAttribute('style');
-    const label = () => card.shadowRoot.querySelector('[data-bar-key="stack:0"] .generic-value-label')?.textContent.trim();
-    const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    const targetState = card._hass.states['sensor.target'];
-    const labelState = card._hass.states['sensor.label'];
-    const first = { target: target(), label: label() };
-    card.hass = { states: {
-      'sensor.target': { state: '80', attributes: {} },
-      'sensor.label': labelState,
-    } };
-    await frame();
-    const afterTarget = { target: target(), label: label() };
-    card.hass = { states: {
-      'sensor.target': { state: '80', attributes: {} },
-      'sensor.label': { state: '30', attributes: { unit_of_measurement: 'u' } },
-    } };
-    await frame();
-    void targetState;
-    return { first, afterTarget, afterLabel: { target: target(), label: label() } };
+    const stack = () => card.shadowRoot.querySelector('[data-bar-key="stack:0"]');
+    const row = stack();
+    const read = () => {
+      const current = stack();
+      const line = current.querySelector('.main-line');
+      const glyph = current.querySelector('.generic-marker .marker-shape-svg');
+      const label = current.querySelector('.generic-value-label');
+      const labelRect = label.getBoundingClientRect();
+      const trackRect = current.querySelector('.bar-track').getBoundingClientRect();
+      return {
+        sameRow: row === current,
+        target: current.querySelector('.target-marker').style.left,
+        label: label.textContent.trim(),
+        labelPercent: Math.round(100 * (labelRect.left + labelRect.width / 2 - trackRect.left) / trackRect.width),
+        labelVisibility: getComputedStyle(label).visibility,
+        glyphDisplay: getComputedStyle(glyph).display,
+        above: line.dataset.markerLaneAbove,
+        below: line.dataset.markerLaneBelow,
+        labelAbove: current.dataset.markerLabelLaneAbove,
+        topMargin: getComputedStyle(line).marginTop,
+      };
+    };
+    const update = async changes => {
+      card.hass = { states: { ...card._hass.states, ...changes } };
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return read();
+    };
+    const first = read();
+    const afterTarget = await update({ 'sensor.target': { state: 'ready', attributes: { limit: 80 } } });
+    const missing = await update({ 'sensor.marker': { state: 'ready', attributes: {} } });
+    const recovered = await update({ 'sensor.marker': { state: 'ready', attributes: { limit: 35 } } });
+    const afterLabel = await update({ 'sensor.label': { state: '30', attributes: { unit_of_measurement: 'u' } } });
+    return { first, afterTarget, missing, recovered, afterLabel };
   });
-  expect(result.first.target).toMatch(/left:\s*60%/);
-  expect(result.first.label).toContain('10');
-  expect(result.afterTarget.target).toMatch(/left:\s*80%/);
-  expect(result.afterTarget.label).toContain('10');
-  expect(result.afterLabel.label).toContain('30');
+  expect(result.first).toMatchObject({ target: '40%', label: 'Low 10', labelPercent: 75, labelVisibility: 'visible' });
+  expect(result.afterTarget).toEqual({ ...result.first, target: '20%' });
+  expect(result.missing.labelVisibility).toBe('hidden');
+  expect(result.recovered).toMatchObject({ label: 'Low 10', labelPercent: 65, labelVisibility: 'visible' });
+  expect(result.afterLabel).toEqual({ ...result.recovered, label: 'Low 30 u' });
+  for (const step of Object.values(result)) {
+    expect(step).toMatchObject({ sameRow: true, above: 'true', below: 'true', labelAbove: 'true',
+      glyphDisplay: 'none', topMargin: '12px' });
+  }
 });
 
 scenario('a one-source change patches only the affected bars', async ({ page, source }) => {

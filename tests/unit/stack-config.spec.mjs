@@ -224,16 +224,27 @@ describe('stack components, Available and display', () => {
   });
 
   it('replaces the inherited marker list wholly', () => {
-    const inherited = normalizeCardConfig({
-      markers: [{ at: 25, label: { show: true, text: 'Low' } }],
-      stacks: [{ mode: 'actual' }],
-    });
-    expect(inherited.stacks[0].generic_markers).toHaveLength(1);
-    const cleared = normalizeCardConfig({
-      markers: [{ at: 25 }],
-      stacks: [{ mode: 'actual', markers: [] }],
-    });
-    expect(cleared.stacks[0].generic_markers).toHaveLength(0);
+    const markers = [10, 20, 30, 40].flatMap(at => [{ at, lane: 'above' }, { at }]);
+    const raw = {
+      peak: { enabled: true }, floor: { enabled: true }, markers,
+      stacks: [
+        { mode: 'actual' },
+        { mode: 'actual', target: { when_above: { at: 80 }, when_below: { at: 5 } } },
+        { mode: 'actual', markers: [{ at: 25 }] },
+        { mode: 'actual', markers: [] },
+      ],
+    };
+    const rawBefore = structuredClone(raw);
+    const config = normalizeCardConfig(raw);
+    const accepted = list => list.filter(marker => marker.accepted).map(marker => marker.index);
+    expect(accepted(config.generic_markers)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(accepted(config.stacks[0].generic_markers)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(accepted(config.stacks[1].generic_markers)).toEqual([0, 1, 2, 3, 4, 6]);
+    expect(config.stacks[2].generic_markers).toMatchObject([{ source: { fixed: 25 }, accepted: true }]);
+    expect(config.stacks[3].generic_markers).toHaveLength(0);
+    expect(raw).toEqual(rawBefore);
+    expect(validateNormalizedConfig(config).warnings.filter(warning => warning.code === 'markers.excess_capacity')
+      .map(warning => warning.path)).toEqual(['markers[6]', 'markers[7]', 'stacks[1].markers[5]']);
   });
 });
 

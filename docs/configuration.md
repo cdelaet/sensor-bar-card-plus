@@ -1648,6 +1648,8 @@ Generic markers are considered in list order. A full lane skips excess markers w
 
 At card scope, the list is inherited by each row. `entities[].markers` replaces that list rather than merging; `markers: []` clears it for that row.
 
+Actual Stacks also inherit the Card list. `stacks[].markers` replaces it, and an empty list clears it. Each actual Stack applies the four-marker limit to its own lanes. Its configured and enabled directional Targets can reserve below slots. Card Peak and Floor do not reserve slots on an actual Stack. A configured label on an admitted marker reserves space even when its glyph is hidden or its anchor is temporarily unavailable. Proportional Stacks suppress Target and generic markers.
+
 ### Example
 
 This combines built-in and generic references in both lanes:

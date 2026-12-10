@@ -1,8 +1,8 @@
-import { getTargetDirections, hasTargetSource } from './directional-targets.js';
+import { getConfiguredTargetMarkers, getTargetDirections } from './directional-targets.js';
 import { BAR_PAINT, TARGET_BELOW_PAINT, createPaintInventory } from '../view-model/paint-destinations.js';
 import {
   getFiniteNumber, looksLikeEntityId, UNSUPPORTED_EXTREMA_ALIASES, BAR_PAINT_DIAGNOSTICS,
-  PAINT_PROPERTY_SOURCES, normalizeDirectionalTargets,
+  PAINT_PROPERTY_SOURCES,
 } from './normalize.js';
 
 function createDiagnostic(code, message, path, entity = null) {
@@ -420,12 +420,7 @@ function hasConfiguredExtremum(value) {
 function validateProportionalApplicability(diagnostics, stack, path, config) {
   if (stack.mode !== 'proportional') return;
 
-  const targets = normalizeDirectionalTargets(stack, config);
-  const targetConfigured = ['above', 'below'].some((side) => {
-    const target = targets?.[side];
-    return target?.marker?.enabled !== false && hasTargetSource(target?.source);
-  });
-  if (targetConfigured) {
+  if (getConfiguredTargetMarkers(stack).length) {
     addWarning(diagnostics, 'stacks.proportional.target_not_applicable',
       'Target markers are not applicable to a proportional Stack and were ignored.', `${path}.target`);
   }

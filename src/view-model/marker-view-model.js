@@ -1,4 +1,8 @@
 import { getConfiguredTargetMarkers } from '../config/directional-targets.js';
+import { getNormalizedResolvableNumericValue, resolveEntitySource } from '../config/resolve.js';
+import { getFiniteNumber } from '../config/values.js';
+import { createMarkerLabelPresentation } from '../utils/format.js';
+import { projectScalePercent, toScalePct } from './scale-projection.js';
 
 const MARKER_SHAPES = new Set(['circle', 'diamond', 'triangle', 'chevron', 'arrow', 'pin']);
 
@@ -40,6 +44,60 @@ export function hasMarkerLabelContent(label) {
   return !!(typeof label?.text === 'string' && label.text.trim())
     || label?.showValue !== false
     || label?.showUnit !== false;
+}
+
+export function buildTargetMarkerModels(targets, { min, max, direction, unit, decimal, locale }) {
+  return targets.markerSides.map(side => {
+    const { marker, value } = targets[side];
+    const enabled = marker?.enabled !== false;
+    const visible = Number.isFinite(value);
+    const options = { text: marker?.label_text, showValue: marker?.label_show_value, showUnit: marker?.label_show_unit };
+    return createMarkerModel({
+      id: side === 'above' ? 'target' : 'target-below',
+      type: 'target',
+      value,
+      position: projectScalePercent(toScalePct(value, min, max), direction),
+      lane: 'below',
+      visible: enabled && visible,
+      color: marker?.color,
+      shape: marker?.shape ?? 'diamond',
+      direction: marker?.direction,
+      label: visible ? createMarkerLabelPresentation(value, unit,
+        marker?.label_precision ?? marker?.label_decimal ?? decimal, options, locale) : null,
+      labelVisible: enabled && marker?.show_label === true && hasMarkerLabelContent(options),
+    });
+  });
+}
+
+export function buildGenericMarkerModels(markers, hass, { min, max, direction, unit, decimal, locale }) {
+  return (markers ?? []).filter(marker => marker.accepted).map(marker => {
+    const value = getNormalizedResolvableNumericValue(hass, marker.source, min, max);
+    const options = marker.label;
+    const labelSource = options.entity ? resolveEntitySource(hass, options.entity, options.attribute) : null;
+    const rawLabelValue = labelSource?.value;
+    const cleanLabelValue = typeof rawLabelValue === 'string' ? rawLabelValue.trim() : rawLabelValue;
+    const usableLabelValue = labelSource?.found && labelSource.available && labelSource.attributeFound
+      && cleanLabelValue !== null && cleanLabelValue !== undefined && cleanLabelValue !== ''
+      && !['unknown', 'unavailable'].includes(String(cleanLabelValue).trim().toLowerCase());
+    const labelValue = options.entity
+      ? usableLabelValue ? getFiniteNumber(cleanLabelValue) ?? String(cleanLabelValue) : null
+      : value;
+    const labelUnit = options.entity
+      ? (usableLabelValue ? labelSource.stateObj?.attributes?.unit_of_measurement ?? '' : '')
+      : unit;
+    const label = options.show
+      ? createMarkerLabelPresentation(labelValue, labelUnit, options.precision ?? decimal, options, locale)
+      : null;
+    return createMarkerModel({
+      ...marker,
+      type: 'generic',
+      value,
+      position: projectScalePercent(toScalePct(value, min, max), direction),
+      visible: Number.isFinite(value),
+      label,
+      labelVisible: options.show && hasMarkerLabelContent(label),
+    });
+  });
 }
 
 export function getMarkerLaneOccupancy(entityConfig) {
@@ -93,7 +151,6 @@ export function buildMarkerModels({
   floorVisible = Number.isFinite(floorPosition),
   floorStatus = null,
   floorReason = null,
-  genericMarkers = [],
 }) {
   const targetConfig = entityConfig?.target_marker;
   const peakConfig = entityConfig?.peak_marker;
@@ -143,19 +200,5 @@ export function buildMarkerModels({
       shape: 'triangle',
       direction: peakConfig?.direction ?? 'inward',
     }), historyStatus: peakStatus, historyReason: peakReason },
-    ...genericMarkers.map((marker) => createMarkerModel({
-      id: marker.id,
-      type: 'generic',
-      value: marker.value,
-      position: marker.position,
-      lane: marker.lane,
-      visible: marker.visible,
-      color: marker.color,
-      label: marker.label,
-      labelVisible: marker.labelVisible && hasMarkerLabelContent(marker.label),
-      shape: marker.shape,
-      direction: marker.direction,
-      showMarker: marker.showMarker,
-    })),
   ];
 }

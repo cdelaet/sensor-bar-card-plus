@@ -12,7 +12,6 @@
 // (D26, Q27).
 
 import { getTargetSourceEntities } from '../config/directional-targets.js';
-import { normalizeDirectionalTargets, normalizeTargetMarkerConfig } from '../config/normalize.js';
 import { looksLikeEntityId } from '../config/values.js';
 const UNIT_METADATA_ATTRIBUTE = 'unit_of_measurement';
 
@@ -79,37 +78,11 @@ function compileEntityBar(compiled, bar) {
   for (const marker of config.generic_markers ?? []) {
     if (!marker.accepted) continue;
     addEntitySource(compiled, marker.source, bar.key);
-    addEntitySource(compiled, {
-      kind: marker.label?.entity ? 'entity' : null,
-      entity: marker.label?.entity,
-      attribute: marker.label?.attribute,
-    }, bar.key);
+    addEntitySource(compiled, marker.label, bar.key);
   }
 }
 
-function addResolvableSource(compiled, source, barKey) {
-  if (!source) return;
-  const entity = source.entity;
-  if (typeof entity === 'string') {
-    addKeyed(compiled.stateIds, entity, barKey);
-  } else if (entity && typeof entity === 'object' && !Array.isArray(entity)) {
-    addKeyed(compiled.stateIds, entity.id, barKey);
-    addAttribute(compiled.attributeIds, entity.id, entity.attribute, barKey);
-  }
-}
-
-function addStackTargetSources(compiled, config, cardConfig, barKey) {
-  // Use the same normalized sources the renderer consumes: shared and
-  // directional Target sources, including Card inheritance.
-  const marker = normalizeTargetMarkerConfig(config, cardConfig);
-  addResolvableSource(compiled, marker.source, barKey);
-  const directions = normalizeDirectionalTargets(config, cardConfig);
-  for (const side of ['above', 'below']) {
-    addResolvableSource(compiled, directions?.[side]?.source, barKey);
-  }
-}
-
-function compileStackBar(compiled, bar, cardConfig) {
+function compileStackBar(compiled, bar) {
   const config = bar.config ?? {};
   addKeyed(compiled.stateIds, config.scale?.min?.entity, bar.key);
   addKeyed(compiled.stateIds, config.scale?.max?.entity, bar.key);
@@ -124,18 +97,15 @@ function compileStackBar(compiled, bar, cardConfig) {
   // proportional stack resolves and renders no marker source, so it also
   // compiles no marker dependency.
   if (config.mode === 'actual') {
-    addStackTargetSources(compiled, config, cardConfig, bar.key);
+    // Both effective thresholds can affect ordering diagnostics even if a
+    // directional glyph is disabled.
+    for (const target of Object.values(config.target_directions ?? {})) {
+      addEntitySource(compiled, target.source, bar.key);
+    }
     for (const marker of config.generic_markers ?? []) {
-      // Watch every valid stack marker: inherited marker `accepted` flags are
-      // computed for the card scope, and stack marker slots are resolved with
-      // the stack renderer. An extra watched source is harmless.
-      if (!marker.valid) continue;
+      if (!marker.accepted) continue;
       addEntitySource(compiled, marker.source, bar.key, { unitMetadata: true });
-      addEntitySource(compiled, {
-        kind: marker.label?.entity ? 'entity' : null,
-        entity: marker.label?.entity,
-        attribute: marker.label?.attribute,
-      }, bar.key);
+      addEntitySource(compiled, marker.label, bar.key);
     }
   }
 }
@@ -145,7 +115,7 @@ function compileStackBar(compiled, bar, cardConfig) {
  * `stateIds` and `attributeIds` are the comparison tables; `unitIds` records
  * the sources whose unit metadata the stack stage will compare (D26).
  */
-export function compileBarDependencies(bars = [], cardConfig = null) {
+export function compileBarDependencies(bars = []) {
   const compiled = {
     stateIds: new Map(),
     attributeIds: new Map(),
@@ -154,7 +124,7 @@ export function compileBarDependencies(bars = [], cardConfig = null) {
   };
   for (const bar of bars) {
     if (bar?.kind === 'entity') compileEntityBar(compiled, bar);
-    else if (bar?.kind === 'stack') compileStackBar(compiled, bar, cardConfig);
+    else if (bar?.kind === 'stack') compileStackBar(compiled, bar);
   }
   return compiled;
 }
