@@ -368,7 +368,9 @@ test.describe('shared bar infrastructure', () => {
       // Switch to Proportional: hides negative capacity and Target while preserving both in config.
       await shells.nth(1).locator('[data-kind="stack-mode"]').selectOption('proportional');
       await expect(shells.nth(1).locator('.stack-capacity-side[data-capacity-side="negative"]')).toBeHidden();
-      await expect(shells.nth(1).locator('[data-group="target"]')).toBeHidden();
+      const targetGroup = shells.nth(1).locator('.stack-actual-only > .override-group[data-group="target"]');
+      await expect(targetGroup).toHaveCount(1);
+      await expect(targetGroup).toBeHidden();
       const afterMode = await page.evaluate(() => window.__barEvents.at(-1));
       expect(afterMode.stacks[0].mode).toBe('proportional');
       expect(afterMode.stacks[0].capacity.negative).toEqual({ fixed: 40 });
@@ -486,7 +488,7 @@ test.describe('shared bar infrastructure', () => {
       expect(afterReorder.focusedKey).toBe(reorderResult.charlieKey);
       expect(afterReorder.focusedAction).toBe('drag-component');
 
-      const paletteEdit = await editor.evaluate(async (el, selector) => {
+      const paletteEdit = await editor.evaluate((el, selector) => {
         const input = window.__secondBoundary;
         const row = input.closest('.stack-component-shell');
         const retained = row.querySelector(selector) === input;
@@ -705,17 +707,18 @@ test.describe('shared bar infrastructure', () => {
 
         const stacks = Array.from({ length: 4 }, (_, s) => ({
           name: `Stack ${s + 1}`,
-          mode: 'actual',
+          mode: s % 2 === 0 ? 'actual' : 'proportional',
           components: Array.from({ length: 3 }, (__, c) => ({
             name: `C${s + 1}-${c + 1}`,
             value: { fixed: 10 },
           })),
         }));
+        const setupStart = performance.now();
         editor.setConfig({ entities: [{ entity: 'sensor.one' }], stacks });
         editor.hass = { states: { 'sensor.one': { state: '10' } } };
         document.querySelector('#mount').append(editor);
         await editor.updateComplete;
-        const setupMetrics = { stackTemplates, destStates };
+        const setupMetrics = { stackTemplates, destStates, elapsed: performance.now() - setupStart };
 
         let renders = 0;
         let paintSyncs = 0;
@@ -725,6 +728,7 @@ test.describe('shared bar infrastructure', () => {
         const origPaint = editor._syncPaintEditors.bind(editor);
         editor._render = (...args) => { renders += 1; return origRender(...args); };
         editor._syncPaintEditors = (...args) => { paintSyncs += 1; return origPaint(...args); };
+        const unrelatedStart = performance.now();
         for (let i = 0; i < 100; i += 1) {
           editor.hass = {
             states: {
@@ -735,9 +739,11 @@ test.describe('shared bar infrastructure', () => {
         }
         return {
           setupMetrics,
+          unrelatedElapsed: performance.now() - unrelatedStart,
           unrelatedMetrics: { renders, paintSyncs, stackTemplates, destStates },
         };
       });
+      console.log(`Mixed Stack editor ${source} profile: ${JSON.stringify(metrics)}`);
       // All 4 Stacks collapsed: 0 Stack/Component palette templates built on setup!
       expect(metrics.setupMetrics.stackTemplates).toBe(0);
       expect(metrics.unrelatedMetrics).toEqual({

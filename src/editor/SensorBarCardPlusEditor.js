@@ -616,13 +616,13 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return cache.issues;
   }
 
-  _syncStackDiagnostics(stackKey) {
+  _syncStackDiagnostics(stackKey, diagnostics = null) {
     if (!this._canPerformDomWork() || !stackKey) return;
     const stackIndex = this._barSession.indexOf('stack', stackKey);
     if (stackIndex < 0) return;
     const row = this._barRowByKey(stackKey);
     if (!row) return;
-    const diagnostics = collectStackDiagnostics(this._getValidationDiagnostics(), stackIndex);
+    diagnostics ??= collectStackDiagnostics(this._getValidationDiagnostics(), stackIndex);
     const updateSlot = (el, issues) => {
       if (!el) return;
       const html = renderDiagnosticNotes(issues);
@@ -2927,7 +2927,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     });
   }
 
-  _refreshStackComponentRow(row, { stack, stackKey, component, componentIndex, visibleIndex, totalComponents, issues }) {
+  _refreshStackComponentRow(row, { stack, stackKey, component, componentIndex, visibleIndex, totalComponents }) {
     const componentKey = row.dataset.componentKey;
     const expanded = this._expandedStackComponents.has(`${stackKey}:${componentKey}`);
     const isAvailable = component?.available === true;
@@ -2985,11 +2985,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       }
       sideSelect.value = side;
     }
-    const diagEl = row.querySelector('.stack-component-diagnostics');
-    if (diagEl) {
-      const html = renderDiagnosticNotes(issues);
-      if (diagEl.innerHTML !== html) diagEl.innerHTML = html;
-    }
   }
 
   _reconcileStackComponentRows(stackKey, { focus = null, revealComponentKey = null, revealControl = null } = {}) {
@@ -3026,7 +3021,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       empty.className = 'section-note stack-component-empty';
       empty.textContent = 'No components yet. Add a component to populate this stack.';
       list.append(empty);
-      this._syncStackDiagnostics(stackKey);
+      this._syncStackDiagnostics(stackKey, diagnostics);
       this._lastRenderedConfigJson = this._serializeConfig(this._draftConfig);
       this._restoreBarFocus(focus);
       return;
@@ -3038,10 +3033,13 @@ export class SensorBarCardPlusEditor extends HTMLElement {
         .filter(child => child.matches?.('.stack-component-shell[data-component-key]'))
         .map(row => [row.dataset.componentKey, row]),
     );
+    const normalizedStack = this._getEditorPaintConfig().normalized.stacks.find(item => item.stack_index === stackIndex);
+    const admitted = new Set(normalizedStack?.components.map(item => item.index));
     const insertedRows = [];
     const insertedScopes = [];
     const rows = validComponents.map(({ component, componentIndex }, visibleIndex) => {
       const componentKey = this._barSession.componentKeyAt(stackKey, componentIndex);
+      const paintScope = { type: 'component', stackIndex, index: componentIndex, key: stackKey, componentKey };
       let row = byKey.get(componentKey);
       if (!row) {
         const html = this._renderStackComponentRowMarkup(
@@ -3052,7 +3050,13 @@ export class SensorBarCardPlusEditor extends HTMLElement {
         row = template.content.firstElementChild;
         if (row) {
           insertedRows.push(row);
-          insertedScopes.push({ type: 'component', stackIndex, index: componentIndex, key: stackKey, componentKey });
+          insertedScopes.push(paintScope);
+        }
+      } else if (admitted.has(componentIndex)) {
+        const paintSlot = row.querySelector('.stack-component-paint');
+        if (paintSlot && !paintSlot.firstElementChild) {
+          paintSlot.innerHTML = this._renderRepeatedPaintEditor(paintScope);
+          insertedScopes.push(paintScope);
         }
       }
       if (row) {
@@ -3063,14 +3067,13 @@ export class SensorBarCardPlusEditor extends HTMLElement {
           componentIndex,
           visibleIndex,
           totalComponents: validComponents.length,
-          issues: diagnostics.components.get(componentIndex) ?? [],
         });
       }
       return row;
     }).filter(Boolean);
 
     placeKeyedRows(list, rows, { keyAttribute: 'componentKey' });
-    this._syncStackDiagnostics(stackKey);
+    this._syncStackDiagnostics(stackKey, diagnostics);
     this._lastRenderedConfigJson = this._serializeConfig(this._draftConfig);
     for (const insertedRow of insertedRows) {
       this._initializeMountedControls({ root: insertedRow, numericFocus: null, syncPaint: false });
@@ -5496,7 +5499,7 @@ ${this._renderFormattingSection({ type: 'card' })}
   }
 
   _handleClick(event) {
-    if (event.target?.closest?.('[data-stack-inapplicable][hidden]')) return;
+    if (event.target?.closest?.('[data-stack-inapplicable]')?.hidden) return;
     const presetManager = event.target?.closest?.('.paint-preset-manager');
     if (presetManager) {
       if (handlePaintPaletteEvent(this._presetPaintSections, event, 'click')) return;
@@ -5667,7 +5670,7 @@ ${this._renderFormattingSection({ type: 'card' })}
   }
 
   _handleChange(event) {
-    if (event.target?.closest?.('[data-stack-inapplicable][hidden]')) return;
+    if (event.target?.closest?.('[data-stack-inapplicable]')?.hidden) return;
     if (['HA-ENTITY-PICKER', 'HA-ENTITY-ATTRIBUTE-PICKER'].includes(event.target?.tagName)) return;
     if (this._numericDrafts.handle(event, this._isRendering)) return;
     if (!this._handleCssColorEvent(event)) return;
@@ -5680,7 +5683,7 @@ ${this._renderFormattingSection({ type: 'card' })}
   }
 
   _handleInput(event) {
-    if (event.target?.closest?.('[data-stack-inapplicable][hidden]')) return;
+    if (event.target?.closest?.('[data-stack-inapplicable]')?.hidden) return;
     if (this._numericDrafts.handle(event, this._isRendering)) return;
     const presetManager = event.target?.closest?.('.paint-preset-manager');
     if (!this._handleCssColorEvent(event)) return;
@@ -5713,7 +5716,7 @@ ${this._renderFormattingSection({ type: 'card' })}
   }
 
   _handleKeydown(event) {
-    if (event.target?.closest?.('[data-stack-inapplicable][hidden]')) return;
+    if (event.target?.closest?.('[data-stack-inapplicable]')?.hidden) return;
     if (event.key === 'Escape' && this._addBarMenuOpen) {
       this._setAddBarMenuOpen(false);
       this.shadowRoot?.querySelector('[data-action="toggle-add-bar-menu"]')?.focus?.({ preventScroll: true });
@@ -5728,7 +5731,7 @@ ${this._renderFormattingSection({ type: 'card' })}
   }
 
   _handleFieldEvent(event) {
-    if (event.target?.closest?.('[data-stack-inapplicable][hidden]')) return;
+    if (event.target?.closest?.('[data-stack-inapplicable]')?.hidden) return;
     if (handlePaintSectionEvent(this._paintSections, event, 'field')) return;
     const target = event.target;
     const rawField = target?.dataset?.field;

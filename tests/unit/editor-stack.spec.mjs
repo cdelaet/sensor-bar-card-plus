@@ -377,6 +377,8 @@ describe('S5b Stack editor and unified Bars section', () => {
     await flush();
     expect(events).toHaveLength(3);
     expect(events.at(-1).stacks[0].components).toEqual([null, added, duplicate, 'rejected', load]);
+    const promoted = editor.shadowRoot.querySelector('.stack-component-shell[data-component-index="2"]');
+    expect(promoted.querySelector('.paint-editor')).not.toBeNull();
   });
 
   it('keeps authored incompatible D22 presets visible but non-selectable and dismisses Add bar menu on outside clicks', async () => {

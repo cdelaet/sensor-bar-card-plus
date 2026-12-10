@@ -164,6 +164,7 @@ for (const source of ['src', 'dist']) {
 
   test(`removing Entity 2 does not focus another Entity action (${source})`, async ({ page }) => {
     const editor = await mountMultiEntityEditor(page, source);
+    page.once('dialog', dialog => dialog.accept());
     await editor.locator('[data-action="remove-entity"][data-index="1"]').click();
     await expect(editor.locator('[data-kind="entity-name"]')).toHaveCount(2);
     await expect(editor.locator('[data-kind="entity-name"]').nth(1)).toHaveValue('Entity 3');

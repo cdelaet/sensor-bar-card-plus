@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { hasPath } from '../../src/editor/shared/editor-config.js';
 import { createDomEditorFixture, dispatchDomEvent } from '../support/dom-editor-fixture.mjs';
 
 async function setup(source, config, withEntityPicker = false) {
@@ -66,7 +67,7 @@ for (const source of ['src', 'dist']) {
       const removed = editor._deletePathValue({ label: { text: 'Only' }, extra: original.extra }, ['label', 'text']);
       expect(removed).toEqual({ extra: { keep: true } });
       expect(editor._deletePathValue(original, ['absent', 'text'])).toBe(original);
-      expect(editor._hasPath(changed, ['entities', 0, 'label', 'text'])).toBe(true);
+      expect(hasPath(changed, ['entities', 0, 'label', 'text'])).toBe(true);
       expect(editor._getPathValue(changed, ['entities', 0, 'label', 'text'])).toBe('New');
     });
 

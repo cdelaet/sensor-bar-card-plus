@@ -372,7 +372,7 @@ function renderStackComponentBody({
     </div>
     ${sourceBody}
     <div class="stack-component-diagnostics">${renderDiagnosticNotes(issues)}</div>
-    ${paintMarkup ? `<div class="stack-component-paint">${paintMarkup}</div>` : ''}`;
+    <div class="stack-component-paint">${paintMarkup}</div>`;
 }
 
 export function renderStackComponentRow({
