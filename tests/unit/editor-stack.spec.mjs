@@ -140,9 +140,9 @@ describe('S5b Stack editor and unified Bars section', () => {
     expect(events[0].stacks[0].capacity.negative).toEqual({ fixed: 50 });
     expect(events[0].stacks[0].target).toEqual({ enabled: true, at: { fixed: 80 } });
     expect(events[0].stacks[0].markers).toEqual([{ at: { fixed: 40 } }]);
-    expect(editor.shadowRoot.querySelector('[data-capacity-side="negative"]')).toBeNull();
-    expect(editor.shadowRoot.querySelector('[data-group="target"]')).toBeNull();
-    expect(editor.shadowRoot.querySelector('[data-group="markers"]')).toBeNull();
+    expect(editor.shadowRoot.querySelector('[data-capacity-side="negative"]').closest('[hidden][inert]')).not.toBeNull();
+    expect(editor.shadowRoot.querySelector('[data-group="target"]').closest('[hidden][inert]')).not.toBeNull();
+    expect(editor.shadowRoot.querySelector('[data-group="markers"]').closest('[hidden][inert]')).not.toBeNull();
     expect(editor.shadowRoot.innerHTML).toContain('Negative capacity is preserved for Actual mode');
   });
 

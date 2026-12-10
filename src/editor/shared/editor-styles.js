@@ -810,6 +810,8 @@ export const editorStyles = `
 	          align-content: start;
 	          min-width: 0;
 	        }
+            .stack-actual-only { display: contents; }
+            [data-stack-inapplicable][hidden] { display: none; }
 	        .stack-component-toolbar {
 	          display: flex;
 	          gap: 6px;

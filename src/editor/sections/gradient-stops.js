@@ -23,7 +23,9 @@ export class GradientStopsSection extends PaletteSection {
     const key = this._getGradientStopsDraftKey(scope);
     this._gradientStopsDrafts.delete(key);
     this._gradientStopsUiRows.delete(key);
+    this._paletteSessions.get(key)?.invalidate();
     this._paletteSessions.delete(key);
+    this._forceReconcileScopes.delete(key);
     this._clearGradientStopScopeTextState(scope);
   }
 

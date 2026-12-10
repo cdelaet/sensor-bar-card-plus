@@ -367,8 +367,8 @@ test.describe('shared bar infrastructure', () => {
 
       // Switch to Proportional: hides negative capacity and Target while preserving both in config.
       await shells.nth(1).locator('[data-kind="stack-mode"]').selectOption('proportional');
-      await expect(shells.nth(1).locator('[data-capacity-side="negative"]')).toHaveCount(0);
-      await expect(shells.nth(1).locator('[data-group="target"]')).toHaveCount(0);
+      await expect(shells.nth(1).locator('.stack-capacity-side[data-capacity-side="negative"]')).toBeHidden();
+      await expect(shells.nth(1).locator('[data-group="target"]')).toBeHidden();
       const afterMode = await page.evaluate(() => window.__barEvents.at(-1));
       expect(afterMode.stacks[0].mode).toBe('proportional');
       expect(afterMode.stacks[0].capacity.negative).toEqual({ fixed: 40 });
@@ -545,8 +545,9 @@ test.describe('shared bar infrastructure', () => {
         const node = el.shadowRoot.querySelector('.stack-shell [data-kind="stack-capacity-fixed"][data-capacity-side="negative"]');
         if (!node) return null;
         const before = window.__barEvents.length;
-        node.dispatchEvent(new Event('input', { bubbles: true }));
-        node.dispatchEvent(new Event('change', { bubbles: true }));
+        const mode = node.closest('.stack-capacity-side').querySelector('select');
+        mode.value = 'default';
+        mode.dispatchEvent(new Event('change', { bubbles: true }));
         return { sameNode: node === window.__negCapNode, badInput: node.validity.badInput, emissions: window.__barEvents.length - before };
       });
       expect.soft(hiddenEdit).toEqual({ sameNode: true, badInput: true, emissions: 0 });

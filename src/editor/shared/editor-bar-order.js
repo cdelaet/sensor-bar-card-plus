@@ -243,7 +243,6 @@ export function writeComponentOrder(rawComponentsInput, ordered) {
   const queue = (ordered ?? []).filter(entry => isObject(entry?.item));
   const components = [];
   const sessions = [];
-  const expectedIndices = [];
   let cursor = 0;
 
   for (const rawSlot of rawComponents) {
@@ -254,17 +253,15 @@ export function writeComponentOrder(rawComponentsInput, ordered) {
     }
     if (cursor < queue.length) {
       const entry = queue[cursor++];
-      expectedIndices.push(components.length);
       components.push(entry.item);
       sessions.push(entry.session ?? null);
     }
   }
   while (cursor < queue.length) {
     const entry = queue[cursor++];
-    expectedIndices.push(components.length);
     components.push(entry.item);
     sessions.push(entry.session ?? null);
   }
 
-  return { components, sessions, expectedIndices };
+  return { components, sessions };
 }

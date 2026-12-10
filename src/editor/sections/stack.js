@@ -236,6 +236,7 @@ export function renderCapacitySideEditor({
   side,
   label,
   rawSide,
+  hidden = false,
   modeOverride,
   hass,
   issues,
@@ -269,7 +270,7 @@ export function renderCapacitySideEditor({
       </div>` : ''}`;
   }
   return `
-    <div class="stack-capacity-side" data-capacity-side="${side}">
+    <div class="stack-capacity-side" data-capacity-side="${side}"${side === 'negative' ? ' data-stack-inapplicable' : ''}${hidden ? ' hidden inert' : ''}>
       <div class="field-row">
         <label for="${idPrefix}-mode">${escapeAttribute(label)}</label>
         <select id="${idPrefix}-mode" data-kind="stack-capacity-source-mode" data-index="${stackIndex}" data-capacity-side="${side}">
@@ -431,7 +432,6 @@ export function renderStackBody({
   stackIndex,
   stackKey,
   hass,
-  cardConfig,
   diagnostics,
   inapplicableNotes,
   iconMode,
@@ -506,18 +506,20 @@ export function renderStackBody({
             hass,
             issues: diagnostics.capacity.positive,
           })}
-          ${!proportional ? renderCapacitySideEditor({
+          ${renderCapacitySideEditor({
             stackKey,
             stackIndex,
             side: 'negative',
             label: 'Negative capacity',
+            hidden: proportional,
             rawSide: isObject(stack?.capacity) ? stack.capacity.negative : undefined,
             modeOverride: capacityModes?.negative,
             hass,
             issues: diagnostics.capacity.negative,
-          }) : (hasNegativeCapacityAuthored
+          })}
+          ${proportional && hasNegativeCapacityAuthored
             ? '<div class="section-note stack-applicability-note">Negative capacity is preserved for Actual mode and does not apply in Proportional mode.</div>'
-            : '')}
+            : ''}
         </div>
       </div>
 

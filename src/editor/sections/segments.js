@@ -83,7 +83,9 @@ export class SegmentsSection extends PaletteSection {
     const key = this._getSegmentsScopeKey(scope);
     this._segmentDrafts.delete(key);
     this._segmentUiRows.delete(key);
+    this._paletteSessions.get(key)?.invalidate();
     this._paletteSessions.delete(key);
+    this._forceReconcileScopes.delete(key);
   }
 
   prepareExternalSync(scope) {
