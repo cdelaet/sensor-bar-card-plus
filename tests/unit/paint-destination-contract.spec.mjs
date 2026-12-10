@@ -222,8 +222,10 @@ it('guards the raw legacy palette at the shared writer and permits a valid local
   expect(f.state().blockedPalettes.gradient_stops).toBe('inherited');
   expect(writer.set('gradient_stops', stops)).toBe(false);
   expect(createDestinationBindings(f.context, card, BAR_PAINT).set('gradient_stops', stops)).toBe(false);
+  expect(clearDestinationProperty(f.context, card, BAR_PAINT, 'gradient_stops')).toBe(false);
   expect(selectDestinationPreset(f.context, card, BAR_PAINT, 'warm', { confirm: () => true })).toBe(false);
   expect(f.events).toHaveLength(count);
+  expect(f.cleared).toHaveLength(0);
 
   selectDestinationPreset(f.context, f.scope, BAR_PAINT, 'warm');
   expect(f.state().blockedPalettes.gradient_stops).toBeNull();

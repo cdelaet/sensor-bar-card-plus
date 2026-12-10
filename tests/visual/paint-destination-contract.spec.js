@@ -1028,6 +1028,68 @@ for (const source of ['src', 'dist']) test(`Entity Bar inheritance clears local 
   });
 });
 
+for (const source of ['src', 'dist']) test(`Entity Bar inheritance protects a locked local palette (${source})`, async ({ page }) => {
+  const editor = await mount(page, source, 'Entity', 'bar');
+  const original = await page.evaluate(() => window.__paintConfig);
+  const malformedBar = { segments: [
+    { from: 0, to: 50, color: '#112233' }, { from: 'bad', to: 100, color: '#778899' },
+  ], future: 'keep bar' };
+  const applyYaml = config => page.evaluate(async config => {
+    const editor = document.querySelector('sensor-bar-card-plus-editor');
+    const runtime = document.querySelector('sensor-bar-card-plus');
+    window.__paintConfig = structuredClone(config);
+    editor.setConfig(config);
+    runtime.setConfig(config);
+    await Promise.all([editor.updateComplete, runtime.updateComplete]);
+  }, config);
+  const events = () => page.evaluate(() => window.__paintEvents);
+  const config = structuredClone(original);
+  config.entities[0].bar = malformedBar;
+  await applyYaml(config);
+  const paint = await openPaint(editor, 'Entity', 'bar');
+  const inherit = editor.locator('#entity-0-bar-inherit');
+  const warning = paint.locator('[data-paint-palette-warning="segments"]');
+  const reset = paint.locator('[data-action="reset-paint"]');
+  await expect(warning).toHaveText(/YAML editor.*Reset/);
+  await expect.soft(inherit).toBeDisabled({ timeout: 500 });
+  await inherit.evaluate(control => control.click());
+  expect(await events()).toEqual([]);
+  await inherit.evaluate(control => {
+    control.checked = true;
+    control.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  expect(await events()).toEqual([]);
+  expect(await page.evaluate(() => window.__paintConfig)).toEqual(config);
+
+  page.once('dialog', dialog => dialog.dismiss());
+  await reset.click();
+  expect(await events()).toEqual([]);
+  page.once('dialog', dialog => dialog.accept());
+  await reset.click();
+  const afterReset = structuredClone(original);
+  afterReset.entities[0].bar = { future: 'keep bar' };
+  expect(await events()).toEqual([afterReset]);
+  await expect(warning).toBeHidden();
+  await expect(inherit).toBeEnabled();
+  await inherit.click();
+  expect((await events()).at(-1)).toEqual(original);
+
+  const corrected = structuredClone(config);
+  corrected.bar.segments = structuredClone(malformedBar.segments);
+  corrected.entities[0].bar = {
+    segments: [{ from: 0, to: 100, color: '#123456' }], future: 'keep bar',
+  };
+  await applyYaml(config);
+  await openPaint(editor, 'Entity', 'bar');
+  await expect(inherit).toBeDisabled();
+  await applyYaml(corrected);
+  await openPaint(editor, 'Entity', 'bar');
+  await expect(warning).toBeHidden();
+  await expect(inherit).toBeEnabled();
+  await inherit.click();
+  expect((await events()).at(-1)).toEqual({ ...corrected, entities: original.entities });
+});
+
 for (const source of ['src', 'dist']) test(`Target None retains local gradient stops with a legacy Needle Bar (${source})`, async ({ page }) => {
   const { mount: mountTarget, openTarget } = require('./target-test-utils.cjs');
   const config = { title: 'Animated sensor preview', entities: [{ entity: 'sensor.sbcp_playground_sensor', name: 'Sensor' }],
