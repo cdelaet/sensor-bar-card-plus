@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createEditor } from '../support/load-card-class.cjs';
+import { createDomEditorFixture } from '../support/dom-editor-fixture.mjs';
 const root = { type: 'card' }, row = { type: 'entity', index: 0 };
 const edit = (editor, field, value) => editor._referenceMarkersSection._setGenericMarkerField(root, 0, `generic-marker-${field}`, value);
 const dispatchMarkerInput = (editor, kind, value) => {
@@ -62,7 +63,7 @@ for (const source of ['src', 'dist']) describe(`standalone Reference Marker char
     edit(editor,'direction','invalid'); expect(editor._draftConfig.markers[0].direction).toBe('inward');
   });
   it('retains echo identities/expansion, resetting them only on foreign replacement', async () => {
-    const editor = await createEditor({ source }); editor.setConfig({ markers: [{ at: '25%' }] });
+    const { editor } = await createDomEditorFixture({ source }); editor.setConfig({ markers: [{ at: '25%' }] });
     const events = [];
     editor.addEventListener('config-changed', event => events.push(event));
     const id = editor._referenceMarkersSection._getGenericMarkerUiIds(root,1)[0]; editor._referenceMarkersSection._expandedGenericMarkerUiIds.add(id);
@@ -80,7 +81,7 @@ for (const source of ['src', 'dist']) describe(`standalone Reference Marker char
   });
   it('preserves untouched marker defaults, aliases, and unknown keys in emitted config', async () => {
     const sourceMarker = { at: { fixed: '25', entity: ' ', future: true }, show_marker: true, lane: 'below', shape: 'circle', direction: 'inward', color: '#888', future: true, label: { show: false, show_value: true, show_unit: true, decimal: '2', unit: 'W', future: true } };
-    const editor = await createEditor({ source }); editor.setConfig({ markers: [sourceMarker] });
+    const { editor } = await createDomEditorFixture({ source }); editor.setConfig({ markers: [sourceMarker] });
     const events = [];
     editor.addEventListener('config-changed', event => events.push(event));
 
