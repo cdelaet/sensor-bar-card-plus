@@ -10,6 +10,8 @@ Before implementing or independently reviewing a change, consult [`ARCHITECTURE.
 
 Introducing a parallel implementation of an existing reusable responsibility without prior architectural approval is a blocking acceptance defect. Changes to accepted reusable infrastructure require corresponding updates to `ARCHITECTURE.md`. The reference describes accepted implementations only. Keep experimental and rejected implementations out of the reference's reusable baseline.
 
+Before implementation, apply the [simplicity and requirement-escalation policy](CONTRIBUTING.md#architectural-simplicity-and-requirement-escalation). Stop an affected requirement before coding when it crosses an escalation threshold, and obtain explicit product-owner approval before proceeding. For browser validation, select matching projects explicitly and supervise the process under [validation execution supervision](CONTRIBUTING.md#validation-execution-supervision).
+
 ## Worktrees
 
 Do not create an additional Git worktree without Chris's explicit authorization for the current assignment. Pushes, merges, branch changes, and release activities also require explicit authorization.

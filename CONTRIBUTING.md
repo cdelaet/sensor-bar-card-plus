@@ -40,9 +40,25 @@ Independent reviewers must trace the affected runtime, authoring or test paths f
 
 Changes to accepted reusable infrastructure require corresponding updates to [ARCHITECTURE.md](ARCHITECTURE.md) in the same change. The reference describes accepted implementations only. Keep experimental and rejected implementations out of the reference's reusable baseline.
 
+## Architectural simplicity and requirement escalation
+
+Prefer consolidation, reuse and extension over new abstractions or corrective coordination. Remove superseded implementations, redundant state, unnecessary wrappers and duplicated responsibilities. Assess maintainability, simplicity and architectural cohesion explicitly as acceptance criteria. Explain and justify substantial bundle growth in terms of its cause, benefit and constraints. Do not pursue arbitrary byte-reduction targets or cosmetic refactoring.
+
+Before implementation, exercise engineering judgment against each requirement. If satisfying one would cause substantial code growth or architectural complexity, add state managers/caches/lifecycle mechanisms or a parallel implementation, compromise a cohesive design, require effort disproportionate to user benefit, create significant maintenance costs for exceptional cases, or extensively change previously accepted infrastructure, stop work on that requirement and escalate before coding it.
+
+The escalation must state:
+
+- the requirement and underlying technical difficulty;
+- expected complexity, code growth and maintenance implications;
+- simpler alternatives, including modifying, restricting or dropping the requirement;
+- practical user-facing consequences; and
+- the recommended approach and why.
+
+Obtain explicit product-owner approval before proceeding with the affected requirement. Continue independent, unaffected work where practical. Do not silently relax accepted requirements or implement a requirement at any cost. Escalation after implementing a disproportionately complex solution is too late.
+
 ## Assignment identity, recovery and authorization
 
-Every assignment prompt and the resulting report must explicitly identify the assignment number, for example `Assignment 107:`. If a prompt does not identify its number, ask for it before beginning and include it in the report.
+Every assignment prompt and the resulting report must explicitly identify the assignment number, for example `Assignment N:`. If a prompt does not identify its number, ask for it before beginning and include it in the report.
 
 Frequent local recovery commits are the default, including while implementation work is not yet accepted. Commit coherent progress as it is made; acceptance is not a prerequisite for preserving work. Preserve relevant new source, test, and documentation files in those commits. Stage explicit paths, inspect the staged changes, and protect unrelated files and assets from staging, replacement, deletion, or cleanup.
 
@@ -68,6 +84,44 @@ npm test
 The visual harness gives every test its normal fresh Playwright context and page. To contain WebKit's long-run process leak, its worker fixture recycles the local WebKit browser after 50 completed contexts when none are active. Tracing remains on Playwright's normal test lifecycle; Chromium and remote `connectOptions` browsers are not recycled. The fixture reads Playwright's internal `_browserOptions` worker fixture so launch settings and trace directories stay consistent. A unit test asserts this fixture is still registered by the pinned Playwright version; review the compatibility assertion when upgrading Playwright.
 
 The companion loading spec deliberately controls the page clock and network routes. It verifies that ordinary Pages request only the core, an explicit activation requests the companion once, a disabled feature does not request it, automatic activation works on a permanently open dashboard, many Cards share one import, pending-load disconnection is safe, and each companion fails independently.
+
+### Targeted browser project selection
+
+Targeted Playwright runs must name the intended projects explicitly and select only projects whose `testMatch` includes the target spec. The default project is named `''` and uses Chromium. WebKit and Firefox are split into repository-specific projects; consult [`playwright.config.cjs`](playwright.config.cjs) when selecting a spec.
+
+| Project | Browser and matching scope |
+|---|---|
+| `''` | Chromium default project |
+| `webkit-editor-acceptance` | `acceptance/editor-acceptance`, `editor-palette-escape-focus`, `editor-gradient-enter-focus` |
+| `webkit-reference-identity` | `editor-reference-marker-identity` |
+| `webkit-bar-identity` | `bar-identity` |
+| `webkit-stack-actual` | `stack-actual` |
+| `webkit-editor-disclosure-scroll` | `editor-disclosure-scroll`, `editor-inherited-sync`, `external-editor-sync`, `editor-color-controls`, `paint-editor-ux`, `editor-paint-preset-library`, `editor-bars-infrastructure` |
+| `webkit-lazy-editors` | `lazy-editor-loading` |
+| `webkit-seasonal-companions` | `seasonal-companion-loading` |
+| `webkit-history-loading-messages` | `history-loading-messages`, `universal-message-icon-alignment` |
+| `webkit-editor-performance` / `firefox-editor-performance` | `editor-performance-lifecycle` |
+| `webkit-contextual-disclosures` / `firefox-contextual-disclosures` | `editor-contextual-disclosures` |
+| `webkit-paint-destinations` | Paint destination contract/isolation, default-segment, scale-preview, palette-activity, preset-runtime and Target Paint specs listed in `playwright.config.cjs` |
+| `webkit-security-acceptance` | `acceptance/security-hardening` |
+| `webkit-visual` | The broad WebKit visual spec group listed in `playwright.config.cjs` |
+
+Repository-specific examples:
+
+~~~sh
+npm run test:visual -- editor-bars-infrastructure.spec.js --project='' --project=webkit-editor-disclosure-scroll --workers=2
+npm run test:visual -- editor-performance-lifecycle.spec.js --project='' --project=webkit-editor-performance --workers=2
+npm run test:acceptance:chromium
+npm run test:acceptance:webkit
+~~~
+
+Do not assume that a targeted spec runs in WebKit or Firefox unless its matching project is selected. Keep the chosen browser set proportionate to the changed path and the existing validation tier.
+
+## Validation execution supervision
+
+Agents are responsible for supervising the validation they start, not only launching commands. Monitor the process and output until completion, compare elapsed time with the applicable baseline and [execution-time budget](#execution-time-budgets), and investigate abnormal duration promptly. Preserve successful results as reusable evidence and avoid rerunning them without a coverage reason.
+
+When a run fails, determine whether the evidence points to a product defect or an environmental failure. Fail fast on repeated environmental failures, especially browser launch failures; do not retry a known failing browser launch. Safely terminate only the affected process when it is hung or continuing it cannot produce useful evidence. Record the failure, classification, and any useful output, then follow the existing validation tiers and budgets. Do not reduce a mandatory gate to compensate for an environmental failure.
 
 GitHub's **Fast Validation** (`.github/workflows/validate.yml`) runs HACS, verifies committed dist reproducibility and ESM syntax, runs the complete unit suite, and runs the focused Chromium/WebKit browser regression on pushes to `main` and pull requests. Firefox projects are not part of Fast Validation. Scheduled runs only perform HACS validation and cannot qualify a release. The browser smoke job checks both source and dist where the journey covers both. The exhaustive browser suite remains available as an optional manually dispatched workflow. It installs Chromium and WebKit and then invokes all configured Playwright projects, including the Firefox projects; because Firefox is not installed, those projects cannot execute correctly. This is a **known workflow mismatch recorded for a separate correction** and is not changed by this documentation.
 
