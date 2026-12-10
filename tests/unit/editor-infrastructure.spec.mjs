@@ -31,7 +31,7 @@ for (const source of ['src', 'dist']) {
       dispatch(title, 'input', 'Edited');
       expect(config.title).toBe('Power');
       expect(events[0]).toMatchObject({ type: 'config-changed', bubbles: true, composed: true });
-      expect(events[0].detail).toEqual({ config: { entity: 'sensor.power', title: 'Edited', scale: { min: { fixed: 0 }, max: { fixed: 100 } } } });
+      expect(events[0].detail).toEqual({ config: { entity: 'sensor.power', title: 'Edited', scale: { min: 0, max: 100 } } });
     });
 
     it('retains pending array drafts and disclosure state through config echoes and structural renders', async () => {

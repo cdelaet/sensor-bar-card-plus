@@ -2838,7 +2838,7 @@ describe('Sensor Bar Card Plus editor', () => {
 
     const genericDirection = editor.shadowRoot.querySelector(`#${genericDirectionId}`);
     dispatchChange(genericDirection, 'inward');
-    expect(events.at(-1).detail.config.markers[0].direction).toBeUndefined();
+    expect(events.at(-1).detail.config.markers[0].direction).toBe('inward');
 
     dispatchChange(editor.shadowRoot.querySelector('#target-direction'), 'inward');
     expect(events.at(-1).detail.config.target.direction).toBeUndefined();

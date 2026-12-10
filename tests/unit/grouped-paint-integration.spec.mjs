@@ -151,12 +151,12 @@ it('does not let legacy default elision make a child override ineffective', asyn
   expect(normalizeCardConfig(s.config()).entities[0].bar.paint).toMatchObject({ color: '#4a9eff', solid_fill: false });
 });
 
-it('Card save preserves grouped percentage coordinates while cleaning a legacy coordinate hint', async () => {
+it('Card save preserves the legacy coordinate hint and grouped percentage semantics', async () => {
   const s = await setup('src', 'Card', { bar: { segment_space: 'percent', paint: { fill_style: 'bands', segments: [{ from: 25, to: 75, color: 'red' }] } } });
   const before = normalizeCardConfig(s.config()).entities[0].bar.paint.segments;
   await edit(s.editor, 'title', 'Saved');
-  expect(s.events.at(-1).bar.segment_space).toBeUndefined();
-  expect(s.events.at(-1).bar.paint.segments[0]).toMatchObject({ from: '25%', to: '75%' });
+  expect(s.events.at(-1).bar.segment_space).toBe('percent');
+  expect(s.events.at(-1).bar.paint.segments[0]).toMatchObject({ from: 25, to: 75 });
   expect(normalizeCardConfig(s.events.at(-1)).entities[0].bar.paint.segments).toEqual(before);
 });
 for (const host of ['Card', 'Feature']) it(`${host} promotes Severity percentages without changing their coordinate meaning`, async () => {

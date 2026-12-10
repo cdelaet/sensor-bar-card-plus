@@ -109,13 +109,9 @@ describe('editor semantic preservation', () => {
       } }],
     };
     const emitted = await titleRoundTrip(config);
-    expect(emitted.bar?.segment_space).toBeUndefined();
+    expect(emitted.bar?.segment_space).toBe(mode);
     expect(emitted.entities[0].bar.segment_space).toBeUndefined();
-    expect(emitted.entities[0].bar.segments).toEqual([{
-      from: mode === 'percent' ? '25%' : 25,
-      to: mode === 'percent' ? '75%' : 75,
-      color: '#ff2600',
-    }]);
+    expect(emitted.entities[0].bar.segments).toEqual([{ from: 25, to: 75, color: '#ff2600' }]);
     expect(normalizeCardConfig(emitted).entities[0].bar.segments)
       .toEqual(normalizeCardConfig(config).entities[0].bar.segments);
   });

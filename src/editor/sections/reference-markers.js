@@ -403,11 +403,7 @@ export class ReferenceMarkersSection {
     }
     let path, normalized;
     if (field === 'show-marker') { path = ['show_marker']; normalized = value === false ? false : undefined; }
-    else if (['lane', 'shape', 'direction'].includes(field)) {
-      path = [field];
-      normalized = field === 'direction' ? normalizeMarkerDirection(value) : value;
-      if (field === 'direction' && scope?.type !== 'entity' && normalized === 'inward') normalized = undefined;
-    }
+    else if (['lane', 'shape', 'direction'].includes(field)) { path = [field]; normalized = field === 'direction' ? normalizeMarkerDirection(value) : value; }
     else if (field === 'color') { path = ['color']; normalized = normalizeEditorColorValue(value); }
     else if (field.startsWith('label-')) {
       const labelField = field.slice(6).replace('show-value', 'show_value').replace('show-unit', 'show_unit');

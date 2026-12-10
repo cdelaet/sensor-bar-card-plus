@@ -1,7 +1,7 @@
 import { normalizeBarConfig, normalizeCardConfig, normalizeScaleConfig, normalizeStructuredResolvableValue } from '../config/normalize.js';
 import { normalizeStackComponentList } from '../config/stack.js';
 import { validateEditorConfig } from './runtime-handoff.js';
-import { getNumericValue, getResolvedScale } from '../config/resolve.js';
+import { getResolvedScale } from '../config/resolve.js';
 import { isPaintPresetCompatible } from '../view-model/paint-preset-resolver.js';
 import {
   cloneDeep, serializeConfig, isObject, hasExplicitOverrideValue, hasResolvableOverride, getEffectiveDisplayValue,
