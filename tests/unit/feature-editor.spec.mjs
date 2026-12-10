@@ -293,7 +293,9 @@ for (const source of ['src', 'dist']) describe(`Feature editor foundation (${sou
 
   it('accepts all hass/context/config arrival orders without emitting or writing inherited state', async () => {
     for (const order of [['config', 'hass', 'context'], ['config', 'context', 'hass'], ['hass', 'config', 'context'], ['hass', 'context', 'config'], ['context', 'config', 'hass'], ['context', 'hass', 'config']]) {
-      const { featureEditor: Editor } = loadCardClass({ source });
+      const classes = loadCardClass({ source });
+      await classes.editorReady;
+      const Editor = classes.featureEditor;
       const editor = new Editor();
       const emit = vi.fn();
       editor.dispatchEvent = emit;

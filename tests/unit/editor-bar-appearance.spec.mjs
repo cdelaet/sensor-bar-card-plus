@@ -51,7 +51,7 @@ for (const source of ['src', 'dist']) describe(`Bar Appearance characterization 
     expect(editor.shadowRoot.querySelector('#entity-0-bar-fill-style').value).toBe('solid');
     expect(events).toHaveLength(0);
 
-    const invalid = await setup(source, { bar: { paint: { opacity: 120 } } }).editor;
+    const { editor: invalid } = await setup(source, { bar: { paint: { opacity: 120 } } });
     expect(getBarPaintEditorState(invalid._createSectionContext(), root).diagnostics).toContainEqual({
       code: 'paint_opacity_invalid', severity: 'warning', path: 'paint.opacity', reference: null, fallback: 'default_opacity',
     });

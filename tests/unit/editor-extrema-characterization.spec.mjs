@@ -161,8 +161,10 @@ for (const source of ['src', 'dist']) describe(`extremum override summaries (${s
     });
   }
 
-  it('keeps Feature root summaries and helper configuration unchanged', () => {
-    const FeatureEditor = loadCardClass({ source }).featureEditor;
+  it('keeps Feature root summaries and helper configuration unchanged', async () => {
+    const classes = loadCardClass({ source });
+    await classes.editorReady;
+    const FeatureEditor = classes.featureEditor;
     const editor = new FeatureEditor();
     const config = {
       type: 'custom:sensor-bar-card-plus-feature',

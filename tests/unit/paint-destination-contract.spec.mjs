@@ -130,16 +130,20 @@ describe('shared Paint destination contract regressions', () => {
   }
 
   for (const source of ['src', 'dist']) for (const host of ['editor', 'featureEditor']) {
-    it(`${host}/${source} preserves scalar Baseline sources when enabling Paint`, () => {
-      const C = loadCardClass({ source })[host];
+    it(`${host}/${source} preserves scalar Baseline sources when enabling Paint`, async () => {
+      const classes = loadCardClass({ source });
+      await classes.editorReady;
+      const C = classes[host];
       const editor = new C();
       editor.setConfig({ type: 'custom:sensor-bar-card-plus-feature', entity, baseline: 50 });
       setDestinationEnabled(editor._createSectionContext(), { type: 'card' }, BASELINE_PAINTS[0], true);
       expect((editor._draftConfig ?? editor._config).baseline).toEqual({ at: 50, above: { paint: {} } });
     });
 
-    it(`${host}/${source} binds Baseline palettes directly without reading legacy Bar aliases`, () => {
-      const C = loadCardClass({ source })[host];
+    it(`${host}/${source} binds Baseline palettes directly without reading legacy Bar aliases`, async () => {
+      const classes = loadCardClass({ source });
+      await classes.editorReady;
+      const C = classes[host];
       const editor = new C();
       editor.setConfig({ type: 'custom:sensor-bar-card-plus-feature', entity,
         bar: { color: 'pink', segments: [{ from: 0, to: 100, color: 'orange' }],
@@ -155,8 +159,10 @@ describe('shared Paint destination contract regressions', () => {
       }
     });
 
-    for (const destination of [BAR_PAINT, ...BASELINE_PAINTS, TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT]) it(`${host}/${source}/${destination.id} clears one palette without invalidating the other`, () => {
-      const C = loadCardClass({ source })[host];
+    for (const destination of [BAR_PAINT, ...BASELINE_PAINTS, TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT]) it(`${host}/${source}/${destination.id} clears one palette without invalidating the other`, async () => {
+      const classes = loadCardClass({ source });
+      await classes.editorReady;
+      const C = classes[host];
       const editor = new C();
       const paint = { fill_style: 'gradient', segments: [{ from: '0%', to: '100%', color: '#123456' }],
         gradient_stops: [{ pos: 0, color: '#000000' }, { pos: 100, color: '#ffffff' }] };
@@ -531,8 +537,10 @@ for (const destination of [BAR_PAINT, ...BASELINE_PAINTS, TARGET_ABOVE_PAINT, TA
 }
 
 for (const host of ['editor', 'featureEditor']) for (const destination of [BAR_PAINT, ...BASELINE_PAINTS, TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT]) {
-  it(`${host}/${destination.id} palette descriptions use resolved sources, including authored default stops`, () => {
-    const C = loadCardClass({ source: 'src' })[host];
+  it(`${host}/${destination.id} palette descriptions use resolved sources, including authored default stops`, async () => {
+    const classes = loadCardClass({ source: 'src' });
+    await classes.editorReady;
+    const C = classes[host];
     const editor = new C();
     const scope = { type: 'card' };
     const apply = (paint, presets) => editor.setConfig(setPathValue({ type: 'custom:sensor-bar-card-plus-feature', entity,
