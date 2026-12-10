@@ -685,6 +685,60 @@ test.describe('shared bar infrastructure', () => {
       expect(swatchUpdate.after.comp).not.toBe(swatchUpdate.before.comp);
     });
 
+    test(`proportional Component palette edits use authoritative rows under D22 fallback (${source})`, async ({ page }) => {
+      const bands = {
+        fill_style: 'bands',
+        segments: [{ from: 0, to: 50, color: '#ff0000' }, { from: 50, to: 100, color: '#00ff00' }],
+      };
+      const editor = await mount(page, source, {
+        stacks: [{ mode: 'proportional', components: [
+          { value: { fixed: 40 }, paint: bands },
+          { value: { fixed: 60 }, paint: {
+            ...bands,
+            gradient_stops: [{ pos: 0, color: '#ff0000' }, { pos: 50, color: '#00ff00' }],
+          } },
+        ] }],
+      }, { height: 760 });
+      const components = editor.locator('.stack-component-shell');
+      for (const component of await components.all()) {
+        await component.locator('[data-action="toggle-stack-component"]').click();
+        await component.locator('details.paint-editor summary').click();
+      }
+      const segmentEnd = components.first().locator('[data-kind="segment-to"][data-index="0"]');
+      const siblingStop = components.last().locator('[data-kind="gradient-pos"][data-index="0"]');
+      await siblingStop.evaluate(node => {
+        node.value = '101';
+        node.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await segmentEnd.fill('abc');
+      await editor.evaluate(el => {
+        const next = structuredClone(el._draftConfig);
+        Object.assign(next.stacks[0].components[0].paint.segments[1], { from: 65, color: '#ff00ff' });
+        el.setConfig(next);
+      });
+      expect.soft(await segmentEnd.inputValue()).toBe('50');
+      expect(await siblingStop.inputValue()).toBe('101');
+      expect(await page.evaluate(() => window.__barEvents.length)).toBe(0);
+
+      await segmentEnd.fill('40');
+      await segmentEnd.dispatchEvent('change');
+      const savedSegments = await page.evaluate(() => window.__barEvents.at(-1)?.stacks[0].components[0].paint.segments);
+      expect.soft(savedSegments).toEqual([
+        { from: 0, to: 40, color: '#ff0000' }, { from: 65, to: 100, color: '#ff00ff' },
+      ]);
+
+      await editor.evaluate(el => {
+        const next = structuredClone(el._draftConfig);
+        next.stacks[0].components[1].paint.gradient_stops[1] = { pos: 65, color: '#ff00ff' };
+        el.setConfig(next);
+      });
+      expect.soft(await siblingStop.inputValue()).toBe('0');
+      await siblingStop.fill('40');
+      await siblingStop.dispatchEvent('change');
+      const savedStops = await page.evaluate(() => window.__barEvents.at(-1)?.stacks[0].components[1].paint.gradient_stops);
+      expect.soft(savedStops).toEqual([{ pos: 40, color: '#ff0000' }, { pos: 65, color: '#ff00ff' }]);
+    });
+
     test(`Multi-Stack collapsed setup skips unnecessary palette templates and does zero work on unrelated hass updates (${source})`, async ({ page }) => {
       await page.goto(`/tests/visual/fixtures/harness.html?source=${source}`);
       const metrics = await page.evaluate(async () => {
