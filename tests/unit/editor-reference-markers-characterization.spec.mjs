@@ -2,6 +2,11 @@ import { describe, it, expect } from 'vitest';
 import { createEditor } from '../support/load-card-class.cjs';
 const root = { type: 'card' }, row = { type: 'entity', index: 0 };
 const edit = (editor, field, value) => editor._referenceMarkersSection._setGenericMarkerField(root, 0, `generic-marker-${field}`, value);
+const dispatchMarkerInput = (editor, kind, value) => {
+  const input = editor.shadowRoot.querySelector(`[data-kind="${kind}"][data-marker-index="0"]`);
+  input.value = value;
+  input.dispatchEvent(new editor.ownerDocument.defaultView.Event('input', { bubbles: true, composed: true }));
+};
 const click = (editor, action, index = 0) => editor._handleClick({ target: { dataset: { action: `${action}-generic-marker${action === 'move' ? '-down' : ''}`, scopeType: 'card', markerIndex: String(index) }, closest() { return this; } } });
 for (const source of ['src', 'dist']) describe(`standalone Reference Marker characterization (${source})`, () => {
   it('starts empty, appends default anchors without a maximum, preserves duplicates and moves identities with rows', async () => {
@@ -58,8 +63,12 @@ for (const source of ['src', 'dist']) describe(`standalone Reference Marker char
   });
   it('retains echo identities/expansion, resetting them only on foreign replacement', async () => {
     const editor = await createEditor({ source }); editor.setConfig({ markers: [{ at: '25%' }] });
+    const events = [];
+    editor.addEventListener('config-changed', event => events.push(event));
     const id = editor._referenceMarkersSection._getGenericMarkerUiIds(root,1)[0]; editor._referenceMarkersSection._expandedGenericMarkerUiIds.add(id);
-    edit(editor,'label-text','Edited'); const echo = editor._cloneDeep(editor._cloneDeep(editor._draftConfig)); editor.setConfig(echo);
+    dispatchMarkerInput(editor, 'generic-marker-label-text', 'Edited');
+    const echo = events.at(-1).detail.config;
+    editor.setConfig(echo);
     expect(editor._referenceMarkersSection._getGenericMarkerUiIds(root,1)[0]).toBe(id); expect(editor._referenceMarkersSection._expandedGenericMarkerUiIds.has(id)).toBe(true);
     editor.setConfig({ markers: [{ at: '50%' }] }); expect(editor._referenceMarkersSection._getGenericMarkerUiIds(root,1)[0]).not.toBe(id); expect(editor._referenceMarkersSection._expandedGenericMarkerUiIds.size).toBe(0);
   });
@@ -72,9 +81,13 @@ for (const source of ['src', 'dist']) describe(`standalone Reference Marker char
   it('preserves untouched marker defaults, aliases, and unknown keys in emitted config', async () => {
     const sourceMarker = { at: { fixed: '25', entity: ' ', future: true }, show_marker: true, lane: 'below', shape: 'circle', direction: 'inward', color: '#888', future: true, label: { show: false, show_value: true, show_unit: true, decimal: '2', unit: 'W', future: true } };
     const editor = await createEditor({ source }); editor.setConfig({ markers: [sourceMarker] });
-    const emitted = editor._cloneDeep(editor._draftConfig);
-    expect(emitted.markers[0]).toEqual(sourceMarker);
+    const events = [];
+    editor.addEventListener('config-changed', event => events.push(event));
+
+    dispatchMarkerInput(editor, 'generic-marker-label-text', 'Edited label');
+
+    const emitted = events.at(-1).detail.config;
+    expect(emitted.markers[0]).toEqual({ ...sourceMarker, label: { ...sourceMarker.label, text: 'Edited label' } });
     expect(emitted.markers[0]).not.toBe(sourceMarker);
-    expect(editor._cloneDeep(editor._cloneDeep(editor._draftConfig))).toEqual(editor._draftConfig);
   });
 });

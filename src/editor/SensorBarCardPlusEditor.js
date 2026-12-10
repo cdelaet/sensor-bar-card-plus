@@ -1452,20 +1452,14 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       }
       return this._setValueAtPath([key], normalizedValue.trim());
     }
-    const nextConfig = this._withEntityScopeConfig((entries) => {
-      const rawEntry = entries[index];
-      const nextEntry = this._isObject(rawEntry)
-        ? this._cloneDeep(rawEntry)
-        : { entity: rawEntry?.entity ?? '' };
+    return this._applyScopedMutation({ type: 'entity', index }, (nextEntry) => {
       if (!normalizedValue.trim()) {
         delete nextEntry[key];
       } else {
         nextEntry[key] = normalizedValue.trim();
       }
-      entries[index] = nextEntry;
-      return entries;
+      return nextEntry;
     });
-    return this._applyUserConfig(nextConfig);
   }
 
   _actionLabel(slot) {
@@ -1520,24 +1514,19 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _setEntityAction(index, slot, value) {
-    const nextConfig = this._withEntityScopeConfig((entries) => {
-      const entry = entries[index] ?? { entity: '' };
+    return this._applyScopedMutation({ type: 'entity', index }, (entry) => {
       if (value === undefined || value === null || value === '') delete entry[slot];
       else entry[slot] = this._cloneDeep(value);
-      entries[index] = entry;
-      return entries;
+      return entry;
     });
-    return this._applyUserConfig(nextConfig);
   }
 
   _setEntityIcon(index, value) {
-    const nextConfig = this._withEntityScopeConfig((entries) => {
-      if (!entries[index]) return entries;
-      if (value === undefined) delete entries[index].icon;
-      else entries[index].icon = value;
-      return entries;
+    const changed = this._applyScopedMutation({ type: 'entity', index }, (entry) => {
+      if (value === undefined) delete entry.icon;
+      else entry.icon = value;
+      return entry;
     });
-    const changed = this._applyUserConfig(nextConfig);
     this._syncEntityIconControls(index);
     return changed;
   }
@@ -2577,12 +2566,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
   _removeScopedValue(scope, keyPath, options = {}) {
     if (scope?.type === 'entity') {
-      const nextConfig = this._withEntityScopeConfig((entries) => {
-        const entry = this._isObject(entries[scope.index]) ? { ...entries[scope.index] } : { entity: entries[scope.index]?.entity ?? '' };
-        entries[scope.index] = this._deletePathValue(entry, this._normalizePath(keyPath));
-        return entries;
-      });
-      return this._applyUserConfig(nextConfig, options);
+      return this._applyScopedMutation(scope, target => this._deletePathValue(target, this._normalizePath(keyPath)), options);
     }
     return this._setValueAtPath(this._getScopedPath(scope, keyPath), undefined, options);
   }
@@ -2597,8 +2581,8 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       ...(scopeKey && !options.paletteEdit ? { rerenderItemKey: scopeKey } : {}),
     };
     if (scope?.type === 'entity') {
-      // Preserve other shorthand Entity strings while one Entity is edited.
-      if (options.preserveRawConfig && Array.isArray(this._draftConfig.entities)) {
+      if (Array.isArray(this._draftConfig.entities)) {
+        // Mutate the addressed Entity and retain every untouched raw collection slot.
         const entries = this._cloneDeep(this._draftConfig.entities);
         const rawEntry = entries[index];
         const entry = this._isObject(rawEntry)
@@ -5178,14 +5162,22 @@ ${this._renderFormattingSection({ type: 'card' })}
     if (this._targetSection.handleField({ field, kind, index: controlIndex, value, scope: barScope })) return;
     if (this._extremaSection.handleField({ field, kind, index: controlIndex, value })) return;
     if (kind === 'entity-picker' || kind === 'entity-input') {
-      const nextEntities = this._getEntitiesValue().map((entry, entryIndex) => (
-        entryIndex === entityIndex ? { ...entry, entity: this._normalizeTextValue(value) } : entry
-      ));
-      const nextEntries = this._buildEntityConfigEntries(nextEntities);
-      if (Array.isArray(this._draftConfig.entities) || nextEntries.length > 1 || !this._draftConfig.entity) {
-        this._setValueAtPath(['entities'], nextEntries, { entitySelection: true });
+      const selectedEntity = this._normalizeTextValue(value);
+      if (Array.isArray(this._draftConfig.entities)) {
+        this._applyScopedMutation({ type: 'entity', index: entityIndex }, entry => {
+          entry.entity = selectedEntity;
+          return entry;
+        }, { entitySelection: true });
       } else {
-        this._setValueAtPath(['entity'], nextEntities[0]?.entity ?? '', { entitySelection: true });
+        const nextEntities = this._getEntitiesValue().map((entry, entryIndex) => (
+          entryIndex === entityIndex ? { ...entry, entity: selectedEntity } : entry
+        ));
+        const nextEntries = this._buildEntityConfigEntries(nextEntities);
+        if (nextEntries.length > 1 || !this._draftConfig.entity) {
+          this._setValueAtPath(['entities'], nextEntries, { entitySelection: true });
+        } else {
+          this._setValueAtPath(['entity'], nextEntities[0]?.entity ?? '', { entitySelection: true });
+        }
       }
       const entity = this._getEntitiesValue()[entityIndex]?.entity ?? '';
       const row = owned?.row ?? this.shadowRoot.querySelector(`.entity-shell[data-entity-shell-index="${entityIndex}"]`);

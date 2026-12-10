@@ -4970,6 +4970,7 @@ describe('Sensor Bar Card Plus editor', () => {
 
   it('preserves authored segment_space while keeping its editor control hidden', async () => {
     const editor = await createEditor();
+    const events = trackConfigEvents(editor);
     const source = {
       entity: 'sensor.one',
       bar: {
@@ -4981,7 +4982,8 @@ describe('Sensor Bar Card Plus editor', () => {
     };
     editor.setConfig(source);
 
-    const emitted = editor._cloneDeep(source);
+    dispatchInput(editor.shadowRoot.querySelector('#title'), 'Edited title');
+    const emitted = events.at(-1).detail.config;
 
     expect(editor.shadowRoot.innerHTML).not.toContain('segment_space');
     expect(emitted.bar.segment_space).toBe('percent');
@@ -4994,7 +4996,9 @@ describe('Sensor Bar Card Plus editor', () => {
 
   it('preserves legacy scale segment_space without changing authored boundaries', async () => {
     const editor = await createEditor();
-    const emitted = editor._cloneDeep({
+    const events = trackConfigEvents(editor);
+    editor.setConfig({
+      title: 'Power',
       entity: 'sensor.one',
       bar: {
         segment_space: 'scale',
@@ -5003,6 +5007,9 @@ describe('Sensor Bar Card Plus editor', () => {
       },
     });
 
+    dispatchInput(editor.shadowRoot.querySelector('#title'), 'Edited title');
+    const emitted = events.at(-1).detail.config;
+
     expect(emitted.bar.segment_space).toBe('scale');
     expect(emitted.bar.segments).toEqual([{ from: 20, to: 80, color: '#00ff00' }]);
     expect(emitted.bar.fill_style).toBe('soft_bands');
@@ -5010,7 +5017,9 @@ describe('Sensor Bar Card Plus editor', () => {
 
   it('preserves inherited legacy percent semantics for entity segment overrides', async () => {
     const editor = await createEditor();
-    const emitted = editor._cloneDeep({
+    const events = trackConfigEvents(editor);
+    editor.setConfig({
+      title: 'Power',
       bar: {
         segment_space: 'percent',
         segments: [{ from: 0, to: 100, color: '#111111' }],
@@ -5020,6 +5029,9 @@ describe('Sensor Bar Card Plus editor', () => {
         bar: { segments: [{ from: 20, to: 80, color: '#00ff00' }] },
       }],
     });
+
+    dispatchInput(editor.shadowRoot.querySelector('#title'), 'Edited title');
+    const emitted = events.at(-1).detail.config;
 
     expect(emitted.bar.segment_space).toBe('percent');
     expect(emitted.bar.segments).toEqual([{ from: 0, to: 100, color: '#111111' }]);
