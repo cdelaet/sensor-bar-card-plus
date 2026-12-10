@@ -42,6 +42,8 @@ Changes to accepted reusable infrastructure require corresponding updates to [AR
 
 ## Architectural simplicity and requirement escalation
 
+**SBNS (Simple But Not Stupid).** Prefer simpler product requirements and architectures when they preserve correctness and reliability.
+
 Prefer consolidation, reuse and extension over new abstractions or corrective coordination. Remove superseded implementations, redundant state, unnecessary wrappers and duplicated responsibilities. Assess maintainability, simplicity and architectural cohesion explicitly as acceptance criteria. Explain and justify substantial bundle growth in terms of its cause, benefit and constraints. Do not pursue arbitrary byte-reduction targets or cosmetic refactoring.
 
 Before implementation, exercise engineering judgment against each requirement. If satisfying one would cause substantial code growth or architectural complexity, add state managers/caches/lifecycle mechanisms or a parallel implementation, compromise a cohesive design, require effort disproportionate to user benefit, create significant maintenance costs for exceptional cases, or extensively change previously accepted infrastructure, stop work on that requirement and escalate before coding it.

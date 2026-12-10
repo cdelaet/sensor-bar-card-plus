@@ -675,6 +675,7 @@ for (const source of ['src', 'dist']) for (const host of hosts) test(`${host} pr
     if (key) {
       await expect.soft(section.locator(`[data-paint-palette-warning="${key}"]`)).toHaveText(/YAML editor.*Reset/, { timeout: 500 });
       await expect.soft(section.locator(`[data-paint-palette-controls="${key}"]`)).toBeHidden();
+      await expect.soft(section.locator(`[data-action="clear-paint-property"][data-property="${key}"]`)).toBeDisabled({ timeout: 500 });
     }
 
     // An option outside the Paint palette saves and echoes the entire authored configuration.
@@ -690,7 +691,7 @@ for (const source of ['src', 'dist']) for (const host of hosts) test(`${host} pr
     if (!key) {
       const fillStyle = section.locator('[data-paint-property="fill_style"]');
       await fillStyle.selectOption('solid');
-      expect((await savedPaint(page, host, 'bar')).fill_style).toBe('solid');
+      expect(await savedPaint(page, host, 'bar')).toEqual({ fill_style: 'solid', opacity: 'future', preset: '' });
       await expect(fillStyle).toHaveValue('solid');
     }
     const reset = section.locator('[data-action="reset-paint"]');
@@ -703,6 +704,7 @@ for (const source of ['src', 'dist']) for (const host of hosts) test(`${host} pr
     expect(resetLocal).not.toHaveProperty('gradient_stops');
     expect(resetLocal.bar).toEqual({ ...(host === 'Entity' ? {} : { animated: false }), future: 'keep bar' });
     await expect(reset).toBeDisabled();
+    if (key) await expect(section.locator(`[data-paint-palette-warning="${key}"]`)).toBeHidden();
   }
 });
 

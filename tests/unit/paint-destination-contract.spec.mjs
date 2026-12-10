@@ -5,7 +5,8 @@ import { buildBarRenderModel } from '../../src/view-model/bar-render-model.js';
 import { BAR_PAINT, BASELINE_PAINTS, TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT, createPaintInventory, preparePaintState } from '../../src/view-model/paint-destinations.js';
 import { validateNormalizedConfig } from '../../src/config/validate.js';
 import { getDestinationEditorState, handlePaintPresetControl, setDestinationEnabled, resetDestinationPaint, selectDestinationPreset,
-  reapplyDestinationPreset, handlePaintAction, setDestinationProperty, clearDestinationProperty } from '../../src/editor/shared/paint-destination.js';
+  reapplyDestinationPreset, handlePaintAction, setDestinationProperty, clearDestinationProperty,
+  createDestinationBindings } from '../../src/editor/shared/paint-destination.js';
 import { getPathValue, setPathValue } from '../../src/editor/shared/editor-config.js';
 import { INHERITED_PAINT_PRESET_VALUE } from '../../src/editor/shared/paint-editor.js';
 import { compilePaint } from '../../src/view-model/paint-compiler.js';
@@ -209,6 +210,29 @@ function fixture(host, destination, paint, parentPaint) {
   return { scope, context, events, cleared, mutations, config: () => config, paint: () => getPathValue(config, path),
     state: () => getDestinationEditorState(context, scope, destination) };
 }
+
+it('guards the raw legacy palette at the shared writer and permits a valid local preset over malformed inheritance', () => {
+  const f = fixture('Entity', BAR_PAINT);
+  const card = { type: 'card' };
+  const stops = registry.presets.warm.gradient_stops;
+  const malformed = [stops[0], { pos: 'bad', color: '#ffffff', metadata: { keep: true } }];
+  f.context.mutate(card, config => ({ ...config, gradient_stops: malformed }));
+  const writer = createDestinationBindings(f.context, f.scope, BAR_PAINT);
+  const count = f.events.length;
+  expect(f.state().blockedPalettes.gradient_stops).toBe('inherited');
+  expect(writer.set('gradient_stops', stops)).toBe(false);
+  expect(createDestinationBindings(f.context, card, BAR_PAINT).set('gradient_stops', stops)).toBe(false);
+  expect(selectDestinationPreset(f.context, card, BAR_PAINT, 'warm', { confirm: () => true })).toBe(false);
+  expect(f.events).toHaveLength(count);
+
+  selectDestinationPreset(f.context, f.scope, BAR_PAINT, 'warm');
+  expect(f.state().blockedPalettes.gradient_stops).toBeNull();
+  expect(writer.set('gradient_stops', [{ ...stops[0], color: '#123456' }, stops[1]])).toBe(true);
+  expect(f.config().gradient_stops).toEqual(malformed);
+  expect(f.paint()).toEqual({ preset: 'warm', gradient_stops: [{ ...stops[0], color: '#123456' }, stops[1]] });
+  expect(resetDestinationPaint(f.context, f.scope)).toBe(true);
+  expect(f.state().blockedPalettes.gradient_stops).toBe('inherited');
+});
 
 for (const destination of [BAR_PAINT, ...BASELINE_PAINTS, TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT]) for (const host of ['Card', 'Entity', 'Feature']) {
   it(`consumes the canceled input/change selection for ${host}/${destination.id}`, () => {

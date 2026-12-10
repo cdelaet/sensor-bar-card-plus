@@ -23,12 +23,18 @@ function fieldRoutingAttributes({ field, kind, index }) {
   return `${field ? `data-field="${escapeAttribute(field)}"` : ''}${kind ? `${field ? ' ' : ''}data-kind="${escapeAttribute(kind)}"` : ''}${index !== undefined ? ` data-index="${index}"` : ''}`;
 }
 
-function renderPropertyMeta(property, label, { sources = {}, overrides = {}, fields = {}, showPropertyMeta = true }) {
+function renderPropertyMeta(property, label, { sources = {}, overrides = {}, fields = {}, showPropertyMeta = true, blockedPalettes }) {
   const source = sources[property] ?? (overrides[property] ? 'Local' : 'Default');
   return showPropertyMeta
     ? `<span class="paint-property-meta${source === 'Override' ? ' is-overridden' : ''}" data-paint-source="${property}">${source}</span>
-      <button type="button" class="paint-clear-override" data-action="clear-paint-property" data-property="${property}"${fields.index !== undefined ? ` data-index="${fields.index}"` : ''} aria-label="Clear ${escapeAttribute(label)} ${source === 'Override' ? 'override' : 'value'}"${overrides[property] ? '' : ' hidden'}>Clear</button>`
+      <button type="button" class="paint-clear-override" data-action="clear-paint-property" data-property="${property}"${fields.index !== undefined ? ` data-index="${fields.index}"` : ''} aria-label="Clear ${escapeAttribute(label)} ${source === 'Override' ? 'override' : 'value'}"${overrides[property] ? '' : ' hidden'}${blockedPalettes?.[property] ? ' disabled' : ''}>Clear</button>`
     : '';
+}
+
+function paletteWarning(blocked) {
+  return blocked === 'inherited'
+    ? 'Correct the Card palette in the YAML editor or use Reset in Card Paint.'
+    : 'Correct this legacy palette in the YAML editor or use Reset.';
 }
 
 export function renderPaletteFields(paletteFields, options) {
@@ -38,7 +44,7 @@ export function renderPaletteFields(paletteFields, options) {
     const label = property === 'segments' ? 'Segments' : 'Gradient stops';
     const blocked = options.blockedPalettes?.[property];
     const palette = options.blockedPalettes ? `
-      <div class="section-note" role="status" data-paint-palette-warning="${property}"${blocked ? '' : ' hidden'}>Correct this legacy palette in the YAML editor or use Reset.</div>
+      <div class="section-note" role="status" data-paint-palette-warning="${property}"${blocked ? '' : ' hidden'}>${paletteWarning(blocked)}</div>
       <div data-paint-palette-controls="${property}"${blocked ? ' hidden' : ''}>${content}</div>` : content;
     return `<div class="paint-palette-field"><div class="paint-property-heading"><span>${label}</span>${renderPropertyMeta(property, label, options)}</div>${palette}</div>`;
   }).join('');
@@ -197,8 +203,14 @@ export function syncPaintEditor(root, id, state, { numericDrafts, cssColorDrafts
   for (const [property, blocked] of Object.entries(state.blockedPalettes ?? {})) {
     const controls = editor.querySelector(`[data-paint-palette-controls="${property}"]`);
     const warning = editor.querySelector(`[data-paint-palette-warning="${property}"]`);
-    if (controls) controls.hidden = blocked;
-    if (warning) warning.hidden = !blocked;
+    if (controls) controls.hidden = !!blocked;
+    if (warning) {
+      warning.hidden = !blocked;
+      if (blocked) {
+        const text = paletteWarning(blocked);
+        if (warning.textContent !== text) warning.textContent = text;
+      }
+    }
   }
   for (const property of ['fill_style', 'solid_fill', 'opacity']) {
     for (const control of editor.querySelectorAll?.(`[data-paint-property="${property}"]`) ?? []) {
@@ -221,6 +233,7 @@ export function syncPaintEditor(root, id, state, { numericDrafts, cssColorDrafts
     }
     if (clear) {
       clear.hidden = !overridden;
+      if (state.blockedPalettes && Object.hasOwn(state.blockedPalettes, property)) clear.disabled = !!state.blockedPalettes[property];
       const label = clear.getAttribute?.('aria-label');
       if (label) clear.setAttribute?.('aria-label', label.replace(/(?:override|value)$/, source?.textContent === 'Override' ? 'override' : 'value'));
     }

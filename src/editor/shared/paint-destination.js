@@ -54,9 +54,12 @@ function malformedLegacyPalette(config, property) {
   });
 }
 
-function blockedBarPalette(local, parent, property) {
-  return malformedLegacyPalette(local, property)
-    || (!!parent && !ownsProperty(local, BAR_PAINT, property) && malformedLegacyPalette(parent, property));
+function barPaletteBlock(local, parent, property, resolve) {
+  if (malformedLegacyPalette(local, property)) return 'local';
+  if (!parent || !malformedLegacyPalette(parent, property)) return null;
+  if (isValidGroupedPaintProperty(property, getPathValue(local, [...BAR_PAINT.path, property]))
+    || BAR_PAINT.aliases[property].some(path => getPathValue(local, path) != null)) return null;
+  return resolve().provenance[property] === 'Preset' ? null : 'inherited';
 }
 
 export function ownsDestinationProperty(context, scope, destination, property) {
@@ -87,7 +90,8 @@ export function createDestinationBindings(context, scope, destination = BAR_PAIN
       if (destination === BAR_PAINT && paletteProperties.includes(property)) {
         const local = context.read(scope, []);
         const parent = scope?.type === 'entity' ? context.read({ type: 'card' }, []) : null;
-        if (blockedBarPalette(local, parent, property)) return false;
+        if (barPaletteBlock(local, parent, property,
+          () => resolveConfiguredDestination(local, parent, destination, context.paintPresetRegistry))) return false;
         if (property === 'segments' && Array.isArray(value) && barSegmentSpace(local, parent) === 'percent') {
           value = mapSegmentBoundaries(value, fixed => ({ fixed }));
         }
@@ -142,10 +146,10 @@ function mapSegmentBoundaries(rows, convert) {
 // Keep raw row metadata. Severity's ordered, inferred end and percent units
 // come from the runtime reader before the rows can become a pinned edit base.
 export function readBarPalette(config, property, parent) {
-  if (malformedLegacyPalette(config, property)) return undefined;
   const bar = BAR_PAINT.normalize(config ?? {});
   const source = bar.paint[PAINT_PROPERTY_SOURCES][property];
   if (!source) return undefined;
+  if (source === 'severity' && malformedLegacyPalette(config, property)) return undefined;
   const rows = getPathValue(config, source.split('.'));
   if (!Array.isArray(rows)) return cloneDeep(rows);
   if (property === 'segments' && source.startsWith('bar.') && barSegmentSpace(config, parent) === 'percent') {
@@ -153,11 +157,12 @@ export function readBarPalette(config, property, parent) {
   }
   if (source !== 'severity') return cloneDeep(rows);
   const ordered = [...rows].sort((a, b) => a.from - b.from);
-  return bar.paint.segments.map(({ from, to }, index) => {
-    const row = { ...ordered[index], from: `${from}%` };
-    if (Number.isFinite(ordered[index].to) || index === ordered.length - 1) row.to = `${to}%`;
-    else delete row.to;
-    return row;
+  return ordered.map((row, index) => {
+    const next = { ...row, from: `${row.from}%` };
+    if (Number.isFinite(row.to)) next.to = `${row.to}%`;
+    else if (index === ordered.length - 1) next.to = `${bar.paint.segments.at(-1).to}%`;
+    else delete next.to;
+    return next;
   });
 }
 
@@ -171,9 +176,9 @@ export function getDestinationEditorState(context, scope, destination = BAR_PAIN
   // editor supplies its current draft plus authored ownership for Clear/Reset.
   const resolved = resolveConfiguredDestination(local, parent, destination, registry);
   const blockedPalettes = destination === BAR_PAINT
-    ? Object.fromEntries(paletteProperties.map(property => [property, blockedBarPalette(local, parent, property)]))
+    ? Object.fromEntries(paletteProperties.map(property => [property, barPaletteBlock(local, parent, property, () => resolved)]))
     : undefined;
-  const malformedLocalPalette = destination === BAR_PAINT && paletteProperties.some(property => malformedLegacyPalette(local, property));
+  const malformedLocalPalette = blockedPalettes && Object.values(blockedPalettes).includes('local');
   const enabled = resolved.paint != null;
   // Disabled overlays still have an editor and Reset action; preview the same
   // defaults/inheritance that enabling them would use, without authoring it.
@@ -264,7 +269,8 @@ export function selectDestinationPreset(context, scope, destination, value, { co
     });
   }
   if (hasLocalPreset && rawPaint.preset === value) return true;
-  if (destination === BAR_PAINT && paletteProperties.some(property => malformedLegacyPalette(context.read(scope, []), property))) return false;
+  const local = context.read(scope, []);
+  if (destination === BAR_PAINT && paletteProperties.some(property => malformedLegacyPalette(local, property))) return false;
   const hasProperties = isObject(rawPaint) ? Object.keys(rawPaint).some(key => key !== 'preset') : rawPaint != null;
   if ((hasProperties || PAINT_PROPERTIES.some(property => ownsDestinationProperty(context, scope, destination, property))) && confirm?.(value) !== true) return false;
   context.clearPaintPaletteState?.(scope, destination);
@@ -275,7 +281,8 @@ export function selectDestinationPreset(context, scope, destination, value, { co
 export function reapplyDestinationPreset(context, scope, destination, { confirm } = {}) {
   const paint = context.read(scope, destination.path);
   if (!isObject(paint) || typeof paint.preset !== 'string' || !paint.preset.trim()) return false;
-  if (destination === BAR_PAINT && paletteProperties.some(property => malformedLegacyPalette(context.read(scope, []), property))) return false;
+  const local = context.read(scope, []);
+  if (destination === BAR_PAINT && paletteProperties.some(property => malformedLegacyPalette(local, property))) return false;
   if (!PAINT_PROPERTIES.some(property => ownsDestinationProperty(context, scope, destination, property))) return false;
   if (confirm?.(paint.preset) !== true) return false;
   context.clearPaintPaletteState?.(scope, destination);
