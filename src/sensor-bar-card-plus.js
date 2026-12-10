@@ -1,8 +1,9 @@
 import { SensorBarCard } from './card/SensorBarCard.js';
 import { SensorBarCardPlusFeature, supportsSensorBarFeature } from './feature/SensorBarCardPlusFeature.js';
 import { setEditorRuntimeOwners } from './editor-loader.js';
+import { validateNormalizedConfig } from './config/validate.js';
 
-setEditorRuntimeOwners(SensorBarCard, SensorBarCardPlusFeature);
+setEditorRuntimeOwners(SensorBarCard, SensorBarCardPlusFeature, validateNormalizedConfig);
 
 for (const [name, element] of [
   ['sensor-bar-card-plus', SensorBarCard],

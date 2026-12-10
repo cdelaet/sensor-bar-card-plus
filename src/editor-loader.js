@@ -13,9 +13,11 @@ const conflictMessage = 'Sensor Bar Card Plus resources conflict. Load only one 
 const loadMessage = 'Unable to load the Sensor Bar Card Plus visual editor. Check connectivity, then reopen the editor or refresh Home Assistant.';
 let runtimes;
 let ownedEditors;
+let runtimeValidator;
 
-export function setEditorRuntimeOwners(card, feature) {
+export function setEditorRuntimeOwners(card, feature, validator) {
   runtimes = [card, feature];
+  runtimeValidator = validator;
 }
 
 function validateOwners() {
@@ -39,13 +41,16 @@ defineCompanion('editor', {
     validateOwners();
     const constructors = [companion.SensorBarCardPlusEditor, companion.SensorBarCardPlusFeatureEditor];
     if (constructors.some(ctor => typeof ctor !== 'function' || !(ctor.prototype instanceof HTMLElement))
-        || constructors[0] === constructors[1]) throw new Error(updateMessage);
+        || constructors[0] === constructors[1]
+        || typeof companion.installEditorRuntimeValidator !== 'function'
+        || typeof runtimeValidator !== 'function') throw new Error(updateMessage);
     // Preflight the complete pair before defining either tag. Existing tags are
     // trusted only when this loader registered these exact constructors itself.
     if (editorTags.some((tag, index) => {
       const existing = customElements.get(tag);
       return existing && (!ownedEditors || existing !== ownedEditors[index] || existing !== constructors[index]);
     })) throw new Error(conflictMessage);
+    companion.installEditorRuntimeValidator(runtimeValidator);
     for (let index = 0; index < editorTags.length; index++) {
       if (!customElements.get(editorTags[index])) customElements.define(editorTags[index], constructors[index]);
     }

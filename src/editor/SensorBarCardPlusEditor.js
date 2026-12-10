@@ -1,6 +1,6 @@
 import { normalizeBarConfig, normalizeCardConfig, normalizeScaleConfig, normalizeStructuredResolvableValue, normalizeMarkerDirection, normalizeTargetMarkerShape } from '../config/normalize.js';
 import { normalizeStackComponentList } from '../config/stack.js';
-import { validateNormalizedConfig } from '../config/validate.js';
+import { validateEditorConfig } from './runtime-handoff.js';
 import { getNumericValue, getResolvedScale } from '../config/resolve.js';
 import { isPaintPresetCompatible } from '../view-model/paint-preset-resolver.js';
 import {
@@ -610,7 +610,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   _getValidationDiagnostics() {
     const cache = this._getEditorPaintConfig();
     if (!cache.issues) {
-      const { errors, warnings } = validateNormalizedConfig(cache.normalized, cache.inventory);
+      const { errors, warnings } = validateEditorConfig(cache.normalized, cache.inventory);
       cache.issues = [...errors, ...warnings];
     }
     return cache.issues;
