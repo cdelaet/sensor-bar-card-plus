@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { hasPath } from '../../src/editor/shared/editor-config.js';
 import { createDomEditorFixture, dispatchDomEvent } from '../support/dom-editor-fixture.mjs';
 
-async function setup(source, config, withEntityPicker = false) {
-  const { editor } = await createDomEditorFixture({ source, withEntityPicker });
+async function setup(source, config, options = {}) {
+  const { editor } = await createDomEditorFixture({ source, ...options });
   const events = [];
   editor.addEventListener('config-changed', event => events.push(event));
   editor.setConfig(config);
@@ -74,6 +74,10 @@ for (const source of ['src', 'dist']) {
     it('routes root and entity scoped edits through standalone emission without altering sibling configuration', async () => {
       const config = { entity: 'sensor.power', name: 'Power', extra: { keep: [1, 2] } };
       const { editor, events } = await setup(source, config);
+      const action = editor.shadowRoot.querySelector('[data-kind="entity-action"][data-slot="tap_action"]');
+      dispatchDomEvent(action, 'value-changed', { detail: { value: undefined } });
+      expect(events).toHaveLength(0);
+
       editor._applyScopedMutation({ type: 'card' }, target => editor._setPathValue(target, ['formatting', 'unit'], 'W'));
       editor._applyScopedMutation({ type: 'entity', index: 0 }, target => editor._setPathValue(target, ['formatting', 'decimal'], 2));
       expect(events.at(-1).detail.config).toEqual({
@@ -84,17 +88,51 @@ for (const source of ['src', 'dist']) {
       expect(editor._getScopedPath({ type: 'entity', index: 0 }, ['formatting', 'decimal'])).toEqual(['entities', 0, 'formatting', 'decimal']);
     });
 
+    it('does not emit when the mounted Entity picker repeats a shorthand selection', async () => {
+      const { editor, events } = await setup(source, { entities: ['sensor.first', 'sensor.second'] }, { withEntityPicker: true });
+      const picker = editor.shadowRoot.querySelector('ha-entity-picker[data-kind="entity-picker"][data-index="0"]');
+      expect(picker.value).toBe('sensor.first');
+
+      dispatchDomEvent(picker, 'value-changed', { detail: { value: 'sensor.first' } });
+
+      expect(events.map(event => event.detail.config)).toEqual([]);
+    });
+
     it.each([
       ['Name', 'entity-name', 'First updated', entries => [{ ...entries[0], name: 'First updated' }, ...entries.slice(1)]],
-      ['Entity selection', 'entity-input', 'sensor.updated', entries => [{ entity: 'sensor.updated' }, ...entries.slice(1)]],
+      ['Entity input', 'entity-input', 'sensor.updated', entries => [{ entity: 'sensor.updated' }, ...entries.slice(1)]],
+      ['Entity picker', 'entity-picker', 'sensor.updated', entries => [{ entity: 'sensor.updated' }, ...entries.slice(1)]],
     ])('preserves untouched raw Entity entries during %s edits', async (_label, kind, value, expected) => {
-      const entries = [{ entity: 'sensor.first' }, null, false, 42, 'sensor.second', { entity: 'sensor.third' }];
-      const { editor, events } = await setup(source, { entities: structuredClone(entries) });
+      const withEntityPicker = kind === 'entity-picker';
+      const first = withEntityPicker ? 'sensor.first' : { entity: 'sensor.first' };
+      const entries = [first, null, false, 42, 'sensor.second', { entity: 'sensor.third' }];
+      const { editor, events } = await setup(source, { entities: structuredClone(entries) }, { withEntityPicker });
       const control = editor.shadowRoot.querySelector(`[data-kind="${kind}"][data-index="0"]`);
 
-      dispatch(control, 'input', value);
+      if (withEntityPicker) dispatchDomEvent(control, 'value-changed', { detail: { value } });
+      else dispatch(control, 'input', value);
 
-      expect(events.at(-1).detail.config.entities).toEqual(expected(entries));
+      expect(events.map(event => event.detail.config.entities)).toEqual([expected(entries)]);
+    });
+
+    it('preserves shorthand on empty Entity field events and saves an explicit inherited action', async () => {
+      const entities = ['sensor.first', 'sensor.second'];
+      const tapAction = { action: 'more-info' };
+      const { editor, events } = await setup(source, { entities, tap_action: tapAction }, { withIconPicker: true });
+      const control = kind => editor.shadowRoot.querySelector(`[data-kind="${kind}"][data-index="0"]`);
+      const action = editor.shadowRoot.querySelector('[data-kind="entity-action"][data-index="0"][data-slot="tap_action"]');
+
+      dispatch(control('entity-input'), 'input', 'sensor.first');
+      dispatch(control('entity-name'), 'input', '');
+      dispatch(control('entity-attribute'), 'input', '');
+      dispatchDomEvent(control('entity-icon-picker'), 'value-changed', { detail: { value: '' } });
+      dispatchDomEvent(action, 'value-changed', { detail: { value: undefined } });
+      expect(events.map(event => event.detail.config)).toEqual([]);
+
+      dispatchDomEvent(action, 'value-changed', { detail: { value: tapAction } });
+      expect(events.map(event => event.detail.config.entities)).toEqual([
+        [{ entity: 'sensor.first', tap_action: tapAction }, 'sensor.second'],
+      ]);
     });
 
     it('preserves effective inherited source parts while changing only a local fixed/entity part', async () => {
@@ -117,7 +155,7 @@ for (const source of ['src', 'dist']) {
       const fallback = await setup(source, config);
       expect(fallback.editor.shadowRoot.querySelectorAll('input[data-kind="entity-input"]')[0].value).toBe('sensor.power');
       expect(fallback.editor.shadowRoot.querySelectorAll('input[data-kind="scale-min-entity-source"]')[0].value).toBe('sensor.minimum');
-      const { editor, events } = await setup(source, config, true);
+      const { editor, events } = await setup(source, config, { withEntityPicker: true });
       const hass = { states: {} };
       editor.hass = hass;
       const picker = editor.shadowRoot.querySelectorAll('ha-entity-picker[data-kind="scale-min-entity-source"]')[0];

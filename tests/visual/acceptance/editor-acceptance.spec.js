@@ -727,6 +727,23 @@ for(const host of hosts)test(`${host}: HA picker event boundary supports entity/
  else {await editor.locator('#feature-entity-override').check();cases.push(['kind:feature-entity-source','entity']);}
  for(const [id,path] of cases){const entry=inventory.find(c=>c.id===id);await d.openSection(editor,entry);const picker=d.control(editor,entry);await d.commit(page,editor,()=>picker.locator('input').fill('sensor.picked'));expect(d.read(await d.saved(page),path)).toBe('sensor.picked');}
  await d.reopen(page,editor);if(host==='feature')await expect(editor.locator('[data-kind="feature-entity-source"] input')).toHaveValue('sensor.picked');else await expect(editor.locator('[data-kind="entity-picker"][data-index="0"] input')).toHaveValue('sensor.picked');
+
+ if (host === 'standalone') {
+  const config = { type: 'custom:sensor-bar-card-plus', entities: ['sensor.first', 'sensor.second'] };
+  const bundledEditor = await d.mount(page, host, config, { picker: true, source: 'dist' });
+  const picker = bundledEditor.locator('ha-entity-picker[data-kind="entity-picker"][data-index="0"]');
+  const input = picker.locator('input');
+  await expect(input).toHaveValue('sensor.first');
+  await picker.dispatchEvent('value-changed', { bubbles: true, composed: true, detail: { value: 'sensor.first' } });
+  expect(await d.saved(page)).toEqual(config);
+  expect(await d.count(page)).toBe(0);
+
+  await d.commit(page, bundledEditor, () => input.fill('sensor.picked'));
+  expect(await d.saved(page)).toEqual({ ...config, entities: [{ entity: 'sensor.picked' }, 'sensor.second'] });
+  await d.reopen(page, bundledEditor);
+  await expect(input).toHaveValue('sensor.picked');
+  expect(await d.count(page)).toBe(1);
+ }
 });
 test('feature: palette aliases keep raw order, untouched metadata and omitted Auto ends',async({page})=>{
  for(const alias of ['segments','severity','gradient_stops']){
