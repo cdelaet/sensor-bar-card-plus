@@ -9,6 +9,7 @@ const raw = () => ({ type, markers: [marker(), marker()], ...meta(),
   baseline: { at: '50%', ...meta() }, target: { at: '75%', ...meta() }, peak: { enabled: true, window: { unsupported: true }, ...meta() }, floor: { enabled: true, ...meta() }, formatting: { unit: 'W', decimal: 1 } });
 async function setup(source, config = raw(), withEntityPicker = false) {
   const classes = loadCardClass({ source, withEntityPicker }), editor = new classes.featureEditor(), events = [];
+  await classes.editorReady;
   editor.dispatchEvent = event => { events.push(event.detail.config); editor.setConfig(event.detail.config); return true; };
   editor.setConfig(config); editor.context = { entity_id: 'sensor.parent' }; editor.hass = { states: {} }; await editor.updateComplete;
   return { editor, events, section: editor._referenceMarkersSection, classes };

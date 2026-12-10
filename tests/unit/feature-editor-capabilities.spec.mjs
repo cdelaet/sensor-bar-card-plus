@@ -10,6 +10,7 @@ const raw=()=>({type,...metadata(),scale:{min:-100,max:100},
  markers:[{at:'25%',color:'red',show_marker:false,label:{show:true,entity:'sensor.label',...metadata()},...metadata()}],formatting:{unit:'W',decimal:1},animated:false});
 async function setup(source,config=raw(),picker=false) {
  const calls=[],classes=loadCardClass({source,withEntityPicker:picker,CSS:{supports:(property,value)=>{calls.push([property,value]);return !['var(','rgb(','bogus'].includes(value);}}}),editor=new classes.featureEditor(),events=[];
+ await classes.editorReady;
  editor.dispatchEvent=event=>{events.push(event.detail.config);editor.setConfig(event.detail.config);return true;};
  editor.setConfig(config);editor.context={entity_id:'sensor.parent'};editor.hass={states:{}};await editor.updateComplete;
  return {editor,events,classes,calls};

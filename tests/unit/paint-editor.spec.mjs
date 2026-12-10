@@ -310,6 +310,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Card row', 'F
     ])('emits one owned %s edit without materializing inherited properties', async (property, field, value, type) => {
       const { loadCardClass } = await import('../support/load-card-class.cjs');
       const classes = loadCardClass({ source });
+      await classes.editorReady;
       const row = host === 'Card row';
       const config = host === 'Feature'
         ? { type: 'custom:sensor-bar-card-plus-feature', bar: null, extra: { keep: true } }
@@ -362,7 +363,7 @@ it.each([
 
 for (const source of ['src', 'dist']) it(`Card entity Paint is nested inside the collapsible Bar group (${source})`, async () => {
   const { createEditor } = await import('../support/load-card-class.cjs');
-  const editor = createEditor({ source });
+  const editor = await createEditor({ source });
   const config = { entities: ['sensor.power'], bar: { fill_style: 'bands', color: '#123456' } };
   const events = [];
   editor.dispatchEvent = event => { events.push(event); return true; };

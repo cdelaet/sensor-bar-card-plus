@@ -7,7 +7,8 @@ for (const source of ['src', 'dist']) {
   for (const editorType of ['editor', 'featureEditor']) {
     describe(`historical editor migration (${source}, ${editorType})`, () => {
       it('migrates only legacy extrema once, without mutating input or losing unrelated settings', async () => {
-        const Editor = loadCardClass({ source })[editorType];
+        const classes = loadCardClass({ source }); await classes.editorReady;
+        const Editor = classes[editorType];
         const editor = new Editor();
         const original = { type: 'custom:example', peak: { enabled: true, reset: 'never', color: 'red' },
           floor: { reset: 'weekly', window: '24h', label: { text: 'Keep' } },
@@ -32,7 +33,8 @@ for (const source of ['src', 'dist']) {
       });
 
       it('keeps invalid legacy resets invalid and leaves unrelated configs unchanged', async () => {
-        const Editor = loadCardClass({ source })[editorType]; const editor = new Editor(); const events = [];
+        const classes = loadCardClass({ source }); await classes.editorReady;
+        const Editor = classes[editorType]; const editor = new Editor(); const events = [];
         editor.dispatchEvent = event => { events.push(event.detail.config); return true; };
         editor.setConfig({ entity: 'sensor.a', peak: { reset: 'bad' }, floor: { reset: '1441m' } });
         await Promise.resolve(); await Promise.resolve();
@@ -51,7 +53,8 @@ for (const source of ['src', 'dist']) {
       });
 
       it('shows an invalid empty legacy value rather than selecting Today', async () => {
-        const Editor = loadCardClass({ source })[editorType]; const editor = new Editor(); const events = [];
+        const classes = loadCardClass({ source }); await classes.editorReady;
+        const Editor = classes[editorType]; const editor = new Editor(); const events = [];
         editor.dispatchEvent = event => { events.push(event.detail.config); return true; };
         editor.setConfig({ entity: 'sensor.a', peak: { reset: null } });
         await Promise.resolve(); await Promise.resolve();
@@ -62,7 +65,8 @@ for (const source of ['src', 'dist']) {
       });
 
       it('maps legacy calendar and duration reset values to equivalent windows', async () => {
-        const Editor = loadCardClass({ source })[editorType]; const editor = new Editor(); const events = [];
+        const classes = loadCardClass({ source }); await classes.editorReady;
+        const Editor = classes[editorType]; const editor = new Editor(); const events = [];
         editor.dispatchEvent = event => { events.push(event.detail.config); return true; };
         editor.setConfig({ peak: { reset: '24h' }, floor: { reset: '7d' },
           entities: [{ entity: 'sensor.a', peak: { reset: '23h' }, floor: { reset: 'yearly' } }] });
@@ -72,7 +76,8 @@ for (const source of ['src', 'dist']) {
       });
 
       it('canonicalizes window aliases, honors window precedence and migrates only once', async () => {
-        const Editor = loadCardClass({ source })[editorType]; const editor = new Editor(); const events = [];
+        const classes = loadCardClass({ source }); await classes.editorReady;
+        const Editor = classes[editorType]; const editor = new Editor(); const events = [];
         editor.dispatchEvent = event => { events.push(event.detail.config); editor.setConfig(event.detail.config); return true; };
         const input = { peak: { window: 'last_week', reset: 'yearly', keep: true }, floor: { window: 'yearly' },
           entities: [{ entity: 'sensor.a', peak: { window: 'last_month' }, floor: { reset: 'yearly', window: 'previous_year' } }],
@@ -89,7 +94,8 @@ for (const source of ['src', 'dist']) {
       });
 
       it('does not migrate or interpret unsupported marker aliases', async () => {
-        const Editor = loadCardClass({ source })[editorType]; const editor = new Editor(); const events = [];
+        const classes = loadCardClass({ source }); await classes.editorReady;
+        const Editor = classes[editorType]; const editor = new Editor(); const events = [];
         editor.dispatchEvent = event => { events.push(event.detail.config); return true; };
         const config = { entity: 'sensor.a', peak_marker: { enabled: true, show: true, reset: 'daily', color: 'red' },
           floor_marker: { enabled: true, reset: 'hourly' } };
@@ -104,7 +110,8 @@ for (const source of ['src', 'dist']) {
       });
 
       it('creates canonical defaults and independently edits and re-enables both markers', async () => {
-        const Editor = loadCardClass({ source })[editorType]; const editor = new Editor(); const events = [];
+        const classes = loadCardClass({ source }); await classes.editorReady;
+        const Editor = classes[editorType]; const editor = new Editor(); const events = [];
         editor.dispatchEvent = event => { events.push(event.detail.config); return true; };
         editor.setConfig({ entity: 'sensor.a', custom: 'keep' });
         const change = (field, value) => editor._extremaSection.handleField({ field, value });

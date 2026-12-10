@@ -103,8 +103,8 @@ function expectNoDeprecatedEditedKeys(target) {
 // Initial markup includes collapsed controls. Logic and markup tests use the
 // lightweight fixture without disclosure setup; live DOM tests opt in to jsdom.
 describe('Sensor Bar Card Plus editor', () => {
-  it('exposes Normal by default and edits only the card-level direction paths', () => {
-    const editor = createEditor();
+  it('exposes Normal by default and edits only the card-level direction paths', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
     editor.setConfig({ entity: 'sensor.one' });
 
@@ -131,8 +131,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.bar).toBeUndefined();
   });
 
-  it('preserves explicitly authored card-level Normal directions through sync and unrelated edits', () => {
-    const editor = createEditor();
+  it('preserves explicitly authored card-level Normal directions through sync and unrelated edits', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
     const config = {
       entity: 'sensor.one',
@@ -152,7 +152,7 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.formatting).toEqual({ ...config.formatting, unit: 'kWh' });
   });
 
-  it('preserves unrelated raw syntax and unknown keys when editing either direction', () => {
+  it('preserves unrelated raw syntax and unknown keys when editing either direction', async () => {
     const config = {
       entity: 'sensor.one',
       scale: { min: 0, future_scale: { keep: true } },
@@ -166,7 +166,7 @@ describe('Sensor Bar Card Plus editor', () => {
       markers: [{ at: '25%', future_marker_key: 'keep' }],
       tap_action: { action: 'more-info', future_action_key: true },
     };
-    const editor = createEditor();
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
     editor.setConfig(config);
 
@@ -187,8 +187,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.scale).toEqual(config.scale);
   });
 
-  it('supports inherited and explicit entity Scale and Bar directions', () => {
-    const editor = createEditor();
+  it('supports inherited and explicit entity Scale and Bar directions', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
     editor.setConfig({
       scale: { direction: 'reverse' },
@@ -232,8 +232,8 @@ describe('Sensor Bar Card Plus editor', () => {
   it.each([
     ['Scale', 'scale'],
     ['Bar', 'bar'],
-  ])('preserves shorthand and mixed entity entries when editing entity %s Direction', (label, field) => {
-    const editor = createEditor();
+  ])('preserves shorthand and mixed entity entries when editing entity %s Direction', async (label, field) => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
     editor.setConfig({ entities: ['sensor.one', 'sensor.two'] });
     dispatchClick(editor.shadowRoot.querySelectorAll('button[data-action="toggle-entity-overrides"]')[0]);
@@ -258,8 +258,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('exposes card and row action selectors without materializing defaults', () => {
-    const editor = createEditor();
+  it('exposes card and row action selectors without materializing defaults', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
     const advanced = { action: 'perform-action', perform_action: 'light.turn_on', target: { entity_id: 'light.room' }, custom_field: { keep: true } };
     editor.setConfig({
@@ -293,8 +293,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.entities[1].hold_action).toEqual({ action: 'none', custom_none_field: true });
   });
 
-  it('edits a shorthand row action by promoting it to an entity override and can clear it back to inheritance', () => {
-    const editor = createEditor();
+  it('edits a shorthand row action by promoting it to an entity override and can clear it back to inheritance', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
     editor.setConfig({ entity: 'sensor.one', name: 'One', tap_action: { action: 'toggle' }, custom_top_level: true });
     const rowTap = editor.shadowRoot.querySelectorAll('ha-selector[data-kind="entity-action"]')[0];
@@ -315,8 +315,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.constructor.name).toBe('SensorBarCardPlusEditor');
   });
 
-  it('render does not dispatch config-changed', () => {
-    const editor = createEditor();
+  it('render does not dispatch config-changed', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -330,8 +330,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events).toHaveLength(0);
   });
 
-  it('title input emits changed config with bubbles and composed enabled', () => {
-    const editor = createEditor();
+  it('title input emits changed config with bubbles and composed enabled', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -355,8 +355,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('entity name input emits changed config through the real input path', () => {
-    const editor = createEditor();
+  it('entity name input emits changed config through the real input path', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -377,8 +377,8 @@ describe('Sensor Bar Card Plus editor', () => {
     [{ entity: 'sensor.one' }, 'default'],
     [{ entity: 'sensor.one', icon: 'mdi:battery' }, 'custom'],
     [{ entity: 'sensor.one', icon: false }, 'off'],
-  ])('maps entity icon config to the %s mode', (entity, mode) => {
-    const editor = createEditor({ withIconPicker: true });
+  ])('maps entity icon config to the %s mode', async (entity, mode) => {
+    const editor = await createEditor({ withIconPicker: true });
     editor.setConfig({ entities: [entity] });
 
     expect(iconModeRadio(editor, mode).checked).toBe(true);
@@ -387,8 +387,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(picker.value).toBe(mode === 'custom' ? entity.icon : '');
   });
 
-  it('empty entity name is suppressed from emitted config', () => {
-    const editor = createEditor();
+  it('empty entity name is suppressed from emitted config', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -402,8 +402,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('whitespace-only entity name is suppressed from emitted config', () => {
-    const editor = createEditor();
+  it('whitespace-only entity name is suppressed from emitted config', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -417,8 +417,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('selecting Default removes the entity icon property', () => {
-    const editor = createEditor({ withIconPicker: true });
+  it('selecting Default removes the entity icon property', async () => {
+    const editor = await createEditor({ withIconPicker: true });
     const events = trackConfigEvents(editor);
     editor.setConfig({ entities: [{ entity: 'sensor.one', icon: 'mdi:flash' }] });
 
@@ -427,8 +427,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.entities).toEqual([{ entity: 'sensor.one' }]);
   });
 
-  it('selecting Off emits boolean false, never the string "false"', () => {
-    const editor = createEditor({ withIconPicker: true });
+  it('selecting Off emits boolean false, never the string "false"', async () => {
+    const editor = await createEditor({ withIconPicker: true });
     const events = trackConfigEvents(editor);
     editor.setConfig({ entities: [{ entity: 'sensor.one' }] });
 
@@ -478,8 +478,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.entities[0].icon).toBeUndefined();
   }, editorFixtureTestTimeout);
 
-  it('preserves icon false during unrelated editor serialization', () => {
-    const editor = createEditor();
+  it('preserves icon false during unrelated editor serialization', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -493,8 +493,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('override expander renders collapsed by default', () => {
-    const editor = createEditor();
+  it('override expander renders collapsed by default', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entities: [
@@ -509,8 +509,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(toggles[1].getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('top-level sections render in the expected order', () => {
-    const editor = createEditor();
+  it('top-level sections render in the expected order', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entity: 'sensor.one',
@@ -541,8 +541,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(toggles[1].getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('entity Overrides panel renders grouped subsection headers', () => {
-    const editor = createEditor();
+  it('entity Overrides panel renders grouped subsection headers', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entities: [
@@ -564,8 +564,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-0-group-needle')).not.toBeNull();
   });
 
-  it('entity override subsections render in the expected order', () => {
-    const editor = createEditor();
+  it('entity override subsections render in the expected order', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entities: [{ entity: 'sensor.one', name: 'One' }],
@@ -595,8 +595,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect([...positions].sort((left, right) => left - right)).toEqual(positions);
   });
 
-  it('places entity Unit only in Formatting and preserves its config path and row scope', () => {
-    const editor = createEditor();
+  it('places entity Unit only in Formatting and preserves its config path and row scope', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
     editor.setConfig({
       formatting: { unit: 'W' },
@@ -619,8 +619,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.entities[1].formatting).toEqual({ unit: 'kW' });
   });
 
-  it('uses marker shape wording in the generic marker editor', () => {
-    const editor = createEditor();
+  it('uses marker shape wording in the generic marker editor', async () => {
+    const editor = await createEditor();
     editor.setConfig({ markers: [{ at: { fixed: 50 } }] });
 
     const markup = editor._renderGenericMarkersEditor({ type: 'card' });
@@ -628,7 +628,7 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(markup).not.toContain('Show marker glyph');
   });
 
-  it('keeps marker configuration unchanged through editor serialization and round trip', () => {
+  it('keeps marker configuration unchanged through editor serialization and round trip', async () => {
     const config = {
       markers: [{
         at: { fixed: 50 },
@@ -638,11 +638,11 @@ describe('Sensor Bar Card Plus editor', () => {
         label: { show: true, text: 'Power', entity: 'sensor.information', precision: 1 },
       }],
     };
-    const editor = createEditor();
+    const editor = await createEditor();
     editor.setConfig(config);
 
     const serialized = editor._cleanupEditorEmittedConfig(editor._cloneDeep(editor._draftConfig));
-    const reopenedEditor = createEditor();
+    const reopenedEditor = await createEditor();
     reopenedEditor.setConfig(serialized);
     const roundTripped = reopenedEditor._cleanupEditorEmittedConfig(
       reopenedEditor._cloneDeep(reopenedEditor._draftConfig)
@@ -652,8 +652,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(roundTripped.markers).toEqual(config.markers);
   });
 
-  it('standardized labels render for top-level and entity override fields', () => {
-    const editor = createEditor();
+  it('standardized labels render for top-level and entity override fields', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entities: [{ entity: 'sensor.one', name: 'One' }],
@@ -676,8 +676,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(markup).toContain('Decimals');
   });
 
-  it('subsection groups are collapsed by default inside an opened Overrides panel', () => {
-    const editor = createEditor();
+  it('subsection groups are collapsed by default inside an opened Overrides panel', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entities: [
@@ -878,8 +878,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-0-group-scale').getAttribute('aria-expanded')).toBe('true');
   });
 
-  it('expanded Scale group styling uses the scale accent variable', () => {
-    const editor = createEditor();
+  it('expanded Scale group styling uses the scale accent variable', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entities: [
@@ -892,8 +892,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(styles).toMatch(/border-color:\s*color-mix\(in srgb,\s*var\(--override-group-accent\)\s*34%,\s*transparent\);/);
   });
 
-  it('expanded Target group styling uses the target accent variable and not the shared accent rule', () => {
-    const editor = createEditor();
+  it('expanded Target group styling uses the target accent variable and not the shared accent rule', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entities: [
@@ -945,8 +945,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('subsection groups contain the existing override fields', () => {
-    const editor = createEditor();
+  it('subsection groups contain the existing override fields', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entities: [
@@ -978,8 +978,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-0-needle-color')).not.toBeNull();
   });
 
-  it('entity scale min fixed override renders Scale inherit unchecked', () => {
-    const editor = createEditor();
+  it('entity scale min fixed override renders Scale inherit unchecked', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entities: [
@@ -991,8 +991,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-0-scale-inherit').checked).toBe(false);
   });
 
-  it('entity scale min entity override renders Scale inherit unchecked', () => {
-    const editor = createEditor();
+  it('entity scale min entity override renders Scale inherit unchecked', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entities: [
@@ -1004,8 +1004,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-0-scale-inherit').checked).toBe(false);
   });
 
-  it('entity scale max fixed override renders Scale inherit unchecked', () => {
-    const editor = createEditor();
+  it('entity scale max fixed override renders Scale inherit unchecked', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entities: [
@@ -1017,8 +1017,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-0-scale-inherit').checked).toBe(false);
   });
 
-  it('entity scale max entity override renders Scale inherit unchecked', () => {
-    const editor = createEditor();
+  it('entity scale max entity override renders Scale inherit unchecked', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entities: [
@@ -1030,8 +1030,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-0-scale-inherit').checked).toBe(false);
   });
 
-  it('entity formatting override renders Formatting inherit unchecked', () => {
-    const editor = createEditor();
+  it('entity formatting override renders Formatting inherit unchecked', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entities: [
@@ -1043,8 +1043,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-0-formatting-inherit').checked).toBe(false);
   });
 
-  it('entity layout override renders Layout inherit unchecked', () => {
-    const editor = createEditor();
+  it('entity layout override renders Layout inherit unchecked', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entities: [
@@ -1056,8 +1056,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-0-layout-inherit').checked).toBe(false);
   });
 
-  it('entity peak override renders Peak inherit unchecked', () => {
-    const editor = createEditor();
+  it('entity peak override renders Peak inherit unchecked', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entities: [
@@ -1069,8 +1069,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-0-peak-inherit').checked).toBe(false);
   });
 
-  it('entity target override renders Target inherit unchecked', () => {
-    const editor = createEditor();
+  it('entity target override renders Target inherit unchecked', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entities: [
@@ -1083,8 +1083,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-0-target-show').checked).toBe(true);
   });
 
-  it('entity baseline override renders Baseline inherit unchecked', () => {
-    const editor = createEditor();
+  it('entity baseline override renders Baseline inherit unchecked', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entities: [
@@ -1097,8 +1097,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-0-baseline-show').checked).toBe(true);
   });
 
-  it('inherited layout displays card-level values', () => {
-    const editor = createEditor();
+  it('inherited layout displays card-level values', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       layout: { height: 40, label: { position: 'inside', width: 120 } },
@@ -1111,8 +1111,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-0-label-width').value).toBe('120');
   });
 
-  it('inherited formatting displays card-level values', () => {
-    const editor = createEditor();
+  it('inherited formatting displays card-level values', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       formatting: { unit: 'kW', decimal: 2 },
@@ -1124,8 +1124,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-0-formatting-decimal').value).toBe('2');
   });
 
-  it('inherited bar appearance displays card-level fill style color and solid fill', () => {
-    const editor = createEditor();
+  it('inherited bar appearance displays card-level fill style color and solid fill', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       bar: { fill_style: 'gradient', color: '#ff9800', solid_fill: true },
@@ -1139,8 +1139,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-0-bar-solid-fill').checked).toBe(true);
   });
 
-  it('grouped Target summary shows disabled', () => {
-    const editor = createEditor();
+  it('grouped Target summary shows disabled', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entities: [{ entity: 'sensor.one', target: { enabled: false } }],
@@ -1151,8 +1151,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.innerHTML).toContain('Disabled</span>');
   });
 
-  it('grouped Target summary shows Custom color for a custom target color', () => {
-    const editor = createEditor();
+  it('grouped Target summary shows Custom color for a custom target color', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entities: [{ entity: 'sensor.one', target: { color: '#ff9800' } }],
@@ -1164,8 +1164,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.innerHTML).not.toContain('Custom</span>');
   });
 
-  it('grouped Baseline summary shows disabled', () => {
-    const editor = createEditor();
+  it('grouped Baseline summary shows disabled', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entities: [{ entity: 'sensor.one', baseline: { enabled: false } }],
@@ -1176,8 +1176,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.innerHTML).toContain('Disabled</span>');
   });
 
-  it('entity bar appearance override renders Bar Appearance inherit unchecked', () => {
-    const editor = createEditor();
+  it('entity bar appearance override renders Bar Appearance inherit unchecked', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entities: [
@@ -1189,8 +1189,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-0-bar-inherit').checked).toBe(false);
   });
 
-  it('entity needle override renders Needle mode as enabled, not inherit', () => {
-    const editor = createEditor();
+  it('entity needle override renders Needle mode as enabled, not inherit', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entities: [
@@ -1203,8 +1203,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-0-needle-mode').checked).toBe(true);
   });
 
-  it('fake ha-entity-picker value-changed updates entities[index].entity', () => {
-    const editor = createEditor({ withEntityPicker: true });
+  it('fake ha-entity-picker value-changed updates entities[index].entity', async () => {
+    const editor = await createEditor({ withEntityPicker: true });
     const events = trackConfigEvents(editor);
 
     editor.hass = { states: {} };
@@ -1222,8 +1222,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity min override writes entities[index].scale.min.fixed', () => {
-    const editor = createEditor();
+  it('per-entity min override writes entities[index].scale.min.fixed', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -1244,8 +1244,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expectNoDeprecatedEditedKeys(finalConfig.entities[1]);
   });
 
-  it('per-entity min entity override writes entities[index].scale.min.entity', () => {
-    const editor = createEditor();
+  it('per-entity min entity override writes entities[index].scale.min.entity', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -1264,8 +1264,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expectNoDeprecatedEditedKeys(finalConfig.entities[0]);
   });
 
-  it('per-entity min fixed plus entity writes both', () => {
-    const editor = createEditor();
+  it('per-entity min fixed plus entity writes both', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -1283,8 +1283,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity max override writes entities[index].scale.max.fixed', () => {
-    const editor = createEditor();
+  it('per-entity max override writes entities[index].scale.max.fixed', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -1305,8 +1305,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expectNoDeprecatedEditedKeys(finalConfig.entities[0]);
   });
 
-  it('per-entity max entity override writes entities[index].scale.max.entity', () => {
-    const editor = createEditor();
+  it('per-entity max entity override writes entities[index].scale.max.entity', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -1325,8 +1325,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expectNoDeprecatedEditedKeys(finalConfig.entities[0]);
   });
 
-  it('per-entity max fixed plus entity writes both', () => {
-    const editor = createEditor();
+  it('per-entity max fixed plus entity writes both', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -1344,8 +1344,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity height override writes entities[index].layout.height', () => {
-    const editor = createEditor();
+  it('per-entity height override writes entities[index].layout.height', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -1363,8 +1363,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expectNoDeprecatedEditedKeys(finalConfig.entities[0]);
   });
 
-  it('new entity color override writes entities[index].bar.paint.color', () => {
-    const editor = createEditor();
+  it('new entity color override writes entities[index].bar.paint.color', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -1385,8 +1385,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expectNoDeprecatedEditedKeys(finalConfig.entities[0]);
   });
 
-  it('clearing an override removes only that specific key', () => {
-    const editor = createEditor();
+  it('clearing an override removes only that specific key', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -1415,8 +1415,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(finalConfig.entities[0].min).toBeUndefined();
   });
 
-  it('clearing per-entity fixed preserves entity override', () => {
-    const editor = createEditor();
+  it('clearing per-entity fixed preserves entity override', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -1450,8 +1450,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('clearing per-entity entity preserves fixed fallback', () => {
-    const editor = createEditor();
+  it('clearing per-entity entity preserves fixed fallback', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -1485,8 +1485,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('checking inherited scale removes managed entity scale keys', () => {
-    const editor = createEditor();
+  it('checking inherited scale removes managed entity scale keys', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -1519,8 +1519,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('checking inherited scale removes managed entity max keys', () => {
-    const editor = createEditor();
+  it('checking inherited scale removes managed entity max keys', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -1551,8 +1551,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('inherited scale displays card-level min and max values', () => {
-    const editor = createEditor();
+  it('inherited scale displays card-level min and max values', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       scale: {
@@ -1568,8 +1568,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-0-max').value).toBe('1000');
   });
 
-  it('editing entity max while inherited writes only entities[index].scale.max', () => {
-    const editor = createEditor();
+  it('editing entity max while inherited writes only entities[index].scale.max', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -1596,8 +1596,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('clearing an override preserves unknown keys on that entity', () => {
-    const editor = createEditor();
+  it('clearing an override preserves unknown keys on that entity', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -1627,7 +1627,7 @@ describe('Sensor Bar Card Plus editor', () => {
   });
 
   it('add entity converts single-entity shorthand into clean entities[] and removes top-level entity', async () => {
-    const editor = createEditor();
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -1669,8 +1669,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-0-group-scale').getAttribute('aria-expanded')).toBe('true');
   });
 
-  it('move first entity up is disabled and does not emit changes', () => {
-    const editor = createEditor();
+  it('move first entity up is disabled and does not emit changes', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -1688,8 +1688,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events).toHaveLength(0);
   });
 
-  it('move last entity down is disabled and does not emit changes', () => {
-    const editor = createEditor();
+  it('move last entity down is disabled and does not emit changes', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -1707,8 +1707,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events).toHaveLength(0);
   });
 
-  it('move middle entity up preserves exact entity config and unknown keys', () => {
-    const editor = createEditor();
+  it('move middle entity up preserves exact entity config and unknown keys', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -1744,8 +1744,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('move middle entity down preserves exact entity config and unknown keys', () => {
-    const editor = createEditor();
+  it('move middle entity down preserves exact entity config and unknown keys', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -1775,8 +1775,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('duplicate inserts a deep-cloned row after the original and appends copy to name', () => {
-    const editor = createEditor();
+  it('duplicate inserts a deep-cloned row after the original and appends copy to name', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -1811,8 +1811,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('duplicated rows deep-clone nested config instead of sharing references', () => {
-    const editor = createEditor();
+  it('duplicated rows deep-clone nested config instead of sharing references', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -1843,8 +1843,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('duplicate without name leaves name absent and preserves unknown keys', () => {
-    const editor = createEditor();
+  it('duplicate without name leaves name absent and preserves unknown keys', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -1864,8 +1864,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('duplicate of shorthand entity preserves original string row and converts duplicate to object form', () => {
-    const editor = createEditor();
+  it('duplicate of shorthand entity preserves original string row and converts duplicate to object form', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -1884,8 +1884,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('remove deletes the selected entity and preserves remaining entities exactly', () => {
-    const editor = createEditor();
+  it('remove deletes the selected entity and preserves remaining entities exactly', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -1909,8 +1909,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('remove last remaining entity is disabled and does not emit changes', () => {
-    const editor = createEditor();
+  it('remove last remaining entity is disabled and does not emit changes', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -1925,8 +1925,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events).toHaveLength(0);
   });
 
-  it('repeated equivalent setConfig does not wipe a draft edit', () => {
-    const editor = createEditor();
+  it('repeated equivalent setConfig does not wipe a draft edit', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
     const initialConfig = {
       entity: 'sensor.one',
@@ -1943,8 +1943,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor._config.title).toBe('Power');
   });
 
-  it('edited config survives save and reopen through setConfig', () => {
-    const editor = createEditor();
+  it('edited config survives save and reopen through setConfig', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -1955,7 +1955,7 @@ describe('Sensor Bar Card Plus editor', () => {
     dispatchInput(editor.shadowRoot.querySelector('#title'), 'Persisted Title');
 
     const savedConfig = events.at(-1).detail.config;
-    const reopenedEditor = createEditor();
+    const reopenedEditor = await createEditor();
     reopenedEditor.setConfig(savedConfig);
 
     expect(savedConfig.title).toBe('Persisted Title');
@@ -1964,8 +1964,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(reopenedEditor.shadowRoot.innerHTML).toContain('Persisted Title');
   });
 
-  it('editor output keeps untouched legacy fields while cleaning edited families', () => {
-    const editor = createEditor();
+  it('editor output keeps untouched legacy fields while cleaning edited families', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -1982,8 +1982,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.title).toBe('Updated Power');
   });
 
-  it('editor-generated config keeps stable top-level and entity key ordering', () => {
-    const editor = createEditor();
+  it('editor-generated config keeps stable top-level and entity key ordering', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -2039,8 +2039,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('edited config does not emit deprecated flat keys for owned fields', () => {
-    const editor = createEditor();
+  it('edited config does not emit deprecated flat keys for owned fields', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -2088,8 +2088,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expectNoDeprecatedEditedKeys(finalConfig);
   });
 
-  it('setConfig with equivalent config does not force a redundant render', () => {
-    const editor = createEditor();
+  it('setConfig with equivalent config does not force a redundant render', async () => {
+    const editor = await createEditor();
     let renderCount = 0;
     const originalRender = editor._render.bind(editor);
     editor._render = () => {
@@ -2117,8 +2117,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(renderCount).toBe(1);
   });
 
-  it('scale min/max edits write structured card-level scale bounds', () => {
-    const editor = createEditor();
+  it('scale min/max edits write structured card-level scale bounds', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -2147,8 +2147,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('card-level Min entity only writes scale.min.entity', () => {
-    const editor = createEditor();
+  it('card-level Min entity only writes scale.min.entity', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -2163,8 +2163,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expectNoDeprecatedEditedKeys(events.at(-1).detail.config);
   });
 
-  it('card-level Min fixed plus entity writes both', () => {
-    const editor = createEditor();
+  it('card-level Min fixed plus entity writes both', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -2179,8 +2179,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('card-level Max entity only writes scale.max.entity', () => {
-    const editor = createEditor();
+  it('card-level Max entity only writes scale.max.entity', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -2194,8 +2194,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('card-level Max fixed plus entity writes both', () => {
-    const editor = createEditor();
+  it('card-level Max fixed plus entity writes both', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -2210,8 +2210,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('clearing card-level Min fixed preserves Min entity', () => {
-    const editor = createEditor();
+  it('clearing card-level Min fixed preserves Min entity', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -2233,8 +2233,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('clearing card-level Min entity preserves Min fixed', () => {
-    const editor = createEditor();
+  it('clearing card-level Min entity preserves Min fixed', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -2256,8 +2256,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('clearing both card-level Min fields removes scale.min', () => {
-    const editor = createEditor();
+  it('clearing both card-level Min fields removes scale.min', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -2283,8 +2283,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('card-level scale edits loaded from flat config convert to structured scale while preserving entity overrides', () => {
-    const editor = createEditor();
+  it('card-level scale edits loaded from flat config convert to structured scale while preserving entity overrides', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -2309,8 +2309,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(finalConfig.max_entity).toBeUndefined();
   });
 
-  it('loading flat min, max, min_entity, and max_entity renders correctly', () => {
-    const editor = createEditor();
+  it('loading flat min, max, min_entity, and max_entity renders correctly', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entity: 'sensor.one',
@@ -2326,8 +2326,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelectorAll('input[data-kind="scale-max-entity-source"]')[0].value).toBe('sensor.dynamic_max');
   });
 
-  it('editing a flat-loaded Min field converts only that field to structured config', () => {
-    const editor = createEditor();
+  it('editing a flat-loaded Min field converts only that field to structured config', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -2351,8 +2351,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(finalConfig.custom_top_level).toBe('keep');
   });
 
-  it('fake ha-entity-picker value-changed works for dynamic Min/Max', () => {
-    const editor = createEditor({ withEntityPicker: true });
+  it('fake ha-entity-picker value-changed works for dynamic Min/Max', async () => {
+    const editor = await createEditor({ withEntityPicker: true });
     const events = trackConfigEvents(editor);
 
     editor.hass = { states: {} };
@@ -2389,8 +2389,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('card-level formatting unit only writes formatting.unit', () => {
-    const editor = createEditor();
+  it('card-level formatting unit only writes formatting.unit', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({ entity: 'sensor.one' });
@@ -2400,8 +2400,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.unit).toBeUndefined();
   });
 
-  it('card-level formatting decimal only writes formatting.decimal', () => {
-    const editor = createEditor();
+  it('card-level formatting decimal only writes formatting.decimal', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({ entity: 'sensor.one' });
@@ -2411,8 +2411,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.decimal).toBeUndefined();
   });
 
-  it('card-level formatting unit and decimal write together', () => {
-    const editor = createEditor();
+  it('card-level formatting unit and decimal write together', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({ entity: 'sensor.one' });
@@ -2422,8 +2422,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.formatting).toEqual({ unit: 'kW', decimal: 2 });
   });
 
-  it('clearing card-level formatting unit preserves decimal', () => {
-    const editor = createEditor();
+  it('clearing card-level formatting unit preserves decimal', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -2436,8 +2436,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.formatting).toEqual({ decimal: 2 });
   });
 
-  it('clearing card-level formatting decimal preserves unit', () => {
-    const editor = createEditor();
+  it('clearing card-level formatting decimal preserves unit', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -2450,8 +2450,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.formatting).toEqual({ unit: 'kW' });
   });
 
-  it('card-level formatting reads legacy flat config', () => {
-    const editor = createEditor();
+  it('card-level formatting reads legacy flat config', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entity: 'sensor.one',
@@ -2463,8 +2463,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#formatting-decimal').value).toBe('1');
   });
 
-  it('editing legacy flat formatting converts only the edited field to structured config', () => {
-    const editor = createEditor();
+  it('editing legacy flat formatting converts only the edited field to structured config', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -2482,8 +2482,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.custom_key).toBe('keep');
   });
 
-  it('per-entity formatting group is collapsed by default', () => {
-    const editor = createEditor();
+  it('per-entity formatting group is collapsed by default', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entities: [{ entity: 'sensor.one' }],
@@ -2494,8 +2494,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-0-group-formatting').getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('per-entity formatting summary renders inherited', () => {
-    const editor = createEditor();
+  it('per-entity formatting summary renders inherited', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entities: [{ entity: 'sensor.one' }],
@@ -2507,8 +2507,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.innerHTML).toContain('>Inherited</span>');
   });
 
-  it('per-entity formatting summary renders unit and decimals', () => {
-    const editor = createEditor();
+  it('per-entity formatting summary renders unit and decimals', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entities: [{ entity: 'sensor.one', formatting: { unit: 'kW', decimal: 2 } }],
@@ -2519,8 +2519,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.innerHTML).toContain('Unit kW • 2 decimals</span>');
   });
 
-  it('per-entity formatting unit override writes entities[index].formatting.unit', () => {
-    const editor = createEditor();
+  it('per-entity formatting unit override writes entities[index].formatting.unit', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -2534,8 +2534,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity formatting decimal override writes entities[index].formatting.decimal', () => {
-    const editor = createEditor();
+  it('per-entity formatting decimal override writes entities[index].formatting.decimal', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -2549,8 +2549,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity formatting unit and decimal write together', () => {
-    const editor = createEditor();
+  it('per-entity formatting unit and decimal write together', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -2565,8 +2565,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('clearing one per-entity formatting field preserves the other', () => {
-    const editor = createEditor();
+  it('clearing one per-entity formatting field preserves the other', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -2580,8 +2580,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('clearing both per-entity formatting fields removes formatting block', () => {
-    const editor = createEditor();
+  it('clearing both per-entity formatting fields removes formatting block', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -2596,8 +2596,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity formatting preserve unrelated formatting keys', () => {
-    const editor = createEditor();
+  it('per-entity formatting preserve unrelated formatting keys', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -2625,8 +2625,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('card-level target fallback only writes target.at.fixed', () => {
-    const editor = createEditor();
+  it('card-level target fallback only writes target.at.fixed', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({ entity: 'sensor.one' });
@@ -2637,8 +2637,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('card-level target entity only writes target.at.entity', () => {
-    const editor = createEditor();
+  it('card-level target entity only writes target.at.entity', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({ entity: 'sensor.one' });
@@ -2649,8 +2649,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('card-level target fallback plus entity writes both', () => {
-    const editor = createEditor();
+  it('card-level target fallback plus entity writes both', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({ entity: 'sensor.one' });
@@ -2662,8 +2662,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('clearing target fallback preserves target entity', () => {
-    const editor = createEditor();
+  it('clearing target fallback preserves target entity', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -2683,8 +2683,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('clearing target entity preserves target fallback', () => {
-    const editor = createEditor();
+  it('clearing target entity preserves target fallback', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -2704,8 +2704,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('clearing both card-level target values removes target.at', () => {
-    const editor = createEditor();
+  it('clearing both card-level target values removes target.at', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -2727,8 +2727,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('default target color #888 is suppressed', () => {
-    const editor = createEditor();
+  it('default target color #888 is suppressed', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -2746,8 +2746,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('custom target color writes target.color', () => {
-    const editor = createEditor();
+  it('custom target color writes target.color', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({ entity: 'sensor.one' });
@@ -2760,8 +2760,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('renders and serializes the card-level target shape', () => {
-    const editor = createEditor();
+  it('renders and serializes the card-level target shape', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -2785,8 +2785,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('supports entity target shape overrides and clears only known keys on inheritance', () => {
-    const editor = createEditor();
+  it('supports entity target shape overrides and clears only known keys on inheritance', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -2811,8 +2811,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(target.custom).toEqual({ keep: true });
   });
 
-  it('edits marker directions and preserves an explicit inward entity override', () => {
-    const editor = createEditor();
+  it('edits marker directions and preserves an explicit inward entity override', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
     editor.setConfig({
       target: { at: { fixed: 65 }, direction: 'outward' },
@@ -2844,8 +2844,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.target.direction).toBeUndefined();
   });
 
-  it('distinguishes absent entity shape from explicit invalid shape values', () => {
-    const absentEditor = createEditor();
+  it('distinguishes absent entity shape from explicit invalid shape values', async () => {
+    const absentEditor = await createEditor();
     absentEditor.setConfig({
       target: { shape: 'triangle' },
       entities: [{ entity: 'sensor.one', target: { at: { fixed: 70 } } }],
@@ -2853,8 +2853,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(absentEditor._targetSection._getEffectiveTargetShapeValue({ type: 'entity', index: 0 })).toBe('triangle');
     expect(absentEditor._cleanupEditorEmittedConfig(absentEditor._draftConfig).entities[0].target.shape).toBeUndefined();
 
-    [null, '', 'hexagon'].forEach((shape) => {
-      const editor = createEditor();
+    for (const shape of [null, '', 'hexagon']) {
+      const editor = await createEditor();
       editor.setConfig({
         target: { shape: 'triangle' },
         entities: [{
@@ -2869,11 +2869,11 @@ describe('Sensor Bar Card Plus editor', () => {
         shape: 'diamond',
         custom: { keep: true },
       });
-    });
+    }
   });
 
-  it('show target label false is suppressed', () => {
-    const editor = createEditor();
+  it('show target label false is suppressed', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -2890,8 +2890,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.target).toBeUndefined();
   });
 
-  it('show target label true writes target.label.show', () => {
-    const editor = createEditor();
+  it('show target label true writes target.label.show', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({ entity: 'sensor.one' });
@@ -2905,8 +2905,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('target label precision override writes target.label.precision', () => {
-    const editor = createEditor();
+  it('target label precision override writes target.label.precision', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({ entity: 'sensor.one' });
@@ -2917,8 +2917,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('target label precision override can coexist with show and clears back to inheritance', () => {
-    const editor = createEditor();
+  it('target label precision override can coexist with show and clears back to inheritance', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -2939,8 +2939,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('preserves an explicit zero target label precision through load, set, and reset', () => {
-    const editor = createEditor();
+  it('preserves an explicit zero target label precision through load, set, and reset', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -2966,16 +2966,16 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('Above Paint authors canonical color without materializing other properties', () => {
-    const editor = createEditor(), events = trackConfigEvents(editor);
+  it('Above Paint authors canonical color without materializing other properties', async () => {
+    const editor = await createEditor(), events = trackConfigEvents(editor);
     editor.setConfig({ entity: 'sensor.one', target: { at: 60 } });
     dispatchChange(editor.shadowRoot.querySelector('#target-above-paint-enabled'), true);
     dispatchInput(editor.shadowRoot.querySelector('#target-above-paint-color'), '#ff0000');
     expect(events.at(-1).detail.config.target).toEqual({ at: 60, when_above: { paint: { color: '#ff0000' } } });
   });
 
-  it('card Above Paint activation distinguishes enabled defaults from explicit disable', () => {
-    const editor = createEditor(), events = trackConfigEvents(editor);
+  it('card Above Paint activation distinguishes enabled defaults from explicit disable', async () => {
+    const editor = await createEditor(), events = trackConfigEvents(editor);
     editor.setConfig({ entity: 'sensor.one' });
     const toggle = editor.shadowRoot.querySelector('#target-above-paint-enabled');
     dispatchChange(toggle, true);
@@ -2984,8 +2984,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.target).toEqual({ when_above: { paint: null } });
   });
 
-  it('card Above Paint disable clears legacy authoring and re-enable uses shared defaults', () => {
-    const editor = createEditor(), events = trackConfigEvents(editor);
+  it('card Above Paint disable clears legacy authoring and re-enable uses shared defaults', async () => {
+    const editor = await createEditor(), events = trackConfigEvents(editor);
     editor.setConfig({ entity: 'sensor.one', target: { at: 60, when_exceeded: { fill_color: '#ff0000' } } });
     const toggle = editor.shadowRoot.querySelector('#target-above-paint-enabled');
     dispatchChange(toggle, false);
@@ -2994,8 +2994,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.target).toEqual({ at: 60, when_above: { paint: {} } });
   });
 
-  it('opening and unrelated edits preserve omitted Target visibility', () => {
-    const editor = createEditor();
+  it('opening and unrelated edits preserve omitted Target visibility', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -3008,8 +3008,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.target).toEqual({ at: { fixed: 30 } });
   });
 
-  it('checking Show marker writes target.enabled true', () => {
-    const editor = createEditor();
+  it('checking Show marker writes target.enabled true', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({ entity: 'sensor.one', target: { at: { fixed: 2500 } } });
@@ -3021,8 +3021,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('unchecking Show marker writes target.enabled false and preserves target.at', () => {
-    const editor = createEditor();
+  it('unchecking Show marker writes target.enabled false and preserves target.at', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({ entity: 'sensor.one', target: { at: { fixed: 2500 } } });
@@ -3034,15 +3034,15 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('clearing Above Paint color removes only its legacy alias and keeps explicit activation', () => {
-    const editor = createEditor(), events = trackConfigEvents(editor);
+  it('clearing Above Paint color removes only its legacy alias and keeps explicit activation', async () => {
+    const editor = await createEditor(), events = trackConfigEvents(editor);
     editor.setConfig({ entity: 'sensor.one', target: { at: 60, when_exceeded: { fill_color: '#ff0000' }, color: '#ff9800' } });
     dispatchInput(editor.shadowRoot.querySelector('#target-above-paint-color'), '');
     expect(events.at(-1).detail.config.target).toEqual({ at: 60, color: '#ff9800', when_above: { paint: {} } });
   });
 
-  it('per-entity target inherit removes only managed entity-level target keys', () => {
-    const editor = createEditor();
+  it('per-entity target inherit removes only managed entity-level target keys', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -3075,8 +3075,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('inherited target displays card-level mode source and color', () => {
-    const editor = createEditor();
+  it('inherited target displays card-level mode source and color', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       target: {
@@ -3094,8 +3094,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-0-target-color').value.toLowerCase()).toBe('#ff9800');
   });
 
-  it('editing per-entity target fallback disables target inherit', () => {
-    const editor = createEditor();
+  it('editing per-entity target fallback disables target inherit', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -3113,8 +3113,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('editing per-entity target entity disables target inherit', () => {
-    const editor = createEditor();
+  it('editing per-entity target entity disables target inherit', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -3132,8 +3132,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('editing per-entity target color disables target inherit', () => {
-    const editor = createEditor();
+  it('editing per-entity target color disables target inherit', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -3151,8 +3151,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('editing target color while inherited writes only target.color', () => {
-    const editor = createEditor();
+  it('editing target color while inherited writes only target.color', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -3178,8 +3178,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('disabling target while inherited creates target.enabled false', () => {
-    const editor = createEditor();
+  it('disabling target while inherited creates target.enabled false', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -3204,8 +3204,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity Target mode Enabled writes entities[index].target.enabled true', () => {
-    const editor = createEditor();
+  it('per-entity Target mode Enabled writes entities[index].target.enabled true', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({ entities: [{ entity: 'sensor.one', name: 'One' }] });
@@ -3218,8 +3218,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity Target mode Disabled writes entities[index].target.enabled false', () => {
-    const editor = createEditor();
+  it('per-entity Target mode Disabled writes entities[index].target.enabled false', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({ entities: [{ entity: 'sensor.one', name: 'One' }] });
@@ -3232,8 +3232,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('entity Show marker controls reflect inheritance and become editable after opting out', () => {
-    const editor = createEditor();
+  it('entity Show marker controls reflect inheritance and become editable after opting out', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
     editor.setConfig({
       target: { enabled: false },
@@ -3259,8 +3259,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.entities[0].target.enabled).toBe(true);
   });
 
-  it('per-entity target fallback only writes entities[index].target.at.fixed', () => {
-    const editor = createEditor();
+  it('per-entity target fallback only writes entities[index].target.at.fixed', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -3275,8 +3275,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity target entity only writes entities[index].target.at.entity', () => {
-    const editor = createEditor();
+  it('per-entity target entity only writes entities[index].target.at.entity', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -3291,8 +3291,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity target fallback plus entity writes both', () => {
-    const editor = createEditor();
+  it('per-entity target fallback plus entity writes both', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -3308,8 +3308,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('clearing per-entity target fallback preserves entity', () => {
-    const editor = createEditor();
+  it('clearing per-entity target fallback preserves entity', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -3330,8 +3330,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('clearing per-entity target entity preserves fallback', () => {
-    const editor = createEditor();
+  it('clearing per-entity target entity preserves fallback', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -3352,8 +3352,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('clearing both per-entity target values removes entities[index].target.at', () => {
-    const editor = createEditor();
+  it('clearing both per-entity target values removes entities[index].target.at', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -3376,8 +3376,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('empty/default per-entity target override removes empty entity-level target', () => {
-    const editor = createEditor();
+  it('empty/default per-entity target override removes empty entity-level target', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -3398,8 +3398,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('custom per-entity target color writes entities[index].target.color', () => {
-    const editor = createEditor();
+  it('custom per-entity target color writes entities[index].target.color', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -3414,8 +3414,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity target show label true writes entities[index].target.label.show', () => {
-    const editor = createEditor();
+  it('per-entity target show label true writes entities[index].target.label.show', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -3432,8 +3432,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity target label precision override writes entities[index].target.label.precision', () => {
-    const editor = createEditor();
+  it('per-entity target label precision override writes entities[index].target.label.precision', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -3449,8 +3449,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('preserves an explicit entity label override against the card default', () => {
-    const editor = createEditor();
+  it('preserves an explicit entity label override against the card default', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
     editor.setConfig({
       target: { at: { fixed: 20 }, label: { show: true, text: 'Goal', show_value: false, show_unit: true } },
@@ -3472,8 +3472,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.entities[0].target.label).toEqual({ show: false, show_value: true });
   });
 
-  it('entity Above Paint authors its canonical color without changing the Card', () => {
-    const editor = createEditor(), events = trackConfigEvents(editor);
+  it('entity Above Paint authors its canonical color without changing the Card', async () => {
+    const editor = await createEditor(), events = trackConfigEvents(editor);
     editor.setConfig({ target: { at: 60 }, entities: [{ entity: 'sensor.one', name: 'One' }] });
     dispatchClick(editor.shadowRoot.querySelectorAll('button[data-action="toggle-entity-overrides"]')[0]);
     dispatchChange(editor.shadowRoot.querySelector('#entity-0-target-above-paint-enabled'), true);
@@ -3482,8 +3482,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.target).toEqual({ at: 60 });
   });
 
-  it('entity Above Paint activation preserves its marker color and writes null on disable', () => {
-    const editor = createEditor(), events = trackConfigEvents(editor);
+  it('entity Above Paint activation preserves its marker color and writes null on disable', async () => {
+    const editor = await createEditor(), events = trackConfigEvents(editor);
     editor.setConfig({ entities: [{ entity: 'sensor.one', target: { at: 60, color: '#ff9800' } }] });
     dispatchClick(editor.shadowRoot.querySelectorAll('button[data-action="toggle-entity-overrides"]')[0]);
     const toggle = editor.shadowRoot.querySelector('#entity-0-target-above-paint-enabled');
@@ -3493,8 +3493,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.entities[0].target).toEqual({ at: 60, color: '#ff9800', when_above: { paint: null } });
   });
 
-  it('entity Above Paint re-enable restores same-destination Card inheritance', () => {
-    const editor = createEditor(), events = trackConfigEvents(editor);
+  it('entity Above Paint re-enable restores same-destination Card inheritance', async () => {
+    const editor = await createEditor(), events = trackConfigEvents(editor);
     editor.setConfig({ target: { at: 60, when_exceeded: { fill_color: '#00ff00' } }, entities: [{ entity: 'sensor.one', target: { when_exceeded: { fill_color: '#ff0000' }, color: '#ff9800' } }] });
     dispatchClick(editor.shadowRoot.querySelectorAll('button[data-action="toggle-entity-overrides"]')[0]);
     const toggle = editor.shadowRoot.querySelector('#entity-0-target-above-paint-enabled');
@@ -3503,8 +3503,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(normalizeCardConfig(editor._draftConfig).entities[0].target_above.paint.color).toBe('#00ff00');
   });
 
-  it('disabled entity Above Paint hides editable properties while retaining reset access', () => {
-    const editor = createEditor();
+  it('disabled entity Above Paint hides editable properties while retaining reset access', async () => {
+    const editor = await createEditor();
     editor.setConfig({ target: { at: 60, when_above: { paint: { color: '#00ff00' } } }, entities: [{ entity: 'sensor.one', target: { when_above: { paint: null } } }] });
     dispatchClick(editor.shadowRoot.querySelectorAll('button[data-action="toggle-entity-overrides"]')[0]);
     const section = editor.shadowRoot.querySelector('#entity-0-target-above-paint-editor');
@@ -3514,8 +3514,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(section.querySelector('button[data-action="reset-paint"]').disabled).toBe(false);
   });
 
-  it('per-entity target preserves unrelated entity keys', () => {
-    const editor = createEditor();
+  it('per-entity target preserves unrelated entity keys', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -3534,8 +3534,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('loading flat target config renders correctly', () => {
-    const editor = createEditor();
+  it('loading flat target config renders correctly', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entity: 'sensor.one',
@@ -3553,8 +3553,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#target-above-paint-color').value).toBe('#ff0000');
   });
 
-  it('editing a flat-loaded target fallback converts only that edited field to structured config', () => {
-    const editor = createEditor();
+  it('editing a flat-loaded target fallback converts only that edited field to structured config', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -3576,8 +3576,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(finalConfig.custom_top_level).toBe('keep');
   });
 
-  it('editing a flat-loaded target entity converts only that edited field to structured config', () => {
-    const editor = createEditor();
+  it('editing a flat-loaded target entity converts only that edited field to structured config', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -3597,8 +3597,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(finalConfig.above_target_color).toBe('#ff0000');
   });
 
-  it('per-entity flat target config converts correctly when edited', () => {
-    const editor = createEditor();
+  it('per-entity flat target config converts correctly when edited', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -3625,8 +3625,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('fake ha-entity-picker value-changed works for card-level target entity', () => {
-    const editor = createEditor({ withEntityPicker: true });
+  it('fake ha-entity-picker value-changed works for card-level target entity', async () => {
+    const editor = await createEditor({ withEntityPicker: true });
     const events = trackConfigEvents(editor);
 
     editor.hass = { states: {} };
@@ -3641,8 +3641,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('fake ha-entity-picker value-changed works for per-entity target entity', () => {
-    const editor = createEditor({ withEntityPicker: true });
+  it('fake ha-entity-picker value-changed works for per-entity target entity', async () => {
+    const editor = await createEditor({ withEntityPicker: true });
     const events = trackConfigEvents(editor);
 
     editor.hass = { states: {} };
@@ -3660,8 +3660,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('card-level baseline fallback only writes baseline.at.fixed', () => {
-    const editor = createEditor();
+  it('card-level baseline fallback only writes baseline.at.fixed', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({ entity: 'sensor.one' });
@@ -3733,8 +3733,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.baseline).toEqual({ enabled: false, at: { fixed: 0, entity: 'sensor.foo' } });
   });
 
-  it('per-entity Baseline remains in Entity Overrides', () => {
-    const editor = createEditor();
+  it('per-entity Baseline remains in Entity Overrides', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entity: 'sensor.one',
@@ -3749,8 +3749,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#card-group-baseline')).not.toBeNull();
   });
 
-  it('card-level baseline entity only writes baseline.at.entity', () => {
-    const editor = createEditor();
+  it('card-level baseline entity only writes baseline.at.entity', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({ entity: 'sensor.one' });
@@ -3761,8 +3761,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('card-level baseline fallback plus entity writes both', () => {
-    const editor = createEditor();
+  it('card-level baseline fallback plus entity writes both', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({ entity: 'sensor.one' });
@@ -3774,8 +3774,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('clearing baseline fallback preserves entity', () => {
-    const editor = createEditor();
+  it('clearing baseline fallback preserves entity', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -3792,8 +3792,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('clearing baseline entity preserves fallback', () => {
-    const editor = createEditor();
+  it('clearing baseline entity preserves fallback', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -3810,8 +3810,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('clearing both removes baseline.at', () => {
-    const editor = createEditor();
+  it('clearing both removes baseline.at', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -3830,8 +3830,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('editing legacy above-baseline color migrates only that property to Paint', () => {
-    const editor = createEditor();
+  it('editing legacy above-baseline color migrates only that property to Paint', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({ entity: 'sensor.one' });
@@ -3844,8 +3844,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('card-level above-baseline enable/disable disables and explicitly enables Paint', () => {
-    const editor = createEditor();
+  it('card-level above-baseline enable/disable disables and explicitly enables Paint', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -3869,8 +3869,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('editing legacy below-baseline color migrates only that property to Paint', () => {
-    const editor = createEditor();
+  it('editing legacy below-baseline color migrates only that property to Paint', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({ entity: 'sensor.one' });
@@ -3883,8 +3883,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('Baseline Paint checkboxes retain disabled, enabled and inherited states', () => {
-    const editor = createEditor();
+  it('Baseline Paint checkboxes retain disabled, enabled and inherited states', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
     editor.setConfig({ entity: 'sensor.one', baseline: {
       above: { paint: { fill_style: 'solid', color: '#ff0000' } },
@@ -3901,8 +3901,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor._draftConfig.entities[0].baseline.above.paint).toEqual({});
   });
 
-  it('card-level below-baseline enable/disable disables and explicitly enables Paint', () => {
-    const editor = createEditor();
+  it('card-level below-baseline enable/disable disables and explicitly enables Paint', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -3926,8 +3926,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('opening and unrelated edits preserve omitted Baseline visibility', () => {
-    const editor = createEditor();
+  it('opening and unrelated edits preserve omitted Baseline visibility', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -3940,8 +3940,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.baseline).toEqual({ at: { fixed: 30 } });
   });
 
-  it('checking Show marker writes baseline.enabled true', () => {
-    const editor = createEditor();
+  it('checking Show marker writes baseline.enabled true', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({ entity: 'sensor.one', baseline: { at: { fixed: 0 } } });
@@ -3953,8 +3953,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('unchecking Show marker writes baseline.enabled false and preserves baseline.at', () => {
-    const editor = createEditor();
+  it('unchecking Show marker writes baseline.enabled false and preserves baseline.at', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({ entity: 'sensor.one', baseline: { at: { fixed: 0 } } });
@@ -3966,8 +3966,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('card-level Baseline disable and re-enable preserve position and directional colors', () => {
-    const editor = createEditor();
+  it('card-level Baseline disable and re-enable preserve position and directional colors', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
     const baseline = {
       enabled: true,
@@ -3984,8 +3984,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.baseline).toEqual(baseline);
   });
 
-  it('card-level Remove Baseline deletes only the Baseline block', () => {
-    const editor = createEditor();
+  it('card-level Remove Baseline deletes only the Baseline block', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
     const config = {
       entity: 'sensor.one',
@@ -4071,8 +4071,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-0-baseline-below-paint-color').value.toLowerCase()).toBe('#aa0000');
   }, editorFixtureTestTimeout);
 
-  it('clearing above-baseline color retains explicit Paint activation', () => {
-    const editor = createEditor();
+  it('clearing above-baseline color retains explicit Paint activation', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -4091,8 +4091,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('clearing below-baseline color retains explicit Paint activation', () => {
-    const editor = createEditor();
+  it('clearing below-baseline color retains explicit Paint activation', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -4111,8 +4111,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('empty/default baseline removes entire baseline', () => {
-    const editor = createEditor();
+  it('empty/default baseline removes entire baseline', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -4127,8 +4127,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.baseline).toBeUndefined();
   });
 
-  it('per-entity baseline inherit removes only managed entity-level baseline keys', () => {
-    const editor = createEditor();
+  it('per-entity baseline inherit removes only managed entity-level baseline keys', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -4159,8 +4159,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('inherited baseline displays card-level mode source and colors', () => {
-    const editor = createEditor();
+  it('inherited baseline displays card-level mode source and colors', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       baseline: {
@@ -4180,8 +4180,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-0-baseline-below-paint-color').value.toLowerCase()).toBe('#ff0000');
   });
 
-  it('editing baseline above color while inherited writes only that color path', () => {
-    const editor = createEditor();
+  it('editing baseline above color while inherited writes only that color path', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -4208,8 +4208,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity Baseline mode Enabled writes entities[index].baseline.enabled true', () => {
-    const editor = createEditor();
+  it('per-entity Baseline mode Enabled writes entities[index].baseline.enabled true', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({ entities: [{ entity: 'sensor.one', name: 'One' }] });
@@ -4222,8 +4222,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity Baseline mode Disabled writes entities[index].baseline.enabled false', () => {
-    const editor = createEditor();
+  it('per-entity Baseline mode Disabled writes entities[index].baseline.enabled false', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({ entities: [{ entity: 'sensor.one', name: 'One' }] });
@@ -4236,8 +4236,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity baseline fallback only writes entities[index].baseline.at.fixed', () => {
-    const editor = createEditor();
+  it('per-entity baseline fallback only writes entities[index].baseline.at.fixed', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({ entities: [{ entity: 'sensor.one', name: 'One' }] });
@@ -4249,8 +4249,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity baseline entity only writes entities[index].baseline.at.entity', () => {
-    const editor = createEditor();
+  it('per-entity baseline entity only writes entities[index].baseline.at.entity', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({ entities: [{ entity: 'sensor.one', name: 'One' }] });
@@ -4262,8 +4262,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity baseline fallback plus entity writes both', () => {
-    const editor = createEditor();
+  it('per-entity baseline fallback plus entity writes both', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({ entities: [{ entity: 'sensor.one', name: 'One' }] });
@@ -4276,8 +4276,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity legacy Baseline above color migrates to Paint', () => {
-    const editor = createEditor();
+  it('per-entity legacy Baseline above color migrates to Paint', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({ entities: [{ entity: 'sensor.one', name: 'One' }] });
@@ -4289,8 +4289,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity above-baseline enable/disable disables and explicitly enables Paint', () => {
-    const editor = createEditor();
+  it('per-entity above-baseline enable/disable disables and explicitly enables Paint', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -4319,8 +4319,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity legacy Baseline below color migrates to Paint', () => {
-    const editor = createEditor();
+  it('per-entity legacy Baseline below color migrates to Paint', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({ entities: [{ entity: 'sensor.one', name: 'One' }] });
@@ -4332,8 +4332,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity below-baseline enable/disable disables and explicitly enables Paint', () => {
-    const editor = createEditor();
+  it('per-entity below-baseline enable/disable disables and explicitly enables Paint', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -4362,8 +4362,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('editing baseline color auto-enables that color', () => {
-    const editor = createEditor();
+  it('editing baseline color auto-enables that color', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entities: [{ entity: 'sensor.one', name: 'One' }],
@@ -4377,8 +4377,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-0-baseline-above-paint-enabled').checked).toBe(true);
   });
 
-  it('clearing the last entity Paint property preserves activation', () => {
-    const editor = createEditor();
+  it('clearing the last entity Paint property preserves activation', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -4399,8 +4399,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity baseline preserves unrelated entity keys', () => {
-    const editor = createEditor();
+  it('per-entity baseline preserves unrelated entity keys', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -4419,8 +4419,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('enabling baseline preserves existing needle config in the same scope', () => {
-    const editor = createEditor();
+  it('enabling baseline preserves existing needle config in the same scope', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -4441,8 +4441,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('Baseline Disabled does not remove Needle in same scope', () => {
-    const editor = createEditor();
+  it('Baseline Disabled does not remove Needle in same scope', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -4465,8 +4465,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('enabling needle removes baseline in same scope', () => {
-    const editor = createEditor();
+  it('enabling needle removes baseline in same scope', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -4486,8 +4486,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.baseline).toBeUndefined();
   });
 
-  it('card-level baseline does not remove unrelated entity-level needle overrides', () => {
-    const editor = createEditor();
+  it('card-level baseline does not remove unrelated entity-level needle overrides', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -4507,8 +4507,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('entity-level baseline only affects that entity scope', () => {
-    const editor = createEditor();
+  it('entity-level baseline only affects that entity scope', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -4527,8 +4527,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('loading flat baseline renders correctly', () => {
-    const editor = createEditor();
+  it('loading flat baseline renders correctly', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entity: 'sensor.one',
@@ -4538,8 +4538,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#baseline-value').value).toBe('0');
   });
 
-  it('editing flat-loaded baseline converts to structured config', () => {
-    const editor = createEditor();
+  it('editing flat-loaded baseline converts to structured config', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -4557,8 +4557,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(finalConfig.custom_top_level).toBe('keep');
   });
 
-  it('fake ha-entity-picker value-changed works for card-level baseline entity', () => {
-    const editor = createEditor({ withEntityPicker: true });
+  it('fake ha-entity-picker value-changed works for card-level baseline entity', async () => {
+    const editor = await createEditor({ withEntityPicker: true });
     const events = trackConfigEvents(editor);
 
     editor.hass = { states: {} };
@@ -4573,8 +4573,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('fake ha-entity-picker value-changed works for per-entity baseline entity', () => {
-    const editor = createEditor({ withEntityPicker: true });
+  it('fake ha-entity-picker value-changed works for per-entity baseline entity', async () => {
+    const editor = await createEditor({ withEntityPicker: true });
     const events = trackConfigEvents(editor);
 
     editor.hass = { states: {} };
@@ -4592,8 +4592,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('new card fill style writes bar.paint.fill_style', () => {
-    const editor = createEditor();
+  it('new card fill style writes bar.paint.fill_style', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({ entity: 'sensor.one' });
@@ -4604,8 +4604,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('card Fill Style selection preserves effective style and unrelated bar settings', () => {
-    const editor = createEditor();
+  it('card Fill Style selection preserves effective style and unrelated bar settings', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
     const barColor = '#96d35f';
     const needle = { show: true, color: '#abcdef' };
@@ -4630,8 +4630,8 @@ describe('Sensor Bar Card Plus editor', () => {
     }
   });
 
-  it('new card color writes bar.paint.color', () => {
-    const editor = createEditor();
+  it('new card color writes bar.paint.color', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({ entity: 'sensor.one' });
@@ -4644,8 +4644,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('new card solid fill writes bar.paint.solid_fill', () => {
-    const editor = createEditor();
+  it('new card solid fill writes bar.paint.solid_fill', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({ entity: 'sensor.one' });
@@ -4658,8 +4658,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('card-level Solid fill appears in Bar Appearance near Fill style and Bar color', () => {
-    const editor = createEditor();
+  it('card-level Solid fill appears in Bar Appearance near Fill style and Bar color', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({ entity: 'sensor.one' });
 
@@ -4673,8 +4673,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(barColorPos).toBeGreaterThan(solidFillPos);
   });
 
-  it('card-level solid fill false preserves explicit bar.solid_fill', () => {
-    const editor = createEditor();
+  it('card-level solid fill false preserves explicit bar.solid_fill', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -4694,8 +4694,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('explicit default card-level color is preserved', () => {
-    const editor = createEditor();
+  it('explicit default card-level color is preserved', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -4713,8 +4713,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('default card-level fill style is suppressed', () => {
-    const editor = createEditor();
+  it('default card-level fill style is suppressed', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -4729,8 +4729,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.bar).toBeUndefined();
   });
 
-  it('editing legacy color_mode converts to bar.fill_style', () => {
-    const editor = createEditor();
+  it('editing legacy color_mode converts to bar.fill_style', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -4746,8 +4746,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.color_mode).toBeUndefined();
   });
 
-  it('editing legacy color converts to bar.color', () => {
-    const editor = createEditor();
+  it('editing legacy color converts to bar.color', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -4763,8 +4763,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.color).toBeUndefined();
   });
 
-  it('new entity fill style writes entities[index].bar.paint.fill_style', () => {
-    const editor = createEditor();
+  it('new entity fill style writes entities[index].bar.paint.fill_style', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({ entities: [{ entity: 'sensor.one', name: 'One' }] });
@@ -4776,8 +4776,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('new entity color writes entities[index].bar.paint.color', () => {
-    const editor = createEditor();
+  it('new entity color writes entities[index].bar.paint.color', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({ entities: [{ entity: 'sensor.one', name: 'One' }] });
@@ -4789,8 +4789,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('new entity solid fill writes entities[index].bar.paint.solid_fill', () => {
-    const editor = createEditor();
+  it('new entity solid fill writes entities[index].bar.paint.solid_fill', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({ entities: [{ entity: 'sensor.one', name: 'One' }] });
@@ -4804,8 +4804,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity Solid fill appears in Bar Appearance near Fill style', () => {
-    const editor = createEditor();
+  it('per-entity Solid fill appears in Bar Appearance near Fill style', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({ entities: [{ entity: 'sensor.one', name: 'One' }] });
     dispatchClick(editor.shadowRoot.querySelectorAll('button[data-action="toggle-entity-overrides"]')[0]);
@@ -4820,8 +4820,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(barColorPos).toBeGreaterThan(solidFillPos);
   });
 
-  it('per-entity solid fill false preserves explicit entities[index].bar.solid_fill', () => {
-    const editor = createEditor();
+  it('per-entity solid fill false preserves explicit entities[index].bar.solid_fill', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -4838,8 +4838,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('Bar Appearance inherit removes the complete local bar configuration', () => {
-    const editor = createEditor();
+  it('Bar Appearance inherit removes the complete local bar configuration', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -4886,8 +4886,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor._getBarAppearanceSummary({ type: 'entity', index: 0 })).toBe('Inherited');
   });
 
-  it('loading flat color_mode renders the matching fill style', () => {
-    const editor = createEditor();
+  it('loading flat color_mode renders the matching fill style', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entity: 'sensor.one',
@@ -4897,8 +4897,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#bar-fill-style').value).toBe('gradient');
   });
 
-  it('loading flat color renders the color field', () => {
-    const editor = createEditor();
+  it('loading flat color renders the color field', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entity: 'sensor.one',
@@ -4908,8 +4908,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#bar-color').value).toBe('#ff9800');
   });
 
-  it('edited Bar Appearance config does not emit deprecated color_mode or flat color', () => {
-    const editor = createEditor();
+  it('edited Bar Appearance config does not emit deprecated color_mode or flat color', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -4930,8 +4930,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(finalConfig.color).toBeUndefined();
   });
 
-  it('default card-level segment rows are visible without emission', () => {
-    const editor = createEditor();
+  it('default card-level segment rows are visible without emission', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -4952,8 +4952,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events).toHaveLength(0);
   });
 
-  it('card-level existing segments render sorted by from', () => {
-    const editor = createEditor();
+  it('card-level existing segments render sorted by from', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entity: 'sensor.one',
@@ -4972,8 +4972,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelectorAll('input[data-kind="segment-from"]')[2].value).toBe('75%');
   });
 
-  it('omits deprecated segment_space from the editor and preserves legacy percent semantics on emit', () => {
-    const editor = createEditor();
+  it('omits deprecated segment_space from the editor and preserves legacy percent semantics on emit', async () => {
+    const editor = await createEditor();
     const source = {
       entity: 'sensor.one',
       bar: {
@@ -4996,8 +4996,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('omits legacy scale segment_space without changing bare scale-value boundaries', () => {
-    const editor = createEditor();
+  it('omits legacy scale segment_space without changing bare scale-value boundaries', async () => {
+    const editor = await createEditor();
     const emitted = editor._cleanupEditorEmittedConfig({
       entity: 'sensor.one',
       bar: {
@@ -5012,8 +5012,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(emitted.bar.fill_style).toBe('soft_bands');
   });
 
-  it('preserves inherited legacy percent semantics for entity segment overrides', () => {
-    const editor = createEditor();
+  it('preserves inherited legacy percent semantics for entity segment overrides', async () => {
+    const editor = await createEditor();
     const emitted = editor._cleanupEditorEmittedConfig({
       bar: {
         segment_space: 'percent',
@@ -5030,8 +5030,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(emitted.entities[0].bar.segments).toEqual([{ from: '20%', to: '80%', color: '#00ff00' }]);
   });
 
-  it('card-level draft segment row is local only and not emitted while typing', () => {
-    const editor = createEditor();
+  it('card-level draft segment row is local only and not emitted while typing', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -5048,7 +5048,7 @@ describe('Sensor Bar Card Plus editor', () => {
   });
 
   it('Add segment from default card-level rows creates explicit custom segments', async () => {
-    const editor = createEditor();
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -5075,7 +5075,7 @@ describe('Sensor Bar Card Plus editor', () => {
   });
 
   it('Add segment commits the draft row and advances useful next values', async () => {
-    const editor = createEditor();
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -5220,14 +5220,14 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#segment-draft-to').value).toBe('60%');
   });
 
-  it('ordinary Segment composer defaults to effective Bar color', () => {
-    const editor = createEditor();
+  it('ordinary Segment composer defaults to effective Bar color', async () => {
+    const editor = await createEditor();
     editor.setConfig({ entity: 'sensor.one', bar: { color: '#223344', segments: [{ from: 0, to: 50, color: '#ff0000' }] } });
     expect(editor.shadowRoot.querySelectorAll('input[data-kind="segment-draft-color"]')[0].value).toBe('#223344');
   });
 
-  it('editing a default card-level segment row emits explicit bar.segments', () => {
-    const editor = createEditor();
+  it('editing a default card-level segment row emits explicit bar.segments', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -5250,8 +5250,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('segment rows accept percent input and emit structured bar.segments', () => {
-    const editor = createEditor();
+  it('segment rows accept percent input and emit structured bar.segments', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -5280,8 +5280,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.severity).toBeUndefined();
   });
 
-  it('Remove segment removes the selected row', () => {
-    const editor = createEditor();
+  it('Remove segment removes the selected row', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -5304,7 +5304,7 @@ describe('Sensor Bar Card Plus editor', () => {
   });
 
   it('segment preview renders for segment-based fill styles and updates after edit, add, and remove', async () => {
-    const editor = createEditor();
+    const editor = await createEditor();
 
     editor.setConfig({
       entity: 'sensor.one',
@@ -5336,8 +5336,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor._segmentsSection._renderSegmentPreviewIntervals({ type: 'card' })).not.toBe(originalPreview);
   });
 
-  it('shows authored gaps as read-only checkerboard Undefined rows independent of runtime fill style', () => {
-    const editor = createEditor();
+  it('shows authored gaps as read-only checkerboard Undefined rows independent of runtime fill style', async () => {
+    const editor = await createEditor();
     editor.setConfig({
       entity: 'sensor.one',
       bar: {
@@ -5368,7 +5368,7 @@ describe('Sensor Bar Card Plus editor', () => {
   });
 
   it('card segment preview ignores its draft and normalizes numeric rows to the committed extent', async () => {
-    const editor = createEditor();
+    const editor = await createEditor();
     const boundaries = [5, 10, 15, 18, 20, 22, 24, 26, 28, 30, 33, 36, 40];
     const segments = boundaries.slice(0, -1).map((from, index) => ({
       from,
@@ -5401,8 +5401,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor._segmentsSection._getSegmentPreviewRows({ type: 'card' }).at(-1)).toMatchObject({ from: 40, to: 41, previewEnd: 100 });
   });
 
-  it('uses a schematic nominal width for mixed coordinates without converting them to Scale percentages', () => {
-    const editor = createEditor();
+  it('uses a schematic nominal width for mixed coordinates without converting them to Scale percentages', async () => {
+    const editor = await createEditor();
     editor.setConfig({
       entity: 'sensor.one',
       bar: {
@@ -5422,8 +5422,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor._segmentsSection._renderSegmentPreviewIntervals({ type: 'card' })).not.toMatch(/(?:title|aria-label)="[^"]*\d/);
   });
 
-  it('shows percentage and absolute gaps proportionally and gives mixed intervals nominal width', () => {
-    const editor = createEditor();
+  it('shows percentage and absolute gaps proportionally and gives mixed intervals nominal width', async () => {
+    const editor = await createEditor();
     editor.setConfig({ entity: 'sensor.one', bar: { segments: [
       { from: '20%', to: '40%', color: 'red' },
       { from: '60%', to: '80%', color: 'green' },
@@ -5466,8 +5466,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(denseWidths.every(width => width < 1)).toBe(true);
   });
 
-  it('keeps omitted ends effective for preview without serializing inferred boundaries', () => {
-    const editor = createEditor();
+  it('keeps omitted ends effective for preview without serializing inferred boundaries', async () => {
+    const editor = await createEditor();
     const config = { entity: 'sensor.one', bar: { segments: [
       { from: 0, color: 'red' },
       { from: 50, color: 'green' },
@@ -5480,8 +5480,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor._segmentsSection._renderSegmentPreviewIntervals({ type: 'card' })).not.toContain('gradient-preview-stop');
   });
 
-  it('validates mixed-coordinate ordering only against the configured active Scale', () => {
-    const editor = createEditor();
+  it('validates mixed-coordinate ordering only against the configured active Scale', async () => {
+    const editor = await createEditor();
     editor.setConfig({ entity: 'sensor.one', scale: { min: 0, max: 100 }, bar: { segments: [
       { from: '30%', to: 50, color: 'red' },
     ] } });
@@ -5495,8 +5495,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor._segmentsSection._renderSegmentPreviewIntervals({ type: 'card' })).toContain('background-color:red');
   });
 
-  it('numeric segment preview keeps empty, invalid, and zero-width geometry safe', () => {
-    const editor = createEditor();
+  it('numeric segment preview keeps empty, invalid, and zero-width geometry safe', async () => {
+    const editor = await createEditor();
     editor.setConfig({ entity: 'sensor.one', bar: { segments: [] } });
     expect(editor._segmentsSection._getSegmentPreviewRows({ type: 'card' })).toEqual([]);
     expect(editor.shadowRoot.querySelector('#card-segment-preview-track').getAttribute('style')).toBe('');
@@ -5511,8 +5511,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor._segmentsSection._renderSegmentPreviewIntervals({ type: 'card' })).toBe('');
   });
 
-  it('segment rows sort after committed edits', () => {
-    const editor = createEditor();
+  it('segment rows sort after committed edits', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -5534,8 +5534,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('editing a committed row in an overlapping segment set still updates emitted YAML and preview', () => {
-    const editor = createEditor();
+  it('editing a committed row in an overlapping segment set still updates emitted YAML and preview', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -5561,8 +5561,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor._segmentsSection._renderSegmentPreviewIntervals({ type: 'card' })).not.toBe(previewBefore);
   });
 
-  it('remove works while card-level segments are invalid', () => {
-    const editor = createEditor();
+  it('remove works while card-level segments are invalid', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -5582,8 +5582,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('typing multi-character segment values is not broken by eager sorting', () => {
-    const editor = createEditor();
+  it('typing multi-character segment values is not broken by eager sorting', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -5604,8 +5604,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events).toHaveLength(0);
   });
 
-  it('segment draft Add stays disabled for invalid values and shows a short hint', () => {
-    const editor = createEditor();
+  it('segment draft Add stays disabled for invalid values and shows a short hint', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entity: 'sensor.one',
@@ -5622,8 +5622,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#segment-draft-hint').textContent).toContain('From must be below To.');
   });
 
-  it('legacy-loaded card-level segments render sorted by from', () => {
-    const editor = createEditor();
+  it('legacy-loaded card-level segments render sorted by from', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entity: 'sensor.one',
@@ -5639,8 +5639,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelectorAll('input[data-kind="segment-from"]')[2].value).toBe('75%');
   });
 
-  it('segments show an inactive note for non-segment fill styles', () => {
-    const editor = createEditor();
+  it('segments show an inactive note for non-segment fill styles', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entity: 'sensor.one',
@@ -5652,8 +5652,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.innerHTML).toContain('Only used with segment-based fill styles.');
   });
 
-  it('remove buttons keep accessible labels after icon-only polish', () => {
-    const editor = createEditor();
+  it('remove buttons keep accessible labels after icon-only polish', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entities: [{ entity: 'sensor.one', name: 'One' }],
@@ -5669,8 +5669,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelectorAll('button[data-action="remove-entity"]')[0].getAttribute('aria-label')).toBe('Remove');
   });
 
-  it('removing a default card-level segment row emits explicit bar.segments', () => {
-    const editor = createEditor();
+  it('removing a default card-level segment row emits explicit bar.segments', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -5691,8 +5691,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('restoring exact default card-level segments suppresses bar.segments', () => {
-    const editor = createEditor();
+  it('restoring exact default card-level segments suppresses bar.segments', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -5709,8 +5709,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.innerHTML).toContain('Default bands');
   });
 
-  it('default card-level segment equivalence ignores hex case', () => {
-    const editor = createEditor();
+  it('default card-level segment equivalence ignores hex case', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -5730,8 +5730,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.bar?.segments).toBeUndefined();
   });
 
-  it('editing flat-loaded segments converts them to structured bar.segments', () => {
-    const editor = createEditor();
+  it('editing flat-loaded segments converts them to structured bar.segments', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -5756,8 +5756,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(finalConfig.custom_top_level).toBe('keep');
   });
 
-  it('disabling card-level needle removes bar.needle and preserves unrelated bar keys', () => {
-    const editor = createEditor();
+  it('disabling card-level needle removes bar.needle and preserves unrelated bar keys', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -5779,8 +5779,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(finalConfig.bar.needle).toBeUndefined();
   });
 
-  it('enabling needle emits canonical structured needle config', () => {
-    const editor = createEditor();
+  it('enabling needle emits canonical structured needle config', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -5801,8 +5801,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('custom needle color writes bar.needle.color', () => {
-    const editor = createEditor();
+  it('custom needle color writes bar.needle.color', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -5826,8 +5826,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('default needle color #ffffff is suppressed', () => {
-    const editor = createEditor();
+  it('default needle color #ffffff is suppressed', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -5849,8 +5849,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('shorthand target default color displays safely as #888888', () => {
-    const editor = createEditor();
+  it('shorthand target default color displays safely as #888888', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entity: 'sensor.one',
@@ -5862,8 +5862,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#target-color').value).toBe('#888888');
   });
 
-  it('default-equivalent target colors are still suppressed after color picker conversion', () => {
-    const editor = createEditor();
+  it('default-equivalent target colors are still suppressed after color picker conversion', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -5885,8 +5885,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('non-hex colors are preserved on open and exposed through fallback text inputs', () => {
-    const editor = createEditor();
+  it('non-hex colors are preserved on open and exposed through fallback text inputs', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entity: 'sensor.one',
@@ -5904,8 +5904,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('[data-field="target-color-text-fallback"]').value).toBe('var(--accent-color)');
   });
 
-  it('changing a non-hex color through the picker writes the selected hex color', () => {
-    const editor = createEditor();
+  it('changing a non-hex color through the picker writes the selected hex color', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -5922,8 +5922,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('enabling needle removes card-level baseline', () => {
-    const editor = createEditor();
+  it('enabling needle removes card-level baseline', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -5950,8 +5950,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(finalConfig.baseline).toBeUndefined();
   });
 
-  it('enabling needle preserves unrelated card-level bar keys', () => {
-    const editor = createEditor();
+  it('enabling needle preserves unrelated card-level bar keys', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -5979,8 +5979,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('per-entity needle inherit removes only entities[index].bar.needle', () => {
-    const editor = createEditor();
+  it('per-entity needle inherit removes only entities[index].bar.needle', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -6013,8 +6013,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity needle enabled writes entities[index].bar.needle.show true', () => {
-    const editor = createEditor();
+  it('per-entity needle enabled writes entities[index].bar.needle.show true', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({ entities: [{ entity: 'sensor.one', name: 'One' }] });
@@ -6034,8 +6034,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity needle disabled writes entities[index].bar.needle.show false', () => {
-    const editor = createEditor();
+  it('per-entity needle disabled writes entities[index].bar.needle.show false', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -6063,8 +6063,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('disabling baseline does not enable or recreate needle state', () => {
-    const editor = createEditor();
+  it('disabling baseline does not enable or recreate needle state', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -6113,8 +6113,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity custom needle color writes entities[index].bar.needle.color', () => {
-    const editor = createEditor();
+  it('per-entity custom needle color writes entities[index].bar.needle.color', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({ entities: [{ entity: 'sensor.one', name: 'One', bar: { needle: { show: true } } }] });
@@ -6135,8 +6135,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('inherited needle displays card-level enabled state and color', () => {
-    const editor = createEditor();
+  it('inherited needle displays card-level enabled state and color', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       bar: {
@@ -6154,8 +6154,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelectorAll('input[data-kind="entity-needle-color"]')[0].value.toLowerCase()).toBe('#ff9800');
   });
 
-  it('editing needle color while inherited writes only bar.needle.color', () => {
-    const editor = createEditor();
+  it('editing needle color while inherited writes only bar.needle.color', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -6183,8 +6183,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity default needle color is suppressed', () => {
-    const editor = createEditor();
+  it('per-entity default needle color is suppressed', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({ entities: [{ entity: 'sensor.one', name: 'One', bar: { needle: { show: true } } }] });
@@ -6194,8 +6194,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events).toHaveLength(0);
   });
 
-  it('enabling per-entity needle removes only that entity baseline', () => {
-    const editor = createEditor();
+  it('enabling per-entity needle removes only that entity baseline', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -6240,8 +6240,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('loading legacy boolean card-level needle renders as enabled', () => {
-    const editor = createEditor();
+  it('loading legacy boolean card-level needle renders as enabled', async () => {
+    const editor = await createEditor();
     editor.setConfig({
       entity: 'sensor.one',
       bar: {
@@ -6252,8 +6252,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#bar-needle-mode').checked).toBe(true);
   });
 
-  it('editing unrelated fields still canonicalizes legacy boolean card-level needle to object form', () => {
-    const editor = createEditor();
+  it('editing unrelated fields still canonicalizes legacy boolean card-level needle to object form', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -6273,8 +6273,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('loading legacy boolean per-entity needle false renders as disabled override', () => {
-    const editor = createEditor();
+  it('loading legacy boolean per-entity needle false renders as disabled override', async () => {
+    const editor = await createEditor();
     editor.setConfig({
       entities: [{
         entity: 'sensor.one',
@@ -6289,8 +6289,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelectorAll('input[data-kind="entity-needle-mode"]')[0].checked).toBe(false);
   });
 
-  it('editing legacy boolean card-level needle emits object form', () => {
-    const editor = createEditor();
+  it('editing legacy boolean card-level needle emits object form', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -6310,8 +6310,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('editing legacy boolean per-entity needle emits object form', () => {
-    const editor = createEditor();
+  it('editing legacy boolean per-entity needle emits object form', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -6341,8 +6341,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('editing unrelated fields still canonicalizes legacy boolean per-entity needle to object form', () => {
-    const editor = createEditor();
+  it('editing unrelated fields still canonicalizes legacy boolean per-entity needle to object form', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -6370,8 +6370,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('empty card-level height does not emit layout.height null', () => {
-    const editor = createEditor();
+  it('empty card-level height does not emit layout.height null', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -6395,8 +6395,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(finalConfig.layout.height).toBeUndefined();
   });
 
-  it('card-level layout writes structured height position and width', () => {
-    const editor = createEditor();
+  it('card-level layout writes structured height position and width', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -6419,8 +6419,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.label_width).toBeUndefined();
   });
 
-  it('hero size control appears when label position is hero', () => {
-    const editor = createEditor();
+  it('hero size control appears when label position is hero', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entity: 'sensor.one',
@@ -6438,8 +6438,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#layout-hero-value-size')).not.toBeNull();
   });
 
-  it('hero size control does not appear for non-hero label positions', () => {
-    const editor = createEditor();
+  it('hero size control does not appear for non-hero label positions', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entity: 'sensor.one',
@@ -6454,8 +6454,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#layout-hero-value-size')).toBeNull();
   });
 
-  it('reads, writes, and clears hero maximum value size without changing the preset', () => {
-    const editor = createEditor();
+  it('reads, writes, and clears hero maximum value size without changing the preset', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -6488,8 +6488,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.layout.hero?.value_size).toBeUndefined();
   });
 
-  it('selecting small hero size emits layout.hero.size', () => {
-    const editor = createEditor();
+  it('selecting small hero size emits layout.hero.size', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -6508,8 +6508,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.layout.label.hero_size).toBeUndefined();
   });
 
-  it('selecting large hero size emits layout.hero.size', () => {
-    const editor = createEditor();
+  it('selecting large hero size emits layout.hero.size', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -6528,8 +6528,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.layout.label.hero_size).toBeUndefined();
   });
 
-  it('selecting medium hero size emits layout.hero.size', () => {
-    const editor = createEditor();
+  it('selecting medium hero size emits layout.hero.size', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -6549,8 +6549,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.layout.label.hero_size).toBeUndefined();
   });
 
-  it('card-level layout reads legacy flat config', () => {
-    const editor = createEditor();
+  it('card-level layout reads legacy flat config', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entity: 'sensor.one',
@@ -6564,8 +6564,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#layout-label-width').value).toBe('100');
   });
 
-  it('editing flat-loaded layout field converts only that field to structured config', () => {
-    const editor = createEditor();
+  it('editing flat-loaded layout field converts only that field to structured config', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -6588,8 +6588,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(finalConfig.custom_top_level).toBe('keep');
   });
 
-  it('empty card-level label width removes only layout.label.width and prunes empty parents', () => {
-    const editor = createEditor();
+  it('empty card-level label width removes only layout.label.width and prunes empty parents', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -6607,8 +6607,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(finalConfig.layout).toBeUndefined();
   });
 
-  it('clearing per-entity height removes entities[index].layout.height without leaving null', () => {
-    const editor = createEditor();
+  it('clearing per-entity height removes entities[index].layout.height without leaving null', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -6638,8 +6638,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(finalConfig.entities[0].height).toBeUndefined();
   });
 
-  it('per-entity layout writes structured height position and width', () => {
-    const editor = createEditor();
+  it('per-entity layout writes structured height position and width', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -6670,8 +6670,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('editing per-entity layout height disables layout inherit', () => {
-    const editor = createEditor();
+  it('editing per-entity layout height disables layout inherit', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       layout: { height: 38 },
@@ -6685,8 +6685,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-0-layout-inherit').checked).toBe(false);
   });
 
-  it('editing per-entity label position disables layout inherit', () => {
-    const editor = createEditor();
+  it('editing per-entity label position disables layout inherit', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       layout: { label: { position: 'above' } },
@@ -6700,8 +6700,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-0-layout-inherit').checked).toBe(false);
   });
 
-  it('editing per-entity label width disables layout inherit', () => {
-    const editor = createEditor();
+  it('editing per-entity label width disables layout inherit', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       layout: { label: { width: 100 } },
@@ -6715,8 +6715,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-0-layout-inherit').checked).toBe(false);
   });
 
-  it('per-entity layout inherit removes only managed keys and preserves unrelated layout keys', () => {
-    const editor = createEditor();
+  it('per-entity layout inherit removes only managed keys and preserves unrelated layout keys', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -6808,8 +6808,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-0-formatting-inherit').checked).toBe(false);
   }, editorFixtureTestTimeout);
 
-  it('per-entity layout reads legacy flat config', () => {
-    const editor = createEditor();
+  it('per-entity layout reads legacy flat config', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entities: [
@@ -6828,8 +6828,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-0-label-width').value).toBe('90');
   });
 
-  it('editing flat-loaded per-entity layout field converts only that field to structured config', () => {
-    const editor = createEditor();
+  it('editing flat-loaded per-entity layout field converts only that field to structured config', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -6860,8 +6860,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.entities[0].label_width).toBeUndefined();
   });
 
-  it('peak toggle writes structured peak config and never show_peak', () => {
-    const editor = createEditor();
+  it('peak toggle writes structured peak config and never show_peak', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -6887,8 +6887,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(finalConfig.peak_color).toBeUndefined();
   });
 
-  it('editing Peak time window preserves legacy visibility and color aliases', () => {
-    const editor = createEditor();
+  it('editing Peak time window preserves legacy visibility and color aliases', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
     editor.setConfig({
       entity: 'sensor.one',
@@ -6904,8 +6904,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#peak-show').checked).toBe(true);
   });
 
-  it('peak enabled with default color omits peak.color', () => {
-    const editor = createEditor();
+  it('peak enabled with default color omits peak.color', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -6932,8 +6932,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(finalConfig.peak.color).toBeUndefined();
   });
 
-  it('peak enabled with custom color keeps peak.color', () => {
-    const editor = createEditor();
+  it('peak enabled with custom color keeps peak.color', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -6960,8 +6960,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('peak color input writes structured peak.color', () => {
-    const editor = createEditor();
+  it('peak color input writes structured peak.color', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -6979,8 +6979,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('peak reads legacy flat config', () => {
-    const editor = createEditor();
+  it('peak reads legacy flat config', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entity: 'sensor.one',
@@ -6992,8 +6992,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#peak-color').value).toBe('#ff9800');
   });
 
-  it('editing flat-loaded peak color preserves legacy visibility', () => {
-    const editor = createEditor();
+  it('editing flat-loaded peak color preserves legacy visibility', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -7012,8 +7012,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(finalConfig.custom_top_level).toBe('keep');
   });
 
-  it('explicitly disabling Peak retains the false enabled value', () => {
-    const editor = createEditor();
+  it('explicitly disabling Peak retains the false enabled value', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -7036,8 +7036,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(finalConfig.peak).toEqual({ enabled: false });
   });
 
-  it('unrelated peak keys survive color cleanup and pruning does not remove siblings', () => {
-    const editor = createEditor();
+  it('unrelated peak keys survive color cleanup and pruning does not remove siblings', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -7065,8 +7065,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('per-entity peak group is collapsed by default', () => {
-    const editor = createEditor();
+  it('per-entity peak group is collapsed by default', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entities: [{ entity: 'sensor.one' }],
@@ -7076,8 +7076,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-0-group-peak').getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('per-entity peak summary renders inherited', () => {
-    const editor = createEditor();
+  it('per-entity peak summary renders inherited', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entities: [{ entity: 'sensor.one' }],
@@ -7088,8 +7088,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.innerHTML).toContain('>Inherited</span>');
   });
 
-  it('per-entity peak summary renders enabled custom color', () => {
-    const editor = createEditor();
+  it('per-entity peak summary renders enabled custom color', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entities: [{ entity: 'sensor.one', peak: { enabled: true, color: '#ff9800' } }],
@@ -7099,8 +7099,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.innerHTML).toContain('Enabled • Custom color</span>');
   });
 
-  it('per-entity peak summary does not show Custom color for the default peak color', () => {
-    const editor = createEditor();
+  it('per-entity peak summary does not show Custom color for the default peak color', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entities: [{ entity: 'sensor.one', peak: { enabled: true, color: '#888888' } }],
@@ -7112,8 +7112,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.innerHTML).not.toContain('Custom color');
   });
 
-  it('inherited peak displays card-level enabled state and color', () => {
-    const editor = createEditor();
+  it('inherited peak displays card-level enabled state and color', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       peak: { enabled: true, color: '#ff9800' },
@@ -7126,8 +7126,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-0-peak-color').value.toLowerCase()).toBe('#ff9800');
   });
 
-  it('editing peak color while inherited writes only peak.color', () => {
-    const editor = createEditor();
+  it('editing peak color while inherited writes only peak.color', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -7148,8 +7148,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity peak enabled writes entities[index].peak.enabled true', () => {
-    const editor = createEditor();
+  it('per-entity peak enabled writes entities[index].peak.enabled true', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -7169,8 +7169,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity peak disabled override writes entities[index].peak.enabled false', () => {
-    const editor = createEditor();
+  it('per-entity peak disabled override writes entities[index].peak.enabled false', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -7191,8 +7191,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity peak custom color writes entities[index].peak.color', () => {
-    const editor = createEditor();
+  it('per-entity peak custom color writes entities[index].peak.color', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -7206,8 +7206,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity peak inherit removes only managed peak keys and preserves unrelated keys', () => {
-    const editor = createEditor();
+  it('per-entity peak inherit removes only managed peak keys and preserves unrelated keys', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -7237,8 +7237,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity peak reads legacy flat config', () => {
-    const editor = createEditor();
+  it('per-entity peak reads legacy flat config', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entities: [{ entity: 'sensor.one', show_peak: true, peak_color: '#ff9800' }],
@@ -7248,8 +7248,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-0-peak-color').value).toBe('#ff9800');
   });
 
-  it('editing flat-loaded per-entity peak color converts to structured config', () => {
-    const editor = createEditor();
+  it('editing flat-loaded per-entity peak color converts to structured config', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -7263,8 +7263,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('card-level gradient stops subgroup is collapsed by default', () => {
-    const editor = createEditor();
+  it('card-level gradient stops subgroup is collapsed by default', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       bar: {
@@ -7279,8 +7279,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#card-group-gradient-stops').getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('card-level default gradient rows are displayed without emitting config', () => {
-    const editor = createEditor();
+  it('card-level default gradient rows are displayed without emitting config', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -7364,8 +7364,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#gradient-draft-pos').value).toBe('50');
   });
 
-  it('editing a displayed default card-level stop emits explicit bar.gradient_stops', () => {
-    const editor = createEditor();
+  it('editing a displayed default card-level stop emits explicit bar.gradient_stops', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -7383,8 +7383,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('removing a displayed default card-level stop emits explicit bar.gradient_stops', () => {
-    const editor = createEditor();
+  it('removing a displayed default card-level stop emits explicit bar.gradient_stops', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -7432,8 +7432,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#gradient-draft-pos').value).toBe('');
   });
 
-  it('card-level gradient stop edits write canonical structured bar.gradient_stops and auto-sort by pos', () => {
-    const editor = createEditor();
+  it('card-level gradient stop edits write canonical structured bar.gradient_stops and auto-sort by pos', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -7648,8 +7648,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelectorAll('input[data-kind="gradient-pos"]')).toHaveLength(2);
   });
 
-  it('card-level draft prefills from the committed interval and clamps to 100', () => {
-    const editor = createEditor();
+  it('card-level draft prefills from the committed interval and clamps to 100', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       bar: {
@@ -7710,8 +7710,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#card-gradient-preview-track').getAttribute('style')).not.toBe(originalStyle);
   });
 
-  it('card-level default gradient is suppressed from emitted config', () => {
-    const editor = createEditor();
+  it('card-level default gradient is suppressed from emitted config', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -7736,8 +7736,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.unknown_key).toBe('keep');
   });
 
-  it('restoring the exact default card-level gradient suppresses bar.gradient_stops again', () => {
-    const editor = createEditor();
+  it('restoring the exact default card-level gradient suppresses bar.gradient_stops again', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -7753,8 +7753,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.innerHTML).toContain('Default gradient');
   });
 
-  it('default card-level gradient equivalence ignores hex case', () => {
-    const editor = createEditor();
+  it('default card-level gradient equivalence ignores hex case', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -7773,8 +7773,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.bar.gradient_stops).toBeUndefined();
   });
 
-  it('card-level flat gradient_stops read compatibility works and edits convert to structured config', () => {
-    const editor = createEditor();
+  it('card-level flat gradient_stops read compatibility works and edits convert to structured config', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -7820,8 +7820,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-1-group-gradient-stops').getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('inherited gradient stops display effective card/default rows', () => {
-    const editor = createEditor();
+  it('inherited gradient stops display effective card/default rows', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       bar: {
@@ -7840,8 +7840,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelectorAll('input[data-kind="entity-gradient-pos"]').length).toBe(3);
   });
 
-  it('per-entity inherited/default rows are shown without emitting config', () => {
-    const editor = createEditor();
+  it('per-entity inherited/default rows are shown without emitting config', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -7855,8 +7855,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events).toHaveLength(0);
   });
 
-  it('editing inherited/default entity gradient rows makes them explicit entity-level stops', () => {
-    const editor = createEditor();
+  it('editing inherited/default entity gradient rows makes them explicit entity-level stops', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -7880,8 +7880,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity gradient stop edits write canonical structured entities[index].bar.gradient_stops', () => {
-    const editor = createEditor();
+  it('per-entity gradient stop edits write canonical structured entities[index].bar.gradient_stops', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -8093,7 +8093,7 @@ describe('Sensor Bar Card Plus editor', () => {
   });
 
   it('adding from default state emits explicit entity-level bar.gradient_stops', async () => {
-    const editor = createEditor();
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -8172,8 +8172,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-0-gradient-draft-pos').value).toBe('');
   });
 
-  it('per-entity Remove stop updates structured output and re-sorts remaining rows', () => {
-    const editor = createEditor();
+  it('per-entity Remove stop updates structured output and re-sorts remaining rows', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -8204,8 +8204,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity gradient stops inherit removes only managed keys and preserves unrelated bar keys', () => {
-    const editor = createEditor();
+  it('per-entity gradient stops inherit removes only managed keys and preserves unrelated bar keys', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -8239,8 +8239,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('restoring inherited/default entity gradient suppresses entity-level bar.gradient_stops', () => {
-    const editor = createEditor();
+  it('restoring inherited/default entity gradient suppresses entity-level bar.gradient_stops', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -8266,8 +8266,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.innerHTML).toContain('>Inherited</span>');
   });
 
-  it('per-entity gradient stops read legacy flat config and edits convert to structured config', () => {
-    const editor = createEditor();
+  it('per-entity gradient stops read legacy flat config and edits convert to structured config', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -8327,8 +8327,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelectorAll('input[data-kind="entity-gradient-pos"]')).toHaveLength(2);
   });
 
-  it('per-entity segments summary renders inherited', () => {
-    const editor = createEditor();
+  it('per-entity segments summary renders inherited', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entities: [{ entity: 'sensor.one' }],
@@ -8369,8 +8369,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-0-segments-inherit').checked).toBe(false);
   });
 
-  it('inherited segments display effective card/default rows', () => {
-    const editor = createEditor();
+  it('inherited segments display effective card/default rows', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       bar: {
@@ -8388,8 +8388,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelectorAll('input[data-kind="entity-segment-from"]').length).toBe(2);
   });
 
-  it('per-entity inherited/default segment rows are visible without emission', () => {
-    const editor = createEditor();
+  it('per-entity inherited/default segment rows are visible without emission', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -8402,8 +8402,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events).toHaveLength(0);
   });
 
-  it('per-entity existing segments render sorted by from', () => {
-    const editor = createEditor();
+  it('per-entity existing segments render sorted by from', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entities: [{
@@ -8424,8 +8424,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelectorAll('input[data-kind="entity-segment-from"]')[2].value).toBe('75%');
   });
 
-  it('per-entity segment preview renders and updates after edit', () => {
-    const editor = createEditor();
+  it('per-entity segment preview renders and updates after edit', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entities: [{ entity: 'sensor.one', bar: { fill_style: 'bands', segments: [{ from: '0%', to: '100%', color: '#4a9eff' }] } }],
@@ -8463,8 +8463,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor._segmentsSection._getSegmentPreviewRows({ type: 'entity', index: 0 })).toEqual(originalRows);
   });
 
-  it('editing a committed row in an invalid per-entity segment set still updates emitted YAML and preview', () => {
-    const editor = createEditor();
+  it('editing a committed row in an invalid per-entity segment set still updates emitted YAML and preview', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -8499,8 +8499,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor._segmentsSection._renderSegmentPreviewIntervals({ type: 'entity', index: 0 })).not.toBe(previewBefore);
   });
 
-  it('per-entity segments summary renders segment count', () => {
-    const editor = createEditor();
+  it('per-entity segments summary renders segment count', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entities: [{ entity: 'sensor.one', bar: { segments: [{ from: '0%', to: '50%', color: '#4a9eff' }, { from: '50%', to: '100%', color: '#ff9800' }] } }],
@@ -8510,8 +8510,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.innerHTML).toContain('2 segments</span>');
   });
 
-  it('per-entity draft segment row is local only until Add is clicked', () => {
-    const editor = createEditor();
+  it('per-entity draft segment row is local only until Add is clicked', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -8575,7 +8575,7 @@ describe('Sensor Bar Card Plus editor', () => {
   });
 
   it('adding from inherited/default entity segments emits explicit entity-level bar.segments', async () => {
-    const editor = createEditor();
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -8603,8 +8603,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity segment rows accept percent input and emit structured bar.segments', () => {
-    const editor = createEditor();
+  it('per-entity segment rows accept percent input and emit structured bar.segments', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -8631,8 +8631,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.entities[0].severity).toBeUndefined();
   });
 
-  it('editing inherited/default entity segment rows emits entity-level bar.segments', () => {
-    const editor = createEditor();
+  it('editing inherited/default entity segment rows emits entity-level bar.segments', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -8657,8 +8657,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity Remove segment removes the selected row', () => {
-    const editor = createEditor();
+  it('per-entity Remove segment removes the selected row', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -8679,8 +8679,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('remove works while per-entity segments are invalid', () => {
-    const editor = createEditor();
+  it('remove works while per-entity segments are invalid', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -8709,8 +8709,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity segments inherit removes only segment keys and preserves unrelated bar keys', () => {
-    const editor = createEditor();
+  it('per-entity segments inherit removes only segment keys and preserves unrelated bar keys', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -8747,8 +8747,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('restoring inherited/default entity segments suppresses entity-level override', () => {
-    const editor = createEditor();
+  it('restoring inherited/default entity segments suppresses entity-level override', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -8764,8 +8764,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.innerHTML).toContain('>Inherited</span>');
   });
 
-  it('per-entity segment overrides stay isolated per entity', () => {
-    const editor = createEditor();
+  it('per-entity segment overrides stay isolated per entity', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -8784,8 +8784,8 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity legacy segments read compatibility works', () => {
-    const editor = createEditor();
+  it('per-entity legacy segments read compatibility works', async () => {
+    const editor = await createEditor();
 
     editor.setConfig({
       entities: [{ entity: 'sensor.one', segments: [{ from: 0, to: 20, color: '#c4bc00' }] }],
@@ -8795,8 +8795,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelectorAll('input[data-kind="entity-segment-to"]')[0].value).toBe('20');
   });
 
-  it('editing flat-loaded per-entity segments converts them to structured bar.segments', () => {
-    const editor = createEditor();
+  it('editing flat-loaded per-entity segments converts them to structured bar.segments', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -8821,8 +8821,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.entities[0].severity).toBeUndefined();
   });
 
-  it('loading flat config still renders editable values and editing converts them to structured config', () => {
-    const editor = createEditor();
+  it('loading flat config still renders editable values and editing converts them to structured config', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -8863,8 +8863,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(finalConfig.entities[0].max).toBeUndefined();
   });
 
-  it('unknown top-level and per-entity keys remain preserved', () => {
-    const editor = createEditor();
+  it('unknown top-level and per-entity keys remain preserved', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({
@@ -8898,8 +8898,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('writes card-level Floor reset and label settings minimally', () => {
-    const editor = createEditor();
+  it('writes card-level Floor reset and label settings minimally', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
     editor.setConfig({ entities: [{ entity: 'sensor.one' }] });
 
@@ -8919,8 +8919,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('keeps explicit entity Floor reset and decimal zero overrides', () => {
-    const editor = createEditor();
+  it('keeps explicit entity Floor reset and decimal zero overrides', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
     editor.setConfig({
       floor: { enabled: true, reset: 'daily' },
@@ -8936,8 +8936,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('Floor Inherit removes managed overrides and preserves unrelated nested keys', () => {
-    const editor = createEditor();
+  it('Floor Inherit removes managed overrides and preserves unrelated nested keys', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
     editor.setConfig({
       floor: { enabled: true, reset: 'daily' },
@@ -8962,8 +8962,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('renders generic marker controls and preserves order, capacity feedback, and supported shapes', () => {
-    const editor = createEditor();
+  it('renders generic marker controls and preserves order, capacity feedback, and supported shapes', async () => {
+    const editor = await createEditor();
     editor.setConfig({
       markers: [
         { at: { entity: 'sensor.limit', fixed: 50 }, show_marker: false, label: { show: true, entity: 'sensor.information' } },
@@ -8993,8 +8993,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(markup).toContain('#888888');
   });
 
-  it('edits the independent label entity and show-marker option', () => {
-    const editor = createEditor();
+  it('edits the independent label entity and show-marker option', async () => {
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
     editor.setConfig({ markers: [{ at: { fixed: 50 }, label: { show: true } }] });
     editor._referenceMarkersSection._setGenericMarkerField({ type: 'card' }, 0, 'generic-marker-label-entity', 'sensor.daily_energy');
@@ -9004,8 +9004,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.markers[0].show_marker).toBe(false);
   });
 
-  it('removes cleared label entities and default show-marker values during serialization', () => {
-    const editor = createEditor();
+  it('removes cleared label entities and default show-marker values during serialization', async () => {
+    const editor = await createEditor();
     editor.setConfig({ markers: [{
       at: { fixed: 50 },
       show_marker: false,
@@ -9025,8 +9025,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('adds, removes, and reorders generic markers without losing item data', () => {
-    const editor = createEditor();
+  it('adds, removes, and reorders generic markers without losing item data', async () => {
+    const editor = await createEditor();
     editor.setConfig({
       markers: [
         { at: { fixed: 10 }, extension: { keep: true } },
@@ -9051,7 +9051,7 @@ describe('Sensor Bar Card Plus editor', () => {
   });
 
   it('keeps generic marker text and numeric inputs mounted while typing and accepting config echoes', async () => {
-    const editor = createEditor();
+    const editor = await createEditor();
     const events = trackConfigEvents(editor);
     editor.setConfig({
       markers: [{
@@ -9099,7 +9099,7 @@ describe('Sensor Bar Card Plus editor', () => {
   });
 
   it('uses the direct Value input for numbers and scale percentages', async () => {
-    const editor = createEditor();
+    const editor = await createEditor();
     editor.setConfig({ markers: [{ at: { fixed: 20 } }] });
     const markerUiId = editor._referenceMarkersSection._getGenericMarkerUiIds({ type: 'card' }, 1)[0];
     editor._referenceMarkersSection._expandedGenericMarkerUiIds.add(markerUiId);
@@ -9185,8 +9185,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor._draftConfig.markers.some((marker) => Object.hasOwn(marker, 'markerUiId'))).toBe(false);
   });
 
-  it('expands only a newly added generic marker and resets local identities on external replacement', () => {
-    const editor = createEditor();
+  it('expands only a newly added generic marker and resets local identities on external replacement', async () => {
+    const editor = await createEditor();
     editor.setConfig({ markers: [{ at: { fixed: 10 } }, { at: { fixed: 20 } }] });
     const ids = editor._referenceMarkersSection._getGenericMarkerUiIds({ type: 'card' }, 2);
     editor._referenceMarkersSection._expandedGenericMarkerUiIds.add(ids[0]);
@@ -9212,8 +9212,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor._draftConfig.markers[0].vendor_key).toEqual({ keep: true });
   });
 
-  it('deep-copies inherited generic markers on entity override and preserves explicit empty lists', () => {
-    const editor = createEditor();
+  it('deep-copies inherited generic markers on entity override and preserves explicit empty lists', async () => {
+    const editor = await createEditor();
     editor.setConfig({
       markers: [{ at: { fixed: 50 }, vendor_key: { preserved: true } }],
       entities: [{ entity: 'sensor.one' }],
@@ -9230,8 +9230,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(emitted.entities[0].markers).toEqual([]);
   });
 
-  it('round-trips precision zero, show_unit false, and unknown marker and nested label keys', () => {
-    const editor = createEditor();
+  it('round-trips precision zero, show_unit false, and unknown marker and nested label keys', async () => {
+    const editor = await createEditor();
     editor.setConfig({
       markers: [{
         at: { fixed: 10, source_extension: 'keep' },
@@ -9251,8 +9251,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('keeps excess generic markers editable and serialized after an ordinary edit', () => {
-    const editor = createEditor();
+  it('keeps excess generic markers editable and serialized after an ordinary edit', async () => {
+    const editor = await createEditor();
     editor.setConfig({
       markers: [
         { at: { fixed: 10 }, lane: 'above' },

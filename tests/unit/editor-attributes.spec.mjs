@@ -15,6 +15,7 @@ function track(editor) {
 
 async function featureEditor(config, context = { entity_id: 'sensor.parent' }) {
   const classes = loadCardClass({ source: 'src' });
+  await classes.editorReady;
   const editor = new classes.featureEditor();
   const events = track(editor);
   editor.setConfig(config);
@@ -34,8 +35,8 @@ for (const source of ['src', 'dist']) describe(`Entity attributes (${source})`, 
     expect(renderEntityAttributeInput('entity-attribute', 0, '', 'sensor.one', hass)).not.toContain('value="nested"');
   });
 
-  it('preserves independent primary row attributes through edits, entity changes, and clearing', () => {
-    const editor = createEditor({ source });
+  it('preserves independent primary row attributes through edits, entity changes, and clearing', async () => {
+    const editor = await createEditor({ source });
     const events = track(editor);
     editor.setConfig({ entities: [
       { entity: 'sensor.one', attribute: 'custom_future', extra: 'keep' },
@@ -58,8 +59,8 @@ for (const source of ['src', 'dist']) describe(`Entity attributes (${source})`, 
     expect(events.at(-1).entities[1].attribute).toBe('status');
   });
 
-  it('edits and clears nested Scale, Baseline, and Target attributes without losing siblings', () => {
-    const editor = createEditor({ source });
+  it('edits and clears nested Scale, Baseline, and Target attributes without losing siblings', async () => {
+    const editor = await createEditor({ source });
     const events = track(editor);
     editor.setConfig({ scale: { min: { entity: { id: 'sensor.min', attribute: 'lower' }, future: 1 }, max: { entity: 'sensor.max' } },
       baseline: { at: { entity: { id: 'sensor.base', attribute: 'zero' } }, above: { color: 'red' } },
@@ -77,8 +78,8 @@ for (const source of ['src', 'dist']) describe(`Entity attributes (${source})`, 
     expect(Object.hasOwn(events.at(-1).scale.min, 'attribute')).toBe(false);
   });
 
-  it('handles non-bubbling entity picker value changes and ignores its empty change event', () => {
-    const editor = createEditor({ source, withEntityPicker: true });
+  it('handles non-bubbling entity picker value changes and ignores its empty change event', async () => {
+    const editor = await createEditor({ source, withEntityPicker: true });
     const events = track(editor);
     editor.setConfig({ entity: 'sensor.primary' });
     const picker = editor.shadowRoot.querySelectorAll('ha-entity-picker[data-kind="scale-min-entity-source"]')[0];
@@ -97,8 +98,8 @@ for (const source of ['src', 'dist']) describe(`Entity attributes (${source})`, 
     expect(events.at(-1).scale?.min).toBeUndefined();
   });
 
-  it('edits per-row Scale attribute overrides independently from the primary row attribute', () => {
-    const editor = createEditor({ source });
+  it('edits per-row Scale attribute overrides independently from the primary row attribute', async () => {
+    const editor = await createEditor({ source });
     const events = track(editor);
     editor.setConfig({ entities: [
       { entity: 'sensor.one', attribute: 'state_attr', scale: { min: { entity: { id: 'sensor.row_min', attribute: 'row_lower' } }, max: { entity: { id: 'sensor.row_max', attribute: 'row_upper' } } } },
@@ -119,8 +120,8 @@ for (const source of ['src', 'dist']) describe(`Entity attributes (${source})`, 
     ['entity-override-max-entity-source', 'entity-override-max-attribute', 'scale', 'max'],
     ['entity-baseline-entity-source', 'entity-baseline-attribute', 'baseline', 'at'],
     ['entity-target-entity-source', 'entity-target-attribute', 'target', 'at'],
-  ])('retains textual-state entities through picker events and config echoes for %s', (kind, attributeKind, section, part) => {
-    const editor = createEditor({ source, withEntityPicker: true });
+  ])('retains textual-state entities through picker events and config echoes for %s', async (kind, attributeKind, section, part) => {
+    const editor = await createEditor({ source, withEntityPicker: true });
     const events = track(editor);
     editor.setConfig({ entities: [{ entity: 'sensor.row' }] });
     editor.hass = { states: { 'weather.forecast_home': { state: 'partlycloudy', attributes: { temperature: 21 } } } };
@@ -140,8 +141,8 @@ for (const source of ['src', 'dist']) describe(`Entity attributes (${source})`, 
     expect(getStoredSource(events.at(-1))).toEqual({ entity: { id: 'weather.forecast_home', attribute: 'temperature' } });
   });
 
-  it('edits marker position and general label attributes while preserving independent label data', () => {
-    const editor = createEditor({ source });
+  it('edits marker position and general label attributes while preserving independent label data', async () => {
+    const editor = await createEditor({ source });
     const events = track(editor);
     editor.setConfig({ markers: [{ at: { entity: { id: 'sensor.position', attribute: 'unknown_position' } },
       label: { text: 'Static label', entity: { id: 'sensor.label', attribute: 'description' }, unit: 'W' }, metadata: true }] });
@@ -160,8 +161,8 @@ for (const source of ['src', 'dist']) describe(`Entity attributes (${source})`, 
   it.each([
     ['card', { markers: [{ at: { fixed: 50 } }] }, { type: 'card' }, 'card'],
     ['entity override', { entities: [{ entity: 'sensor.row', markers: [{ at: { fixed: 50 } }] }] }, { type: 'entity', index: 0 }, '0'],
-  ])('keeps Reference Marker Value while adding Entity and Attribute through config echo (%s)', (scopeName, config, scope, scopeIndex) => {
-    const editor = createEditor({ source, withEntityPicker: true });
+  ])('keeps Reference Marker Value while adding Entity and Attribute through config echo (%s)', async (scopeName, config, scope, scopeIndex) => {
+    const editor = await createEditor({ source, withEntityPicker: true });
     const events = track(editor);
     editor.setConfig(config);
     editor.hass = { states: { 'weather.forecast_home': { state: 'partlycloudy', attributes: { temperature: 21 } } } };
@@ -188,8 +189,8 @@ for (const source of ['src', 'dist']) describe(`Entity attributes (${source})`, 
     expect(finalMarker.at).toEqual({ entity: { id: 'weather.forecast_home', attribute: 'temperature' }, fixed: 50 });
   });
 
-  it('moves the existing row Unit control beside Attribute without duplicating its binding', () => {
-    const editor = createEditor({ source });
+  it('moves the existing row Unit control beside Attribute without duplicating its binding', async () => {
+    const editor = await createEditor({ source });
     const events = track(editor);
     editor.setConfig({ formatting: { unit: 'W' }, entities: [{ entity: 'sensor.one' }] });
     let unit = editor.shadowRoot.querySelectorAll('input[data-kind="entity-formatting-unit"]')[0];
@@ -213,6 +214,7 @@ describe('Feature entity attributes', () => {
   for (const source of ['src', 'dist']) {
     it(`${source}: handles non-bubbling Feature entity picker changes and deliberate clearing`, async () => {
       const classes = loadCardClass({ source, withEntityPicker: true });
+      await classes.editorReady;
       const editor = new classes.featureEditor();
       const events = track(editor);
       editor.setConfig({ type: 'custom:sensor-bar-card-plus-feature', entity: 'sensor.initial', attribute: 'temperature' });

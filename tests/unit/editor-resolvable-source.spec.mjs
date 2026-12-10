@@ -132,11 +132,11 @@ describe('shared source preservation through editor adapters', () => {
       ['nested extra', { entity: { id: 'sensor.invalid', extra: 'keep' }, fixed: 5, future: { retain: true } }],
       ['sibling attribute', { entity: 'sensor.invalid', attribute: 'temperature', fixed: 5, future: { retain: true } }],
     ]) {
-      it(`${item.name} Card root and entity preserve ${invalidName} through Value/presentation edits and allow explicit replacement`, () => {
+      it(`${item.name} Card root and entity preserve ${invalidName} through Value/presentation edits and allow explicit replacement`, async () => {
         for (const source of ['src', 'dist']) for (const scope of [cardRoot, cardEntity]) {
           const config = item.rawConfig(raw);
           if (scope.type === 'entity') config.entities = [{ entity: 'sensor.row', ...item.rawConfig(raw) }];
-          const editor = createEditor({ source });
+          const editor = await createEditor({ source });
           editor.setConfig(config);
           item.cardValue(editor, scope);
           let at = scope.type === 'card' ? item.get(editor._draftConfig) : item.get(editor._draftConfig.entities[0]);
@@ -171,13 +171,13 @@ describe('shared source preservation through editor adapters', () => {
       });
     }
 
-    it(`${item.name} rejects a new out-of-range percentage without replacing the saved fallback`, () => {
+    it(`${item.name} rejects a new out-of-range percentage without replacing the saved fallback`, async () => {
       const raw = { entity: { id: 'sensor.room', attribute: 'temperature' }, fixed: 5, future: true };
       for (const scope of [cardRoot, cardEntity]) {
         const config = item.rawConfig(raw);
         if (scope.type === 'entity') config.entities = [{ entity: 'sensor.row', ...item.rawConfig(raw) }];
         for (const source of ['src', 'dist']) {
-          const editor = createEditor({ source }); editor.setConfig(config);
+          const editor = await createEditor({ source }); editor.setConfig(config);
           const before = scope.type === 'card' ? item.get(editor._draftConfig) : item.get(editor._draftConfig.entities[0]);
           item.cardInvalidValue(editor, scope);
           const after = scope.type === 'card' ? item.get(editor._draftConfig) : item.get(editor._draftConfig.entities[0]);
@@ -188,13 +188,13 @@ describe('shared source preservation through editor adapters', () => {
       expect(item.featureInvalidValue(featureConfig)).toEqual(featureConfig);
     });
 
-    it(`${item.name} retains 101 and -1 percentage fallbacks through Entity/Attribute edits in Card and Feature`, () => {
+    it(`${item.name} retains 101 and -1 percentage fallbacks through Entity/Attribute edits in Card and Feature`, async () => {
       for (const percent of [101, -1]) {
         for (const scope of [cardRoot, cardEntity]) {
           const raw = { entity: 'sensor.room', percent, future: true };
           const config = item.rawConfig(raw);
           if (scope.type === 'entity') config.entities = [{ entity: 'sensor.row', ...item.rawConfig(raw) }];
-          const editor = createEditor({ source: 'dist' }); editor.setConfig(config);
+          const editor = await createEditor({ source: 'dist' }); editor.setConfig(config);
           item.cardEntity(editor, scope);
           const hostConfig = scope.type === 'card' ? editor._draftConfig : editor._draftConfig.entities[0];
           expect(item.get(hostConfig).percent).toBe(percent);
@@ -210,7 +210,7 @@ describe('shared source preservation through editor adapters', () => {
       for (const scope of [cardRoot, cardEntity]) {
         const config = item.rawConfig('101%');
         if (scope.type === 'entity') config.entities = [{ entity: 'sensor.row', ...item.rawConfig('101%') }];
-        const editor = createEditor({ source: 'dist' }); editor.setConfig(config);
+        const editor = await createEditor({ source: 'dist' }); editor.setConfig(config);
         item.cardEntity(editor, scope);
         const hostConfig = scope.type === 'card' ? editor._draftConfig : editor._draftConfig.entities[0];
         expect(item.get(hostConfig).percent).toBe(101);

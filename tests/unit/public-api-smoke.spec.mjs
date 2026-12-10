@@ -286,8 +286,8 @@ describe('Sensor Bar Card Plus public API smoke', () => {
     expect(cfg.bar.color).toBe('#222222');
   });
 
-  it('loads the editor and preserves unrelated config keys on edit', () => {
-    const editor = createEditor();
+  it('loads the editor and preserves unrelated config keys on edit', async () => {
+    const editor = await createEditor();
     const events = [];
     editor.dispatchEvent = (event) => {
       events.push(event);

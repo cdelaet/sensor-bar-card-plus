@@ -12,8 +12,8 @@ import {
 const root = { type: 'card' };
 const row = { type: 'entity', index: 0 };
 const styles = ['solid', 'gradient', 'bands', 'soft_bands', 'band_gradient'];
-function setup(source, config) {
-  const editor = createEditor({ source });
+async function setup(source, config) {
+  const editor = await createEditor({ source });
   const events = [];
   editor.dispatchEvent = event => { events.push(event); return true; };
   editor.setConfig(config);
@@ -30,14 +30,14 @@ function edit(editor, id, value, type = 'input') {
 }
 
 for (const source of ['src', 'dist']) describe(`Bar Appearance characterization (${source})`, () => {
-  it('preserves default/raw/effective distinctions and existing paint explicitness', () => {
+  it('preserves default/raw/effective distinctions and existing paint explicitness', async () => {
     for (const [config, effective] of [
       [{}, 'bands'],
       [{ bar: { color: 'red' } }, 'solid'],
       [{ bar: { color: 'red', segments: [{ from: '0%', to: '100%', color: '#123456' }] } }, 'bands'],
       [{ bar: { fill_style: 'gradient', color: 'red' } }, 'gradient'],
     ]) {
-      const { editor, events } = setup(source, config);
+      const { editor, events } = await await setup(source, config);
       expect(editor._getFillStyleValue()).toBe(effective);
       expect(editor._getScopedFillStyleValue(root)).toBe(config.bar?.fill_style ?? 'bands');
       expect(editor.shadowRoot.querySelector('#bar-fill-style').value).toBe(effective);
@@ -45,21 +45,21 @@ for (const source of ['src', 'dist']) describe(`Bar Appearance characterization 
     }
   });
 
-  it('keeps legacy color-only entity style inference when no preset applies', () => {
-    const { editor, events } = setup(source, { entities: [{ entity: 'sensor.power', color: '#123456' }] });
+  it('keeps legacy color-only entity style inference when no preset applies', async () => {
+    const { editor, events } = await await setup(source, { entities: [{ entity: 'sensor.power', color: '#123456' }] });
     expect(editor._getEffectiveScopedFillStyleValue(row)).toBe('solid');
     expect(editor.shadowRoot.querySelector('#entity-0-bar-fill-style').value).toBe('solid');
     expect(events).toHaveLength(0);
 
-    const invalid = setup(source, { bar: { paint: { opacity: 120 } } }).editor;
+    const invalid = await setup(source, { bar: { paint: { opacity: 120 } } }).editor;
     expect(getBarPaintEditorState(invalid._createSectionContext(), root).diagnostics).toContainEqual({
       code: 'paint_opacity_invalid', severity: 'warning', path: 'paint.opacity', reference: null, fallback: 'default_opacity',
     });
   });
 
-  it('retains all legacy color modes, including nested read-only override behavior', () => {
+  it('retains all legacy color modes, including nested read-only override behavior', async () => {
     for (const [color_mode, expected] of [['single', 'solid'], ['gradient', 'gradient'], ['severity', 'bands'], ['severity_gradient', 'band_gradient']]) {
-      const { editor } = setup(source, { color_mode, color: 'red', entities: [{ entity: 'sensor.power', color_mode, color: 'blue' }] });
+      const { editor } = await await setup(source, { color_mode, color: 'red', entities: [{ entity: 'sensor.power', color_mode, color: 'blue' }] });
       expect(editor._getScopedFillStyleValue(root)).toBe(expected);
       expect(editor._getScopedFillStyleValue(row)).toBe(expected);
       expect(editor._hasEntityBarAppearanceOverride(row)).toBe(true);
@@ -67,17 +67,17 @@ for (const source of ['src', 'dist']) describe(`Bar Appearance characterization 
       expect(editor._draftConfig.entities[0].color_mode).toBeUndefined();
       expect(editor._getEffectiveScopedFillStyleValue(row)).toBe('soft_bands');
     }
-    const { editor } = setup(source, { entities: [{ entity: 'sensor.power', bar: { color_mode: 'single' } }] });
+    const { editor } = await setup(source, { entities: [{ entity: 'sensor.power', bar: { color_mode: 'single' } }] });
     expect(editor._getScopedFillStyleValue(row)).toBe('solid');
     expect(editor._hasEntityBarAppearanceOverride(row)).toBe(true);
     editor._clearEntityBarAppearance(row);
     expect(editor._draftConfig.entities[0].bar).toBeUndefined();
   });
 
-  it('switches every fill style while retaining config echo, palettes and unrelated config', () => {
+  it('switches every fill style while retaining config echo, palettes and unrelated config', async () => {
     const segments = [{ from: '0%', to: '100%', color: '#123456' }];
     const gradient_stops = [{ pos: 0, color: '#123456' }, { pos: 100, color: '#abcdef' }];
-    const { editor, events } = setup(source, {
+    const { editor, events } = await setup(source, {
       entity: 'sensor.power', extra: { keep: true },
       bar: { color: 'red', solid_fill: true, segments, gradient_stops, future: true },
     });
@@ -96,8 +96,8 @@ for (const source of ['src', 'dist']) describe(`Bar Appearance characterization 
     }
   });
 
-  it('preserves effective inherited controls, override summaries and scoped clearing', () => {
-    const { editor, events } = setup(source, {
+  it('preserves effective inherited controls, override summaries and scoped clearing', async () => {
+    const { editor, events } = await setup(source, {
       bar: { fill_style: 'gradient', color: 'red', solid_fill: true },
       entities: [{ entity: 'sensor.power', bar: { fill_style: 'soft_bands', color: 'blue', solid_fill: false, needle: { show: true }, future: true }, extra: true }],
     });
@@ -114,8 +114,8 @@ for (const source of ['src', 'dist']) describe(`Bar Appearance characterization 
     expect(editor.shadowRoot.querySelector('#entity-0-bar-fill-style').value).toBe('gradient');
   });
 
-  it('summarizes local default Bar settings as custom and refreshes the mounted summary', () => {
-    const { editor, events } = setup(source, { entities: [{ entity: 'sensor.power' }] });
+  it('summarizes local default Bar settings as custom and refreshes the mounted summary', async () => {
+    const { editor, events } = await setup(source, { entities: [{ entity: 'sensor.power' }] });
     const inherit = editor.shadowRoot.querySelector('#entity-0-bar-inherit');
     expect(inherit.checked).toBe(true);
     expect(editor._getBarAppearanceSummary(row)).toBe('Inherited');
@@ -127,8 +127,8 @@ for (const source of ['src', 'dist']) describe(`Bar Appearance characterization 
     expect(events.at(-1).detail.config.entities[0].bar.paint.opacity).toBe(65);
   });
 
-  it('retains CSS color fallback, aliases, mounted input echoes and picker edits', () => {
-    const { editor, events } = setup(source, { color: 'red', entities: [{ entity: 'sensor.power' }] });
+  it('retains CSS color fallback, aliases, mounted input echoes and picker edits', async () => {
+    const { editor, events } = await setup(source, { color: 'red', entities: [{ entity: 'sensor.power' }] });
     expect(editor._getScopedBarColorValue(row)).toBe('#4a9eff');
     expect(editor._getEffectiveScopedBarColorValue(row)).toBe('red');
     const control = editor.shadowRoot.querySelector('[data-field="bar-color-text-fallback"]');
@@ -144,8 +144,8 @@ for (const source of ['src', 'dist']) describe(`Bar Appearance characterization 
     expect(editor._draftConfig.entities[0].bar.color).toBe('#abcdef');
   });
 
-  it('preserves explicit default color and false-solid-fill overrides', () => {
-    const { editor, events } = setup(source, {
+  it('preserves explicit default color and false-solid-fill overrides', async () => {
+    const { editor, events } = await setup(source, {
       bar: { fill_style: 'gradient', color: 'red', solid_fill: true },
       entities: [{ entity: 'sensor.power', color: 'blue', bar: { solid_fill: false } }],
     });
@@ -162,8 +162,8 @@ for (const source of ['src', 'dist']) describe(`Bar Appearance characterization 
     expect(editor._draftConfig.bar.solid_fill).toBe(true);
   });
 
-  it('edits canonical opacity including zero while preserving legacy paint and config echo', () => {
-    const { editor, events } = setup(source, {
+  it('edits canonical opacity including zero while preserving legacy paint and config echo', async () => {
+    const { editor, events } = await setup(source, {
       extra: { keep: true },
       bar: { fill_style: 'gradient', color: 'red', solid_fill: true, future: { keep: true }, paint: { opacity: 35, future: true } },
     });
@@ -183,8 +183,8 @@ for (const source of ['src', 'dist']) describe(`Bar Appearance characterization 
     expect(editor._draftConfig).toEqual(events.at(-1).detail.config);
   });
 
-  it('replaces local paint when applying a preset and preserves overrides when clearing its reference', () => {
-    const { editor, events } = setup(source, { bar: { paint: { opacity: 35, color: '#abcdef', future: true } } });
+  it('replaces local paint when applying a preset and preserves overrides when clearing its reference', async () => {
+    const { editor, events } = await setup(source, { bar: { paint: { opacity: 35, color: '#abcdef', future: true } } });
     const context = editor._createSectionContext();
     const registry = { status: 'ready', presets: {
       night: { fill_style: 'solid', color: '#112233', opacity: 42 },
@@ -220,8 +220,8 @@ for (const source of ['src', 'dist']) describe(`Bar Appearance characterization 
     expect(editor._draftConfig.bar.paint).toEqual({ preset: null, opacity: 0 });
   });
 
-  it('selecting None retains local palette state', () => {
-    const { editor, events } = setup(source, { bar: { paint: {
+  it('selecting None retains local palette state', async () => {
+    const { editor, events } = await setup(source, { bar: { paint: {
       preset: 'night', fill_style: 'bands', segments: [{ from: '15%', to: '100%', color: '#123456' }],
     } } });
     const context = editor._createSectionContext();
@@ -236,8 +236,8 @@ for (const source of ['src', 'dist']) describe(`Bar Appearance characterization 
     expect(events).toHaveLength(1);
   });
 
-  it('reports missing presets and retains the reference while using inherited paint', () => {
-    const { editor } = setup(source, { bar: { paint: { preset: 'missing', opacity: 0 }, color: 'red' } });
+  it('reports missing presets and retains the reference while using inherited paint', async () => {
+    const { editor } = await setup(source, { bar: { paint: { preset: 'missing', opacity: 0 }, color: 'red' } });
     const state = getBarPaintEditorState(editor._createSectionContext(), root, null, { status: 'ready', presets: {} });
     expect(state.presetReference).toBe('missing');
     expect(state.presetOptions).toContainEqual({ value: 'missing', label: 'missing (unavailable)' });
@@ -245,8 +245,8 @@ for (const source of ['src', 'dist']) describe(`Bar Appearance characterization 
     expect(state.paint).toMatchObject({ color: 'red', opacity: 0 });
   });
 
-  it('reports malformed preset definitions without discarding local overrides', () => {
-    const { editor } = setup(source, { bar: { paint: { preset: 'bad', opacity: 0 } } });
+  it('reports malformed preset definitions without discarding local overrides', async () => {
+    const { editor } = await setup(source, { bar: { paint: { preset: 'bad', opacity: 0 } } });
     const state = getBarPaintEditorState(editor._createSectionContext(), root, null, {
       status: 'ready', presets: { bad: { fill_style: 'invalid-style', color: '#123456' } },
     });
@@ -258,7 +258,7 @@ for (const source of ['src', 'dist']) describe(`Bar Appearance characterization 
     { bar: { paint: { preset: 'night', opacity: 0, fill_style: 'solid', future: true }, direction: 'reverse', needle: { show: true } } },
     { bar: { paint: {}, direction: 'reverse', needle: { show: true } } },
     { color_mode: 'single', color: '#123456', segments: [{ from: '0%', to: '100%', color: '#abcdef' }], extra: { keep: true } },
-  ])('resets grouped or legacy paint without touching unrelated config: %j', config => {
+  ])('resets grouped or legacy paint without touching unrelated config: %j', async config => {
     let current = structuredClone(config);
     let clearedScope;
     const context = {
@@ -277,8 +277,8 @@ for (const source of ['src', 'dist']) describe(`Bar Appearance characterization 
     expect(resetBarPaintConfiguration(context, root)).toBe(false);
   });
 
-  it('renders destination reset labels and disables reset without local paint', () => {
-    const { editor } = setup(source, { entities: ['sensor.power'], bar: { direction: 'reverse' } });
+  it('renders destination reset labels and disables reset without local paint', async () => {
+    const { editor } = await setup(source, { entities: ['sensor.power'], bar: { direction: 'reverse' } });
     const context = editor._createSectionContext();
     const cardHtml = renderBarAppearanceSection(context, root);
     const entityHtml = renderBarAppearanceSection(context, row);
@@ -286,13 +286,13 @@ for (const source of ['src', 'dist']) describe(`Bar Appearance characterization 
     expect(entityHtml).toContain('data-action="reset-paint" data-index="0" disabled>Reset to Card paint settings</button>');
   });
 
-  it('renders Animated beneath Bar Direction for Card and Entity and preserves independent overrides', () => {
-    const defaults = setup(source, { entities: [{ entity: 'sensor.power' }] });
+  it('renders Animated beneath Bar Direction for Card and Entity and preserves independent overrides', async () => {
+    const defaults = await setup(source, { entities: [{ entity: 'sensor.power' }] });
     expect(defaults.editor.shadowRoot.querySelector('#bar-animated').checked).toBe(true);
     expect(defaults.editor.shadowRoot.querySelector('#entity-0-bar-animated').checked).toBe(true);
     expect(defaults.events).toHaveLength(0);
 
-    const { editor, events } = setup(source, { bar: { animated: false }, entities: [{ entity: 'sensor.power' }] });
+    const { editor, events } = await setup(source, { bar: { animated: false }, entities: [{ entity: 'sensor.power' }] });
     const cardControl = editor.shadowRoot.querySelector('#bar-animated');
     const entityControl = editor.shadowRoot.querySelector('#entity-0-bar-animated');
     expect(cardControl).toBeTruthy();
@@ -322,9 +322,9 @@ for (const source of ['src', 'dist']) describe(`Bar Appearance characterization 
     expect(events).toHaveLength(2);
   });
 
-  it('counts legacy and canonical animation values as Entity Bar overrides and clears both on inheritance reset', () => {
+  it('counts legacy and canonical animation values as Entity Bar overrides and clears both on inheritance reset', async () => {
     for (const animatedConfig of [{ animated: false }, { bar: { animated: false } }]) {
-      const { editor } = setup(source, { entities: [{ entity: 'sensor.power', ...animatedConfig }] });
+      const { editor } = await setup(source, { entities: [{ entity: 'sensor.power', ...animatedConfig }] });
       expect(hasBarAppearanceOverride(editor._createSectionContext(), row)).toBe(true);
       clearBarAppearanceOverride(editor._createSectionContext(), row);
       expect(editor._draftConfig.entities[0].animated).toBeUndefined();
@@ -356,7 +356,7 @@ describe('Bar Appearance with a root-only host context', () => {
     };
   }
 
-  it('renders/edits canonical appearance with only reads, mutations and optional host child content', () => {
+  it('renders/edits canonical appearance with only reads, mutations and optional host child content', async () => {
     const host = hostFor({ color_mode: 'single', color: 'red', extra: { keep: true }, bar: { future: true } });
     expect(getFillStyleValue(host.context, root)).toBe('solid');
     expect(getEffectiveFillStyleValue(host.context, root)).toBe('solid');
@@ -383,7 +383,7 @@ describe('Bar Appearance with a root-only host context', () => {
     expect(host.config().entities).toBeUndefined();
   });
 
-  it('retains explicit defaults and clears only appearance fields without whole-config cleanup', () => {
+  it('retains explicit defaults and clears only appearance fields without whole-config cleanup', async () => {
     const host = hostFor({
       color: 'blue', color_mode: 'gradient', solid_fill: true,
       bar: { fill_style: 'gradient', color: 'red', solid_fill: true, color_mode: 'single', needle: { show: true }, segments: [], future: true },

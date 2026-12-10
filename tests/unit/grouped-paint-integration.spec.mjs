@@ -36,6 +36,7 @@ for (const fill_style of ['solid', 'gradient', 'bands', 'soft_bands', 'band_grad
 
 async function setup(source, host, config) {
   const classes = loadCardClass({ source });
+  await classes.editorReady;
   const editor = new (host === 'Card' ? classes.editor : classes.featureEditor)();
   const events = [];
   editor.dispatchEvent = event => { events.push(event.detail.config); editor.setConfig(event.detail.config); return true; };

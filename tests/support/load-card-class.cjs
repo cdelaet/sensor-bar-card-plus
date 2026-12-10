@@ -306,8 +306,10 @@ function createCard() {
   return card;
 }
 
-function createEditor(options = {}) {
-  const { editor: EditorClass } = loadCardClass(options);
+async function createEditor(options = {}) {
+  const classes = loadCardClass(options);
+  await classes.editorReady;
+  const EditorClass = classes.editor;
   return new EditorClass();
 }
 

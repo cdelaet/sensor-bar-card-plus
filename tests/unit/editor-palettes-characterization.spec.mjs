@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { createEditor } from '../support/load-card-class.cjs';
 
 for (const source of ['src', 'dist']) describe(`standalone palette characterization (${source})`, () => {
-  it('keeps omitted ends on open, sorts stored rows, and retains incomplete boundary text locally', () => {
-    const editor = createEditor({ source });
+  it('keeps omitted ends on open, sorts stored rows, and retains incomplete boundary text locally', async () => {
+    const editor = await createEditor({ source });
     editor.setConfig({ bar: { fill_style: 'bands', segments: [
       { from: 60, color: '#123456', extra: [1, 2] }, { from: 0, to: 60, color: '#abcdef' },
     ] } });
@@ -13,8 +13,8 @@ for (const source of ['src', 'dist']) describe(`standalone palette characterizat
     expect(editor._draftConfig.bar.segments.some(row => row.from === '-')).toBe(false);
     expect(editor._segmentsSection._getSegmentBoundaryText({ type: 'card' }, 0, 'from', 0)).toBe('-');
   });
-  it('normalizes/sorts gradient commits and keeps drafts on echoed config', () => {
-    const editor = createEditor({ source });
+  it('normalizes/sorts gradient commits and keeps drafts on echoed config', async () => {
+    const editor = await createEditor({ source });
     editor.setConfig({ entities: [{ entity: 'sensor.a' }], bar: { fill_style: 'gradient', gradient_stops: [
       { pos: '80%', color: ' red ', extra: { keep: true } }, { pos: 0, color: '#abcdef' },
     ] } });
@@ -32,8 +32,8 @@ for (const source of ['src', 'dist']) describe(`standalone palette characterizat
     ]);
   });
 
-  it('reconciles only changed palettes on external config replacement', () => {
-    const editor = createEditor({ source });
+  it('reconciles only changed palettes on external config replacement', async () => {
+    const editor = await createEditor({ source });
     const config = { name: 'before', bar: { fill_style: 'bands', segments: [
       { from: 0, to: 50, color: '#123456' }, { from: 50, to: 100, color: '#abcdef' },
     ], gradient_stops: [{ pos: 0, color: '#111111' }, { pos: 100, color: '#eeeeee' }] } };
@@ -58,8 +58,8 @@ for (const source of ['src', 'dist']) describe(`standalone palette characterizat
     expect(gradient._getGradientStopPosText(root, 1, 100)).toBe('draft');
   });
 
-  it('reconciles only the replaced entity palette without emitting config', () => {
-    const editor = createEditor({ source });
+  it('reconciles only the replaced entity palette without emitting config', async () => {
+    const editor = await createEditor({ source });
     const config = { bar: { fill_style: 'bands' }, entities: [
       { entity: 'sensor.a', bar: { segments: [{ from: 0, to: 50, color: '#123456' }] } },
       { entity: 'sensor.b', bar: { segments: [{ from: 0, to: 100, color: '#abcdef' }] } },

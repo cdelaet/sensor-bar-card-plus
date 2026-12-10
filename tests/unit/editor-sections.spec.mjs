@@ -9,8 +9,8 @@ import {
 
 const root = { type: 'card' };
 const entity = { type: 'entity', index: 0 };
-function setup(source, config) {
-  const editor = createEditor({ source });
+async function setup(source, config) {
+  const editor = await createEditor({ source });
   const events = [];
   editor.dispatchEvent = event => { events.push(event); return true; };
   editor.setConfig(config);
@@ -23,8 +23,8 @@ function input(editor, id, value) {
 }
 
 for (const source of ['src', 'dist']) describe(`Scale/Formatting characterization (${source})`, () => {
-  it('retains Scale source parts and mounted inputs through fixed edits and config echoes', () => {
-    const { editor, events } = setup(source, {
+  it('retains Scale source parts and mounted inputs through fixed edits and config echoes', async () => {
+    const { editor, events } = await setup(source, {
       entity: 'sensor.power', extra: { keep: true },
       scale: { min: { fixed: 0, entity: 'sensor.minimum' }, max: { fixed: 100, entity: 'sensor.maximum' } },
     });
@@ -39,8 +39,8 @@ for (const source of ['src', 'dist']) describe(`Scale/Formatting characterizatio
     expect(events.at(-1).detail.config.extra).toEqual({ keep: true });
   });
 
-  it('retains entity-only Scale behavior and clears just managed override fields', () => {
-    const { editor, events } = setup(source, {
+  it('retains entity-only Scale behavior and clears just managed override fields', async () => {
+    const { editor, events } = await setup(source, {
       scale: { min: { fixed: 10, entity: 'sensor.minimum' }, max: 100 },
       entities: [{ entity: 'sensor.power', min_entity: 'sensor.local', scale: { max: { entity: 'sensor.maximum' }, future: true } }],
     });
@@ -51,8 +51,8 @@ for (const source of ['src', 'dist']) describe(`Scale/Formatting characterizatio
     expect(editor._getScaleOverrideSummary(entity)).toBe('Inherited');
   });
 
-  it('preserves Formatting zero precision, invalid-input handling and config echoes', () => {
-    const { editor, events } = setup(source, { entity: 'sensor.power', formatting: { unit: 'W', decimal: 2, future: true } });
+  it('preserves Formatting zero precision, invalid-input handling and config echoes', async () => {
+    const { editor, events } = await setup(source, { entity: 'sensor.power', formatting: { unit: 'W', decimal: 2, future: true } });
     const decimal = editor.shadowRoot.querySelector('#formatting-decimal');
     input(editor, 'formatting-decimal', '0');
     editor.setConfig(events.at(-1).detail.config);
@@ -65,8 +65,8 @@ for (const source of ['src', 'dist']) describe(`Scale/Formatting characterizatio
     expect(events.at(-1).detail.config.formatting).toEqual({ unit: 'kW', decimal: 0, future: true });
   });
 
-  it('preserves local/effective Formatting distinctions and removes only managed override keys', () => {
-    const { editor, events } = setup(source, {
+  it('preserves local/effective Formatting distinctions and removes only managed override keys', async () => {
+    const { editor, events } = await setup(source, {
       unit: 'W', decimal: 2,
       entities: [{ entity: 'sensor.power', formatting: { unit: '', decimal: 0, future: true }, extra: true }],
     });

@@ -24,8 +24,8 @@ function semantics(raw) {
     }));
   }));
 }
-function titleRoundTrip(config) {
-  const editor = createEditor();
+async function titleRoundTrip(config) {
+  const editor = await createEditor();
   const events = [];
   editor.dispatchEvent = (event) => { events.push(event); return true; };
   editor.setConfig(config);
@@ -41,12 +41,12 @@ describe('editor semantic preservation', () => {
   for (const feature of ['scale', 'baseline', 'target', 'markers']) {
     const supported = feature === 'scale' ? forms : feature === 'markers' ? [...forms, '25%'] : [...forms, ...percentForms];
     supported.forEach((source, index) => {
-      it(`${feature} source ${index} survives an unrelated title edit`, () => {
+      it(`${feature} source ${index} survives an unrelated title edit`, async () => {
         const config = { type: 'custom:sensor-bar-card-plus', entities: [{ entity: 'sensor.power' }] };
         if (feature === 'scale') config.scale = { min: source, max: { fixed: 100 } };
         else if (feature === 'markers') config.markers = [{ at: source, label: { show: true } }];
         else config[feature] = { at: source };
-        expect(semantics(titleRoundTrip(config))).toEqual(semantics(config));
+        expect(semantics(await titleRoundTrip(config))).toEqual(semantics(config));
       });
     });
   }
@@ -69,11 +69,11 @@ describe('editor semantic preservation', () => {
     ['empty name', {}, { name: '' }],
     ...['scale', 'baseline', 'target'].flatMap((key) => [null, {}].map((value) => [`${key} replacement ${JSON.stringify(value)}`, { [key]: key === 'scale' ? { min: { fixed: 10 }, max: { fixed: 100 } } : { at: 60 } }, { [key]: key === 'scale' ? { min: value } : { at: value } }])),
   ];
-  it.each(cases)('%s preserves effective inheritance', (_name, inherited, local) => {
+  it.each(cases)('%s preserves effective inheritance', async (_name, inherited, local) => {
     const config = { type: 'custom:sensor-bar-card-plus', ...inherited, entities: [{ entity: 'sensor.power', ...local }] };
-    expect(semantics(titleRoundTrip(config))).toEqual(semantics(config));
+    expect(semantics(await titleRoundTrip(config))).toEqual(semantics(config));
   });
-  it.each(['0x10', '0b10'])('Target %s keeps runtime parsing after a real title-only edit', literal => {
+  it.each(['0x10', '0b10'])('Target %s keeps runtime parsing after a real title-only edit', async literal => {
     const config = { entity: 'sensor.power', target: { at: literal } };
     const resolveTarget = raw => {
       const normalized = normalizeCardConfig(raw);
@@ -83,16 +83,16 @@ describe('editor semantic preservation', () => {
       }).target;
     };
     expect(resolveTarget(config)).toBe(0);
-    expect(resolveTarget(titleRoundTrip(config))).toBe(0);
+    expect(resolveTarget(await titleRoundTrip(config))).toBe(0);
   });
   it.each([
     ['numeric', [{ from: -20, to: 20, color: '#ff2600' }]],
     ['mixed', [{ from: -20, to: '50%', color: '#ff2600' }, { from: '50%', to: 20, color: '#0433ff' }]],
-  ])('keeps modern row %s Segment coordinates after an unrelated title edit', (coordinates, segments) => {
+  ])('keeps modern row %s Segment coordinates after an unrelated title edit', async (coordinates, segments) => {
     const config = {
       entities: [{ entity: 'sensor.power', scale: { min: -20, max: 20 }, bar: { fill_style: 'band_gradient', segments } }],
     };
-    const emitted = titleRoundTrip(config);
+    const emitted = await titleRoundTrip(config);
     expect(emitted.entities[0].bar.segments).toEqual(segments);
     expect(emitted.entities[0].bar.segment_space).toBeUndefined();
     expect(emitted.bar?.segment_space).toBeUndefined();
@@ -101,14 +101,14 @@ describe('editor semantic preservation', () => {
     expect(row.bar.segments.at(-1).to).toEqual({ fixed: 20, entity: null });
     if (coordinates === 'mixed') expect(row.bar.segments[0].to).toEqual({ fixed: null, entity: null, percent: 50 });
   });
-  it.each(['percent', 'scale'])('round-trips inherited legacy %s mode without card Segments', mode => {
+  it.each(['percent', 'scale'])('round-trips inherited legacy %s mode without card Segments', async mode => {
     const config = {
       bar: { segment_space: mode },
       entities: [{ entity: 'sensor.power', scale: { min: 0, max: 200 }, bar: {
         fill_style: 'band_gradient', segments: [{ from: 25, to: 75, color: '#ff2600' }],
       } }],
     };
-    const emitted = titleRoundTrip(config);
+    const emitted = await titleRoundTrip(config);
     expect(emitted.bar?.segment_space).toBeUndefined();
     expect(emitted.entities[0].bar.segment_space).toBeUndefined();
     expect(emitted.entities[0].bar.segments).toEqual([{
@@ -119,14 +119,14 @@ describe('editor semantic preservation', () => {
     expect(normalizeCardConfig(emitted).entities[0].bar.segments)
       .toEqual(normalizeCardConfig(config).entities[0].bar.segments);
   });
-  it('distinguishes successive external percentage configurations', () => {
-    const editor = createEditor();
+  it('distinguishes successive external percentage configurations', async () => {
+    const editor = await createEditor();
     editor.setConfig({ entity: 'sensor.power', baseline: { at: '25%' } });
     editor.setConfig({ entity: 'sensor.power', baseline: { at: '75%' } });
     expect(editor._draftConfig.baseline.at).toBe('75%');
   });
-  it('does not mistake a later external configuration for a stale emission echo', () => {
-    const editor = createEditor();
+  it('does not mistake a later external configuration for a stale emission echo', async () => {
+    const editor = await createEditor();
     let emitted;
     editor.dispatchEvent = event => { emitted = event.detail.config; return true; };
     editor.setConfig({ entity: 'sensor.power', baseline: { at: '25%' } });
@@ -136,8 +136,8 @@ describe('editor semantic preservation', () => {
     editor.setConfig(emitted);
     expect(editor._draftConfig.baseline.at).toBe('25%');
   });
-  it('interprets advanced sources and Gradient percentages without creating a Scale percent API', () => {
-    const editor = createEditor();
+  it('interprets advanced sources and Gradient percentages without creating a Scale percent API', async () => {
+    const editor = await createEditor();
     expect(editor._getResolvablePartsFromTarget({ target: { at: 'sensor.source' } }, 'target', { canonicalBasePath: ['target', 'at'] }).entity).toBe('sensor.source');
     expect(editor._getResolvablePartsFromTarget({ baseline: { at: { entity: 'sensor.source', value: 12, percent: 25 } } }, 'baseline', { canonicalBasePath: ['baseline', 'at'] })).toMatchObject({ entity: 'sensor.source', fixed: 12, percent: 25 });
     expect(editor._gradientStopsSection._normalizeGradientStopPosValue('0%')).toBe(0);

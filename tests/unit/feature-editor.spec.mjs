@@ -24,6 +24,7 @@ const raw = () => ({
 
 async function setup(source, config = { type }, context = { entity_id: 'sensor.parent' }, withEntityPicker = false) {
   const classes = loadCardClass({ source, withEntityPicker });
+  await classes.editorReady;
   const editor = new classes.featureEditor();
   const events = [];
   editor.dispatchEvent = event => { events.push(event); return true; };
@@ -249,7 +250,7 @@ for (const source of ['src', 'dist']) describe(`Feature editor foundation (${sou
   it('uses identical shared root templates and omits standalone/advanced controls and embedded runtime', async () => {
     const config = { type, scale: { min: 0, max: 100 }, formatting: { unit: 'W', decimal: 2 }, bar: { fill_style: 'gradient' } };
     const { editor } = await setup(source, config);
-    const standalone = createEditor({ source });
+    const standalone = await createEditor({ source });
     standalone.setConfig({ ...config, entity: 'sensor.parent' });
     vi.stubGlobal('customElements', { get: () => undefined });
     try {

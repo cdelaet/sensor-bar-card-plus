@@ -183,8 +183,9 @@ describe('Above Target Stage 1 geometry', () => {
 });
 
 for (const source of ['src', 'dist']) for (const host of ['editor', 'featureEditor']) {
-  it(`${host}/${source} promotes released Target companions and edits only destination-local Paint`, () => {
-    const Editor = loadCardClass({ source })[host], editor = new Editor();
+  it(`${host}/${source} promotes released Target companions and edits only destination-local Paint`, async () => {
+    const classes = loadCardClass({ source }); await classes.editorReady;
+    const Editor = classes[host], editor = new Editor();
     editor.setConfig({ entity, target: 50, target_entity: 'sensor.goal', above_target_color: 'red', future: true });
     const context = editor._createSectionContext(), scope = { type: 'card' };
     setDestinationProperty(context, scope, TARGET_ABOVE_PAINT, 'color', '#123456');

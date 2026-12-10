@@ -4,15 +4,15 @@ import { describe, it, expect } from 'vitest';
 import { createEditor } from '../support/load-card-class.cjs';
 const root = { type: 'card' }, row = { type: 'entity', index: 0 };
 for (const source of ['src', 'dist']) describe(`standalone Needle/Baseline characterization (${source})`, () => {
-  for (const needle of [undefined, true, false, { show: true, color: '#123456' }, { color: 'red' }]) it(`reads/inherits Needle ${JSON.stringify(needle)}`, () => {
-    const editor = createEditor({ source }); editor.setConfig({ bar: { needle }, entities: [{ entity: 'sensor.a' }] });
+  for (const needle of [undefined, true, false, { show: true, color: '#123456' }, { color: 'red' }]) it(`reads/inherits Needle ${JSON.stringify(needle)}`, async () => {
+    const editor = await createEditor({ source }); editor.setConfig({ bar: { needle }, entities: [{ entity: 'sensor.a' }] });
     const mode = needle === true || needle?.show === true ? 'enabled' : 'disabled';
     expect(editor._getScopedNeedleConfig(root).mode).toBe(mode);
     expect(editor._getEffectiveScopedNeedleConfig(row)).toEqual(editor._getScopedNeedleConfig(root));
     expect(editor._hasNeedleOverride(row)).toBe(false);
   });
-  it('removes only local active Baseline on Needle enable, leaving disabled/percentage-only Baselines', () => {
-    const editor = createEditor({ source }); editor.setConfig({ baseline: { enabled: true, at: 10 }, entities: [{ entity: 'sensor.a', baseline: { at: { entity: 'sensor.b', fixed: 0 } } }] });
+  it('removes only local active Baseline on Needle enable, leaving disabled/percentage-only Baselines', async () => {
+    const editor = await createEditor({ source }); editor.setConfig({ baseline: { enabled: true, at: 10 }, entities: [{ entity: 'sensor.a', baseline: { at: { entity: 'sensor.b', fixed: 0 } } }] });
     editor._needleSection._setScopedNeedleMode(row, 'enabled');
     expect(editor._draftConfig.entities[0]).not.toHaveProperty('baseline');
     expect(editor._draftConfig.baseline).toEqual({ enabled: true, at: 10 });
@@ -22,15 +22,15 @@ for (const source of ['src', 'dist']) describe(`standalone Needle/Baseline chara
       expect(editor._draftConfig.baseline).toEqual(baseline);
     }
   });
-  it('canonicalizes boolean Needle and retains root disabled-color behavior', () => {
-    const editor = createEditor({ source }); editor.setConfig({ bar: { needle: true }, baseline: { enabled: false, at: 20 } });
+  it('canonicalizes boolean Needle and retains root disabled-color behavior', async () => {
+    const editor = await createEditor({ source }); editor.setConfig({ bar: { needle: true }, baseline: { enabled: false, at: 20 } });
     editor._needleSection._setScopedNeedleColor(root, '#123456');
     expect(editor._draftConfig.bar.needle).toEqual({ show: true, color: '#123456' });
     editor._needleSection._setScopedNeedleMode(root, 'disabled'); expect(editor._draftConfig.bar?.needle).toBeUndefined();
     editor._needleSection._setScopedNeedleColor(root, 'red'); expect(editor._draftConfig.bar?.needle).toBeUndefined();
   });
-  it('reads percent, fixed/value/entity sources and preserves current source commit canonicalization', () => {
-    const editor = createEditor({ source }); editor.setConfig({ baseline: { at: { value: 5, entity: 'sensor.b', future: true } }, bar: { needle: true }, entities: [{ entity: 'sensor.a' }] });
+  it('reads percent, fixed/value/entity sources and preserves current source commit canonicalization', async () => {
+    const editor = await createEditor({ source }); editor.setConfig({ baseline: { at: { value: 5, entity: 'sensor.b', future: true } }, bar: { needle: true }, entities: [{ entity: 'sensor.a' }] });
     expect(editor._getBaselineResolvableValue(root)).toEqual({ fixed: 5, entity: 'sensor.b' });
     expect(editor._getEffectiveBaselineResolvableValue(row)).toEqual({ fixed: 5, entity: 'sensor.b' });
     editor._baselineSection._setBaselineResolvablePart(root, 'fixed', '8');
@@ -41,8 +41,8 @@ for (const source of ['src', 'dist']) describe(`standalone Needle/Baseline chara
     editor._baselineSection._setBaselineResolvablePart(root, 'entity', 'sensor.b');
     expect(editor._draftConfig.baseline.at).toEqual({ entity: 'sensor.b', percent: 50 });
   });
-  it('disables Paint across echoes and resets to the matching inherited destination', () => {
-    const editor = createEditor({ source });
+  it('disables Paint across echoes and resets to the matching inherited destination', async () => {
+    const editor = await createEditor({ source });
     editor.setConfig({ baseline: { at: 0, above: { color: 'red' } }, entities: [{ entity: 'sensor.row' }] });
     setDestinationEnabled(editor._createSectionContext(), row, BASELINE_PAINTS[0], false);
     editor.setConfig(editor._draftConfig); editor._render();
@@ -52,8 +52,8 @@ for (const source of ['src', 'dist']) describe(`standalone Needle/Baseline chara
     expect(editor._draftConfig.baseline.above.color).toBe('red');
   });
 
-  it('edits Card Baseline as one Value with Entity/Attribute and fixed/percentage fallbacks', () => {
-    const editor = createEditor({ source });
+  it('edits Card Baseline as one Value with Entity/Attribute and fixed/percentage fallbacks', async () => {
+    const editor = await createEditor({ source });
     const config = { baseline: { at: { entity: { id: 'sensor.base', attribute: 'reading' }, percent: 25, future_source: true }, enabled: true, future_baseline: true }, entities: [{ entity: 'sensor.row', future_row: true }] };
     editor.setConfig(config);
     const cardMarkup = editor._baselineSection.render(root);
@@ -84,8 +84,8 @@ for (const source of ['src', 'dist']) describe(`standalone Needle/Baseline chara
     expect(editor._draftConfig.entities[0]).toMatchObject({ future_row: true, baseline: { at: { entity: { id: 'sensor.next', attribute: 'temperature' }, percent: 25 } } });
   });
 
-  it('inherits a percentage Baseline Value/Entity, creates an override on edit, and restores inheritance', () => {
-    const editor = createEditor({ source });
+  it('inherits a percentage Baseline Value/Entity, creates an override on edit, and restores inheritance', async () => {
+    const editor = await createEditor({ source });
     editor.setConfig({ baseline: { at: { entity: { id: 'sensor.base', attribute: 'reading' }, percent: 25 } }, entities: [{ entity: 'sensor.row' }] });
     const rowMarkup = editor._baselineSection.render(row);
     expect(rowMarkup).toContain('id="entity-0-baseline-inherit"');
@@ -101,8 +101,8 @@ for (const source of ['src', 'dist']) describe(`standalone Needle/Baseline chara
     expect(editor._getEffectiveBaselineResolvableValue(row)).toMatchObject({ entity: 'sensor.base', attribute: 'reading', percent: 25 });
   });
 
-  it('labels Baseline as Enable Baseline and keeps inherited controls editable', () => {
-    const editor = createEditor({ source });
+  it('labels Baseline as Enable Baseline and keeps inherited controls editable', async () => {
+    const editor = await createEditor({ source });
     editor.setConfig({ baseline: { enabled: true, at: 25, above: { color: 'red' } }, entities: [{ entity: 'sensor.row', future_row: true }] });
     const cardMarkup = editor._baselineSection.render(root);
     const rowMarkup = editor._baselineSection.render(row);
@@ -131,16 +131,16 @@ for (const source of ['src', 'dist']) describe(`standalone Needle/Baseline chara
     expect(editor._baselineSection.render(row)).toContain('value="red"');
   });
 
-  it('reads legacy scalar Baseline as direct Value without materializing edits on open', () => {
-    const editor = createEditor({ source });
+  it('reads legacy scalar Baseline as direct Value without materializing edits on open', async () => {
+    const editor = await createEditor({ source });
     const config = { baseline: 12, entities: [{ entity: 'sensor.row', future_row: true }] };
     editor.setConfig(config);
     expect(editor._baselineSection.render(root)).toContain('value="12"');
     expect(editor._draftConfig).toEqual(config);
   });
 
-  it('edits legacy scalar Baseline forms through direct Value without losing siblings', () => {
-    const editor = createEditor({ source });
+  it('edits legacy scalar Baseline forms through direct Value without losing siblings', async () => {
+    const editor = await createEditor({ source });
     editor.setConfig({ baseline: 0, future_baseline: true,
       entities: [{ entity: 'sensor.row', baseline: 12, future_row: true }] });
     expect(editor._baselineSection.render(root)).toContain('value="0"');

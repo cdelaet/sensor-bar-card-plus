@@ -12,6 +12,7 @@ const raw = () => ({ type, peak: extremum(), floor: extremum(), ...meta(),
 });
 async function setup(source, config = raw(), withEntityPicker = false) {
   const classes = loadCardClass({ source, withEntityPicker });
+  await classes.editorReady;
   const editor = new classes.featureEditor(), events = [];
   editor.dispatchEvent = event => { events.push(event.detail.config); editor.setConfig(event.detail.config); return true; };
   editor.setConfig(config); editor.context = { entity_id: 'sensor.a' }; editor.hass = { states: {} }; await editor.updateComplete;

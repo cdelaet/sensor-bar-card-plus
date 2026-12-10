@@ -5,16 +5,16 @@ import { getNormalizedResolvableNumericValue } from '../../src/config/resolve.js
 import { getSegmentsForRendering, getBasePaintGradient, getGradientInterpolationStops } from '../../src/view-model/bar-render-model.js';
 const root = { type: 'card' };
 for (const source of ['src', 'dist']) describe(`standalone capability baseline (${source})`, () => {
-  it('exposes Animated and keeps source percentage controls absent', () => {
-    const editor = createEditor({source}); editor.setConfig({target:{at:'50%'},baseline:{at:{percent:35}},bar:{animated:false}});
+  it('exposes Animated and keeps source percentage controls absent', async () => {
+    const editor = await createEditor({source}); editor.setConfig({target:{at:'50%'},baseline:{at:{percent:35}},bar:{animated:false}});
     expect(editor.shadowRoot.querySelector('#bar-animated')?.checked).toBe(false);
     expect(editor._targetSection.render(root)).not.toContain('target-source-mode');
     expect(editor._baselineSection.render(root)).not.toContain('baseline-source-mode');
     expect(editor._targetSection._getTargetResolvableValue(root).percent).toBe(50);
     expect(editor._getBaselineResolvableValue(root).percent).toBe(35);
   });
-  it('keeps conditional CSS fallback, explicit end validation and drafts unchanged', () => {
-    const editor = createEditor({source}); editor.setConfig({bar:{color:'#abc',segments:[{from:0,color:'red'},{from:50,color:'blue'}]}});
+  it('keeps conditional CSS fallback, explicit end validation and drafts unchanged', async () => {
+    const editor = await createEditor({source}); editor.setConfig({bar:{color:'#abc',segments:[{from:0,color:'red'},{from:50,color:'blue'}]}});
     expect(editor.shadowRoot.innerHTML).toContain('data-field="bar-color-text-fallback"');
     expect(editor._segmentsSection._getSegmentRowValidationMessage(root,0)).toBe('Enter valid from/to values.');
     editor._segmentsSection._setSegmentDraftField(root,'from','80'); editor._segmentsSection._setSegmentDraftField(root,'to','');
