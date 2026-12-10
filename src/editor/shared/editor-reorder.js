@@ -104,7 +104,7 @@ export function createEditorReorderController({
   let targetIndex = -1;
   let indicator = null;
   let frame = null;
-  let keyboard = null;
+  let keyboardHandle = null;
   let moved = false;
 
   const rows = () => {
@@ -181,7 +181,7 @@ export function createEditorReorderController({
     document?.removeEventListener?.('pointermove', handlePointerMove, true);
     document?.removeEventListener?.('pointerup', handlePointerUp, true);
     document?.removeEventListener?.('pointercancel', handlePointerCancel, true);
-    document?.removeEventListener?.('keydown', handleKeydown, true);
+    document?.removeEventListener?.('keydown', cancelOnEscape, true);
     document?.removeEventListener?.('lostpointercapture', handleLostCapture, true);
     view?.removeEventListener?.('blur', handleBlur);
   };
@@ -201,7 +201,8 @@ export function createEditorReorderController({
     dragged?.classList?.remove?.('is-reordering');
     dragged?.removeAttribute?.('data-reordering');
     dragged = null;
-    keyboard = null;
+    keyboardHandle?.removeEventListener('blur', cancel);
+    keyboardHandle = null;
     moved = false;
     targetIndex = -1;
   };
@@ -217,7 +218,7 @@ export function createEditorReorderController({
   };
 
   const cancel = () => {
-    const active = !!dragged || pointerId !== null || !!keyboard;
+    const active = !!dragged || pointerId !== null || !!keyboardHandle;
     clear();
     if (active) announce('Reorder cancelled');
   };
@@ -247,7 +248,14 @@ export function createEditorReorderController({
   }
 
   function handleBlur() {
-    if (pointerId !== null || keyboard) cancel();
+    if (pointerId !== null || keyboardHandle) cancel();
+  }
+
+  function cancelOnEscape(event) {
+    if (event.key !== 'Escape') return;
+    event.preventDefault?.();
+    event.stopPropagation?.();
+    cancel();
   }
 
   const beginKeyboard = handle => {
@@ -256,37 +264,36 @@ export function createEditorReorderController({
     if (initial < 0) return;
     list = getList?.();
     dragged = row;
-    keyboard = row;
+    keyboardHandle = handle;
     moved = true;
     row.classList?.add?.('is-reordering');
     row.setAttribute?.('data-reordering', 'true');
-    document?.addEventListener?.('keydown', handleKeydown, true);
+    keyboardHandle.addEventListener('blur', cancel);
     view?.addEventListener?.('blur', handleBlur);
     placeIndicator(row, initial,
       `${rowName(row)} grabbed. Use arrow keys to move, Enter to drop, Escape to cancel.`);
   };
 
   function handleKeydown(event) {
-    if ((pointerId !== null || keyboard) && event.key === 'Escape') {
-      event.preventDefault?.();
-      event.stopPropagation?.();
-      cancel();
-      return;
-    }
     if (pointerId !== null) return;
-    const handle = event.target?.closest?.(handleSelector);
-    if (handle && !keyboard) {
-      if (event.key === ' ' || event.key === 'Enter') {
+    const handle = root.activeElement;
+    // A removed handle may lose focus without emitting blur.
+    if (keyboardHandle && handle !== keyboardHandle) cancel();
+    if (event.target !== handle || !handle?.matches?.(handleSelector)) return;
+    const activate = event.key === ' ' || event.key === 'Enter';
+    if (!keyboardHandle) {
+      if (activate) {
         event.preventDefault?.();
         if (!event.repeat) beginKeyboard(handle);
       }
       return;
     }
-    if (!keyboard) return;
-    if (event.key === ' ' || event.key === 'Enter') {
+    if (event.key === 'Escape') {
+      cancelOnEscape(event);
+      return;
+    }
+    if (activate) {
       event.preventDefault?.();
-      // The document listener runs before the shadow root's start listener.
-      // Consume this key before finish clears the active gesture.
       event.stopPropagation?.();
       if (!event.repeat) finish(true);
       return;
@@ -294,7 +301,7 @@ export function createEditorReorderController({
     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
     event.preventDefault?.();
     const delta = event.key === 'ArrowUp' ? -1 : 1;
-    placeIndicator(keyboard, (targetIndex < 0 ? 0 : targetIndex) + delta);
+    placeIndicator(dragged, (targetIndex < 0 ? 0 : targetIndex) + delta);
   }
 
   const handlePointerDown = event => {
@@ -304,6 +311,7 @@ export function createEditorReorderController({
     if (!handle || !row) return;
     list = getList?.();
     if (!list?.contains?.(row) && row.parentElement !== list) return;
+    if (keyboardHandle) cancel();
     event.preventDefault?.();
     dragged = row;
     activeHandle = handle;
@@ -319,18 +327,13 @@ export function createEditorReorderController({
     document?.addEventListener?.('pointerup', handlePointerUp, true);
     document?.addEventListener?.('pointercancel', handlePointerCancel, true);
     document?.addEventListener?.('lostpointercapture', handleLostCapture, true);
-    document?.addEventListener?.('keydown', handleKeydown, true);
+    document?.addEventListener?.('keydown', cancelOnEscape, true);
     view?.addEventListener?.('blur', handleBlur);
     announce(`${rowName(row)} grabbed.`);
   };
 
-  const handleKeydownStart = event => {
-    if (pointerId !== null || keyboard) return;
-    handleKeydown(event);
-  };
-
   root.addEventListener?.('pointerdown', handlePointerDown, true);
-  root.addEventListener?.('keydown', handleKeydownStart, true);
+  root.addEventListener?.('keydown', handleKeydown, true);
 
   return {
     announce,
@@ -338,7 +341,7 @@ export function createEditorReorderController({
     disconnect() {
       cancel();
       root.removeEventListener?.('pointerdown', handlePointerDown, true);
-      root.removeEventListener?.('keydown', handleKeydownStart, true);
+      root.removeEventListener?.('keydown', handleKeydown, true);
     },
   };
 }
