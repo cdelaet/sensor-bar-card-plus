@@ -195,6 +195,7 @@ test.describe('shared bar infrastructure', () => {
       await expect(handle).toBeFocused();
       const warning = editor.getByRole('status').filter({ hasText: /malformed Entity entries/i });
       await expect(warning).toBeVisible();
+      await expect(warning).toBeInViewport();
       await expect(warning).toContainText('Correct these entries in YAML');
       await expect(warning).toHaveAttribute('aria-live', 'polite');
       expect(await editor.evaluate(el => {
@@ -218,7 +219,7 @@ test.describe('shared bar infrastructure', () => {
       await page.mouse.move(rejectedTarget.x + 18, rejectedTarget.y + 3, { steps: 6 });
       await expect(editor.locator('.bar-drop-indicator')).toBeAttached();
       await page.mouse.up();
-      await expect(warning).toBeVisible();
+      await expect(warning).toBeInViewport();
       await expect(editor.locator('.bar-drop-indicator')).toHaveCount(0);
       await expect(editor.locator('.is-reordering')).toHaveCount(0);
       expect(await page.evaluate(() => window.__barEvents)).toEqual([]);

@@ -73,8 +73,6 @@ import {
   handlePaintPaletteEvent, handlePaintSectionEvent, invalidatePresetPaletteDrafts,
 } from './shared/paint-sections.js';
 
-const FIXED_ENTITY_ORDER_CONFLICT = Symbol('fixed Entity order conflict');
-
 function paletteComparableConfig(config) {
   let comparable = cloneDeep(config ?? {});
   const palettePaths = [
@@ -1202,10 +1200,12 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const emittedConfig = this._cloneDeep(nextConfig);
     const mountedCurrentDraft = this._mountedDraftConfig === this._draftConfig;
     if (structural) {
-      const normalized = this._validateBarPayload(emittedConfig, structural.expectedKeys, structural.componentCheck);
-      if (!normalized || normalized === FIXED_ENTITY_ORDER_CONFLICT) {
+      let blockedByFixedEntity = false;
+      const normalized = this._validateBarPayload(emittedConfig, structural.expectedKeys, structural.componentCheck,
+        () => { blockedByFixedEntity = true; });
+      if (!normalized) {
         if (!components) {
-          const message = normalized === FIXED_ENTITY_ORDER_CONFLICT
+          const message = blockedByFixedEntity
             ? 'Malformed Entity entries prevent this bar change. Correct these entries in YAML and try again.'
             : 'The bar change could not be applied. Check the configuration and try again.';
           this._reorderController?.announce(message, true);
@@ -1645,14 +1645,14 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return nextConfig;
   }
 
-  _validateBarPayload(candidate, expectedKeys, componentCheck = null) {
+  _validateBarPayload(candidate, expectedKeys, componentCheck = null, onFixedEntityConflict) {
     try {
       const normalized = normalizeCardConfig(candidate);
       const descriptors = buildBarDescriptors(normalized, candidate);
       const actual = descriptors.map(descriptor => descriptor.key);
       if (actual.length !== expectedKeys.length) return false;
       if (!actual.every((key, index) => key === expectedKeys[index])) {
-        if (!componentCheck && Array.isArray(candidate.entities)) {
+        if (onFixedEntityConflict && !componentCheck && Array.isArray(candidate.entities)) {
           const fixedKeys = new Set(descriptors.filter(bar => bar.kind === 'entity'
             && !isWritableEntity(candidate.entities[bar.declarationIndex])).map(bar => bar.key));
           if (fixedKeys.size) {
@@ -1660,7 +1660,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
             if (expectedKeys.every(key => positions.has(key)) && expectedKeys.some((key, index) => {
               const previous = expectedKeys[index - 1];
               return (fixedKeys.has(previous) || fixedKeys.has(key)) && positions.get(previous) > positions.get(key);
-            })) return FIXED_ENTITY_ORDER_CONFLICT;
+            })) onFixedEntityConflict();
           }
         }
         return false;
