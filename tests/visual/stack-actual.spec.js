@@ -343,11 +343,13 @@ scenario('actual stack marker admission and label lanes use the effective config
   const inherited = [10, 20, 30, 40].map(at => ({ at }));
   const allGenerics = inherited.map((_, index) => `generic-${index}`);
   await test.step('A153: an invalid fixed Target leaves all inherited slots available', async () => {
-    await mountCard(page, source, { ...stackConfig({ target: { at: 'not-a-number' } }), markers: inherited }, states);
-    const { rows, capacityWarnings } = await readRows();
-    expect.soft(rows['stack:0'].markers).toEqual(allGenerics);
-    expect.soft(rows['entity:0'].markers).toEqual(allGenerics);
-    expect.soft(capacityWarnings).toEqual([]);
+    for (const at of ['not-a-number', { fixed: { toString: 'example' } }]) {
+      await mountCard(page, source, { ...stackConfig({ target: { at } }), markers: inherited }, states);
+      const { rows, capacityWarnings } = await readRows();
+      expect.soft(rows['stack:0'].markers).toEqual(allGenerics);
+      expect.soft(rows['entity:0'].markers).toEqual(allGenerics);
+      expect.soft(capacityWarnings).toEqual([]);
+    }
   });
 
   await test.step('A153: a missing Target attribute retains its slot through live recovery', async () => {
@@ -1813,6 +1815,21 @@ scenario('proportional annotations create no work and the missing indicator stay
     'stacks.proportional.ranges_not_applicable',
   ]));
   expect(result.updates).toBe(0);
+
+  await test.step('a malformed fixed Target preserves proportional content and its applicability message', async () => {
+    await mountCard(page, source, { stacks: [{
+      mode: 'proportional', target: { at: { fixed: { toString: 'example' } } },
+      components: [{ name: 'Known', value: { fixed: 30 } }],
+    }] }, {});
+    const stack = page.locator('[data-bar-key="stack:0"]');
+    await expect(stack.locator('.bar-paint-layer[data-layer="component:0"]')).toBeVisible();
+    await expect(stack.locator('.target-marker, .generic-marker')).toHaveCount(0);
+    const messages = page.locator('.sbcp-messages');
+    await messages.locator('.sbcp-disclosure-toggle').click();
+    const warning = messages.locator('.sbcp-message').filter({ hasText: 'Target markers are not applicable' });
+    await expect(warning).toBeVisible();
+    await expect(warning.locator('.sbcp-message-area')).toHaveText('stacks[0] · target');
+  });
 });
 
 scenario('a stack palette refreshes on reconnect after a detached theme change', async ({ page, source }) => {

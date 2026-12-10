@@ -565,6 +565,15 @@ describe('S4 proportional annotation applicability', () => {
     expect(applicable.filter(w => w.code === 'stacks.proportional.target_not_applicable')).toHaveLength(1);
     expect(applicable.filter(w => w.code === 'stacks.proportional.markers_not_applicable')).toHaveLength(1);
     expect(applicable.filter(w => w.code === 'stacks.proportional.ranges_not_applicable')).toHaveLength(1);
+
+    const fixed = { toString: 'example' };
+    const malformed = stackCard({ mode: 'proportional', target: { at: { fixed } }, components: [{ value: 30 }] });
+    expect(malformed.stacks[0].target.at.fixed).toEqual(fixed);
+    expect(warnings(malformed)).toContainEqual(expect.objectContaining({
+      code: 'stacks.proportional.target_not_applicable', path: 'stacks[0].target',
+    }));
+    const disabled = stackCard({ mode: 'proportional', target: { enabled: false, at: 50 } });
+    expect(codes(disabled)).not.toContain('stacks.proportional.target_not_applicable');
   });
 
   it('diagnoses inherited annotations and bar direction without affecting actual stacks', () => {

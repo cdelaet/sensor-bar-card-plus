@@ -282,16 +282,18 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Entity', 'Fea
     await expect(labels(runtime, host)).toHaveText(['Lower 20']);
     await expect(labels(runtime, host)).toBeVisible();
 
-    await page.evaluate(() => {
-      const next = structuredClone(window.__targetConfig);
-      next.target = { at: 'not-a-number', label: { show: true } };
-      next.markers = [10, 20, 30, 40].map(at => ({ at }));
-      window.__replaceTarget(next);
-    });
-    await expect(runtime.locator('.generic-marker .marker-shape-svg')).toHaveCount(4);
-    await expect(runtime.locator('.generic-marker .marker-shape-svg').last()).toBeVisible();
-    await expect(marker(runtime, 'above').locator('.marker-shape-svg')).toBeHidden();
-    await expect(labels(runtime, host)).toBeHidden();
+    for (const at of ['not-a-number', { fixed: { toString: 'example' } }]) {
+      await page.evaluate(at => {
+        const next = structuredClone(window.__targetConfig);
+        next.target = { at, label: { show: true } };
+        next.markers = [10, 20, 30, 40].map(at => ({ at }));
+        window.__replaceTarget(next);
+      }, at);
+      await expect(runtime.locator('.generic-marker .marker-shape-svg')).toHaveCount(4);
+      await expect(runtime.locator('.generic-marker .marker-shape-svg').last()).toBeVisible();
+      await expect(marker(runtime, 'above').locator('.marker-shape-svg')).toBeHidden();
+      await expect(labels(runtime, host)).toBeHidden();
+    }
 
     await page.evaluate(() => {
       const next = structuredClone(window.__targetConfig);
