@@ -243,8 +243,11 @@ describe('stack components, Available and display', () => {
     expect(config.stacks[2].generic_markers).toMatchObject([{ source: { fixed: 25 }, accepted: true }]);
     expect(config.stacks[3].generic_markers).toHaveLength(0);
     expect(raw).toEqual(rawBefore);
-    expect(validateNormalizedConfig(config).warnings.filter(warning => warning.code === 'markers.excess_capacity')
-      .map(warning => warning.path)).toEqual(['markers[6]', 'markers[7]', 'stacks[1].markers[5]']);
+    const overflowPaths = config => validateNormalizedConfig(config).warnings
+      .filter(warning => warning.code === 'markers.excess_capacity').map(warning => warning.path);
+    expect(overflowPaths(config)).toEqual(['stacks[1].markers[5]', 'stacks[1].markers[7]']);
+    expect(overflowPaths(normalizeCardConfig({ ...raw, entities: ['sensor.power'] })))
+      .toEqual(['markers[6]', 'markers[7]', 'stacks[1].markers[5]', 'stacks[1].markers[7]']);
   });
 });
 

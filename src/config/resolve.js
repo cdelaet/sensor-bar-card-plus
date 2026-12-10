@@ -1,4 +1,4 @@
-import { getFiniteNumber, looksLikeEntityId } from './normalize.js';
+import { getFiniteNumber, looksLikeEntityId } from './values.js';
 
 export function resolveEntityState(stateObj, attribute = null) {
   if (!stateObj) {

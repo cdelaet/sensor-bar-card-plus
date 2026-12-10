@@ -290,7 +290,19 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Entity', 'Fea
     });
     await expect(runtime.locator('.generic-marker .marker-shape-svg')).toHaveCount(4);
     await expect(runtime.locator('.generic-marker .marker-shape-svg').last()).toBeVisible();
-    await expect(labels(runtime, host)).toHaveCount(0);
+    await expect(marker(runtime, 'above')).toBeHidden();
+    if (host === 'Feature') await expect(labels(runtime, host)).toHaveCount(0);
+    else await expect(labels(runtime, host)).toBeHidden();
+
+    await page.evaluate(() => {
+      const next = structuredClone(window.__targetConfig);
+      next.target = { at: 0 };
+      window.__replaceTarget(next);
+    });
+    await expect(runtime.locator('.generic-marker .marker-shape-svg')).toHaveCount(3);
+    await expect(marker(runtime, 'above').locator('.marker-shape-svg')).toBeVisible();
+    expect(await position(runtime, 'above')).toBe('0%');
+    await expect(runtime.locator('.sbcp-message').filter({ hasText: 'lane already has four markers' })).toHaveCount(1);
   });
 
   test(`${host}/${source}: percentage thresholds re-evaluate ordering after Scale-only changes`, async ({ page }) => {

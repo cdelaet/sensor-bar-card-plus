@@ -635,6 +635,7 @@ test.describe('shared bar infrastructure', () => {
       await flip();
       await expect(fourthGlyph).toBeVisible();
       expect.soft(await notes.count()).toBe(0);
+      expect(await page.evaluate(() => window.__mount.scrollTop)).toBe(scrollTop);
       await flip();
       await editor.evaluate(el => {
         el.setConfig(window.__barEvents[2]);

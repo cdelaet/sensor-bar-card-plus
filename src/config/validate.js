@@ -136,7 +136,13 @@ function validateBuiltinMarkerLabels(diagnostics, config, path, entity = null) {
   }
 }
 
-function validateGenericMarkers(diagnostics, markers, invalidList, path, entity = null) {
+function warnMarkerCapacity(diagnostics, marker, markerPath, entity = null, reportsCapacity = null) {
+  if (marker.valid && !marker.accepted && (!reportsCapacity || reportsCapacity(marker))) {
+    addWarning(diagnostics, 'markers.excess_capacity', 'This marker is not rendered because its lane already has four markers.', markerPath, entity);
+  }
+}
+
+function validateGenericMarkers(diagnostics, markers, invalidList, path, entity = null, reportsCapacity = null) {
   if (invalidList) {
     addWarning(diagnostics, 'markers.invalid_list', 'Markers must be a list; ignoring the malformed value.', path, entity);
   }
@@ -171,9 +177,7 @@ function validateGenericMarkers(diagnostics, markers, invalidList, path, entity 
     if (marker.label?.invalidShowUnit) addWarning(diagnostics, 'markers.invalid_label_show_unit', 'Marker label show_unit must be a boolean; using the inherited or default value.', `${markerPath}.label.show_unit`, entity);
     if (marker.label?.invalidPrecision) addWarning(diagnostics, 'markers.invalid_label_precision', 'Marker label precision must be a non-negative integer; using the inherited or row precision.', `${markerPath}.label.${marker.label.invalidPrecisionKey ?? 'precision'}`, entity);
     if (marker.label?.unsupportedUnit) addWarning(diagnostics, 'markers.unsupported_label_unit', 'Marker label unit is no longer supported; use show_unit instead.', `${markerPath}.label.unit`, entity);
-    if (marker.valid && !marker.accepted) {
-      addWarning(diagnostics, 'markers.excess_capacity', 'This marker is not rendered because its lane already has four markers.', markerPath, entity);
-    }
+    warnMarkerCapacity(diagnostics, marker, markerPath, entity, reportsCapacity);
   }
 }
 
@@ -519,15 +523,14 @@ function validateStackConfig(diagnostics, stack, path, config) {
       '`ranges` must be a list; no ranges were loaded.', `${path}.ranges`);
   }
   if (stack.markers_inherited) {
-    const inheritedOverflow = (stack.generic_markers ?? []).filter((marker) =>
-      marker.valid && !marker.accepted && config.generic_markers?.[marker.index]?.accepted === true
-    );
-    if (inheritedOverflow.length) {
-      validateGenericMarkers(diagnostics, inheritedOverflow, false, `${path}.markers`);
+    if (stack.mode === 'actual') {
+      for (const marker of stack.generic_markers ?? []) {
+        warnMarkerCapacity(diagnostics, marker, `${path}.markers[${marker.index}]`);
+      }
     }
   } else {
     validateGenericMarkers(diagnostics, stack.generic_markers, stack.generic_markers_invalid,
-      `${path}.markers`);
+      `${path}.markers`, null, () => stack.mode === 'actual');
   }
   const cardDirectionAuthored = config?.bar?.direction_authored === true;
   const stackDirectionAuthored = stack.bar !== null
@@ -576,10 +579,15 @@ export function validateNormalizedConfig(config, paintInventory = createPaintInv
   }
   validateConfigScope(diagnostics, config, 'card');
   validateUnsupportedExtremaAliases(diagnostics, config, 'card');
-  validateGenericMarkers(diagnostics, config.generic_markers, config.generic_markers_invalid, 'markers');
+  const entities = Array.isArray(config.entities) ? config.entities : [];
+  const inheritingEntities = entities.filter(row => looksLikeEntityId(row?.entity)
+    && !Object.prototype.hasOwnProperty.call(row, 'markers'));
+  // Keep authoring issues at the Card path. A capacity note describes a
+  // rejection only when an ordinary row actually inherits that result.
+  validateGenericMarkers(diagnostics, config.generic_markers, config.generic_markers_invalid, 'markers', null,
+    marker => inheritingEntities.some(row => row.generic_markers?.[marker.index]?.accepted === false));
   validateSeasonalSettings(diagnostics, config);
 
-  const entities = Array.isArray(config.entities) ? config.entities : [];
   for (let index = 0; index < entities.length; index += 1) {
     const entityConfig = entities[index];
     const entityId = entityConfig?.entity ?? null;

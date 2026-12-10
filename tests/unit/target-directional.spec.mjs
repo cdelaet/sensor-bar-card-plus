@@ -53,7 +53,7 @@ describe('Stage 3 directional source contract', () => {
 
   it('reserves a slot only for usable fixed thresholds or configured dynamic sources', () => {
     const options = { markers: [10, 20, 30, 40].map(at => ({ at })) };
-    for (const [at, expected] of [[0, 0], ['0', 0], [' 2.5e1 ', 25], [{ fixed: '35 W' }, 35], ['20%', 20]]) {
+    for (const [at, expected] of [[0, 0], ['0', 0], [{ fixed: ' 2.5e1 ' }, 25], [{ fixed: '35 W' }, 35], ['20%', 20]]) {
       const { appearance, row } = fixture({ at }, null, {}, options);
       expect(row.markers[0]).toMatchObject({ visible: true, value: expected });
       expect(appearance.generic_markers.map(marker => marker.accepted)).toEqual([true, true, true, false]);

@@ -117,6 +117,11 @@ function withoutTarget(config) {
   return comparable;
 }
 
+function markerInputsChanged(previous, next) {
+  const inputs = config => [config?.target, config?.target_entity, config?.markers];
+  return serializeConfig(inputs(previous)) !== serializeConfig(inputs(next));
+}
+
 const STACK_PAINT_PARENT_PATHS = [BAR_PAINT.path, ...Object.values(BAR_PAINT.aliases).flat(), ['bar', 'segment_space']];
 
 function stackPaintParentSignature(config) {
@@ -377,6 +382,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       }
     }
     if (paletteOnlyReplacement || targetOnlyReplacement) {
+      const syncStackMarkerDiagnostics = targetOnlyReplacement && markerInputsChanged(this._draftConfig, nextConfig);
       this._lastEmittedConfigJson = null;
       this._pendingEmissions.length = 0;
       this._config = nextConfig;
@@ -391,6 +397,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       reconcile(() => {
         this._syncPaintEditors({ replaced: true, skipStackPaintSync: targetOnlyReplacement });
         this._syncEntityPickers();
+        if (syncStackMarkerDiagnostics) this._syncStackDiagnostics(this._expandedBarKey, null, { rootOnly: true });
       });
       this._targetConfigReplaced = false;
       this._lastRenderedConfigJson = nextConfigJson;
@@ -615,7 +622,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return cache.issues;
   }
 
-  _syncStackDiagnostics(stackKey, diagnostics = null) {
+  _syncStackDiagnostics(stackKey, diagnostics = null, { rootOnly = false } = {}) {
     if (!this._canPerformDomWork() || !stackKey) return;
     const stackIndex = this._barSession.indexOf('stack', stackKey);
     if (stackIndex < 0) return;
@@ -628,6 +635,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       if (el.innerHTML !== html) el.innerHTML = html;
     };
     updateSlot(row.querySelector('.stack-root-diagnostics'), diagnostics.stack);
+    if (rootOnly) return;
     updateSlot(row.querySelector('.stack-capacity-root-diagnostics'), diagnostics.capacity.root);
     updateSlot(row.querySelector('.stack-capacity-side-diagnostics[data-capacity-side="positive"]'), diagnostics.capacity.positive);
     updateSlot(row.querySelector('.stack-capacity-side-diagnostics[data-capacity-side="negative"]'), diagnostics.capacity.negative);
@@ -1273,6 +1281,10 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const viewport = rerender && !targetOnly && !options.rerenderItemKey ? captureViewport(this) : null;
     const skipStackPaintSync = !options.paintScope && this._rawStackList().some(isObject)
       && stackPaintParentSignature(nextConfig) === stackPaintParentSignature(this._draftConfig);
+    const expandedStackIndex = this._barSession.indexOf('stack', this._expandedBarKey);
+    const syncStackMarkerDiagnostics = expandedStackIndex >= 0
+      && (markerInputsChanged(this._draftConfig, nextConfig)
+        || markerInputsChanged(this._draftConfig.stacks?.[expandedStackIndex], nextConfig.stacks?.[expandedStackIndex]));
     this._updateConfig(nextConfig);
     this._barSession.ensure(this._rawEntityList(), this._rawStackList());
     if (rerender && !targetOnly && options.rerenderItemKey) {
@@ -1287,6 +1299,9 @@ export class SensorBarCardPlusEditor extends HTMLElement {
         else restoreViewport(interaction?.viewport);
       }
       if (targetOnly) this._applyPendingFocus();
+    }
+    if (syncStackMarkerDiagnostics && !this._renderScheduled) {
+      this._syncStackDiagnostics(this._expandedBarKey, null, { rootOnly: true });
     }
     if (mountedCurrentDraft && !this._renderScheduled) this._mountedDraftConfig = this._draftConfig;
     this._emitConfigChanged(emittedConfig);
@@ -2101,6 +2116,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       if (body) {
         if (expanded && row.dataset.barKind === 'stack') {
           this._hydrateRepeatedPaintPalette({ type: 'stack', key: row.dataset.itemKey });
+          this._syncStackDiagnostics(row.dataset.itemKey, null, { rootOnly: true });
         }
         body.style.display = expanded ? 'grid' : 'none';
       }
