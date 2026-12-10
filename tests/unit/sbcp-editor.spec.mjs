@@ -4709,7 +4709,7 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('default card-level fill style is suppressed', async () => {
+  it('explicitly selected default card-level fill style is preserved', async () => {
     const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
@@ -4722,7 +4722,7 @@ describe('Sensor Bar Card Plus editor', () => {
 
     dispatchChange(editor.shadowRoot.querySelector('#bar-fill-style'), 'bands');
 
-    expect(events.at(-1).detail.config.bar).toBeUndefined();
+    expect(events.at(-1).detail.config.bar).toEqual({ fill_style: 'bands' });
   });
 
   it('editing legacy color_mode converts to bar.fill_style', async () => {
@@ -4988,7 +4988,7 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(emitted.bar).toMatchObject({
       fill_style: 'soft_bands',
       solid_fill: true,
-      segments: [{ from: '10%', to: '60%', color: '#ff0000', label: 'Warm' }],
+      segments: [{ from: 10, to: 60, color: '#ff0000', label: 'Warm' }],
     });
   });
 
@@ -8585,6 +8585,7 @@ describe('Sensor Bar Card Plus editor', () => {
         entity: 'sensor.one',
         bar: {
           color: '#ff9800',
+          fill_style: 'bands',
           segments: [
             { from: '0%', to: '33%', color: '#4CAF50' },
             { from: '33%', to: '75%', color: '#FF9800' },

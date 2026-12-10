@@ -60,9 +60,6 @@ function setAppearanceValue(context, scope, key, value, deprecatedKeys = []) {
 }
 
 export function setBarFillStyle(context, scope, rawValue) {
-  if (String(rawValue ?? '').trim() === 'bands') {
-    return clearDestinationProperty(context, scope, BAR_PAINT, 'fill_style');
-  }
   return setDestinationProperty(context, scope, BAR_PAINT, 'fill_style', rawValue);
 }
 
