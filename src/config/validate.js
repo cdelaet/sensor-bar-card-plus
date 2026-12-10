@@ -1,4 +1,4 @@
-import { getConfiguredTargetMarkers, getTargetDirections } from './directional-targets.js';
+import { getTargetDirections } from './directional-targets.js';
 import { BAR_PAINT, TARGET_BELOW_PAINT, createPaintInventory } from '../view-model/paint-destinations.js';
 import {
   getFiniteNumber, looksLikeEntityId, UNSUPPORTED_EXTREMA_ALIASES, BAR_PAINT_DIAGNOSTICS,
@@ -424,7 +424,11 @@ function hasConfiguredExtremum(value) {
 function validateProportionalApplicability(diagnostics, stack, path, config) {
   if (stack.mode !== 'proportional') return;
 
-  if (getConfiguredTargetMarkers(stack).length) {
+  // An authored threshold can be inapplicable even when it cannot resolve.
+  const hasTarget = Object.values(getTargetDirections(stack)).some(({ marker, source }) =>
+    marker?.enabled !== false && (source?.entity || Number.isFinite(source?.percent)
+      || (source?.fixed != null && source.fixed !== '')));
+  if (hasTarget) {
     addWarning(diagnostics, 'stacks.proportional.target_not_applicable',
       'Target markers are not applicable to a proportional Stack and were ignored.', `${path}.target`);
   }

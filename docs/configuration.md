@@ -1644,13 +1644,13 @@ Generic markers support `circle`, `diamond`, `triangle`, `chevron`, `arrow` and 
 
 Each lane holds **four markers total**, including participating built-ins: Peak uses one above slot; Floor and configured/enabled Target each use one below slot. Without built-ins, up to four generic markers fit in each lane. There is no separate global generic-marker limit.
 
-An enabled Target reserves a slot for a usable fixed value, a valid percentage source, or a configured entity or attribute source. A live source keeps its reservation while the reading is unavailable. An invalid fixed value without a usable source leaves the slot available.
+An enabled Target reserves a slot for a usable fixed value, a valid percentage source, or a configured entity or attribute source. A live source keeps its reservation while the reading is unavailable. An invalid fixed value without a usable source leaves the slot available. A `fixed` value supplied as a mapping or a list is ignored.
 
 Generic markers are considered in list order. A full lane skips excess markers without moving them to the other lane; later markers in the other lane are still considered. Skipped entries remain editable and produce a capacity warning. Malformed entries do not consume capacity. Accepted markers keep their slot while a source is temporarily unresolved or their glyph is hidden.
 
 At card scope, the list is inherited by each row. `entities[].markers` replaces that list rather than merging; `markers: []` clears it for that row.
 
-Actual Stacks also inherit the Card list. `stacks[].markers` replaces it, and an empty list clears it. Each actual Stack applies the four-marker limit to its own lanes. Its configured and enabled directional Targets can reserve below slots. Card Peak and Floor do not reserve slots on an actual Stack. A configured label on an admitted marker reserves space even when its glyph is hidden or its anchor is temporarily unavailable. Proportional Stacks suppress Target and generic markers. Capacity warnings reflect the affected bar's effective settings, including when a Stack rejects an inherited marker.
+Actual Stacks also inherit the Card list. `stacks[].markers` replaces it, and an empty list clears it. Each actual Stack applies the four-marker limit to its own lanes. Its configured and enabled directional Targets can reserve below slots. Card Peak and Floor do not reserve slots on an actual Stack. A configured label on an admitted marker reserves space even when its glyph is hidden or its anchor is temporarily unavailable. Capacity warnings reflect the affected bar's effective settings, including when a Stack rejects an inherited marker. Proportional Stacks suppress Target and generic markers. An enabled Target threshold on a proportional Stack produces an applicability warning even when the fixed value is unusable.
 
 ### Example
 

@@ -31,22 +31,20 @@ export function resolveEntitySource(hass, entityId, attribute = null) {
   return resolveEntityState(stateObj, attribute);
 }
 
-export function getEntityNumericValue(hass, entityId, attribute = null) {
-  const source = resolveEntitySource(hass, entityId, attribute);
-  if (!source.found || !source.available || !source.attributeFound) return null;
-  const raw = source.value;
-  const num = parseFloat(raw);
+function parseNumericReading(value) {
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
+  const num = parseFloat(value);
   return Number.isFinite(num) ? num : null;
 }
 
+export function getEntityNumericValue(hass, entityId, attribute = null) {
+  const source = resolveEntitySource(hass, entityId, attribute);
+  if (!source.found || !source.available || !source.attributeFound) return null;
+  return parseNumericReading(source.value);
+}
+
 export function getNumericValue(hass, value, entityId = null) {
-  const entityValue = getEntityNumericValue(hass, entityId);
-  if (entityValue !== null) return entityValue;
-
-  if (value === null || value === undefined || value === '') return null;
-
-  const num = parseFloat(value);
-  return Number.isFinite(num) ? num : null;
+  return getEntityNumericValue(hass, entityId) ?? parseNumericReading(value);
 }
 
 export function resolvePercentValue(percent, minValue, maxValue) {
@@ -61,7 +59,7 @@ export function getNormalizedResolvableNumericValue(hass, resolvable, minValue =
   const entityValue = getEntityNumericValue(hass, resolvable.entity, resolvable.attribute);
   if (entityValue !== null) return entityValue;
 
-  const fixedValue = getNumericValue(hass, resolvable.fixed ?? resolvable.value, null);
+  const fixedValue = parseNumericReading(resolvable.fixed ?? resolvable.value);
   if (fixedValue !== null) return fixedValue;
 
   if (Number.isFinite(resolvable.percent)) {

@@ -50,8 +50,8 @@ describe('resolveEntitySource', () => {
   });
 
   it('keeps numeric coercion in the existing numeric wrapper', () => {
-    const numericText = { states: { 'sensor.text': { state: 'state', attributes: { value: '12.5' } } } };
-    expect(resolveEntitySource(numericText, 'sensor.text', 'value').value).toBe('12.5');
+    const numericText = { states: { 'sensor.text': { state: 'state', attributes: { value: '12.5 W' } } } };
+    expect(resolveEntitySource(numericText, 'sensor.text', 'value').value).toBe('12.5 W');
     expect(getEntityNumericValue(numericText, 'sensor.text', 'value')).toBe(12.5);
   });
 
