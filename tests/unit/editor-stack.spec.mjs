@@ -351,6 +351,24 @@ describe('S5b Stack editor and unified Bars section', () => {
     expect(posDiagSlot.querySelectorAll('.stack-diagnostic')).toHaveLength(0);
   });
 
+  it('adds an ordinary Component despite an existing duplicate Available and compacts a deletion', async () => {
+    const load = { value: { fixed: 35 } };
+    const available = { available: true, side: 'positive' };
+    const { editor } = await setup({
+      stacks: [{ mode: 'actual', components: [load, null, available, available, 'rejected'] }],
+    });
+    const events = collectEvents(editor);
+    editor.shadowRoot.querySelector('[data-action="add-stack-component"]').click();
+    await flush();
+    expect(events).toHaveLength(1);
+    const added = events[0].stacks[0].components.at(-1);
+    expect(added).toEqual({ value: { entity: '' } });
+    expect(events[0].stacks[0].components).toEqual([load, null, available, available, 'rejected', added]);
+    editor.shadowRoot.querySelector('[data-action="remove-stack-component"]').click();
+    await flush();
+    expect(events.at(-1).stacks[0].components).toEqual([null, available, available, 'rejected', added]);
+  });
+
   it('keeps authored incompatible D22 presets visible but non-selectable and dismisses Add bar menu on outside clicks', async () => {
     const presets = {
       pct_ok: { fill_style: 'bands', segments: [{ from: '0%', to: '100%', color: '#00ff00' }] },
@@ -410,6 +428,14 @@ describe('S5b Stack editor and unified Bars section', () => {
     // All 4 Stacks are collapsed (Entity 1 is expanded): 0 Stack/Component palette fields mounted.
     expect(editor.shadowRoot.querySelectorAll('.stack-shell .paint-palette-field')).toHaveLength(0);
     expect(editor.shadowRoot.querySelectorAll('.stack-shell .paint-palette-lazy')).toHaveLength(16);
+
+    const beforeRegistry = editor._preparedEditorPaint();
+    const beforeDiagnostics = editor._getValidationDiagnostics();
+    editor._paintPresetRegistry = { status: 'ready', presets: {} };
+    const afterRegistry = editor._preparedEditorPaint();
+    expect(afterRegistry.normalized).toBe(beforeRegistry.normalized);
+    expect(afterRegistry.prepared).not.toBe(beforeRegistry.prepared);
+    expect(editor._getValidationDiagnostics()).toBe(beforeDiagnostics);
 
     // Expanding Stack 1 hydrates only Stack 1's palette using 1 Paint-state resolution (not 3).
     const stackKey = editor._barSession.keyAt('stack', 0);

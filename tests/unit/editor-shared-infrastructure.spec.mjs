@@ -587,6 +587,18 @@ describe('draft visibility lifecycle', () => {
     );
     expect(orderedKeys).toEqual([bravoKey, alphaKey]);
     expect(editor.shadowRoot.activeElement).toBe(bravoHandle);
+
+    // Equal authored rows still have distinct editor identities when moved.
+    const next = structuredClone(editor._draftConfig);
+    next.stacks[0].components[2] = structuredClone(next.stacks[0].components[0]);
+    editor.setConfig(next);
+    const before = editor._barSession.components.get(stackKey).map(entry => entry?.key ?? null);
+    editor._moveStackComponentToIndex(before[2], 0, stackKey);
+    await flush();
+    expect(editor._barSession.components.get(stackKey).map(entry => entry?.key ?? null))
+      .toEqual([before[2], null, before[0]]);
+    expect(events).toHaveLength(1);
+
   });
 
   it('retires stale Component palette drafts on authoritative replacement while preserving pinned drafts across registry refreshes', async () => {

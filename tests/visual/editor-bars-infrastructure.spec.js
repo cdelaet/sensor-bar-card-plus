@@ -450,8 +450,15 @@ test.describe('shared bar infrastructure', () => {
             { name: 'Bravo', value: { fixed: 20 } },
             { name: 'Charlie', value: { fixed: 30 } },
           ],
-        }],
+        }, { mode: 'actual', components: [{ value: { fixed: 4 } }] }],
       }, { height: 760 });
+
+      const load = editor.locator('.stack-shell').first();
+      const charlie = load.locator('.stack-component-shell').nth(2);
+      await charlie.locator('[data-action="toggle-stack-component"]').click();
+      await charlie.locator('details.paint-editor summary').click();
+      const secondBoundary = '[data-kind="segment-from"][data-index="1"]';
+      await charlie.locator(secondBoundary).evaluate(node => { window.__secondBoundary = node; });
 
       const reorderResult = await editor.evaluate(el => {
         window.__stackRowBefore = el.shadowRoot.querySelector('.stack-shell');
@@ -479,12 +486,30 @@ test.describe('shared bar infrastructure', () => {
       expect(afterReorder.focusedKey).toBe(reorderResult.charlieKey);
       expect(afterReorder.focusedAction).toBe('drag-component');
 
+      const paletteEdit = await editor.evaluate(async (el, selector) => {
+        const input = window.__secondBoundary;
+        const row = input.closest('.stack-component-shell');
+        const retained = row.querySelector(selector) === input;
+        const indices = Array.from(row.querySelectorAll('[data-kind="segment-from"][data-index]'), node => node.dataset.index);
+        input.value = '65%';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        return { retained, indices, authored: el._draftConfig.stacks[0].components[1].paint?.segments?.[1]?.from ?? '50%' };
+      }, secondBoundary);
+      expect.soft(paletteEdit).toEqual({ retained: true, indices: ['0', '1'], authored: '65%' });
+
       // 2. Authoritative replacement retires stale Component palette draft (Item 3).
-      const firstComp = editor.locator('.stack-component-shell').nth(0);
+      const firstComp = load.locator('.stack-component-shell').first();
       await firstComp.locator('[data-action="toggle-stack-component"]').click();
       await firstComp.locator('details.paint-editor summary').click();
       const segTo = firstComp.locator('[data-kind="segment-to"][data-index="0"]');
       await segTo.fill('abc');
+      await editor.evaluate(el => {
+        const next = structuredClone(el._draftConfig);
+        next.stacks[1].components[0].paint = { fill_style: 'solid', color: '#090909' };
+        el.setConfig(next);
+      });
+      expect.soft(await segTo.inputValue(), 'A sibling Paint source change preserves the active boundary draft').toBe('abc');
       const eventsBeforeExternal = await page.evaluate(() => window.__barEvents.length);
       await editor.evaluate(el => {
         const next = structuredClone(el._draftConfig);
@@ -502,7 +527,7 @@ test.describe('shared bar infrastructure', () => {
       expect(emittedCompSegs[1].color).toBe('#ff00ff');
 
       // 3. Negative-capacity native badInput buffer survives Actual -> Proportional -> Actual (Item 4).
-      const negCap = editor.locator('[data-kind="stack-capacity-fixed"][data-capacity-side="negative"]');
+      const negCap = load.locator('[data-kind="stack-capacity-fixed"][data-capacity-side="negative"]');
       await negCap.evaluate(node => { window.__negCapNode = node; });
       await negCap.focus();
       await page.keyboard.press('ControlOrMeta+a');
@@ -514,22 +539,49 @@ test.describe('shared bar infrastructure', () => {
       }));
       expect(beforeRoundTrip).toEqual({ badInput: true, authored: 20 });
 
-      await editor.locator('[data-kind="stack-mode"]').selectOption('proportional');
-      await expect(editor.locator('[data-capacity-side="negative"]')).toHaveCount(0);
-      await editor.locator('[data-kind="stack-mode"]').selectOption('actual');
-      const afterRoundTrip = await editor.locator('[data-kind="stack-capacity-fixed"][data-capacity-side="negative"]').evaluate(el => ({
+      await load.locator('[data-kind="stack-mode"]').selectOption('proportional');
+      await expect(negCap).toBeHidden();
+      const hiddenEdit = await editor.evaluate(el => {
+        const node = el.shadowRoot.querySelector('.stack-shell [data-kind="stack-capacity-fixed"][data-capacity-side="negative"]');
+        if (!node) return null;
+        const before = window.__barEvents.length;
+        node.dispatchEvent(new Event('input', { bubbles: true }));
+        node.dispatchEvent(new Event('change', { bubbles: true }));
+        return { sameNode: node === window.__negCapNode, badInput: node.validity.badInput, emissions: window.__barEvents.length - before };
+      });
+      expect.soft(hiddenEdit).toEqual({ sameNode: true, badInput: true, emissions: 0 });
+      await load.locator('[data-kind="stack-mode"]').selectOption('actual');
+      const afterRoundTrip = await negCap.evaluate(el => ({
         sameNode: el === window.__negCapNode,
         badInput: el.validity.badInput,
         authored: window.__editor._draftConfig.stacks[0].capacity.negative.fixed,
       }));
       expect(afterRoundTrip).toEqual({ sameNode: true, badInput: true, authored: 20 });
 
+      await editor.evaluate(el => {
+        const next = structuredClone(el._draftConfig);
+        next.stacks[0].capacity.negative.fixed = 40;
+        el.setConfig(next);
+      });
+      expect.soft(await negCap.evaluate(node => ({ sameNode: node === window.__negCapNode, value: node.value })))
+        .toEqual({ sameNode: false, value: '40' });
+
+      const firstSourceMode = firstComp.locator('[data-kind="stack-component-source-mode"]');
+      await firstSourceMode.selectOption('percent');
+      await editor.evaluate(el => {
+        const next = structuredClone(el._draftConfig);
+        next.stacks[0].components[0].value = { entity: 'sensor.replacement' };
+        el.setConfig(next);
+      });
+      expect.soft(await firstSourceMode.inputValue(), 'An authoritative source replaces a pending mode').toBe('entity');
+      expect.soft(await firstComp.locator('[data-kind="stack-component-entity"]').isVisible()).toBe(true);
+
       // 4. Capacity diagnostic updates immediately on -5 (Item 6).
-      const posCap = editor.locator('[data-kind="stack-capacity-fixed"][data-capacity-side="positive"]');
+      const posCap = load.locator('[data-kind="stack-capacity-fixed"][data-capacity-side="positive"]');
       await posCap.fill('-5');
-      await expect(editor.locator('.stack-capacity-side-diagnostics[data-capacity-side="positive"] .stack-diagnostic')).toHaveCount(1);
+      await expect(load.locator('.stack-capacity-side-diagnostics[data-capacity-side="positive"] .stack-diagnostic')).toHaveCount(1);
       await posCap.fill('100');
-      await expect(editor.locator('.stack-capacity-side-diagnostics[data-capacity-side="positive"] .stack-diagnostic')).toHaveCount(0);
+      await expect(load.locator('.stack-capacity-side-diagnostics[data-capacity-side="positive"] .stack-diagnostic')).toHaveCount(0);
 
       // 4b. Available side cardinality guard when an ordinary component has authored side: positive (Item 5)
       //     and authored incompatible D22 preset stays visible but disabled (Item 8).
@@ -589,6 +641,11 @@ test.describe('shared bar infrastructure', () => {
       });
       await page.locator('#outside-click-target').click();
       await expect(editor.locator('.add-bar-menu')).toBeHidden();
+
+      await editor.locator('[data-action="toggle-add-bar-menu"]').click();
+      await editor.evaluate(el => { const parent = el.parentNode; el.remove(); parent.append(el); });
+      await page.locator('#outside-click-target').click();
+      expect.soft(await editor.locator('.add-bar-menu').isVisible(), 'The reconnect leaves no menu without dismissal listeners').toBe(false);
 
       // 6. Dynamic Scale bound update syncs BOTH Stack and Component swatches (Item 12).
       const swatchUpdate = await editor.evaluate(el => {
