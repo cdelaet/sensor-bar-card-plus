@@ -704,6 +704,7 @@ test.describe('shared bar infrastructure', () => {
         await component.locator('[data-action="toggle-stack-component"]').click();
         await component.locator('details.paint-editor summary').click();
       }
+      await components.last().locator('button[id$="-gradient-stops"]').click();
       const segmentEnd = components.first().locator('[data-kind="segment-to"][data-index="0"]');
       const siblingStop = components.last().locator('[data-kind="gradient-pos"][data-index="0"]');
       await siblingStop.evaluate(node => {
