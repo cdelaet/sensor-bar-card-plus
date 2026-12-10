@@ -78,13 +78,13 @@ function colorDistance(first, second) {
   return Math.hypot(first.r - second.r, first.g - second.g, first.b - second.b);
 }
 
-function buildStackMarkers({ stackConfig, hass, model }) {
+function buildStackMarkers({ stackConfig, hass, model, decimal }) {
   const { min, max, direction } = model.scale;
   const targets = resolveDirectionalTargets(stackConfig, hass, min, max);
   const presentation = {
     min, max, direction,
     unit: model.effectiveUnit ?? '',
-    decimal: stackConfig.formatting?.decimal ?? null,
+    decimal,
     locale: hass?.locale ?? null,
   };
   return {
@@ -292,7 +292,8 @@ export function buildStackRenderModel({
   const primary = primaryPresentation(model, stackConfig.formatting?.decimal, hass?.locale ?? null);
   const markerView = proportional
     ? { markers: [], markerLaneOccupancy: {}, markerLabelLaneOccupancy: {}, diagnostics: [] }
-    : buildStackMarkers({ stackConfig, hass, model });
+    : buildStackMarkers({ stackConfig, hass, model,
+      decimal: stackConfig.formatting?.decimal ?? cardConfig?.formatting?.decimal ?? null });
   const state = proportional ? resolveCompositionState(model, geometry) : null;
   const animated = cardConfig?.bar?.animated !== false;
   const layout = stackConfig.layout ?? cardConfig?.layout ?? {};

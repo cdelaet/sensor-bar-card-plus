@@ -545,23 +545,25 @@ describe('S3 actual stack render model', () => {
     expect(layerById(bothEdgesReverse, 'clip-cue:right').paintStyle).toBe('--sbcp-stripe-position:100%;');
   });
 
-  it('builds applicable Target and generic markers with effective units', () => {
+  it('builds applicable Target and generic markers with effective units and Card precision fallback', () => {
     const view = build({
       name: 'Memory',
       mode: 'actual',
-      formatting: { unit: 'GB' },
+      formatting: { unit: 'GB', decimal: 'invalid' },
       capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
       target: { at: { fixed: 75 }, label: { show: true, text: 'Target' } },
       markers: [{ at: 25, label: { show: true, text: 'Low' } }],
       components: [{ name: 'App', value: { fixed: 30 } }],
-    });
+    }, { card: { formatting: { decimal: 2 } } });
     const target = view.markers.find((marker) => marker.type === 'target');
     const generic = view.markers.find((marker) => marker.type === 'generic');
     expect(target).toMatchObject({ visible: true, position: 75 });
     expect(target.label.text).toContain('Target');
     expect(target.label.unit).toBe('GB');
+    expect(target.label.number).toMatch(/^75[.,]00$/);
     expect(generic).toMatchObject({ visible: true, position: 25, lane: 'below' });
     expect(generic.label.text).toContain('Low');
+    expect(generic.label.number).toMatch(/^25[.,]00$/);
   });
 
   it('uses a generic marker label entity value through ordinary-bar label resolution', () => {
