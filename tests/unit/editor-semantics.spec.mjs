@@ -24,8 +24,8 @@ function semantics(raw) {
     }));
   }));
 }
-async function titleRoundTrip(config) {
-  const editor = await createEditor();
+async function titleRoundTrip(config, source) {
+  const editor = await createEditor({ source });
   const events = [];
   editor.dispatchEvent = (event) => { events.push(event); return true; };
   editor.setConfig(config);
@@ -38,6 +38,18 @@ const forms = [12, '12', 'sensor.source', { fixed: 12 }, { entity: 'sensor.sourc
   { entity: 'sensor.source', fixed: 12 }, { value: 12 }, { entity: 'sensor.source', value: 12 }, null, {}];
 const percentForms = ['25%', { percent: 25 }, { entity: 'sensor.source', fixed: 12, percent: 25 }, { entity: 'sensor.source', value: 12, percent: 25 }];
 describe('editor semantic preservation', () => {
+  for (const source of ['src', 'dist']) it(`preserves untouched invalid authored values (${source})`, async () => {
+    const config = {
+      type: 'custom:sensor-bar-card-plus', entity: 'sensor.power',
+      formatting: { decimal: 'x', unit: '  W  ' }, layout: { height: 12 }, scale: { min: 'bad' },
+    };
+
+    const emitted = await titleRoundTrip(config, source);
+
+    expect(emitted.formatting).toEqual({ decimal: 'x', unit: '  W  ' });
+    expect(emitted.layout).toEqual({ height: 12 });
+    expect(emitted.scale).toEqual({ min: 'bad' });
+  });
   for (const feature of ['scale', 'baseline', 'target', 'markers']) {
     const supported = feature === 'scale' ? forms : feature === 'markers' ? [...forms, '25%'] : [...forms, ...percentForms];
     supported.forEach((source, index) => {

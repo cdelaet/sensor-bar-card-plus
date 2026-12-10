@@ -6,13 +6,13 @@ import { isPaintPresetCompatible } from '../view-model/paint-preset-resolver.js'
 import {
   cloneDeep, serializeConfig, isObject, hasExplicitOverrideValue, hasResolvableOverride, getEffectiveDisplayValue,
   setPathValue, deletePathValue, getPathValue,
-  normalizeTextValue, normalizeNumberValue, normalizeDecimalValue,
+  normalizeTextValue, normalizeNumberValue,
   getScopedPath, normalizePath, removePathsFromTarget, pruneEmptyObjectsInTarget,
 } from './shared/editor-config.js';
 import {
   renderEntityAttributeInput, renderEntityInput, renderBuiltinMarkerLabelControls,
   renderWindowOptions, renderWindowHelperOptions, escapeAttribute,
-  normalizeColorComparisonValue, formatScaleValueInput, getEntityAttributeSuggestions,
+  formatScaleValueInput, getEntityAttributeSuggestions,
   handleCssColorInput, syncColorInput, syncCssColorDrafts, cssColorDraftKeyFor,
 } from './shared/editor-controls.js';
 import { editorStyles } from './shared/editor-styles.js';
@@ -292,7 +292,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       this.setConfig(migrated);
       const signature = this._serializeConfig(migrated);
       Promise.resolve().then(() => {
-        if (this._serializeConfig(this._draftConfig) === signature) this._emitConfigChanged();
+        if (this._serializeConfig(this._draftConfig) === signature) this._emitConfigChanged(this._cloneDeep(this._draftConfig));
       });
       return;
     }
@@ -1019,10 +1019,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return normalizeNumberValue(value);
   }
 
-  _normalizeDecimalValue(value) {
-    return normalizeDecimalValue(value);
-  }
-
   _getEntitiesValue() {
     if (Array.isArray(this._draftConfig.entities)) {
       return this._draftConfig.entities.map((entry) => (
@@ -1153,12 +1149,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     }
   }
 
-  _prepareEmittedConfig(config) {
-    return this._cloneDeep(config);
-  }
-
-  _emitConfigChanged({ preparedPayload = null } = {}) {
-    const emittedConfig = preparedPayload ?? this._prepareEmittedConfig(this._draftConfig);
+  _emitConfigChanged(emittedConfig) {
     const nextConfigJson = this._serializeConfig(emittedConfig);
     if (nextConfigJson === this._lastEmittedConfigJson) {
       return false;
@@ -1206,7 +1197,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       if (structural.sessions.every((entry, index) => entry?.key === previous?.[index]?.key)) return false;
     }
 
-    const emittedConfig = this._prepareEmittedConfig(nextConfig);
+    const emittedConfig = this._cloneDeep(nextConfig);
     const mountedCurrentDraft = this._mountedDraftConfig === this._draftConfig;
     if (structural) {
       const normalized = this._validateBarPayload(emittedConfig, structural.expectedKeys, structural.componentCheck);
@@ -1257,7 +1248,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       }
       if (mountedCurrentDraft) this._mountedDraftConfig = this._draftConfig;
       if (!focus && !revealKey) restoreViewport(viewport);
-      if (changed) this._emitConfigChanged({ preparedPayload: emittedConfig });
+      if (changed) this._emitConfigChanged(emittedConfig);
       return true;
     }
 
@@ -1286,7 +1277,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       if (targetOnly) this._applyPendingFocus();
     }
     if (mountedCurrentDraft && !this._renderScheduled) this._mountedDraftConfig = this._draftConfig;
-    this._emitConfigChanged({ preparedPayload: emittedConfig });
+    this._emitConfigChanged(emittedConfig);
     return true;
   }
 
@@ -1753,7 +1744,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const candidate = this._structuralCandidate(written.entities, written.stacks);
     const expectedKeys = written.keys.map(entry => entry.key);
     return this._commitConfigChange(candidate, {
-      preserveRawConfig: true,
       structural: {
         expectedKeys,
         sessions: written.sessions,
@@ -2228,7 +2218,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const expectedKeys = buildBarSequence(this._rawEntityList(), stacks)
       .map(entry => `${entry.kind}:${entry.index}`);
     return this._commitConfigChange(nextConfig, {
-      preserveRawConfig: true,
       structural: {
         kind: 'components',
         expectedKeys,
@@ -2608,6 +2597,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       ...(scopeKey && !options.paletteEdit ? { rerenderItemKey: scopeKey } : {}),
     };
     if (scope?.type === 'entity') {
+      // This flag keeps an untouched string Entity entry raw while a scoped field is edited.
       if (options.preserveRawConfig && Array.isArray(this._draftConfig.entities)) {
         const entries = this._cloneDeep(this._draftConfig.entities);
         const rawEntry = entries[index];
@@ -2638,7 +2628,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       const nextConfig = this._setPathValue(this._draftConfig, ['stacks'], stacks);
       return this._applyUserConfig(nextConfig, {
         ...applyOptions,
-        preserveRawConfig: true,
         ...(options.paletteEdit ? { paletteScope: scope } : { rerenderItemKey: stackKey }),
         paintScope: { type: 'component', stackIndex, index: compIndex, key: stackKey, componentKey: scope.componentKey },
       });
@@ -2649,7 +2638,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       stacks[index] = mutator(this._cloneDeep(stacks[index]));
       const nextConfig = this._setPathValue(this._draftConfig, ['stacks'], stacks);
       return this._applyUserConfig(nextConfig, {
-        ...applyOptions, preserveRawConfig: true, paintScope: { type: 'stack', index, key: scopeKey },
+        ...applyOptions, paintScope: { type: 'stack', index, key: scopeKey },
       });
     }
     const nextConfig = mutator(this._cloneDeep(this._draftConfig));
@@ -3610,10 +3599,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
   _escapeAttribute(value) {
     return escapeAttribute(value);
-  }
-
-  _normalizeColorComparisonValue(value) {
-    return normalizeColorComparisonValue(value);
   }
 
   _renderListRows(items, renderItem) {

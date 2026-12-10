@@ -29,6 +29,15 @@ for (const source of ['src', 'dist']) describe(`standalone Target characterizati
     expect(editor._draftConfig.target.label).toEqual({ text: 'Goal energy', precision: 2, show_value: false });
     expect(editor._setBuiltinMarkerLabelField(root, 'target', 'precision', '-1')).toBe(false);
   });
+  it('removes the legacy target_entity alias when Target promotion copies it into target.at', async () => {
+    const editor = await createEditor({ source });
+    editor.setConfig({ target: 75, target_entity: 'sensor.legacy' });
+
+    editor._targetSection._setTargetShow(root, true);
+
+    expect(editor._draftConfig.target).toEqual({ at: { fixed: 75, entity: 'sensor.legacy' }, enabled: true });
+    expect(editor._draftConfig.target_entity).toBeUndefined();
+  });
   it('clears shared inheritance overrides while retaining unrelated metadata and presentation defaults', async () => {
     const editor = await createEditor({ source }); editor.setConfig({ target: { at: 10, shape: 'triangle', direction: 'outward', label: { text: 'Root' } }, entities: [{ entity: 'sensor.a', target: { enabled: false, at: 20, shape: 'triangle', label: { show: true, text: 'Local', precision: 1, decimal: 2 }, future: true } }] });
     expect(editor._targetSection._getEffectiveTargetShapeValue(row)).toBe('triangle'); expect(editor._getEffectiveMarkerDirection(row, 'target')).toBe('outward');

@@ -101,6 +101,7 @@ export class TargetSection {
         const legacyEntity = getPathValue(nextTarget, ['target_entity']);
         const at = legacyEntity ? { fixed: rawTarget, entity: legacyEntity } : rawTarget;
         nextTarget = setPathValue(nextTarget, ['target'], { at, enabled });
+        if (legacyEntity) nextTarget = deletePathValue(nextTarget, ['target_entity']);
       } else {
         nextTarget = setPathValue(nextTarget, ['target', 'enabled'], enabled);
       }

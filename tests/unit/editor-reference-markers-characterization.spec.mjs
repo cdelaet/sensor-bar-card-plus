@@ -59,7 +59,7 @@ for (const source of ['src', 'dist']) describe(`standalone Reference Marker char
   it('retains echo identities/expansion, resetting them only on foreign replacement', async () => {
     const editor = await createEditor({ source }); editor.setConfig({ markers: [{ at: '25%' }] });
     const id = editor._referenceMarkersSection._getGenericMarkerUiIds(root,1)[0]; editor._referenceMarkersSection._expandedGenericMarkerUiIds.add(id);
-    edit(editor,'label-text','Edited'); const echo = editor._prepareEmittedConfig(editor._cloneDeep(editor._draftConfig)); editor.setConfig(echo);
+    edit(editor,'label-text','Edited'); const echo = editor._cloneDeep(editor._cloneDeep(editor._draftConfig)); editor.setConfig(echo);
     expect(editor._referenceMarkersSection._getGenericMarkerUiIds(root,1)[0]).toBe(id); expect(editor._referenceMarkersSection._expandedGenericMarkerUiIds.has(id)).toBe(true);
     editor.setConfig({ markers: [{ at: '50%' }] }); expect(editor._referenceMarkersSection._getGenericMarkerUiIds(root,1)[0]).not.toBe(id); expect(editor._referenceMarkersSection._expandedGenericMarkerUiIds.size).toBe(0);
   });
@@ -72,9 +72,9 @@ for (const source of ['src', 'dist']) describe(`standalone Reference Marker char
   it('preserves untouched marker defaults, aliases, and unknown keys in emitted config', async () => {
     const sourceMarker = { at: { fixed: '25', entity: ' ', future: true }, show_marker: true, lane: 'below', shape: 'circle', direction: 'inward', color: '#888', future: true, label: { show: false, show_value: true, show_unit: true, decimal: '2', unit: 'W', future: true } };
     const editor = await createEditor({ source }); editor.setConfig({ markers: [sourceMarker] });
-    const emitted = editor._prepareEmittedConfig(editor._draftConfig);
+    const emitted = editor._cloneDeep(editor._draftConfig);
     expect(emitted.markers[0]).toEqual(sourceMarker);
     expect(emitted.markers[0]).not.toBe(sourceMarker);
-    expect(editor._prepareEmittedConfig(editor._cloneDeep(editor._draftConfig))).toEqual(editor._draftConfig);
+    expect(editor._cloneDeep(editor._cloneDeep(editor._draftConfig))).toEqual(editor._draftConfig);
   });
 });

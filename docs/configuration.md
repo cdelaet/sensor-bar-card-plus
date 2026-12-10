@@ -1196,7 +1196,7 @@ The Visual Editor shows configured Segment coverage separately from undefined ra
 - `segment_space: scale` keeps bare numbers as values on the active scale.
 - An explicit `%` suffix always means a percentage, with either legacy setting.
 
-New YAML should omit `segment_space` and add `%` wherever a percentage boundary is intended. The Visual Editor no longer emits `segment_space`. Legacy `severity` values remain percentage-based.
+New YAML should omit `segment_space` and add `%` wherever a percentage boundary is intended. The Visual Editor preserves an authored `segment_space` hint through unrelated edits, but does not add or remove that legacy hint when editing Segments. Legacy `severity` values remain percentage-based.
 
 For example, this older form retains percentage semantics for its bare numbers:
 
