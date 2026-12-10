@@ -37,7 +37,7 @@ for (const source of ['src', 'dist']) describe(`Bar Appearance characterization 
       [{ bar: { color: 'red', segments: [{ from: '0%', to: '100%', color: '#123456' }] } }, 'bands'],
       [{ bar: { fill_style: 'gradient', color: 'red' } }, 'gradient'],
     ]) {
-      const { editor, events } = await await setup(source, config);
+      const { editor, events } = await setup(source, config);
       expect(editor._getFillStyleValue()).toBe(effective);
       expect(editor._getScopedFillStyleValue(root)).toBe(config.bar?.fill_style ?? 'bands');
       expect(editor.shadowRoot.querySelector('#bar-fill-style').value).toBe(effective);
@@ -46,7 +46,7 @@ for (const source of ['src', 'dist']) describe(`Bar Appearance characterization 
   });
 
   it('keeps legacy color-only entity style inference when no preset applies', async () => {
-    const { editor, events } = await await setup(source, { entities: [{ entity: 'sensor.power', color: '#123456' }] });
+    const { editor, events } = await setup(source, { entities: [{ entity: 'sensor.power', color: '#123456' }] });
     expect(editor._getEffectiveScopedFillStyleValue(row)).toBe('solid');
     expect(editor.shadowRoot.querySelector('#entity-0-bar-fill-style').value).toBe('solid');
     expect(events).toHaveLength(0);
@@ -59,7 +59,7 @@ for (const source of ['src', 'dist']) describe(`Bar Appearance characterization 
 
   it('retains all legacy color modes, including nested read-only override behavior', async () => {
     for (const [color_mode, expected] of [['single', 'solid'], ['gradient', 'gradient'], ['severity', 'bands'], ['severity_gradient', 'band_gradient']]) {
-      const { editor } = await await setup(source, { color_mode, color: 'red', entities: [{ entity: 'sensor.power', color_mode, color: 'blue' }] });
+      const { editor } = await setup(source, { color_mode, color: 'red', entities: [{ entity: 'sensor.power', color_mode, color: 'blue' }] });
       expect(editor._getScopedFillStyleValue(root)).toBe(expected);
       expect(editor._getScopedFillStyleValue(row)).toBe(expected);
       expect(editor._hasEntityBarAppearanceOverride(row)).toBe(true);

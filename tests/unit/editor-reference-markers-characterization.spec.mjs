@@ -59,7 +59,7 @@ for (const source of ['src', 'dist']) describe(`standalone Reference Marker char
   it('retains echo identities/expansion, resetting them only on foreign replacement', async () => {
     const editor = await createEditor({ source }); editor.setConfig({ markers: [{ at: '25%' }] });
     const id = editor._referenceMarkersSection._getGenericMarkerUiIds(root,1)[0]; editor._referenceMarkersSection._expandedGenericMarkerUiIds.add(id);
-    edit(editor,'label-text','Edited'); const echo = editor._cleanupEditorEmittedConfig(editor._cloneDeep(editor._draftConfig)); editor.setConfig(echo);
+    edit(editor,'label-text','Edited'); const echo = editor._prepareEmittedConfig(editor._cloneDeep(editor._draftConfig)); editor.setConfig(echo);
     expect(editor._referenceMarkersSection._getGenericMarkerUiIds(root,1)[0]).toBe(id); expect(editor._referenceMarkersSection._expandedGenericMarkerUiIds.has(id)).toBe(true);
     editor.setConfig({ markers: [{ at: '50%' }] }); expect(editor._referenceMarkersSection._getGenericMarkerUiIds(root,1)[0]).not.toBe(id); expect(editor._referenceMarkersSection._expandedGenericMarkerUiIds.size).toBe(0);
   });
@@ -71,8 +71,8 @@ for (const source of ['src', 'dist']) describe(`standalone Reference Marker char
   });
   it('standalone emit cleanup retains unknown keys while dropping defaults, label unit and legacy decimal', async () => {
     const editor = await createEditor({ source }); editor.setConfig({ markers: [{ at: { fixed: '25', entity: ' ', future: true }, show_marker: true, lane: 'below', shape: 'circle', direction: 'inward', color: '#888', future: true, label: { show: false, show_value: true, show_unit: true, decimal: '2', unit: 'W', future: true } }] });
-    expect(editor._cleanupGenericMarkersForEmit(editor._cloneDeep(editor._draftConfig)).markers[0]).toEqual({ at: { fixed: 25, future: true }, future: true, label: { precision: 2, future: true } });
+    expect(editor._prepareEmittedConfig(editor._cloneDeep(editor._draftConfig)).markers[0]).toEqual({ at: { fixed: 25, future: true }, future: true, label: { precision: 2, future: true } });
     // Whole-config cleanup refuses changes whose runtime meaning differs.
-    expect(editor._cleanupEditorEmittedConfig(editor._cloneDeep(editor._draftConfig))).toEqual(editor._draftConfig);
+    expect(editor._prepareEmittedConfig(editor._cloneDeep(editor._draftConfig))).toEqual(editor._draftConfig);
   });
 });

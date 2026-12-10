@@ -641,10 +641,10 @@ describe('Sensor Bar Card Plus editor', () => {
     const editor = await createEditor();
     editor.setConfig(config);
 
-    const serialized = editor._cleanupEditorEmittedConfig(editor._cloneDeep(editor._draftConfig));
+    const serialized = editor._prepareEmittedConfig(editor._cloneDeep(editor._draftConfig));
     const reopenedEditor = await createEditor();
     reopenedEditor.setConfig(serialized);
-    const roundTripped = reopenedEditor._cleanupEditorEmittedConfig(
+    const roundTripped = reopenedEditor._prepareEmittedConfig(
       reopenedEditor._cloneDeep(reopenedEditor._draftConfig)
     );
 
@@ -1982,7 +1982,7 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.title).toBe('Updated Power');
   });
 
-  it('editor-generated config keeps stable top-level and entity key ordering', async () => {
+  it('editor emission preserves authored top-level and entity key ordering', async () => {
     const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
@@ -2015,27 +2015,27 @@ describe('Sensor Bar Card Plus editor', () => {
     const finalConfig = events.at(-1).detail.config;
     expect(Object.keys(finalConfig)).toEqual([
       'type',
-      'title',
       'entities',
-      'scale',
-      'target',
-      'baseline',
-      'peak',
-      'layout',
-      'formatting',
       'bar',
+      'formatting',
+      'layout',
+      'peak',
+      'baseline',
+      'target',
+      'scale',
+      'title',
     ]);
     expect(Object.keys(finalConfig.entities[0])).toEqual([
-      'entity',
-      'name',
-      'icon',
-      'scale',
-      'target',
-      'baseline',
-      'peak',
-      'layout',
-      'formatting',
       'bar',
+      'formatting',
+      'layout',
+      'peak',
+      'baseline',
+      'target',
+      'scale',
+      'icon',
+      'name',
+      'entity',
     ]);
   });
 
@@ -2844,14 +2844,14 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.target.direction).toBeUndefined();
   });
 
-  it('distinguishes absent entity shape from explicit invalid shape values', async () => {
+  it('preserves absent and explicit invalid entity shape representations', async () => {
     const absentEditor = await createEditor();
     absentEditor.setConfig({
       target: { shape: 'triangle' },
       entities: [{ entity: 'sensor.one', target: { at: { fixed: 70 } } }],
     });
     expect(absentEditor._targetSection._getEffectiveTargetShapeValue({ type: 'entity', index: 0 })).toBe('triangle');
-    expect(absentEditor._cleanupEditorEmittedConfig(absentEditor._draftConfig).entities[0].target.shape).toBeUndefined();
+    expect(absentEditor._prepareEmittedConfig(absentEditor._draftConfig).entities[0].target.shape).toBeUndefined();
 
     for (const shape of [null, '', 'hexagon']) {
       const editor = await createEditor();
@@ -2864,9 +2864,9 @@ describe('Sensor Bar Card Plus editor', () => {
       });
 
       expect(editor._targetSection._getEffectiveTargetShapeValue({ type: 'entity', index: 0 })).toBe('diamond');
-      expect(editor._cleanupEditorEmittedConfig(editor._draftConfig).entities[0].target).toEqual({
+      expect(editor._prepareEmittedConfig(editor._draftConfig).entities[0].target).toEqual({
         at: { fixed: 70 },
-        shape: 'diamond',
+        shape,
         custom: { keep: true },
       });
     }
@@ -4014,7 +4014,7 @@ describe('Sensor Bar Card Plus editor', () => {
     };
 
     editor.setConfig(config);
-    const expected = editor._cleanupEditorEmittedConfig(editor._cloneDeep(editor._draftConfig));
+    const expected = editor._prepareEmittedConfig(editor._cloneDeep(editor._draftConfig));
     delete expected.baseline;
     const removeButton = editor.shadowRoot.querySelectorAll('button[data-action="remove-baseline"]')
       .find((button) => button.dataset.scopeType === 'card');
@@ -4052,7 +4052,7 @@ describe('Sensor Bar Card Plus editor', () => {
       }],
     });
 
-    const expected = editor._cleanupEditorEmittedConfig(editor._cloneDeep(editor._draftConfig));
+    const expected = editor._prepareEmittedConfig(editor._cloneDeep(editor._draftConfig));
     delete expected.entities[0].baseline;
     dispatchClick(editor.shadowRoot.querySelectorAll('button[data-action="toggle-entity-overrides"]')[0]);
     dispatchClick(editor.shadowRoot.querySelector('#entity-0-group-baseline'));
@@ -4432,9 +4432,7 @@ describe('Sensor Bar Card Plus editor', () => {
 
     expect(events.at(-1).detail.config.bar).toEqual({
       fill_style: 'soft_bands',
-      needle: {
-        show: true,
-      },
+      needle: true,
     });
     expect(events.at(-1).detail.config.baseline).toEqual({
       at: { fixed: 0 },
@@ -4454,9 +4452,7 @@ describe('Sensor Bar Card Plus editor', () => {
     dispatchChange(editor.shadowRoot.querySelector('#baseline-show'), false);
 
     expect(events.at(-1).detail.config.bar).toEqual({
-      needle: {
-        show: true,
-      },
+      needle: true,
       fill_style: 'soft_bands',
     });
     expect(events.at(-1).detail.config.baseline).toEqual({
@@ -4500,7 +4496,7 @@ describe('Sensor Bar Card Plus editor', () => {
     dispatchInput(editor.shadowRoot.querySelector('#baseline-value'), '0');
 
     expect(events.at(-1).detail.config.entities).toEqual([
-      { entity: 'sensor.one', bar: { needle: { show: true } } },
+      { entity: 'sensor.one', bar: { needle: true } },
     ]);
     expect(events.at(-1).detail.config.baseline).toEqual({
       at: { fixed: 0 },
@@ -4522,8 +4518,8 @@ describe('Sensor Bar Card Plus editor', () => {
     dispatchInput(editor.shadowRoot.querySelectorAll('input[data-kind="entity-baseline-value"]')[0], '500');
 
     expect(events.at(-1).detail.config.entities).toEqual([
-      { entity: 'sensor.one', name: 'One', bar: { needle: { show: true } }, baseline: { at: { fixed: 500 } } },
-      { entity: 'sensor.two', name: 'Two', bar: { needle: { show: true } } },
+      { entity: 'sensor.one', name: 'One', bar: { needle: true }, baseline: { at: { fixed: 500 } } },
+      { entity: 'sensor.two', name: 'Two', bar: { needle: true } },
     ]);
   });
 
@@ -4972,7 +4968,7 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelectorAll('input[data-kind="segment-from"]')[2].value).toBe('75%');
   });
 
-  it('omits deprecated segment_space from the editor and preserves legacy percent semantics on emit', async () => {
+  it('preserves authored segment_space while keeping its editor control hidden', async () => {
     const editor = await createEditor();
     const source = {
       entity: 'sensor.one',
@@ -4985,10 +4981,10 @@ describe('Sensor Bar Card Plus editor', () => {
     };
     editor.setConfig(source);
 
-    const emitted = editor._cleanupEditorEmittedConfig(editor._cloneDeep(source));
+    const emitted = editor._prepareEmittedConfig(source);
 
     expect(editor.shadowRoot.innerHTML).not.toContain('segment_space');
-    expect(emitted.bar.segment_space).toBeUndefined();
+    expect(emitted.bar.segment_space).toBe('percent');
     expect(emitted.bar).toMatchObject({
       fill_style: 'soft_bands',
       solid_fill: true,
@@ -4996,9 +4992,9 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('omits legacy scale segment_space without changing bare scale-value boundaries', async () => {
+  it('preserves legacy scale segment_space without changing authored boundaries', async () => {
     const editor = await createEditor();
-    const emitted = editor._cleanupEditorEmittedConfig({
+    const emitted = editor._prepareEmittedConfig({
       entity: 'sensor.one',
       bar: {
         segment_space: 'scale',
@@ -5007,14 +5003,14 @@ describe('Sensor Bar Card Plus editor', () => {
       },
     });
 
-    expect(emitted.bar.segment_space).toBeUndefined();
+    expect(emitted.bar.segment_space).toBe('scale');
     expect(emitted.bar.segments).toEqual([{ from: 20, to: 80, color: '#00ff00' }]);
     expect(emitted.bar.fill_style).toBe('soft_bands');
   });
 
   it('preserves inherited legacy percent semantics for entity segment overrides', async () => {
     const editor = await createEditor();
-    const emitted = editor._cleanupEditorEmittedConfig({
+    const emitted = editor._prepareEmittedConfig({
       bar: {
         segment_space: 'percent',
         segments: [{ from: 0, to: 100, color: '#111111' }],
@@ -5025,9 +5021,9 @@ describe('Sensor Bar Card Plus editor', () => {
       }],
     });
 
-    expect(emitted.bar.segment_space).toBeUndefined();
-    expect(emitted.bar.segments).toEqual([{ from: '0%', to: '100%', color: '#111111' }]);
-    expect(emitted.entities[0].bar.segments).toEqual([{ from: '20%', to: '80%', color: '#00ff00' }]);
+    expect(emitted.bar.segment_space).toBe('percent');
+    expect(emitted.bar.segments).toEqual([{ from: 0, to: 100, color: '#111111' }]);
+    expect(emitted.entities[0].bar.segments).toEqual([{ from: 20, to: 80, color: '#00ff00' }]);
   });
 
   it('card-level draft segment row is local only and not emitted while typing', async () => {
@@ -6252,7 +6248,7 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#bar-needle-mode').checked).toBe(true);
   });
 
-  it('editing unrelated fields still canonicalizes legacy boolean card-level needle to object form', async () => {
+  it('editing unrelated fields preserves legacy boolean card-level needle', async () => {
     const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
@@ -6267,9 +6263,7 @@ describe('Sensor Bar Card Plus editor', () => {
     dispatchInput(editor.shadowRoot.querySelector('#title'), 'Updated Power');
 
     expect(events.at(-1).detail.config.bar).toEqual({
-      needle: {
-        show: true,
-      },
+      needle: true,
     });
   });
 
@@ -6341,7 +6335,7 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('editing unrelated fields still canonicalizes legacy boolean per-entity needle to object form', async () => {
+  it('editing unrelated fields preserves legacy boolean per-entity needle', async () => {
     const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
@@ -6362,9 +6356,7 @@ describe('Sensor Bar Card Plus editor', () => {
         entity: 'sensor.one',
         name: 'Updated One',
         bar: {
-          needle: {
-            show: true,
-          },
+          needle: true,
         },
       },
     ]);
@@ -8231,6 +8223,7 @@ describe('Sensor Bar Card Plus editor', () => {
       {
         entity: 'sensor.one',
         bar: {
+          fill_style: 'bands',
           color: '#ff9800',
           fill_style: 'gradient',
           custom_bar_key: 'keep',
@@ -8759,7 +8752,7 @@ describe('Sensor Bar Card Plus editor', () => {
     dispatchInput(editor.shadowRoot.querySelectorAll('input[data-kind="entity-segment-color"]')[1], '#ff9800');
 
     expect(events.at(-1).detail.config.entities).toEqual([
-      { entity: 'sensor.one' },
+      { entity: 'sensor.one', bar: { fill_style: 'bands' } },
     ]);
     expect(editor.shadowRoot.innerHTML).toContain('>Inherited</span>');
   });
@@ -9016,7 +9009,7 @@ describe('Sensor Bar Card Plus editor', () => {
     editor._referenceMarkersSection._setGenericMarkerField({ type: 'card' }, 0, 'generic-marker-label-entity', 'sensor.other_energy');
     editor._referenceMarkersSection._setGenericMarkerField({ type: 'card' }, 0, 'generic-marker-label-entity', '');
     editor._referenceMarkersSection._setGenericMarkerField({ type: 'card' }, 0, 'generic-marker-show-marker', true);
-    const emitted = editor._cleanupEditorEmittedConfig(editor._cloneDeep(editor._draftConfig));
+    const emitted = editor._prepareEmittedConfig(editor._cloneDeep(editor._draftConfig));
 
     expect(emitted.markers[0]).toEqual({
       at: { fixed: 50 },
@@ -9226,7 +9219,7 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor._draftConfig.entities[0].markers).toEqual(editor._draftConfig.markers);
     expect(editor._draftConfig.entities[0].markers).not.toBe(editor._draftConfig.markers);
     editor._referenceMarkersSection._setGenericMarkerList({ type: 'entity', index: 0 }, []);
-    const emitted = editor._cleanupEditorEmittedConfig(editor._cloneDeep(editor._draftConfig));
+    const emitted = editor._prepareEmittedConfig(editor._cloneDeep(editor._draftConfig));
     expect(emitted.entities[0].markers).toEqual([]);
   });
 
@@ -9242,7 +9235,7 @@ describe('Sensor Bar Card Plus editor', () => {
     });
     editor._referenceMarkersSection._setGenericMarkerField({ type: 'card' }, 0, 'generic-marker-label-precision', '0');
     editor._referenceMarkersSection._setGenericMarkerField({ type: 'card' }, 0, 'generic-marker-label-show-unit', false);
-    const emitted = editor._cleanupEditorEmittedConfig(editor._cloneDeep(editor._draftConfig));
+    const emitted = editor._prepareEmittedConfig(editor._cloneDeep(editor._draftConfig));
 
     expect(emitted.markers[0]).toEqual({
       at: { fixed: 10, source_extension: 'keep' },
@@ -9264,7 +9257,7 @@ describe('Sensor Bar Card Plus editor', () => {
 
     editor._referenceMarkersSection._setGenericMarkerField({ type: 'card' }, 0, 'generic-marker-label-show', true);
     const markup = editor._renderGenericMarkersEditor({ type: 'card' });
-    const emitted = editor._cleanupEditorEmittedConfig(editor._cloneDeep(editor._draftConfig));
+    const emitted = editor._prepareEmittedConfig(editor._cloneDeep(editor._draftConfig));
 
     expect((markup.match(/class="generic-marker-item"/g) ?? [])).toHaveLength(3);
     expect(emitted.markers).toHaveLength(3);

@@ -170,7 +170,7 @@ describe('decorative effects calendar context', () => {
 
 describe('decorative effects editor controls', () => {
   it('renders below Share Paint Presets, collapsed, with the effective setting in the summary', async () => {
-    const { editor } = await await createEditor({ entity: 'sensor.power' });
+    const { editor } = await createEditor({ entity: 'sensor.power' });
     const html = editor.shadowRoot.innerHTML;
     expect(html.indexOf('id="preset-master"')).toBeLessThan(html.indexOf('id="card-group-decorative-effects"'));
     expect(html.indexOf('id="card-group-decorative-effects"')).toBeLessThan(html.indexOf('<h3>Basics</h3>'));
@@ -180,7 +180,7 @@ describe('decorative effects editor controls', () => {
 
   it('writes card overrides and preserves unrelated configuration', async () => {
     const config = { entity: 'sensor.power', extra: { keep: true }, dashboard_settings: { future: { keep: true } } };
-    const { editor, events } = await await createEditor(config);
+    const { editor, events } = await createEditor(config);
     const select = editor.shadowRoot.querySelector('#decorative-effects-card-mode');
 
     change(editor, select, 'never');
@@ -196,7 +196,7 @@ describe('decorative effects editor controls', () => {
 
   it('writes and removes the dashboard opt-out without touching other dashboard settings', async () => {
     const config = { entity: 'sensor.power', dashboard_settings: { future: { keep: true } } };
-    const { editor, events } = await await createEditor(config);
+    const { editor, events } = await createEditor(config);
     const checkbox = editor.shadowRoot.querySelector('#decorative-effects-dashboard-off');
     expect(checkbox.disabled).toBe(false);
 
@@ -212,7 +212,7 @@ describe('decorative effects editor controls', () => {
     const dashboardConfig = { views: [{ cards: [
       { type: 'custom:sensor-bar-card-plus', dashboard_settings: { easter_eggs: 'never' } },
     ] }] };
-    const { editor, events } = await await createEditor({ entity: 'sensor.power' }, dashboardConfig);
+    const { editor, events } = await createEditor({ entity: 'sensor.power' }, dashboardConfig);
     const checkbox = editor.shadowRoot.querySelector('#decorative-effects-dashboard-off');
     expect(checkbox.disabled).toBe(true);
     expect(checkbox.checked).toBe(true);
@@ -229,7 +229,7 @@ describe('decorative effects editor controls', () => {
     const dashboardConfig = { views: [{ cards: [
       { type: 'custom:sensor-bar-card-plus', dashboard_settings: { easter_eggs: 'always' } },
     ] }] };
-    const { editor, events } = await await createEditor({
+    const { editor, events } = await createEditor({
       entity: 'sensor.power', dashboard_settings: { easter_eggs: 'always', future: { keep: true } },
     }, dashboardConfig);
     const remove = editor.shadowRoot.querySelector('[data-action="remove-dashboard-decorative-effects"]');
