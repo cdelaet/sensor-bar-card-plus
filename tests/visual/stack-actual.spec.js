@@ -339,6 +339,68 @@ scenario('actual stack marker admission and label lanes use the effective config
     expect.soft(rows['entity:0']).toEqual(occupied);
     expect.soft(rows['stack:0']).toEqual(occupied);
   });
+
+  const inherited = [10, 20, 30, 40].map(at => ({ at }));
+  const allGenerics = inherited.map((_, index) => `generic-${index}`);
+  await test.step('A153: an invalid fixed Target leaves all inherited slots available', async () => {
+    await mountCard(page, source, { ...stackConfig({ target: { at: 'not-a-number' } }), markers: inherited }, states);
+    const { rows, capacityWarnings } = await readRows();
+    expect.soft(rows['stack:0'].markers).toEqual(allGenerics);
+    expect.soft(rows['entity:0'].markers).toEqual(allGenerics);
+    expect.soft(capacityWarnings).toEqual([]);
+  });
+
+  await test.step('A153: a missing Target attribute retains its slot through live recovery', async () => {
+    await mountCard(page, source, {
+      ...stackConfig({ target: { at: { entity: { id: 'sensor.target', attribute: 'limit' } } } }), markers: inherited,
+    }, { ...states, 'sensor.target': state('ready') });
+    const before = await readRows();
+    expect(before.rows['stack:0'].markers).toEqual(allGenerics.slice(0, 3));
+    expect(before.capacityWarnings).toEqual(['stacks[0].markers[3]']);
+    await page.evaluate(() => {
+      const card = window.__card;
+      window.__normalizedBeforeRecovery = card._config;
+      card.hass = { states: { ...card._hass.states, 'sensor.target': { state: 'ready', attributes: { limit: 0 } } } };
+    });
+    await frame(page);
+    const after = await readRows();
+    expect(after.rows['stack:0'].markers).toEqual(['target', ...allGenerics.slice(0, 3)]);
+    expect(after.capacityWarnings).toEqual(before.capacityWarnings);
+    expect(await page.evaluate(() => window.__card._config === window.__normalizedBeforeRecovery)).toBe(true);
+  });
+
+  await test.step('A153: visible capacity warnings follow each effective marker list', async () => {
+    const config = { ...stackConfig(), entities: [], floor: { enabled: true }, markers: inherited };
+    const messages = page.locator('.sbcp-messages');
+    const skipped = messages.locator('.sbcp-message').filter({ hasText: 'because its lane already has four markers' });
+    const openMessages = async () => {
+      const toggle = messages.locator('.sbcp-disclosure-toggle');
+      if (await toggle.isVisible() && await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+    };
+
+    await mountCard(page, source, config, states);
+    await openMessages();
+    expect.soft((await readRows()).rows['stack:0'].markers).toEqual(allGenerics);
+    expect.soft(await skipped.count()).toBe(0);
+
+    config.stacks[0].target = { at: 50 };
+    await mountCard(page, source, config, states);
+    await openMessages();
+    let result = await readRows();
+    expect.soft(result.rows['stack:0'].markers).toEqual(['target', ...allGenerics.slice(0, 3)]);
+    expect.soft(result.capacityWarnings).toEqual(['stacks[0].markers[3]']);
+    expect.soft(await skipped.locator('.sbcp-message-area').allTextContents()).toEqual(['stacks[0] · markers[3]']);
+
+    config.entities = ['sensor.row'];
+    config.stacks[0].target.enabled = false;
+    await mountCard(page, source, config, states);
+    await openMessages();
+    result = await readRows();
+    expect.soft(result.rows['stack:0'].markers).toEqual(allGenerics);
+    expect.soft(result.rows['entity:0'].markers).toEqual(allGenerics.slice(0, 3));
+    expect.soft(result.capacityWarnings).toEqual(['markers[3]']);
+    expect.soft(await skipped.locator('.sbcp-message-area').allTextContents()).toEqual(['markers[3]']);
+  });
 });
 
 scenario('Stack Paint samples modern colours synchronously during sensor updates', async ({ page, source }) => {

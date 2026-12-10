@@ -9,7 +9,7 @@ async function mount(page, source, config, { height = 520, pageScroll = false } 
     window.__barEvents = [];
     editor.addEventListener('config-changed', event => {
       window.__barEvents.push(structuredClone(event.detail.config));
-      editor.setConfig(event.detail.config);
+      if (window.__echoBarConfig !== false) editor.setConfig(event.detail.config);
     });
     editor.setConfig(config);
     editor.hass = { states: {} };
@@ -572,6 +572,92 @@ test.describe('shared bar infrastructure', () => {
         return { renders, paintSyncs };
       });
       expect(counts).toEqual({ renders: 0, paintSyncs: 0 });
+    });
+
+    test(`Stack marker diagnostics follow mounted edits and Home Assistant echoes (${source})`, async ({ page }) => {
+      const config = {
+        stacks: [{ mode: 'actual', components: [{ value: 30 }], target: { enabled: true, at: 50 },
+          markers: [10, 20, 30, 40].map(at => ({ at })), capacity: { positive: { fixed: 100 } } }],
+      };
+      const editor = await mount(page, source, config);
+      const stack = editor.locator('.stack-shell');
+      const notes = stack.locator('.stack-root-diagnostics .stack-diagnostic').filter({ hasText: 'lane already has four markers' });
+      const targetGroup = stack.locator('.override-group[data-group="target"]');
+      await targetGroup.locator('button[data-action="toggle-override-group"]').click();
+      const shared = targetGroup.locator('button[data-action="toggle-target-group"]').filter({ hasText: 'Shared Target' });
+      if (await shared.getAttribute('aria-expanded') === 'false') await shared.click();
+      const show = targetGroup.locator('[data-kind="entity-target-show"]');
+      await expect(notes).toBeVisible();
+      await expect(show).toBeVisible();
+
+      await editor.evaluate(async el => {
+        const preview = document.createElement('sensor-bar-card-plus');
+        preview.setConfig(el._draftConfig);
+        preview.hass = { states: {} };
+        document.body.append(preview);
+        el.addEventListener('config-changed', event => preview.setConfig(event.detail.config));
+        window.__markerNodes = {
+          toggle: el.shadowRoot.querySelector('[data-kind="entity-target-show"]'),
+          name: el.shadowRoot.querySelector('[data-kind="stack-name"]'),
+        };
+      });
+      const preview = page.locator('sensor-bar-card-plus .row[data-bar-kind="stack"]');
+      const fourth = preview.locator('.generic-marker[data-marker-id="generic-3"]');
+      const fourthGlyph = fourth.locator('.marker-shape-svg');
+      await expect(fourth).toHaveCount(0);
+
+      await show.focus();
+      await page.keyboard.press('Space');
+      await expect(fourthGlyph).toBeVisible();
+      expect.soft(await notes.count()).toBe(0);
+      expect(await editor.evaluate(el => el._getValidationDiagnostics().filter(issue => issue.code === 'markers.excess_capacity'))).toEqual([]);
+      expect(await page.evaluate(() => window.__barEvents.map(payload => payload.stacks[0].target.enabled))).toEqual([false]);
+
+      await page.keyboard.press('Space');
+      await expect(fourth).toHaveCount(0);
+      await expect(notes).toBeVisible();
+      await expect(show).toBeFocused();
+
+      const capacity = stack.locator('[data-kind="stack-capacity-fixed"][data-capacity-side="positive"]');
+      await capacity.focus();
+      await page.keyboard.press('ControlOrMeta+a');
+      await page.keyboard.press('Backspace');
+      await page.keyboard.type('-');
+      const scrollTop = await page.evaluate(() => {
+        window.__echoBarConfig = false;
+        window.__markerNodes.capacity = window.__editor.shadowRoot.activeElement;
+        return window.__mount.scrollTop;
+      });
+      const flip = () => show.evaluate(control => {
+        control.checked = !control.checked;
+        control.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+      });
+      await flip();
+      await expect(fourthGlyph).toBeVisible();
+      expect.soft(await notes.count()).toBe(0);
+      await flip();
+      await editor.evaluate(el => {
+        el.setConfig(window.__barEvents[2]);
+        el.setConfig(window.__barEvents[3]);
+      });
+      await expect(notes).toBeVisible();
+      await expect(shared).toHaveAttribute('aria-expanded', 'true');
+      await expect(capacity).toBeFocused();
+      expect(await editor.evaluate(el => ({
+        emissions: window.__barEvents.map(payload => payload.stacks[0].target.enabled),
+        capacities: window.__barEvents.map(payload => payload.stacks[0].capacity.positive.fixed),
+        sameToggle: window.__markerNodes.toggle === el.shadowRoot.querySelector('[data-kind="entity-target-show"]'),
+        sameName: window.__markerNodes.name === el.shadowRoot.querySelector('[data-kind="stack-name"]'),
+        sameDraft: window.__markerNodes.capacity === el.shadowRoot.activeElement && el.shadowRoot.activeElement.validity.badInput,
+        scrollTop: window.__mount.scrollTop,
+      }))).toEqual({ emissions: [false, true, false, true], capacities: [100, 100, 100, 100],
+        sameToggle: true, sameName: true, sameDraft: true, scrollTop });
+
+      await editor.evaluate((el, raw) => {
+        const { markers, ...stack } = raw.stacks[0];
+        el.setConfig({ ...raw, floor: { enabled: true }, markers, stacks: [stack] });
+      }, config);
+      await expect.soft(notes).toBeVisible({ timeout: 1000 });
     });
 
     test(`Stack acceptance corrections: Component keyboard reorder, palette retirement, native buffer, diagnostics, D22 disabled preset, outside click and dynamic swatch (${source})`, async ({ page }) => {
