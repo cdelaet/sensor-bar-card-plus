@@ -1616,13 +1616,16 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
   _structuralCandidate(entities, stacks) {
     let nextConfig = this._cloneDeep(this._draftConfig);
-    if (!Array.isArray(this._draftConfig.entities) && this._draftConfig.entity !== undefined) {
+    const promotesEntity = !Array.isArray(this._draftConfig.entities) && this._draftConfig.entity !== undefined;
+    if (promotesEntity) {
       nextConfig = this._deletePathValue(nextConfig, ['entity']);
       nextConfig = this._deletePathValue(nextConfig, ['name']);
       nextConfig = this._deletePathValue(nextConfig, ['icon']);
       nextConfig = this._deletePathValue(nextConfig, ['attribute']);
     }
-    nextConfig = this._setPathValue(nextConfig, ['entities'], this._cloneDeep(entities));
+    if (promotesEntity || Array.isArray(this._draftConfig.entities) || entities.length) {
+      nextConfig = this._setPathValue(nextConfig, ['entities'], this._cloneDeep(entities));
+    }
     if (Array.isArray(this._draftConfig.stacks) || (stacks ?? []).length) {
       nextConfig = this._setPathValue(nextConfig, ['stacks'], this._cloneDeep(stacks));
     }
@@ -1728,12 +1731,11 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _commitDesiredBars(desired, options = {}) {
-    const written = writeBarOrder(this._rawEntityList(), this._rawStackList(), desired);
+    const written = writeBarOrder(this._rawStackList(), desired, { manual: options.manual });
     const candidate = this._structuralCandidate(written.entities, written.stacks);
-    const expectedKeys = written.keys.map(entry => entry.key);
     return this._commitConfigChange(candidate, {
       structural: {
-        expectedKeys,
+        expectedKeys: written.keys,
         sessions: written.sessions,
         nextCounter: options.nextCounter,
         removedKeys: options.removedKeys,
@@ -1936,22 +1938,15 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     restoreViewport(viewport);
   }
 
-  _moveBarToIndex(key, targetIndex) {
+  _moveBarToIndex(key, targetIndex, offset = 0) {
     const entries = this._barEntries();
     const current = entries.findIndex(entry => entry.session?.key === key);
     if (current < 0) return false;
+    const next = Math.max(0, Math.min(entries.length - 1, targetIndex ?? current + offset));
+    if (current === next) return false;
     const [item] = entries.splice(current, 1);
-    entries.splice(Math.max(0, Math.min(entries.length, targetIndex)), 0, item);
-    return this._commitDesiredBars(entries);
-  }
-
-  _moveBarStep(key, delta) {
-    const entries = this._barEntries();
-    const current = entries.findIndex(entry => entry.session?.key === key);
-    if (current < 0) return false;
-    const [item] = entries.splice(current, 1);
-    entries.splice(Math.max(0, Math.min(entries.length, current + delta)), 0, item);
-    return this._commitDesiredBars(entries);
+    entries.splice(next, 0, item);
+    return this._commitDesiredBars(entries, { manual: true });
   }
 
   _duplicateBarRow(kind, index) {
@@ -4839,14 +4834,14 @@ ${this._renderFormattingSection({ type: 'card' })}
     if (action === 'move-entity-up' || action === 'move-bar-up') {
       const key = owned?.key ?? target.dataset.barKey
         ?? this._barSession.keyAt('entity', Number(target.dataset.index));
-      if (key) this._moveBarStep(key, -1);
+      if (key) this._moveBarToIndex(key, null, -1);
       return;
     }
 
     if (action === 'move-entity-down' || action === 'move-bar-down') {
       const key = owned?.key ?? target.dataset.barKey
         ?? this._barSession.keyAt('entity', Number(target.dataset.index));
-      if (key) this._moveBarStep(key, 1);
+      if (key) this._moveBarToIndex(key, null, 1);
       return;
     }
 

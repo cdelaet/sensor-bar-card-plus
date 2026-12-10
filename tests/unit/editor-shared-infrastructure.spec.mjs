@@ -49,52 +49,52 @@ describe('editor bar session', () => {
 });
 
 describe('editor order writer', () => {
-  it('preserves valid sequences, rejected Stack slots and unrelated tail explicit orders', () => {
+  const write = (entities, stacks, sequence) => writeBarOrder(stacks, sequence.map(([kind, index]) => ({
+    kind, index, item: (kind === 'entity' ? entities : stacks)[index],
+  })), { manual: true });
+
+  it('preserves a naturally ordered sequence and deterministically renumbers conflicting writable bars', () => {
     const entities = [{ entity: 'sensor.a' }, { entity: 'sensor.b' }];
     const stacks = [{ name: 'Stack', mode: 'actual' }];
-    const unchanged = writeBarOrder(entities, stacks, [
-      { kind: 'entity', index: 0 }, { kind: 'entity', index: 1 }, { kind: 'stack', index: 0 },
-    ]);
-    expect(unchanged.changed).toBe(false);
+    const unchanged = write(entities, stacks, [['entity', 0], ['entity', 1], ['stack', 0]]);
     expect(unchanged.entities).toEqual(entities);
+    expect(unchanged.stacks).toEqual(stacks);
 
-    const moved = writeBarOrder(entities, stacks, [
-      { kind: 'stack', index: 0 }, { kind: 'entity', index: 0 }, { kind: 'entity', index: 1 },
-    ]);
-    expect(moved.changed).toBe(true);
+    const moved = write(entities, stacks, [['stack', 0], ['entity', 0], ['entity', 1]]);
     const config = { entities: moved.entities, stacks: moved.stacks };
-    const normalized = normalizeCardConfig(config);
-    expect(buildBarDescriptors(normalized, config).map(bar => bar.key))
-      .toEqual(['stack:0', 'entity:0', 'entity:1']);
+    expect(buildBarDescriptors(normalizeCardConfig(config), config).map(bar => [bar.key, bar.effectiveOrder]))
+      .toEqual([['stack:0', 1], ['entity:0', 2], ['entity:1', 3]]);
 
-    // Bounded gap conflict must not rewrite an unrelated explicit tail order.
-    const bounded = writeBarOrder([
+    const tight = write([
       { entity: 'sensor.a', order: 10 },
       { entity: 'sensor.b', order: 11 },
       { entity: 'sensor.c', order: 12 },
       { entity: 'sensor.tail', order: 1000 },
-    ], [], [
-      { kind: 'entity', index: 0 },
-      { kind: 'entity', index: 2 },
-      { kind: 'entity', index: 1 },
-      { kind: 'entity', index: 3 },
-    ]);
-    expect(bounded.entities[0].order).toBe(10);
-    expect(bounded.entities[3].order).toBe(1000);
-    const boundedConfig = { entities: bounded.entities };
-    expect(buildBarDescriptors(normalizeCardConfig(boundedConfig), boundedConfig).map(bar => bar.config.entity))
-      .toEqual(['sensor.a', 'sensor.c', 'sensor.b', 'sensor.tail']);
+    ], [], [['entity', 0], ['entity', 2], ['entity', 1], ['entity', 3]]);
+    const tightConfig = { entities: tight.entities };
+    expect(buildBarDescriptors(normalizeCardConfig(tightConfig), tightConfig).map(bar => [bar.config.entity, bar.effectiveOrder]))
+      .toEqual([['sensor.a', 1], ['sensor.c', 2], ['sensor.b', 3], ['sensor.tail', 4]]);
 
     const fixedSlotEntities = [{ entity: 'sensor.neighbour', order: 199 }, null, { entity: 'sensor.tail', order: 1000 }];
-    const anchored = writeBarOrder(fixedSlotEntities, [{ mode: 'actual', order: 200 }], [
-      { kind: 'entity', index: 0 }, { kind: 'stack', index: 0 },
-      { kind: 'entity', index: 1 }, { kind: 'entity', index: 2 },
+    const anchored = write(fixedSlotEntities, [{ mode: 'actual', order: 200 }], [
+      ['entity', 0], ['stack', 0], ['entity', 1], ['entity', 2],
     ]);
-    expect(anchored.entities).toEqual(fixedSlotEntities);
-    expect(anchored.stacks[0].order).toBe(199);
+    expect(anchored.entities).toEqual([{ entity: 'sensor.neighbour', order: 1 }, null, fixedSlotEntities[2]]);
+    expect(anchored.stacks[0].order).toBe(2);
     const anchoredConfig = { entities: anchored.entities, stacks: anchored.stacks };
     expect(buildBarDescriptors(normalizeCardConfig(anchoredConfig), anchoredConfig).map(bar => bar.key))
       .toEqual(['entity:0', 'stack:0', 'entity:1', 'entity:2']);
+  });
+
+  it('uses the runtime tie rules when fixed Entity orders leave too few integers', () => {
+    const stacks = Array.from({ length: 101 }, () => ({ mode: 'actual' }));
+    const entries = [['entity', 0], ...stacks.map((_, index) => ['stack', index]), ['entity', 1]];
+    const { entities, stacks: orderedStacks } = write([null, false], stacks, entries);
+    const payload = { entities, stacks: orderedStacks };
+    const descriptors = buildBarDescriptors(normalizeCardConfig(payload), payload);
+    expect(descriptors.map(bar => bar.key)).toEqual(entries.map(([kind, index]) => `${kind}:${index}`));
+    expect(entities).toEqual([null, false]);
+    expect(descriptors[1].effectiveOrder).toBe(100);
   });
 });
 
@@ -242,8 +242,27 @@ describe('shared bar infrastructure', () => {
 
     const beforeDraft = structuredClone(editor._draftConfig);
     const beforeKeys = editor._barSession.entities.map(entry => entry.key);
+    const candidate = editor._structuralCandidate.bind(editor);
+    const invalidCandidate = vi.spyOn(editor, '_structuralCandidate').mockImplementationOnce((entities, stacks) => {
+      const payload = candidate(entities, stacks);
+      // The exact proposed payload now sorts differently after normalization.
+      payload.entities[1] = { entity: payload.entities[1], order: '1' };
+      return payload;
+    });
+    const preflight = vi.spyOn(editor, '_validateBarPayload');
+    lastRow.querySelector('[data-action="move-entity-up"]').click();
+    await flush();
+    expect(preflight).toHaveBeenCalledTimes(1);
+    expect(preflight.mock.results[0].value).toBe(false);
+    expect(events).toHaveLength(0);
+    expect(editor._draftConfig).toEqual(beforeDraft);
+    expect(editor._barSession.entities.map(entry => entry.key)).toEqual(beforeKeys);
+    expect(row(editor, lastKey)).toBe(lastRow);
+    expect(lastRow.querySelector('#entity-2-target-value')).toBe(draft);
+    invalidCandidate.mockRestore();
+
     editor.ownerDocument.defaultView.confirm = () => true;
-    vi.spyOn(editor, '_validateBarPayload').mockReturnValueOnce(false);
+    preflight.mockReturnValueOnce(false);
 
     lastRow.querySelector('[data-action="remove-entity"]').click();
     await flush();
@@ -335,6 +354,39 @@ describe('shared bar infrastructure', () => {
       expect(row(editor, rejectedKey)).toBe(rejectedRow);
     }
     expect(events).toHaveLength(2);
+  });
+
+  it('reorders Stack-only YAML and promotes a singular Entity for an interleaved move', async () => {
+    const editor = await setup({ stacks: [{ name: 'First', mode: 'actual', order: 7 }, false, { name: 'Second', mode: 'actual', order: 7 }] });
+    const events = emit(editor);
+    const bars = payload => buildBarDescriptors(normalizeCardConfig(payload), payload);
+    const lastStack = editor._barSession.keyAt('stack', 2);
+    row(editor, lastStack).querySelector('[data-action="move-bar-up"]').click();
+    await flush();
+    expect(events[0]).not.toHaveProperty('entities');
+    expect(events[0].stacks[1]).toBe(false);
+    expect(bars(events[0]).map(bar => bar.config.name)).toEqual(['Second', 'First']);
+
+    editor.setConfig({
+      title: 'Original', entity: 'sensor.one', name: 'One', icon: 'mdi:gauge', attribute: 'power',
+      stacks: [{ mode: 'actual', order: 'invalid' }], extension: { enabled: false },
+    });
+    await editor.updateComplete;
+    const title = editor.shadowRoot.querySelector('#title');
+    dispatchDomEvent(title, 'input');
+    expect(events).toHaveLength(1);
+    title.value = 'Edited';
+    dispatchDomEvent(title, 'input');
+    expect(events[1]).toMatchObject({ entity: 'sensor.one', stacks: [{ order: 'invalid' }] });
+    expect(events[1]).not.toHaveProperty('entities');
+    editor.shadowRoot.querySelector('[data-action="move-bar-up"]').click();
+    await flush();
+    expect(events).toHaveLength(3);
+    expect(events[2]).toEqual({
+      title: 'Edited', entities: [{ entity: 'sensor.one', name: 'One', icon: 'mdi:gauge', attribute: 'power', order: 2 }],
+      stacks: [{ mode: 'actual', order: 1 }], extension: { enabled: false },
+    });
+    expect(bars(events[2]).map(bar => bar.key)).toEqual(['stack:0', 'entity:0']);
   });
 
   it.each(['card', 'feature'])('commits an in-progress %s palette edit against its pinned editing source after a registry refresh', async host => {
@@ -518,7 +570,9 @@ describe('shared failures, echoes and lifecycle', () => {
     expect(render).not.toHaveBeenCalled();
     expect(events).toHaveLength(3);
     expect(mountedKeys()).toEqual([originalKey, stackKey, secondKey, addedKey]);
-    expect(events[2]).toEqual(events[0]);
+    expect(emittedKeys(events[2])).toEqual(['entity:0', 'stack:1', 'entity:1', 'entity:2']);
+    expect(events[2].entities).toEqual(events[1].entities.filter((_, index) => index !== 1));
+    expect(events[2].stacks).toEqual(events[1].stacks);
 
     editor.shadowRoot.querySelector('[data-action="remove-entity"][data-index="0"]').click();
     await flush();

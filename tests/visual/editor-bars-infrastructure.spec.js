@@ -43,7 +43,7 @@ test.describe('shared bar infrastructure', () => {
     test(`mouse drag reorders a mixed list once (${source})`, async ({ page }) => {
       const editor = await mount(page, source, {
         entities: [{ entity: 'sensor.one', name: 'One' }, { entity: 'sensor.two', name: 'Two' }, { entity: 'sensor.three', name: 'Three' }],
-        stacks: [{ name: 'Power stack', mode: 'actual', components: [] }],
+        stacks: [{ name: 'Power stack', mode: 'actual', order: 150, components: [] }],
       }, { height: 800 });
       const current = await keys(editor);
       const entityKey = current.entities[0];
@@ -62,13 +62,19 @@ test.describe('shared bar infrastructure', () => {
         keys: el._barSession.entities.map(entry => entry.key),
       }));
       expect(after.bodies).toBe(4);
-      expect(after.firstKey).not.toBe(entityKey);
+      expect(after.firstKey).toBe(current.stacks[0]);
       expect(after.keys[2]).toBe(entityKey);
+      const emitted = await page.evaluate(() => window.__barEvents.at(-1));
+      expect(emitted).toEqual({
+        entities: [{ entity: 'sensor.two', name: 'Two', order: 2 }, { entity: 'sensor.three', name: 'Three', order: 3 },
+          { entity: 'sensor.one', name: 'One', order: 4 }],
+        stacks: [{ name: 'Power stack', mode: 'actual', order: 1, components: [] }],
+      });
     });
 
     test(`keyboard reorder preserves disclosure, draft, focus and viewport (${source})`, async ({ page }) => {
       const editor = await mount(page, source, {
-        entities: [{ entity: 'sensor.one' }, { entity: 'sensor.two' }, { entity: 'sensor.three' }],
+        entities: [{ entity: 'sensor.one', order: 50 }, { entity: 'sensor.two' }, { entity: 'sensor.three', order: 'invalid' }],
       });
       const before = await keys(editor);
       const key = before.entities[0];
@@ -102,6 +108,9 @@ test.describe('shared bar infrastructure', () => {
       expect(after.draft).toBe('-');
       expect(after.focused).toBe('drag-bar');
       expect(after.scroll).toBe(beforeScroll);
+      expect(await page.evaluate(() => window.__barEvents.at(-1).entities)).toEqual([
+        { entity: 'sensor.two', order: 1 }, { entity: 'sensor.one', order: 2 }, { entity: 'sensor.three', order: 3 },
+      ]);
 
       if (source === 'src') {
         await handle.press('Space');
