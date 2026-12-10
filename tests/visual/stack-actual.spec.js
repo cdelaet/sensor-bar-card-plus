@@ -286,6 +286,61 @@ scenario('actual stack Paint, palette, separators and markers are applied', asyn
   expect(result.genericLabel).not.toContain('25');
 });
 
+scenario('actual stack marker admission and label lanes use the effective configuration', async ({ page, source }) => {
+  const readRows = () => page.evaluate(() => {
+    const card = window.__card;
+    const rows = [...card.shadowRoot.querySelectorAll('.row[data-bar]')];
+    return {
+      rows: Object.fromEntries(rows.map(row => {
+        const line = row.querySelector('.main-line');
+        const shown = selector => [...row.querySelectorAll(selector)]
+          .filter(node => getComputedStyle(node).display !== 'none');
+        return [row.dataset.barKey, {
+          markers: shown('.target-marker, .generic-marker').map(node => node.dataset.markerId),
+          labels: shown('.generic-value-label').map(node => node.textContent.trim()),
+          aboveLane: line.dataset.markerLaneAbove,
+          aboveLabelLane: row.dataset.markerLabelLaneAbove,
+          topMargin: getComputedStyle(line).marginTop,
+        }];
+      })),
+      capacityWarnings: card._diagnostics.warnings.filter(warning => warning.code === 'markers.excess_capacity')
+        .map(warning => warning.path),
+    };
+  });
+  const states = { 'sensor.row': state(50), 'sensor.app': state(30), 'sensor.wired': state(20) };
+
+  await test.step('A: a local Target and reference markers share four below slots', async () => {
+    await mountCard(page, source, stackConfig({
+      target: { at: 50 }, markers: [10, 20, 30, 40].map(at => ({ at })),
+    }), states);
+    const { rows, capacityWarnings } = await readRows();
+    expect.soft(rows['stack:0'].markers).toEqual(['target', 'generic-0', 'generic-1', 'generic-2']);
+    expect.soft(capacityWarnings).toEqual(['stacks[0].markers[3]']);
+  });
+
+  await test.step('B: inherited Card Peak reserves space on the Entity only', async () => {
+    await mountCard(page, source, {
+      ...stackConfig(), peak: { enabled: true },
+      markers: [10, 20, 30, 40].map(at => ({ at, lane: 'above' })),
+    }, states);
+    const { rows } = await readRows();
+    expect.soft(rows['entity:0'].markers).toEqual(['generic-0', 'generic-1', 'generic-2']);
+    expect.soft(rows['stack:0'].markers).toEqual(['generic-0', 'generic-1', 'generic-2', 'generic-3']);
+  });
+
+  await test.step('C: the inherited above marker reserves the same space on both Left rows', async () => {
+    await mountCard(page, source, {
+      ...stackConfig(), label_position: 'left',
+      markers: [{ at: 25, lane: 'above', label: { show: true, text: 'Audit' } }],
+    }, states);
+    const { rows } = await readRows();
+    const occupied = { markers: ['generic-0'], labels: ['Audit 25'],
+      aboveLane: 'true', aboveLabelLane: 'true', topMargin: '12px' };
+    expect.soft(rows['entity:0']).toEqual(occupied);
+    expect.soft(rows['stack:0']).toEqual(occupied);
+  });
+});
+
 scenario('Stack Paint samples modern colours synchronously during sensor updates', async ({ page, source }) => {
   await page.goto(harness(source));
   const result = await page.evaluate(async () => {
