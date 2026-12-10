@@ -2850,7 +2850,7 @@ describe('Sensor Bar Card Plus editor', () => {
       target: { shape: 'triangle' },
       entities: [{ entity: 'sensor.one', target: { at: { fixed: 70 } } }],
     });
-    expect(absentEditor._getEffectiveTargetShapeValue({ type: 'entity', index: 0 })).toBe('triangle');
+    expect(absentEditor._targetSection._getEffectiveTargetShapeValue({ type: 'entity', index: 0 })).toBe('triangle');
     expect(absentEditor._cleanupEditorEmittedConfig(absentEditor._draftConfig).entities[0].target.shape).toBeUndefined();
 
     [null, '', 'hexagon'].forEach((shape) => {
