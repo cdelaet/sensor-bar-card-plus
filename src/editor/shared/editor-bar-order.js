@@ -235,33 +235,30 @@ export function writeBarOrder(entitiesInput, stacksInput, ordered) {
 }
 
 /**
- * Apply one intended visible Component sequence into raw `stack.components`,
- * leaving rejected non-object raw slots in their original raw positions.
+ * Place the intended Component sequence while retaining rejected raw slots.
+ * Invalid objects can still have editor sessions so they can be repaired.
  */
-export function writeComponentOrder(rawComponentsInput, ordered) {
+export function writeComponentOrder(rawComponentsInput, ordered, fixedSlots = new Map()) {
   const rawComponents = Array.isArray(rawComponentsInput) ? rawComponentsInput : [];
-  const queue = (ordered ?? []).filter(entry => isObject(entry?.item));
+  const fixedSessions = new Set(fixedSlots.values());
+  const queue = ordered.filter(entry => !fixedSessions.has(entry.session));
   const components = [];
   const sessions = [];
   let cursor = 0;
 
-  for (const rawSlot of rawComponents) {
-    if (!isObject(rawSlot)) {
+  rawComponents.forEach((rawSlot, index) => {
+    if (!isObject(rawSlot) || fixedSlots.has(index)) {
       components.push(rawSlot);
-      sessions.push(null);
-      continue;
-    }
-    if (cursor < queue.length) {
+      sessions.push(fixedSlots.get(index) ?? null);
+    } else if (cursor < queue.length) {
       const entry = queue[cursor++];
       components.push(entry.item);
-      sessions.push(entry.session ?? null);
+      sessions.push(entry.session);
     }
-  }
-  while (cursor < queue.length) {
-    const entry = queue[cursor++];
+  });
+  for (const entry of queue.slice(cursor)) {
     components.push(entry.item);
-    sessions.push(entry.session ?? null);
+    sessions.push(entry.session);
   }
-
   return { components, sessions };
 }

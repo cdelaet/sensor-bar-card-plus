@@ -353,9 +353,10 @@ describe('S5b Stack editor and unified Bars section', () => {
 
   it('adds an ordinary Component despite an existing duplicate Available and compacts a deletion', async () => {
     const load = { value: { fixed: 35 } };
-    const available = { available: true, side: 'positive' };
+    const available = { name: 'Available', available: true, side: 'positive' };
+    const duplicate = { ...available, name: 'Duplicate' };
     const { editor } = await setup({
-      stacks: [{ mode: 'actual', components: [load, null, available, available, 'rejected'] }],
+      stacks: [{ mode: 'actual', components: [load, null, available, duplicate, 'rejected'] }],
     });
     const events = collectEvents(editor);
     editor.shadowRoot.querySelector('[data-action="add-stack-component"]').click();
@@ -363,10 +364,19 @@ describe('S5b Stack editor and unified Bars section', () => {
     expect(events).toHaveLength(1);
     const added = events[0].stacks[0].components.at(-1);
     expect(added).toEqual({ value: { entity: '' } });
-    expect(events[0].stacks[0].components).toEqual([load, null, available, available, 'rejected', added]);
+    expect(events[0].stacks[0].components).toEqual([load, null, available, duplicate, 'rejected', added]);
+
+    const stackKey = editor._barSession.keyAt('stack', 0);
+    const loadKey = editor._barSession.componentKeyAt(stackKey, 0);
+    editor._moveStackComponentToIndex(loadKey, 3, stackKey);
+    await flush();
+    expect(events).toHaveLength(2);
+    expect(events.at(-1).stacks[0].components).toEqual([available, null, added, duplicate, 'rejected', load]);
+
     editor.shadowRoot.querySelector('[data-action="remove-stack-component"]').click();
     await flush();
-    expect(events.at(-1).stacks[0].components).toEqual([null, available, available, 'rejected', added]);
+    expect(events).toHaveLength(3);
+    expect(events.at(-1).stacks[0].components).toEqual([null, added, duplicate, 'rejected', load]);
   });
 
   it('keeps authored incompatible D22 presets visible but non-selectable and dismisses Add bar menu on outside clicks', async () => {

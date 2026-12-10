@@ -363,11 +363,11 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     };
     const sourceChanged = paletteSourceSignature(nextConfig) !== paletteSourceSignature(this._config);
     const targetOnlyReplacement = this.shadowRoot?.innerHTML && this._serializeConfig(withoutTarget(nextConfig))
-      === this._serializeConfig(withoutTarget(this._config));
+      === this._serializeConfig(withoutTarget(this._draftConfig));
     const repeatedSources = targetOnlyReplacement ? null : this._repeatedPaintSessionSources();
     const paletteOnlyReplacement = !sourceChanged && this.shadowRoot?.innerHTML
       && this._serializeConfig(paletteComparableConfig(nextConfig))
-        === this._serializeConfig(paletteComparableConfig(this._config));
+        === this._serializeConfig(paletteComparableConfig(this._draftConfig));
     this._segmentsSection.prepareExternalSync();
     this._gradientStopsSection.prepareExternalSync();
     for (const destination of [...BASELINE_PAINTS, TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT]) {
@@ -1159,9 +1159,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _emitConfigChanged({ preserveRawConfig = false, preparedPayload = null } = {}) {
-    const emittedConfig = preparedPayload
-      ? this._cloneDeep(preparedPayload)
-      : this._prepareEmittedConfig(this._draftConfig, { preserveRawConfig });
+    const emittedConfig = preparedPayload ?? this._prepareEmittedConfig(this._draftConfig, { preserveRawConfig });
     const nextConfigJson = this._serializeConfig(emittedConfig);
     if (nextConfigJson === this._lastEmittedConfigJson) {
       return false;
@@ -1203,7 +1201,11 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   _commitConfigChange(nextConfig, options = {}) {
     const { rerender = false, structural = null } = options;
     const changed = this._serializeConfig(nextConfig) !== this._serializeConfig(this._draftConfig);
-    if (!changed && structural?.kind !== 'components') return false;
+    if (!changed) {
+      if (structural?.kind !== 'components') return false;
+      const previous = this._barSession.components.get(structural.stackKey);
+      if (structural.sessions.every((entry, index) => entry?.key === previous?.[index]?.key)) return false;
+    }
 
     const emittedConfig = this._prepareEmittedConfig(nextConfig, options);
     const mountedCurrentDraft = this._mountedDraftConfig === this._draftConfig;
@@ -2854,6 +2856,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     nextCounter = null,
     expandComponentKey = null,
     removedComponentIndex = null,
+    preserveRejectedSlots = false,
     revealComponentKey = null,
     revealControl = null,
     focus = undefined,
@@ -2867,7 +2870,14 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       ? null
       : this._barSession.componentKeyAt(stackKey, removedComponentIndex);
     if (removedComponentIndex !== null) original.splice(removedComponentIndex, 1);
-    const written = writeComponentOrder(original, desiredEntries);
+    const sessions = this._barSession.components.get(stackKey) ?? [];
+    const fixedSlots = new Map(preserveRejectedSlots
+      ? normalizeStackComponentList(original).duplicateAvailable.map(({ index }) => [index, sessions[index]])
+      : []);
+    const written = writeComponentOrder(original, desiredEntries, fixedSlots);
+    const planned = normalizeStackComponentList(written.components);
+    if (preserveRejectedSlots && (planned.duplicateAvailable.length !== fixedSlots.size
+      || planned.duplicateAvailable.some(({ index }) => !fixedSlots.has(index)))) return false;
     stacks[stackIndex] = { ...stacks[stackIndex], components: written.components };
     const nextConfig = this._setPathValue(this._draftConfig, ['stacks'], stacks);
     const expectedKeys = buildBarSequence(this._rawEntityList(), stacks)
@@ -2879,7 +2889,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
         expectedKeys,
         componentCheck: {
           stackIndex,
-          expectedIndices: normalizeStackComponentList(written.components).components.map(item => item.index),
+          expectedIndices: planned.components.map(item => item.index),
           requiredIndex: expandComponentKey ? written.sessions.findIndex(entry => entry?.key === expandComponentKey) : null,
         },
         stackKey,
@@ -3173,7 +3183,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     if (toVisible === fromVisible) return false;
     const [moved] = visible.splice(fromVisible, 1);
     visible.splice(toVisible, 0, moved);
-    return this._commitStackComponents(stackKey, visible);
+    return this._commitStackComponents(stackKey, visible, { preserveRejectedSlots: true });
   }
 
   _toggleStackComponentExpanded(stackKey, componentKey) {
