@@ -304,6 +304,39 @@ describe('shared bar infrastructure', () => {
       .toEqual(['entity:0', 'entity:1', 'stack:1']);
   });
 
+  it('moves a nonwritable Entity across a Stack while retaining its raw slot and session', async () => {
+    const config = {
+      stacks: [null, { name: 'Power', mode: 'actual', order: 250 }, false,
+        { name: 'Heat', mode: 'actual', order: 450 }],
+      entities: [{ entity: 'sensor.first', order: 300 }, null, { entity: 'sensor.last', order: 400 }],
+      extension: { preserve: ['authored', null] },
+    };
+    const editor = await setup(config);
+    const events = emit(editor);
+    const preflight = vi.spyOn(editor, '_validateBarPayload');
+    const rejectedKey = entityKey(editor, 1);
+    const rejectedRow = row(editor, rejectedKey);
+
+    for (const [action, expected] of [
+      ['move-entity-down', ['Power', null, 'sensor.first', 'sensor.last', 'Heat']],
+      ['move-entity-up', [null, 'Power', 'sensor.first', 'sensor.last', 'Heat']],
+    ]) {
+      rejectedRow.querySelector(`[data-action="${action}"]`).click();
+      await flush();
+      const payload = events.at(-1);
+      expect(preflight.mock.lastCall[0]).toBe(payload);
+      expect(payload.entities[1]).toBeNull();
+      expect(payload.stacks[0]).toBeNull();
+      expect(payload.stacks[2]).toBe(false);
+      expect(payload.extension).toEqual(config.extension);
+      expect(buildBarDescriptors(normalizeCardConfig(payload), payload).map(bar =>
+        bar.kind === 'entity' ? bar.config.entity : bar.config.name)).toEqual(expected);
+      expect(entityKey(editor, 1)).toBe(rejectedKey);
+      expect(row(editor, rejectedKey)).toBe(rejectedRow);
+    }
+    expect(events).toHaveLength(2);
+  });
+
   it.each(['card', 'feature'])('commits an in-progress %s palette edit against its pinned editing source after a registry refresh', async host => {
     const { editor, window } = await createDomEditorFixture({ source: 'src', host });
     const realmClone = value => window.JSON.parse(JSON.stringify(value));
@@ -451,28 +484,49 @@ describe('shared failures, echoes and lifecycle', () => {
   });
 
   it('adds, duplicates and deletes without a full editor reconstruction', async () => {
-    const editor = await setup({ entities: [{ entity: 'sensor.one' }, { entity: 'sensor.two' }] });
+    const stack = { name: 'Power', mode: 'actual', order: 150 };
+    const editor = await setup({ entities: [{ entity: 'sensor.one' }, { entity: 'sensor.two' }], stacks: [null, stack] });
     const events = emit(editor);
     const render = vi.spyOn(editor, '_render');
+    const originalKey = entityKey(editor, 0);
+    const secondKey = entityKey(editor, 1);
+    const stackKey = editor._barSession.keyAt('stack', 1);
+    const mountedKeys = () => [...editor.shadowRoot.querySelectorAll('.bar-shell')].map(shell => shell.dataset.itemKey);
+    const emittedKeys = payload => buildBarDescriptors(normalizeCardConfig(payload), payload).map(bar => bar.key);
     const add = editor.shadowRoot.querySelector('[data-action="add-entity"]');
     add.click();
     await flush();
     expect(render).not.toHaveBeenCalled();
     expect(events).toHaveLength(1);
-    expect(editor.shadowRoot.querySelectorAll('.bar-shell')).toHaveLength(3);
+    const addedKey = entityKey(editor, 2);
+    expect(mountedKeys()).toEqual([originalKey, stackKey, secondKey, addedKey]);
+    expect(emittedKeys(events[0])).toEqual(['entity:0', 'stack:1', 'entity:1', 'entity:2']);
+    expect(events[0]).toEqual({ entities: [{ entity: 'sensor.one' }, { entity: 'sensor.two' }, { entity: '' }], stacks: [null, stack] });
 
     editor.shadowRoot.querySelector('[data-action="duplicate-entity"][data-index="0"]').click();
     await flush();
     expect(render).not.toHaveBeenCalled();
     expect(events).toHaveLength(2);
-    expect(editor.shadowRoot.querySelectorAll('.bar-shell')).toHaveLength(4);
+    const duplicateKey = entityKey(editor, 1);
+    expect(mountedKeys()).toEqual([originalKey, duplicateKey, stackKey, secondKey, addedKey]);
+    expect(emittedKeys(events[1])).toEqual(['entity:0', 'entity:1', 'stack:1', 'entity:2', 'entity:3']);
+    expect(events[1].entities[1].entity).toBe('sensor.one');
 
     editor.ownerDocument.defaultView.confirm = () => true;
     editor.shadowRoot.querySelector('[data-action="remove-entity"][data-index="1"]').click();
     await flush();
     expect(render).not.toHaveBeenCalled();
     expect(events).toHaveLength(3);
-    expect(editor.shadowRoot.querySelectorAll('.bar-shell')).toHaveLength(3);
+    expect(mountedKeys()).toEqual([originalKey, stackKey, secondKey, addedKey]);
+    expect(events[2]).toEqual(events[0]);
+
+    editor.shadowRoot.querySelector('[data-action="remove-entity"][data-index="0"]').click();
+    await flush();
+    expect(render).not.toHaveBeenCalled();
+    expect(events).toHaveLength(4);
+    expect(mountedKeys()).toEqual([stackKey, secondKey, addedKey]);
+    expect(emittedKeys(events[3])).toEqual(['stack:1', 'entity:0', 'entity:1']);
+    expect(events[3].stacks[0]).toBeNull();
   });
 });
 
