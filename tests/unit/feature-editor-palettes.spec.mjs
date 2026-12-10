@@ -10,7 +10,9 @@ const raw = style => ({ type, extra: metadata(), target: { at: '80%' }, markers:
   },
 });
 async function setup(source, config) {
-  const editor = new (loadCardClass({ source }).featureEditor)();
+  const classes = loadCardClass({ source });
+  await classes.editorReady;
+  const editor = new classes.featureEditor();
   const events = [];
   editor.dispatchEvent = event => { events.push(event.detail.config); return true; };
   editor.setConfig(config); editor.context = { entity_id: 'sensor.a' }; await editor.updateComplete;
@@ -172,6 +174,7 @@ for (const source of ['src', 'dist']) describe(`shared Feature palettes (${sourc
   });
   it('uses the same extracted templates and controller methods in both hosts', async () => {
     const classes = loadCardClass({ source });
+    await classes.editorReady;
     const standalone = new classes.editor(), editor = new classes.featureEditor();
     standalone.setConfig(raw('bands')); editor.setConfig(raw('bands')); editor.context = { entity_id: 'sensor.a' };
     await editor.updateComplete;
@@ -187,7 +190,9 @@ it('keeps both palette templates identical across source/dist and picker/fallbac
   for (const style of ['bands', 'gradient']) {
     let expected;
     for (const source of ['src', 'dist']) for (const withEntityPicker of [false, true]) {
-      const editor = new (loadCardClass({ source, withEntityPicker }).featureEditor)();
+      const classes = loadCardClass({ source, withEntityPicker });
+      await classes.editorReady;
+      const editor = new classes.featureEditor();
       editor.setConfig(raw(style)); editor.context = { entity_id: 'sensor.a' }; await editor.updateComplete;
       const section = style === 'bands' ? editor._segmentsSection : editor._gradientStopsSection;
       const html = section.render(root);

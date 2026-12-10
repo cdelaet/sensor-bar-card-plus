@@ -273,6 +273,9 @@ function loadCardClass(options = {}) {
     ? sandbox.__seasonalCompanion
     : sandbox.__editorCompanion;
   vm.runInNewContext(bundles.core, sandbox, { filename: filePath });
+  // Use the real core-owned compatibility and dependency handoff before a
+  // lightweight test constructs editor classes directly from the companion.
+  const editorReady = sandbox.customElements.get('sensor-bar-card-plus').getConfigElement();
   if (options.withEntityPicker) {
     registry.set('ha-entity-picker', class extends sandbox.HTMLElement {});
   }
@@ -284,6 +287,7 @@ function loadCardClass(options = {}) {
     editor: sandbox.__editorCompanion.SensorBarCardPlusEditor,
     feature: sandbox.customElements.get('sensor-bar-card-plus-feature'),
     featureEditor: sandbox.__editorCompanion.SensorBarCardPlusFeatureEditor,
+    editorReady,
     customCards: sandbox.window.customCards,
     customCardFeatures: sandbox.window.customCardFeatures,
     reload: () => vm.runInNewContext(bundles.core, sandbox, { filename: filePath }),
