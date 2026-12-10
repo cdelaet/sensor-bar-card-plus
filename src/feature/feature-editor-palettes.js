@@ -1,6 +1,5 @@
 import { cloneDeep, isObject } from '../editor/shared/editor-config.js';
 import { BAR_PAINT } from '../view-model/paint-destinations.js';
-import { isValidGroupedPaintProperty } from '../config/normalize.js';
 import { createDestinationBindings } from '../editor/shared/paint-destination.js';
 
 function displayBoundary(value) {
@@ -43,10 +42,6 @@ export function createFeaturePaletteArray(context, kind, destination = BAR_PAINT
       } else if (operation.type === 'add') rows.splice(operation.index ?? rows.length, 0, cloneDeep(operation.item));
       else if (operation.type === 'remove') rows.splice(operation.index, 1);
       else throw new Error('Unsupported palette operation');
-      // Released aliases can retain malformed rows beside usable ones. Keep
-      // that source intact until the edited list is valid as grouped Paint.
-      if (destination === BAR_PAINT && BAR_PAINT.aliases[kind].some(path => context.read(scope, path) !== undefined)
-        && !isValidGroupedPaintProperty(kind, rows)) return false;
       recordRows(rows);
       const applied = createDestinationBindings(context, scope, destination).set(kind, rows, paletteOptions);
       if (applied !== false && operation.type !== 'edit') {

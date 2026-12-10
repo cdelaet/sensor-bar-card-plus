@@ -36,7 +36,11 @@ export function renderPaletteFields(paletteFields, options) {
     const content = paletteFields[property];
     if (!content) return '';
     const label = property === 'segments' ? 'Segments' : 'Gradient stops';
-    return `<div class="paint-palette-field"><div class="paint-property-heading"><span>${label}</span>${renderPropertyMeta(property, label, options)}</div>${content}</div>`;
+    const blocked = options.blockedPalettes?.[property];
+    const palette = options.blockedPalettes ? `
+      <div class="section-note" role="status" data-paint-palette-warning="${property}"${blocked ? '' : ' hidden'}>Correct this legacy palette in the YAML editor or use Reset.</div>
+      <div data-paint-palette-controls="${property}"${blocked ? ' hidden' : ''}>${content}</div>` : content;
+    return `<div class="paint-palette-field"><div class="paint-property-heading"><span>${label}</span>${renderPropertyMeta(property, label, options)}</div>${palette}</div>`;
   }).join('');
 }
 
@@ -49,7 +53,7 @@ export function renderPaintEditor({ id, bindings, paint = bindings.read() ?? {},
   presetReference, presetInherited = false, presetEntity = false, presetInheritedReference, presetOptions = [], overrides = {}, diagnostics = [], registryStatus = 'unknown',
   showPropertyMeta = true, showPresetSelector = true, bodyId = null, resetLabel, resetDisabled = true,
   sources = {}, activation = null, enabled = true, destination = 'bar', scopeKind = null, scopeKey = null,
-  stackKey = null }) {
+  stackKey = null, blockedPalettes, canReapplyPreset }) {
   const controls = Object.fromEntries(['fill_style', 'solid_fill', 'color', 'opacity'].map(key => [key,
     fields[key] ?? { id: `${id}-${key}`, field: key },
   ]));
@@ -83,7 +87,7 @@ export function renderPaintEditor({ id, bindings, paint = bindings.read() ?? {},
     ? `${inherited || presetInherited ? 'Inherited · ' : ''}Preset · ${referenceName || '(empty name)'} · ${describePaint(paint)}`
     : describePaint(paint, inherited);
   const paintChildren = paletteFields && typeof paletteFields === 'object'
-    ? renderPaletteFields(paletteFields, { sources, overrides, fields, showPropertyMeta }) : paletteContent;
+    ? renderPaletteFields(paletteFields, { sources, overrides, fields, showPropertyMeta, blockedPalettes }) : paletteContent;
   const registryMessage = registryStatus === 'loading' && !presetOptions.length
     ? 'Loading dashboard presets…'
     : registryStatus === 'empty' && !presetOptions.length && !feedbackText
@@ -103,7 +107,7 @@ export function renderPaintEditor({ id, bindings, paint = bindings.read() ?? {},
         <label for="${controls.preset.id}">Paint preset</label>
         <div class="paint-preset-control">
           <select ${fieldAttributes(controls.preset)} data-paint-preset="true">${options}</select>
-          <button type="button" data-action="reapply-paint-preset"${fields.index !== undefined ? ` data-index="${fields.index}"` : ''}${stateCanReapply(presetReference, presetInherited, overrides) ? '' : ' hidden'}>Reapply preset</button>
+          <button type="button" data-action="reapply-paint-preset"${fields.index !== undefined ? ` data-index="${fields.index}"` : ''}${(canReapplyPreset ?? stateCanReapply(presetReference, presetInherited, overrides)) ? '' : ' hidden'}>Reapply preset</button>
         </div>
       </div>` : ''}
       ${activation ? '' : resetAction}
@@ -190,6 +194,12 @@ export function syncPaintEditor(root, id, state, { numericDrafts, cssColorDrafts
   }
   const picker = editor.querySelector?.('input[type="color"][data-paint-property="color"]');
   if (picker) syncColorInput(editor, picker.id, paint.color, '#4a9eff', { cssColorDrafts, replaced });
+  for (const [property, blocked] of Object.entries(state.blockedPalettes ?? {})) {
+    const controls = editor.querySelector(`[data-paint-palette-controls="${property}"]`);
+    const warning = editor.querySelector(`[data-paint-palette-warning="${property}"]`);
+    if (controls) controls.hidden = blocked;
+    if (warning) warning.hidden = !blocked;
+  }
   for (const property of ['fill_style', 'solid_fill', 'opacity']) {
     for (const control of editor.querySelectorAll?.(`[data-paint-property="${property}"]`) ?? []) {
       if (control === root.activeElement || property === 'opacity' && numericDrafts?.values?.has(draftKeyFor(control))) continue;

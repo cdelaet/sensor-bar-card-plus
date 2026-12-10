@@ -147,23 +147,18 @@ for (const source of ['src', 'dist']) describe(`shared Feature palettes (${sourc
     if (kind === 'segment') expect(editor.shadowRoot.querySelector(id)).toBe(node);
     expect(events).toHaveLength(0);
   });
-  it('retains a malformed legacy Gradient until removing the rejected row can produce canonical Paint', async () => {
+  it('keeps a malformed legacy Gradient read-only until Reset', async () => {
     const config = { type, bar: { fill_style: 'gradient', segments: raw('bands').bar.segments }, gradient_stops: [
       { pos: '80%', color: '#123456', ...metadata() }, null, { pos: 0, color: '#abcdef' },
     ] };
     const { editor, events, gradient } = await setup(source, config);
-    await field(editor, 'gradient-color', 0, '#222222');
-    expect(editor._config).toEqual(config);
-    expect(events).toHaveLength(0);
+    expect(editor.shadowRoot.innerHTML).toContain('data-paint-palette-controls="gradient_stops" hidden');
     gradient.handle({ type: 'click', target: { dataset: {
       action: 'remove-gradient-stop', index: '1', paletteGeneration: String(gradient._getPaletteSession(root).generation),
     } } });
     await editor.updateComplete;
-    const validRows = [config.gradient_stops[0], config.gradient_stops[2]];
-    expect(events).toHaveLength(1);
-    expect(events[0]).not.toHaveProperty('gradient_stops');
-    expect(events[0].bar).toEqual({ ...config.bar, paint: { gradient_stops: validRows } });
-    expect(normalizeBarConfig(events[0]).paint.gradient_stops).toEqual(normalizeBarConfig({ gradient_stops: validRows }).paint.gradient_stops);
+    expect(events).toEqual([]);
+    expect(editor._config).toEqual(config);
   });
   it('preserves palette drafts on unchanged external config replacement without emitting', async () => {
     const { editor, events, segment, gradient } = await setup(source, raw('gradient'));

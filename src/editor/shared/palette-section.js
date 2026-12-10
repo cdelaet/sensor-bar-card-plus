@@ -445,6 +445,7 @@ export class PaletteSection {
       ? (resolvedScope ?? { type: 'entity', index: Number(target.dataset.index) })
       : (resolvedScope?.type === 'stack' || resolvedScope?.type === 'component' ? resolvedScope : { type: 'card' });
     if (target?.closest && target.closest('.paint-editor') !== this._getPaletteRoot(scope)) return false;
+    if (target?.closest?.('[data-paint-palette-controls][hidden]')?.dataset?.paintPaletteControls) return true;
     const local = kind?.replace(/^entity-/, '');
     const index = Number(isEntity ? target.dataset[segment ? 'segmentIndex' : 'stopIndex'] : target?.dataset?.index);
     const rows = () => segment ? this._getScopedSegmentsValue(scope) : this._getScopedGradientStopsValue(scope);

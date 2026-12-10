@@ -650,18 +650,19 @@ export function isValidGroupedPaintProperty(property, value) {
   }
 }
 
+export function isValidLegacyBarPaintProperty(property, key, value) {
+  if (key === 'color_mode') return colorModeToFillStyle(value) !== null;
+  if (key !== 'severity') return isValidGroupedPaintProperty(property, value);
+  const severity = normalizeSeverityToSegments(value);
+  return severity !== null && severity.length === value.length && severity.every(segment => isPaintColor(segment.color));
+}
+
 function validPaintFallbacks(config, property) {
   let result = config;
   for (const path of barPaintAliases[property] ?? []) {
     const value = paintAliasValue(config, path);
     if (value === undefined) continue;
-    const severity = path.at(-1) === 'severity' && Array.isArray(value) ? normalizeSeverityToSegments(value) : null;
-    const valid = path.at(-1) === 'color_mode'
-      ? colorModeToFillStyle(value) !== null
-      : path.at(-1) === 'severity'
-        ? severity !== null && severity.length === value.length && severity.every(segment => isPaintColor(segment.color))
-        : isValidGroupedPaintProperty(property, value);
-    if (valid) continue;
+    if (isValidLegacyBarPaintProperty(property, path.at(-1), value)) continue;
     if (result === config) {
       result = { ...config, bar: { ...config?.bar } };
       if (hasOwnConfigValue(config?.bar, EXPLICIT_SEGMENT_SPACE)) {

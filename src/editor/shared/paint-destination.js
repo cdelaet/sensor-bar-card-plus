@@ -1,5 +1,6 @@
 import { PAINT_PROPERTIES } from '../../config/paint-defaults.js';
-import { getFiniteNumber, getPaintExplicitness, normalizeScaleConfig, INVALID_PAINT_OPACITY, PAINT_PROPERTY_SOURCES } from '../../config/normalize.js';
+import { getFiniteNumber, getPaintExplicitness, isValidGroupedPaintProperty, isValidLegacyBarPaintProperty,
+  normalizeScaleConfig, INVALID_PAINT_OPACITY, PAINT_PROPERTY_SOURCES } from '../../config/normalize.js';
 import { getResolvedScale } from '../../config/resolve.js';
 import { BAR_PAINT, BASELINE_PAINTS, TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT, STACK_PAINT, COMPONENT_PAINT, resolveConfiguredDestination } from '../../view-model/paint-destinations.js';
 import { createPaintBindings } from './paint-bindings.js';
@@ -11,6 +12,7 @@ import { isUnchangedColorControl, normalizeEditorColorValue } from './editor-con
 
 const cancelledPresetSelection = Symbol('cancelled-paint-preset-selection');
 const owns = (object, property) => Object.prototype.hasOwnProperty.call(object ?? {}, property);
+const paletteProperties = ['segments', 'gradient_stops'];
 
 export function paintSourceSignature(config, destination) {
   const paint = getPathValue(config, destination.path);
@@ -40,6 +42,23 @@ function ownsProperty(config, destination, property) {
       && typeof getPathValue(config, shorthand.path) === 'string');
 }
 
+function malformedLegacyPalette(config, property) {
+  return BAR_PAINT.aliases[property].some(path => {
+    const raw = getPathValue(config, path);
+    if (raw == null) return false;
+    const key = path.at(-1);
+    // Severity tolerates a nonnumeric end at runtime by inferring it.
+    // Preserve that authored value until the user corrects or resets the list.
+    return !isValidLegacyBarPaintProperty(property, key, raw)
+      || (key === 'severity' && raw.some(row => row?.to != null && !Number.isFinite(row.to)));
+  });
+}
+
+function blockedBarPalette(local, parent, property) {
+  return malformedLegacyPalette(local, property)
+    || (!!parent && !ownsProperty(local, BAR_PAINT, property) && malformedLegacyPalette(parent, property));
+}
+
 export function ownsDestinationProperty(context, scope, destination, property) {
   return ownsProperty(context.read(scope, []), destination, property);
 }
@@ -65,11 +84,15 @@ export function createDestinationBindings(context, scope, destination = BAR_PAIN
     ...createPaintBindings(context, { scope, path: destination.path }),
     hasOverride: property => ownsDestinationProperty(context, scope, destination, property),
     set(property, value, mutationOptions) {
-      if (destination === BAR_PAINT && property === 'segments' && Array.isArray(value)) {
+      if (destination === BAR_PAINT && paletteProperties.includes(property)) {
+        const local = context.read(scope, []);
         const parent = scope?.type === 'entity' ? context.read({ type: 'card' }, []) : null;
-        if (barSegmentSpace(context.read(scope, []), parent) === 'percent') {
+        if (blockedBarPalette(local, parent, property)) return false;
+        if (property === 'segments' && Array.isArray(value) && barSegmentSpace(local, parent) === 'percent') {
           value = mapSegmentBoundaries(value, fixed => ({ fixed }));
         }
+        if (BAR_PAINT.aliases[property].some(path => getPathValue(local, path) != null)
+          && !isValidGroupedPaintProperty(property, value)) return false;
       }
       return context.mutate(scope, target => {
         let next = setPathValue(promote(target, destination), [...destination.path, property], cloneDeep(value));
@@ -119,6 +142,7 @@ function mapSegmentBoundaries(rows, convert) {
 // Keep raw row metadata. Severity's ordered, inferred end and percent units
 // come from the runtime reader before the rows can become a pinned edit base.
 export function readBarPalette(config, property, parent) {
+  if (malformedLegacyPalette(config, property)) return undefined;
   const bar = BAR_PAINT.normalize(config ?? {});
   const source = bar.paint[PAINT_PROPERTY_SOURCES][property];
   if (!source) return undefined;
@@ -128,7 +152,7 @@ export function readBarPalette(config, property, parent) {
     return mapSegmentBoundaries(cloneDeep(rows), number => `${number}%`);
   }
   if (source !== 'severity') return cloneDeep(rows);
-  const ordered = rows.filter(row => Number.isFinite(row?.from) && row.color).sort((a, b) => a.from - b.from);
+  const ordered = [...rows].sort((a, b) => a.from - b.from);
   return bar.paint.segments.map(({ from, to }, index) => {
     const row = { ...ordered[index], from: `${from}%` };
     if (Number.isFinite(ordered[index].to) || index === ordered.length - 1) row.to = `${to}%`;
@@ -146,6 +170,10 @@ export function getDestinationEditorState(context, scope, destination = BAR_PAIN
   // The editor draft and the runtime both resolve through the same owner; the
   // editor supplies its current draft plus authored ownership for Clear/Reset.
   const resolved = resolveConfiguredDestination(local, parent, destination, registry);
+  const blockedPalettes = destination === BAR_PAINT
+    ? Object.fromEntries(paletteProperties.map(property => [property, blockedBarPalette(local, parent, property)]))
+    : undefined;
+  const malformedLocalPalette = destination === BAR_PAINT && paletteProperties.some(property => malformedLegacyPalette(local, property));
   const enabled = resolved.paint != null;
   // Disabled overlays still have an editor and Reset action; preview the same
   // defaults/inheritance that enabling them would use, without authoring it.
@@ -155,7 +183,9 @@ export function getDestinationEditorState(context, scope, destination = BAR_PAIN
   const ownPreset = context.read(scope, [...destination.path, 'preset']);
   const inheritedPreset = parent ? getPathValue(parent, [...destination.path, 'preset']) : undefined;
   const presetReference = ownPreset !== undefined ? ownPreset : inheritedPreset;
-  const presetOptions = Object.keys(registry?.presets ?? {}).filter(name => name.trim()).map(name => ({ value: name, label: name }));
+  const presetOptions = Object.keys(registry?.presets ?? {}).filter(name => name.trim()).map(name => ({
+    value: name, label: name, ...(malformedLocalPalette ? { disabled: true } : {}),
+  }));
   const presetName = String(presetReference ?? '');
   const conflictCount = registry?.conflicts && Object.hasOwn(registry.conflicts, presetName)
     ? registry.conflicts[presetName] : 0;
@@ -176,11 +206,11 @@ export function getDestinationEditorState(context, scope, destination = BAR_PAIN
     code: 'paint_opacity_invalid', severity: 'warning', path: 'paint.opacity', reference: null, fallback: 'default_opacity',
   });
   const hasLocalOverrides = PAINT_PROPERTIES.some(property => authored[property]);
-  const canReapplyPreset = typeof ownPreset === 'string' && ownPreset.trim() !== '' && hasLocalOverrides;
+  const canReapplyPreset = typeof ownPreset === 'string' && ownPreset.trim() !== '' && hasLocalOverrides && !malformedLocalPalette;
   return { bindings, paint, enabled, destination: destination.id, inherited: !!parent && !configured, resetDisabled: !configured,
     presetReference, presetInherited: scope?.type === 'entity' && ownPreset === undefined,
     presetEntity: scope?.type === 'entity', presetInheritedReference: inheritedPreset,
-    presetOptions, overrides: authored, canReapplyPreset, sources, diagnostics,
+    presetOptions, overrides: authored, canReapplyPreset, sources, diagnostics, blockedPalettes,
     registryStatus: registry?.status ?? 'loading', scale, previewScale: getPaintPreviewScale(paint, scale) };
 }
 
@@ -234,6 +264,7 @@ export function selectDestinationPreset(context, scope, destination, value, { co
     });
   }
   if (hasLocalPreset && rawPaint.preset === value) return true;
+  if (destination === BAR_PAINT && paletteProperties.some(property => malformedLegacyPalette(context.read(scope, []), property))) return false;
   const hasProperties = isObject(rawPaint) ? Object.keys(rawPaint).some(key => key !== 'preset') : rawPaint != null;
   if ((hasProperties || PAINT_PROPERTIES.some(property => ownsDestinationProperty(context, scope, destination, property))) && confirm?.(value) !== true) return false;
   context.clearPaintPaletteState?.(scope, destination);
@@ -244,6 +275,7 @@ export function selectDestinationPreset(context, scope, destination, value, { co
 export function reapplyDestinationPreset(context, scope, destination, { confirm } = {}) {
   const paint = context.read(scope, destination.path);
   if (!isObject(paint) || typeof paint.preset !== 'string' || !paint.preset.trim()) return false;
+  if (destination === BAR_PAINT && paletteProperties.some(property => malformedLegacyPalette(context.read(scope, []), property))) return false;
   if (!PAINT_PROPERTIES.some(property => ownsDestinationProperty(context, scope, destination, property))) return false;
   if (confirm?.(paint.preset) !== true) return false;
   context.clearPaintPaletteState?.(scope, destination);
@@ -288,6 +320,7 @@ export function handlePaintPresetControl(context, target, value, { eventType } =
   const destination = controlDestination(target);
   const scope = controlScope(context, target);
   const rawPreset = context.read(scope, [...destination.path, 'preset']);
+  if (rawPreset != null && selection === String(rawPreset)) return true;
   if (scope.type === 'card' && selection === '' && rawPreset === undefined) return true;
   const window = target.ownerDocument?.defaultView;
   const selected = selectDestinationPreset(context, scope, destination, value, {
@@ -309,6 +342,9 @@ export function handlePaintPropertyControl(context, target, value) {
   const property = target?.dataset?.paintProperty;
   const activation = target?.dataset?.paintEnabled === 'true';
   if (!property && !activation) return false;
+  // An unsupported style leaves the select without a selection. Clear uses
+  // the property action, while the select can only author supported choices.
+  if (property === 'fill_style' && !isValidGroupedPaintProperty(property, value)) return true;
   const destination = controlDestination(target);
   const scope = controlScope(context, target);
   const local = context.read(scope, []) ?? {};
