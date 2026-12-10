@@ -229,7 +229,7 @@ describe('shared bar infrastructure', () => {
 
   it('rejects a failed deletion without discarding live drafts, disclosures, DOM or identities', async () => {
     const editor = await setup({
-      entities: ['sensor.same', 'sensor.same', 'sensor.last', null],
+      entities: ['sensor.same', 'sensor.same', 'sensor.last', null, false],
     });
     const events = emit(editor);
     const lastKey = entityKey(editor, 2);
@@ -262,6 +262,11 @@ describe('shared bar infrastructure', () => {
     expect(row(editor, lastKey)).toBe(lastRow);
     expect(lastRow.querySelector('#entity-2-target-value')).toBe(draft);
     invalidCandidate.mockRestore();
+
+    row(editor, entityKey(editor, 4)).querySelector('[data-action="move-entity-up"]').click();
+    expect(preflight.mock.results.at(-1).value).toBe(false);
+    expect(editor.shadowRoot.getElementById('bar-reorder-status').textContent).toContain('Correct these entries in YAML');
+    expect(events).toHaveLength(0);
 
     editor.ownerDocument.defaultView.confirm = () => true;
     preflight.mockReturnValueOnce(false);
