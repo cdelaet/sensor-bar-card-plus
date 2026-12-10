@@ -89,9 +89,19 @@ test.describe('shared bar infrastructure', () => {
       await handle.scrollIntoViewIfNeeded();
       const beforeScroll = await page.evaluate(() => window.__mount.scrollTop);
       await handle.press('Space');
+      await expect(editor.locator('.bar-drop-indicator')).toBeAttached();
+      await page.keyboard.press('Enter');
+      expect(await editor.locator('.bar-drop-indicator').count()).toBe(0);
+      await expect(editor.locator('.is-reordering')).toHaveCount(0);
+      await expect(handle).toBeFocused();
+      expect(await page.evaluate(() => window.__barEvents.length)).toBe(beforeEvents);
+
+      await handle.press('Space');
       await handle.press('ArrowDown');
-      await handle.press('Enter');
+      await page.keyboard.press('Enter');
       await expect.poll(() => page.evaluate(() => window.__barEvents.length)).toBe(beforeEvents + 1);
+      await expect(editor.locator('.bar-drop-indicator')).toHaveCount(0);
+      await expect(editor.locator('.is-reordering')).toHaveCount(0);
       const after = await editor.evaluate(el => {
         const row = el.shadowRoot.querySelector(`.bar-shell[data-item-key="${el._barSession.entities[1].key}"]`);
         return {
@@ -141,7 +151,118 @@ test.describe('shared bar infrastructure', () => {
         expect(await page.evaluate(() => window.__barEvents.length)).toBe(beforeEvents + 1);
       }
     });
+
+    test(`rejected bar drops end the gesture and explain malformed Entity entries (${source})`, async ({ page }) => {
+      const config = {
+        entities: [{ entity: 'sensor.good', name: 'Good' }, null, false],
+        stacks: [false, { name: 'Stack', mode: 'actual', order: 250 }],
+      };
+      const editor = await mount(page, source, config, { height: 660 });
+      const [goodKey, nullKey, falseKey] = (await keys(editor)).entities;
+      const good = editor.locator(`.bar-shell[data-item-key="${goodKey}"]`);
+      const handle = editor.locator(`.bar-shell[data-item-key="${falseKey}"] [data-action="drag-bar"]`);
+      await good.locator('[data-action="toggle-entity-overrides"]').click();
+      await good.locator('#entity-0-group-layout').click();
+      await good.locator('#entity-0-group-target').click();
+      const height = good.locator('#entity-0-height');
+      await height.focus();
+      await page.keyboard.type('-');
+      await good.locator('#entity-0-target-value').fill('-');
+      await expect.poll(() => height.evaluate(node => node.validity.badInput)).toBe(true);
+      await handle.focus();
+      await handle.scrollIntoViewIfNeeded();
+      await editor.evaluate(el => {
+        const root = el.shadowRoot;
+        window.__beforeRejectedDrop = {
+          draft: el._draftConfig,
+          rows: [...root.querySelectorAll('.bar-shell')],
+          height: root.querySelector('#entity-0-height'),
+          expanded: el._expandedBarKey,
+          scroll: window.__mount.scrollTop,
+        };
+      });
+
+      await page.keyboard.press('Space');
+      await page.keyboard.press('ArrowUp');
+      await page.keyboard.press('ArrowUp');
+      await expect(editor.locator('.bar-drop-indicator')).toBeAttached();
+      await page.keyboard.press('Enter');
+      expect(await editor.locator('.bar-drop-indicator').count()).toBe(0);
+      await expect(editor.locator('.is-reordering')).toHaveCount(0);
+      await expect(handle).toBeFocused();
+      const warning = editor.getByRole('status').filter({ hasText: /malformed Entity entries/i });
+      await expect(warning).toBeVisible();
+      await expect(warning).toContainText('Correct these entries in YAML');
+      await expect(warning).toHaveAttribute('aria-live', 'polite');
+      expect(await editor.evaluate(el => {
+        const before = window.__beforeRejectedDrop;
+        const root = el.shadowRoot;
+        const rows = [...root.querySelectorAll('.bar-shell')];
+        return {
+          sameDraft: el._draftConfig === before.draft,
+          sameRows: rows.length === before.rows.length && rows.every((row, i) => row === before.rows[i]),
+          sameExpanded: el._expandedBarKey === before.expanded,
+          sameScroll: window.__mount.scrollTop === before.scroll,
+          nativeDraft: root.querySelector('#entity-0-height') === before.height && before.height.validity.badInput,
+          targetDraft: root.querySelector('#entity-0-target-value').value,
+          events: window.__barEvents.length,
+        };
+      })).toEqual({ sameDraft: true, sameRows: true, sameExpanded: true, sameScroll: true, nativeDraft: true, targetDraft: '-', events: 0 });
+
+      await handle.hover();
+      const rejectedTarget = await rowBox(editor, nullKey);
+      await page.mouse.down();
+      await page.mouse.move(rejectedTarget.x + 18, rejectedTarget.y + 3, { steps: 6 });
+      await expect(editor.locator('.bar-drop-indicator')).toBeAttached();
+      await page.mouse.up();
+      await expect(warning).toBeVisible();
+      await expect(editor.locator('.bar-drop-indicator')).toHaveCount(0);
+      await expect(editor.locator('.is-reordering')).toHaveCount(0);
+      expect(await page.evaluate(() => window.__barEvents)).toEqual([]);
+
+      await handle.press('Space');
+      await page.keyboard.press('ArrowUp');
+      await page.keyboard.press('Enter');
+      await expect(editor.locator('.bar-drop-indicator')).toHaveCount(0);
+      await expect(warning).toHaveCount(0);
+      await expect(handle).toBeFocused();
+      const result = await page.evaluate(async () => {
+        const { normalizeCardConfig } = await import('/src/config/normalize.js');
+        const { buildBarDescriptors } = await import('/src/view-model/bar-descriptor.js');
+        const payload = window.__barEvents[0];
+        return {
+          count: window.__barEvents.length,
+          rejectedSlots: [payload.entities[1], payload.entities[2], payload.stacks[0]],
+          sequence: buildBarDescriptors(normalizeCardConfig(payload), payload).map(bar => bar.key),
+        };
+      });
+      expect(result).toEqual({ count: 1, rejectedSlots: [null, false, false], sequence: ['entity:0', 'entity:1', 'entity:2', 'stack:1'] });
+      await expect.poll(() => height.evaluate(node => node.validity.badInput)).toBe(true);
+    });
   }
+
+  test('the dense Assignment 142 move is rejected atomically by the existing projection', async ({ page }) => {
+    const config = {
+      entities: [{ entity: 'sensor.e1', order: 201 }, null, false,
+        ...Array.from({ length: 98 }, (_, i) => ({ entity: `sensor.e${i + 2}`, order: i + 202 })),
+        { entity: 'sensor.e100', order: 301 }],
+      stacks: Array.from({ length: 100 }, (_, i) => ({ name: `S${i + 1}`, mode: 'actual', order: i + 200 })),
+    };
+    const editor = await mount(page, 'src', config);
+    const before = await keys(editor);
+    const handle = editor.locator(`.bar-shell[data-item-key="${before.entities.at(-1)}"] [data-action="drag-bar"]`);
+    await handle.press('Space');
+    await page.keyboard.press('ArrowUp');
+    await expect(editor.locator('.bar-drop-indicator')).toBeAttached();
+    await page.keyboard.press('Enter');
+    await expect(editor.locator('.bar-drop-indicator')).toHaveCount(0);
+    await expect(editor.locator('.is-reordering')).toHaveCount(0);
+    await expect(editor.getByRole('status').filter({ hasText: 'Correct these entries in YAML' })).toBeVisible();
+    await expect(handle).toBeFocused();
+    expect(await page.evaluate(() => window.__barEvents)).toEqual([]);
+    expect(await editor.evaluate(el => el._draftConfig)).toEqual(config);
+    expect(await keys(editor)).toEqual(before);
+  });
 
   test('dragging near the bottom edge auto-scrolls the nested editor viewport', async ({ page }) => {
     const entities = Array.from({ length: 14 }, (_, index) => ({ entity: `sensor.s${index}`, name: `Sensor ${index}` }));
