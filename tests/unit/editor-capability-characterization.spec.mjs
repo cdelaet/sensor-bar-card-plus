@@ -10,7 +10,7 @@ for (const source of ['src', 'dist']) describe(`standalone capability baseline (
     expect(editor.shadowRoot.querySelector('#bar-animated')?.checked).toBe(false);
     expect(editor._targetSection.render(root)).not.toContain('target-source-mode');
     expect(editor._baselineSection.render(root)).not.toContain('baseline-source-mode');
-    expect(editor._getTargetResolvableValue(root).percent).toBe(50);
+    expect(editor._targetSection._getTargetResolvableValue(root).percent).toBe(50);
     expect(editor._getBaselineResolvableValue(root).percent).toBe(35);
   });
   it('keeps conditional CSS fallback, explicit end validation and drafts unchanged', () => {

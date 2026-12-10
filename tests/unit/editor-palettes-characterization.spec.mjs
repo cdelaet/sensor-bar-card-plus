@@ -7,11 +7,11 @@ for (const source of ['src', 'dist']) describe(`standalone palette characterizat
     editor.setConfig({ bar: { fill_style: 'bands', segments: [
       { from: 60, color: '#123456', extra: [1, 2] }, { from: 0, to: 60, color: '#abcdef' },
     ] } });
-    expect(editor._getSegmentsValue().map(row => row.from)).toEqual([0, 60]);
+    expect(editor._segmentsSection._getSegmentsValue().map(row => row.from)).toEqual([0, 60]);
     expect(editor._draftConfig.bar.segments[0]).not.toHaveProperty('to');
-    editor._setSegmentBoundaryText({ type: 'card' }, 0, 'from', '-');
+    editor._segmentsSection._setSegmentBoundaryText({ type: 'card' }, 0, 'from', '-');
     expect(editor._draftConfig.bar.segments.some(row => row.from === '-')).toBe(false);
-    expect(editor._getSegmentBoundaryText({ type: 'card' }, 0, 'from', 0)).toBe('-');
+    expect(editor._segmentsSection._getSegmentBoundaryText({ type: 'card' }, 0, 'from', 0)).toBe('-');
   });
   it('normalizes/sorts gradient commits and keeps drafts on echoed config', () => {
     const editor = createEditor({ source });
@@ -19,14 +19,14 @@ for (const source of ['src', 'dist']) describe(`standalone palette characterizat
       { pos: '80%', color: ' red ', extra: { keep: true } }, { pos: 0, color: '#abcdef' },
     ] } });
     const root = { type: 'card' }, row = { type: 'entity', index: 0 };
-    expect(editor._getGradientStopsValue().map(stop => stop.pos)).toEqual([0, 80]);
-    editor._setGradientStopsDraftField(root, 'pos', '90');
-    editor._setSegmentDraftField(row, 'from', '20%');
+    expect(editor._gradientStopsSection._getGradientStopsValue().map(stop => stop.pos)).toEqual([0, 80]);
+    editor._gradientStopsSection._setGradientStopsDraftField(root, 'pos', '90');
+    editor._segmentsSection._setSegmentDraftField(row, 'from', '20%');
     editor._render();
     editor.setConfig(editor._draftConfig);
-    expect(editor._getGradientStopsDraftState(root).pos).toBe('90');
-    expect(editor._getSegmentDraftState(row).from).toBe('20%');
-    editor._commitGradientStopPosEdit(root, 0, '10%');
+    expect(editor._gradientStopsSection._getGradientStopsDraftState(root).pos).toBe('90');
+    expect(editor._segmentsSection._getSegmentDraftState(row).from).toBe('20%');
+    editor._gradientStopsSection._commitGradientStopPosEdit(root, 0, '10%');
     expect(editor._draftConfig.bar.gradient_stops).toEqual([
       { pos: 10, color: '#abcdef' }, { pos: 80, color: ' red ', extra: { keep: true } },
     ]);

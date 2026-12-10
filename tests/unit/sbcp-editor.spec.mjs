@@ -2825,7 +2825,7 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#target-direction').value).toBe('outward');
     expect(editor.shadowRoot.querySelector('#peak-direction').value).toBe('outward');
     expect(editor.shadowRoot.querySelector('#floor-direction').value).toBe('outward');
-    const genericDirectionId = `card-card-generic-${editor._getGenericMarkerUiIds({ type: 'card' }, 1)[0]}-direction`;
+    const genericDirectionId = `card-card-generic-${editor._referenceMarkersSection._getGenericMarkerUiIds({ type: 'card' }, 1)[0]}-direction`;
     expect(editor.shadowRoot.querySelector(`#${genericDirectionId}`).value).toBe('outward');
     expect(editor.shadowRoot.querySelector('#entity-0-target-direction').value).toBe('outward');
 
@@ -2863,7 +2863,7 @@ describe('Sensor Bar Card Plus editor', () => {
         }],
       });
 
-      expect(editor._getEffectiveTargetShapeValue({ type: 'entity', index: 0 })).toBe('diamond');
+      expect(editor._targetSection._getEffectiveTargetShapeValue({ type: 'entity', index: 0 })).toBe('diamond');
       expect(editor._cleanupEditorEmittedConfig(editor._draftConfig).entities[0].target).toEqual({
         at: { fixed: 70 },
         shape: 'diamond',
@@ -5162,13 +5162,13 @@ describe('Sensor Bar Card Plus editor', () => {
       { from: 60, to: 80, color: 'green' },
       { from: 80, to: 90, color: 'yellow' },
     ]);
-    const rows = editor._getSegmentPreviewRows({ type: 'card' });
+    const rows = editor._segmentsSection._getSegmentPreviewRows({ type: 'card' });
     expect(rows[0]).toMatchObject({ type: 'segment', from: '0%', to: '30%', previewStart: 0 });
     expect(rows.some(row => row.type === 'undefined' && row.from === '0%' && row.to === '30%')).toBe(false);
     expect(rows.some(row => row.type === 'undefined' && row.from === '30%' && row.to === '100%')).toBe(false);
     expect(editor.shadowRoot.innerHTML).not.toContain('Undefined Segment range 0% to 30%');
     expect(editor.shadowRoot.innerHTML).not.toContain('Undefined Segment range 30% to 100%');
-    expect(editor._renderSegmentPreviewIntervals({ type: 'card' })).toMatch(/left:0%;width:[^;]+;background-color:#800080/);
+    expect(editor._segmentsSection._renderSegmentPreviewIntervals({ type: 'card' })).toMatch(/left:0%;width:[^;]+;background-color:#800080/);
     expect(normalizeCardConfig(events.at(-1).detail.config).bar.segments[0].color).toBe('#800080');
   });
 
@@ -5193,8 +5193,8 @@ describe('Sensor Bar Card Plus editor', () => {
       { from: 50, to: 60, color: '#800080' },
       { from: 60, to: 100, color: '#eeeeee' },
     ]);
-    expect(editor._getSegmentPreviewRows({ type: 'card' }).map(row => row.type)).toEqual(['segment', 'segment', 'segment']);
-    expect(editor._getSegmentPreviewRows({ type: 'card' })[1]).toMatchObject({ from: 50, to: 60, previewStart: expect.any(Number) });
+    expect(editor._segmentsSection._getSegmentPreviewRows({ type: 'card' }).map(row => row.type)).toEqual(['segment', 'segment', 'segment']);
+    expect(editor._segmentsSection._getSegmentPreviewRows({ type: 'card' })[1]).toMatchObject({ from: 50, to: 60, previewStart: expect.any(Number) });
     expect(editor.shadowRoot.innerHTML).not.toContain('Undefined Segment range 50 to 60');
   });
 
@@ -5320,20 +5320,20 @@ describe('Sensor Bar Card Plus editor', () => {
     const previewTrack = editor.shadowRoot.querySelector('#card-segment-preview-track');
     const originalStyle = previewTrack.getAttribute('style');
     expect(originalStyle).toBe('');
-    const originalPreview = editor._renderSegmentPreviewIntervals({ type: 'card' });
+    const originalPreview = editor._segmentsSection._renderSegmentPreviewIntervals({ type: 'card' });
     expect(originalPreview).toContain('background-color:#c4bc00');
 
     dispatchInput(editor.shadowRoot.querySelectorAll('input[data-kind="segment-color"]')[0], '#00ff00');
-    expect(editor._renderSegmentPreviewIntervals({ type: 'card' })).toContain('background-color:#00ff00');
+    expect(editor._segmentsSection._renderSegmentPreviewIntervals({ type: 'card' })).toContain('background-color:#00ff00');
 
     dispatchInput(editor.shadowRoot.querySelector('#segment-draft-from'), '100');
     dispatchInput(editor.shadowRoot.querySelector('#segment-draft-to'), '120');
     dispatchClick(editor.shadowRoot.querySelectorAll('button[data-action="add-segment"]')[0]);
     await flushTimers();
-    expect(editor._renderSegmentPreviewIntervals({ type: 'card' })).toContain('background-color:#4a9eff');
+    expect(editor._segmentsSection._renderSegmentPreviewIntervals({ type: 'card' })).toContain('background-color:#4a9eff');
 
     dispatchClick(editor.shadowRoot.querySelectorAll('button[data-action="remove-segment"]')[0]);
-    expect(editor._renderSegmentPreviewIntervals({ type: 'card' })).not.toBe(originalPreview);
+    expect(editor._segmentsSection._renderSegmentPreviewIntervals({ type: 'card' })).not.toBe(originalPreview);
   });
 
   it('shows authored gaps as read-only checkerboard Undefined rows independent of runtime fill style', () => {
@@ -5351,7 +5351,7 @@ describe('Sensor Bar Card Plus editor', () => {
     });
     const track = editor.shadowRoot.querySelector('#card-segment-preview-track');
     const configBefore = structuredClone(editor._config);
-    const preview = editor._renderSegmentPreviewIntervals({ type: 'card' });
+    const preview = editor._segmentsSection._renderSegmentPreviewIntervals({ type: 'card' });
     expect(preview.match(/data-preview-kind="undefined"/g)).toHaveLength(3);
     expect(preview).not.toMatch(/title="\d+(?:\.\d+)?%"/);
     expect(editor.shadowRoot.innerHTML).toContain('segment-undefined-swatch');
@@ -5360,10 +5360,10 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.innerHTML).toContain('<div class="segment-draft-heading">Add Segment</div>');
     expect(editor._config).toEqual(configBefore);
 
-    const topology = editor._getSegmentPreviewRows({ type: 'card' }).map(row => row.type);
+    const topology = editor._segmentsSection._getSegmentPreviewRows({ type: 'card' }).map(row => row.type);
     for (const fillStyle of ['soft_bands', 'band_gradient']) {
       editor.setConfig({ ...configBefore, bar: { ...configBefore.bar, fill_style: fillStyle } });
-      expect(editor._getSegmentPreviewRows({ type: 'card' }).map(row => row.type)).toEqual(topology);
+      expect(editor._segmentsSection._getSegmentPreviewRows({ type: 'card' }).map(row => row.type)).toEqual(topology);
     }
   });
 
@@ -5379,8 +5379,8 @@ describe('Sensor Bar Card Plus editor', () => {
 
     const track = editor.shadowRoot.querySelector('#card-segment-preview-track');
     const originalStyle = track.getAttribute('style');
-    const originalRows = editor._getSegmentPreviewRows({ type: 'card' });
-    const originalPreview = editor._renderSegmentPreviewIntervals({ type: 'card' });
+    const originalRows = editor._segmentsSection._getSegmentPreviewRows({ type: 'card' });
+    const originalPreview = editor._segmentsSection._renderSegmentPreviewIntervals({ type: 'card' });
     expect(originalStyle).toBe('');
     expect(originalRows[0]).toMatchObject({ from: 5, to: 10, previewStart: 0 });
     expect(originalRows[0].previewWidth).toBeCloseTo((5 / 35) * 100);
@@ -5390,15 +5390,15 @@ describe('Sensor Bar Card Plus editor', () => {
 
     dispatchInput(editor.shadowRoot.querySelector('#segment-draft-to'), '41');
     expect(track.getAttribute('style')).toBe(originalStyle);
-    expect(editor._renderSegmentPreviewIntervals({ type: 'card' })).toBe(originalPreview);
-    expect(editor._getSegmentPreviewRows({ type: 'card' })).toEqual(originalRows);
+    expect(editor._segmentsSection._renderSegmentPreviewIntervals({ type: 'card' })).toBe(originalPreview);
+    expect(editor._segmentsSection._getSegmentPreviewRows({ type: 'card' })).toEqual(originalRows);
 
     dispatchClick(editor.shadowRoot.querySelectorAll('button[data-action="add-segment"]')[0]);
     await flushTimers();
-    expect(editor._getSegmentsValue()).toHaveLength(13);
-    expect(editor._getSegmentsValue().at(-1)).toEqual({ from: 40, to: 41, color: '#4a9eff' });
-    expect(editor._renderSegmentPreviewIntervals({ type: 'card' })).not.toBe(originalPreview);
-    expect(editor._getSegmentPreviewRows({ type: 'card' }).at(-1)).toMatchObject({ from: 40, to: 41, previewEnd: 100 });
+    expect(editor._segmentsSection._getSegmentsValue()).toHaveLength(13);
+    expect(editor._segmentsSection._getSegmentsValue().at(-1)).toEqual({ from: 40, to: 41, color: '#4a9eff' });
+    expect(editor._segmentsSection._renderSegmentPreviewIntervals({ type: 'card' })).not.toBe(originalPreview);
+    expect(editor._segmentsSection._getSegmentPreviewRows({ type: 'card' }).at(-1)).toMatchObject({ from: 40, to: 41, previewEnd: 100 });
   });
 
   it('uses a schematic nominal width for mixed coordinates without converting them to Scale percentages', () => {
@@ -5413,13 +5413,13 @@ describe('Sensor Bar Card Plus editor', () => {
       },
     });
 
-    const rows = editor._getSegmentPreviewRows({ type: 'card' });
+    const rows = editor._segmentsSection._getSegmentPreviewRows({ type: 'card' });
     expect(rows.map(({ type, from, to }) => [type, from, to]))
       .toEqual([['undefined', '0%', '25%'], ['segment', '25%', 50], ['segment', 50, '100%']]);
     expect(rows[0].previewWidth).toBe(80);
     expect(rows[1].previewWidth).toBe(10);
     expect(rows[2].previewWidth).toBe(10);
-    expect(editor._renderSegmentPreviewIntervals({ type: 'card' })).not.toMatch(/(?:title|aria-label)="[^"]*\d/);
+    expect(editor._segmentsSection._renderSegmentPreviewIntervals({ type: 'card' })).not.toMatch(/(?:title|aria-label)="[^"]*\d/);
   });
 
   it('shows percentage and absolute gaps proportionally and gives mixed intervals nominal width', () => {
@@ -5428,14 +5428,14 @@ describe('Sensor Bar Card Plus editor', () => {
       { from: '20%', to: '40%', color: 'red' },
       { from: '60%', to: '80%', color: 'green' },
     ] } });
-    expect(editor._getSegmentPreviewRows({ type: 'card' }).map(row => row.previewWidth))
+    expect(editor._segmentsSection._getSegmentPreviewRows({ type: 'card' }).map(row => row.previewWidth))
       .toEqual([20, 20, 20, 20, 20]);
 
     editor.setConfig({ entity: 'sensor.one', bar: { segments: [
       { from: -200, to: 0, color: 'red' },
       { from: 100, to: 400, color: 'green' },
     ] } });
-    const absolute = editor._getSegmentPreviewRows({ type: 'card' });
+    const absolute = editor._segmentsSection._getSegmentPreviewRows({ type: 'card' });
     expect(absolute.map(row => row.previewWidth)).toEqual([expect.closeTo(100 / 3), expect.closeTo(100 / 6), expect.closeTo(50)]);
     expect(absolute[0]).toMatchObject({ from: -200, to: 0 });
     expect(absolute.at(-1)).toMatchObject({ from: 100, to: 400 });
@@ -5444,7 +5444,7 @@ describe('Sensor Bar Card Plus editor', () => {
       { from: '0%', to: 40, color: 'red' },
       { from: '60%', to: '80%', color: 'green' },
     ] } });
-    const mixed = editor._getSegmentPreviewRows({ type: 'card' });
+    const mixed = editor._segmentsSection._getSegmentPreviewRows({ type: 'card' });
     expect(mixed.map(row => row.type)).toEqual(['segment', 'undefined', 'segment', 'undefined']);
     expect(mixed.map(row => row.previewWidth)).toEqual([10, 10, 40, 40]);
     expect(mixed[1]).toMatchObject({ from: 40, to: '60%', mixed: true });
@@ -5473,11 +5473,11 @@ describe('Sensor Bar Card Plus editor', () => {
       { from: 50, color: 'green' },
     ] } };
     editor.setConfig(config);
-    expect(editor._getSegmentPreviewRows({ type: 'card' }).map(({ from, to }) => [from, to]))
+    expect(editor._segmentsSection._getSegmentPreviewRows({ type: 'card' }).map(({ from, to }) => [from, to]))
       .toEqual([[0, 50], [50, null]]);
     expect(editor._config).toEqual(config);
-    expect(editor._renderSegmentListRows({ type: 'card' }, () => 'authored row')).not.toContain('Undefined');
-    expect(editor._renderSegmentPreviewIntervals({ type: 'card' })).not.toContain('gradient-preview-stop');
+    expect(editor._segmentsSection._renderSegmentListRows({ type: 'card' }, () => 'authored row')).not.toContain('Undefined');
+    expect(editor._segmentsSection._renderSegmentPreviewIntervals({ type: 'card' })).not.toContain('gradient-preview-stop');
   });
 
   it('validates mixed-coordinate ordering only against the configured active Scale', () => {
@@ -5485,30 +5485,30 @@ describe('Sensor Bar Card Plus editor', () => {
     editor.setConfig({ entity: 'sensor.one', scale: { min: 0, max: 100 }, bar: { segments: [
       { from: '30%', to: 50, color: 'red' },
     ] } });
-    expect(editor._getSegmentRowValidationMessage({ type: 'card' }, 0)).toBe('');
-    expect(editor._renderSegmentPreviewIntervals({ type: 'card' })).toContain('background-color:red');
+    expect(editor._segmentsSection._getSegmentRowValidationMessage({ type: 'card' }, 0)).toBe('');
+    expect(editor._segmentsSection._renderSegmentPreviewIntervals({ type: 'card' })).toContain('background-color:red');
 
     editor.setConfig({ entity: 'sensor.one', scale: { min: 0, max: 200 }, bar: { segments: [
       { from: '30%', to: 50, color: 'red' },
     ] } });
-    expect(editor._getSegmentRowValidationMessage({ type: 'card' }, 0)).toBe('From must be below To.');
-    expect(editor._renderSegmentPreviewIntervals({ type: 'card' })).toContain('background-color:red');
+    expect(editor._segmentsSection._getSegmentRowValidationMessage({ type: 'card' }, 0)).toBe('From must be below To.');
+    expect(editor._segmentsSection._renderSegmentPreviewIntervals({ type: 'card' })).toContain('background-color:red');
   });
 
   it('numeric segment preview keeps empty, invalid, and zero-width geometry safe', () => {
     const editor = createEditor();
     editor.setConfig({ entity: 'sensor.one', bar: { segments: [] } });
-    expect(editor._getSegmentPreviewRows({ type: 'card' })).toEqual([]);
+    expect(editor._segmentsSection._getSegmentPreviewRows({ type: 'card' })).toEqual([]);
     expect(editor.shadowRoot.querySelector('#card-segment-preview-track').getAttribute('style')).toBe('');
 
     editor.setConfig({ entity: 'sensor.one', bar: { segments: [{ from: 5, to: 5, color: '#ff0000' }] } });
-    const zeroWidthPreview = editor._renderSegmentPreviewIntervals({ type: 'card' });
+    const zeroWidthPreview = editor._segmentsSection._renderSegmentPreviewIntervals({ type: 'card' });
     expect(zeroWidthPreview).toContain('background-color:#ff0000');
     expect(zeroWidthPreview).not.toMatch(/NaN|Infinity/);
 
     editor.setConfig({ entity: 'sensor.one', bar: { segments: [{ from: 'invalid', to: 40, color: '#ff0000' }] } });
-    expect(editor._getSegmentPreviewRows({ type: 'card' })).toEqual([]);
-    expect(editor._renderSegmentPreviewIntervals({ type: 'card' })).toBe('');
+    expect(editor._segmentsSection._getSegmentPreviewRows({ type: 'card' })).toEqual([]);
+    expect(editor._segmentsSection._renderSegmentPreviewIntervals({ type: 'card' })).toBe('');
   });
 
   it('segment rows sort after committed edits', () => {
@@ -5548,7 +5548,7 @@ describe('Sensor Bar Card Plus editor', () => {
       },
     });
 
-    const previewBefore = editor._renderSegmentPreviewIntervals({ type: 'card' });
+    const previewBefore = editor._segmentsSection._renderSegmentPreviewIntervals({ type: 'card' });
     dispatchInput(editor.shadowRoot.querySelectorAll('input[data-kind="segment-from"]')[1], '40%');
     dispatchChange(editor.shadowRoot.querySelectorAll('input[data-kind="segment-from"]')[1], '40%');
 
@@ -5558,7 +5558,7 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
     expect(editor.shadowRoot.querySelectorAll('input[data-kind="segment-from"]')[0].value).toBe('20%');
     expect(editor.shadowRoot.querySelectorAll('input[data-kind="segment-from"]')[1].value).toBe('40%');
-    expect(editor._renderSegmentPreviewIntervals({ type: 'card' })).not.toBe(previewBefore);
+    expect(editor._segmentsSection._renderSegmentPreviewIntervals({ type: 'card' })).not.toBe(previewBefore);
   });
 
   it('remove works while card-level segments are invalid', () => {
@@ -8431,10 +8431,10 @@ describe('Sensor Bar Card Plus editor', () => {
       entities: [{ entity: 'sensor.one', bar: { fill_style: 'bands', segments: [{ from: '0%', to: '100%', color: '#4a9eff' }] } }],
     });
 
-    const originalPreview = editor._renderSegmentPreviewIntervals({ type: 'entity', index: 0 });
+    const originalPreview = editor._segmentsSection._renderSegmentPreviewIntervals({ type: 'entity', index: 0 });
     dispatchInput(editor.shadowRoot.querySelectorAll('input[data-kind="entity-segment-color"]')[0], '#00ff00');
 
-    expect(editor._renderSegmentPreviewIntervals({ type: 'entity', index: 0 })).not.toBe(originalPreview);
+    expect(editor._segmentsSection._renderSegmentPreviewIntervals({ type: 'entity', index: 0 })).not.toBe(originalPreview);
   });
 
   it('per-entity segment preview ignores draft endpoint edits until Add', async () => {
@@ -8453,14 +8453,14 @@ describe('Sensor Bar Card Plus editor', () => {
 
     const track = editor.shadowRoot.querySelector('#entity-0-segment-preview-track');
     const originalStyle = track.getAttribute('style');
-    const originalRows = editor._getSegmentPreviewRows({ type: 'entity', index: 0 });
-    const originalPreview = editor._renderSegmentPreviewIntervals({ type: 'entity', index: 0 });
+    const originalRows = editor._segmentsSection._getSegmentPreviewRows({ type: 'entity', index: 0 });
+    const originalPreview = editor._segmentsSection._renderSegmentPreviewIntervals({ type: 'entity', index: 0 });
     expect(originalPreview).toContain(`${segments.at(-1).color}`);
 
     dispatchInput(editor.shadowRoot.querySelector('#entity-0-segment-draft-to'), '41');
     expect(track.getAttribute('style')).toBe(originalStyle);
-    expect(editor._renderSegmentPreviewIntervals({ type: 'entity', index: 0 })).toBe(originalPreview);
-    expect(editor._getSegmentPreviewRows({ type: 'entity', index: 0 })).toEqual(originalRows);
+    expect(editor._segmentsSection._renderSegmentPreviewIntervals({ type: 'entity', index: 0 })).toBe(originalPreview);
+    expect(editor._segmentsSection._getSegmentPreviewRows({ type: 'entity', index: 0 })).toEqual(originalRows);
   });
 
   it('editing a committed row in an invalid per-entity segment set still updates emitted YAML and preview', () => {
@@ -8479,7 +8479,7 @@ describe('Sensor Bar Card Plus editor', () => {
       }],
     });
 
-    const previewBefore = editor._renderSegmentPreviewIntervals({ type: 'entity', index: 0 });
+    const previewBefore = editor._segmentsSection._renderSegmentPreviewIntervals({ type: 'entity', index: 0 });
     dispatchInput(editor.shadowRoot.querySelectorAll('input[data-kind="entity-segment-from"]')[1], '40%');
     dispatchChange(editor.shadowRoot.querySelectorAll('input[data-kind="entity-segment-from"]')[1], '40%');
 
@@ -8496,7 +8496,7 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
     expect(editor.shadowRoot.querySelectorAll('input[data-kind="entity-segment-from"]')[0].value).toBe('20%');
     expect(editor.shadowRoot.querySelectorAll('input[data-kind="entity-segment-from"]')[1].value).toBe('40%');
-    expect(editor._renderSegmentPreviewIntervals({ type: 'entity', index: 0 })).not.toBe(previewBefore);
+    expect(editor._segmentsSection._renderSegmentPreviewIntervals({ type: 'entity', index: 0 })).not.toBe(previewBefore);
   });
 
   it('per-entity segments summary renders segment count', () => {
@@ -8997,8 +8997,8 @@ describe('Sensor Bar Card Plus editor', () => {
     const editor = createEditor();
     const events = trackConfigEvents(editor);
     editor.setConfig({ markers: [{ at: { fixed: 50 }, label: { show: true } }] });
-    editor._setGenericMarkerField({ type: 'card' }, 0, 'generic-marker-label-entity', 'sensor.daily_energy');
-    editor._setGenericMarkerField({ type: 'card' }, 0, 'generic-marker-show-marker', false);
+    editor._referenceMarkersSection._setGenericMarkerField({ type: 'card' }, 0, 'generic-marker-label-entity', 'sensor.daily_energy');
+    editor._referenceMarkersSection._setGenericMarkerField({ type: 'card' }, 0, 'generic-marker-show-marker', false);
 
     expect(events.at(-2).detail.config.markers[0].label.entity).toBe('sensor.daily_energy');
     expect(events.at(-1).detail.config.markers[0].show_marker).toBe(false);
@@ -9013,9 +9013,9 @@ describe('Sensor Bar Card Plus editor', () => {
       label: { show: true, text: 'Power', entity: 'sensor.daily_energy', show_unit: false },
     }] });
 
-    editor._setGenericMarkerField({ type: 'card' }, 0, 'generic-marker-label-entity', 'sensor.other_energy');
-    editor._setGenericMarkerField({ type: 'card' }, 0, 'generic-marker-label-entity', '');
-    editor._setGenericMarkerField({ type: 'card' }, 0, 'generic-marker-show-marker', true);
+    editor._referenceMarkersSection._setGenericMarkerField({ type: 'card' }, 0, 'generic-marker-label-entity', 'sensor.other_energy');
+    editor._referenceMarkersSection._setGenericMarkerField({ type: 'card' }, 0, 'generic-marker-label-entity', '');
+    editor._referenceMarkersSection._setGenericMarkerField({ type: 'card' }, 0, 'generic-marker-show-marker', true);
     const emitted = editor._cleanupEditorEmittedConfig(editor._cloneDeep(editor._draftConfig));
 
     expect(emitted.markers[0]).toEqual({
@@ -9063,8 +9063,8 @@ describe('Sensor Bar Card Plus editor', () => {
         label: { show_value: true },
       }],
     });
-    const markerUiId = editor._getGenericMarkerUiIds({ type: 'card' }, 1)[0];
-    editor._expandedGenericMarkerUiIds.add(markerUiId);
+    const markerUiId = editor._referenceMarkersSection._getGenericMarkerUiIds({ type: 'card' }, 1)[0];
+    editor._referenceMarkersSection._expandedGenericMarkerUiIds.add(markerUiId);
     editor._render();
 
     const originalRender = editor._render.bind(editor);
@@ -9081,7 +9081,7 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.map((event) => event.detail.config.markers[0].label.text)).toEqual(['Pred', 'Predict']);
     expect(renderCount).toBe(0);
     expect(editor.shadowRoot.querySelector(`#generic-${markerUiId}-summary`).textContent).toBe('Below · Circle · 1');
-    expect(editor._expandedGenericMarkerUiIds.has(markerUiId)).toBe(true);
+    expect(editor._referenceMarkersSection._expandedGenericMarkerUiIds.has(markerUiId)).toBe(true);
 
     editor.setConfig(events.at(-1).detail.config);
     expect(editor.shadowRoot.querySelector(`#card-card-generic-${markerUiId}-label-text`)).toBe(textInput);
@@ -9101,8 +9101,8 @@ describe('Sensor Bar Card Plus editor', () => {
   it('uses the direct Value input for numbers and scale percentages', async () => {
     const editor = createEditor();
     editor.setConfig({ markers: [{ at: { fixed: 20 } }] });
-    const markerUiId = editor._getGenericMarkerUiIds({ type: 'card' }, 1)[0];
-    editor._expandedGenericMarkerUiIds.add(markerUiId);
+    const markerUiId = editor._referenceMarkersSection._getGenericMarkerUiIds({ type: 'card' }, 1)[0];
+    editor._referenceMarkersSection._expandedGenericMarkerUiIds.add(markerUiId);
     editor._render();
     expect(editor.shadowRoot.querySelector(`#card-card-generic-${markerUiId}-source-mode`)).toBeNull();
     expect(editor.shadowRoot.querySelector(`#card-card-generic-${markerUiId}-fixed`)).toBeTruthy();
@@ -9155,11 +9155,11 @@ describe('Sensor Bar Card Plus editor', () => {
     editor._toggleCardGroupExpanded('marker-target');
     expect(editor.shadowRoot.innerHTML).toContain('id="card-group-marker-target-title" class="override-group-title">▾ Target');
 
-    const ids = editor._getGenericMarkerUiIds({ type: 'card' }, 3).slice();
-    editor._toggleGenericMarkerExpanded(ids[0]);
+    const ids = editor._referenceMarkersSection._getGenericMarkerUiIds({ type: 'card' }, 3).slice();
+    editor._referenceMarkersSection._toggleGenericMarkerExpanded(ids[0]);
     expect(editor._renderGenericMarkersEditor({ type: 'card' })).toContain(`data-marker-ui-id="${ids[0]}" data-expanded="true"`);
-    editor._toggleGenericMarkerExpanded(ids[0]);
-    editor._expandedGenericMarkerUiIds.add(ids[1]);
+    editor._referenceMarkersSection._toggleGenericMarkerExpanded(ids[0]);
+    editor._referenceMarkersSection._expandedGenericMarkerUiIds.add(ids[1]);
     editor._render();
     expect(editor._renderGenericMarkersEditor({ type: 'card' })).toContain(`data-marker-ui-id="${ids[1]}" data-expanded="true"`);
     expect(editor._renderGenericMarkersEditor({ type: 'card' })).toContain('Above · Diamond · 35%');
@@ -9172,24 +9172,24 @@ describe('Sensor Bar Card Plus editor', () => {
       },
     });
     clickAction('move-generic-marker-up', 1);
-    expect(editor._getGenericMarkerUiIds({ type: 'card' }, 3)).toEqual([ids[1], ids[0], ids[2]]);
-    expect(editor._expandedGenericMarkerUiIds.has(ids[1])).toBe(true);
+    expect(editor._referenceMarkersSection._getGenericMarkerUiIds({ type: 'card' }, 3)).toEqual([ids[1], ids[0], ids[2]]);
+    expect(editor._referenceMarkersSection._expandedGenericMarkerUiIds.has(ids[1])).toBe(true);
     expect(editor._renderGenericMarkersEditor({ type: 'card' })).toContain('Reference marker 1</span>');
     expect(editor._renderGenericMarkersEditor({ type: 'card' })).toContain('Above · Diamond · 35%');
     expect(editor._renderGenericMarkersEditor({ type: 'card' })).toContain('disabled aria-label="Move marker up"');
     expect(editor._renderGenericMarkersEditor({ type: 'card' })).toContain('disabled aria-label="Move marker down"');
 
     clickAction('remove-generic-marker', 1);
-    expect(editor._getGenericMarkerUiIds({ type: 'card' }, 2)).toEqual([ids[1], ids[2]]);
-    expect(editor._expandedGenericMarkerUiIds.has(ids[1])).toBe(true);
+    expect(editor._referenceMarkersSection._getGenericMarkerUiIds({ type: 'card' }, 2)).toEqual([ids[1], ids[2]]);
+    expect(editor._referenceMarkersSection._expandedGenericMarkerUiIds.has(ids[1])).toBe(true);
     expect(editor._draftConfig.markers.some((marker) => Object.hasOwn(marker, 'markerUiId'))).toBe(false);
   });
 
   it('expands only a newly added generic marker and resets local identities on external replacement', () => {
     const editor = createEditor();
     editor.setConfig({ markers: [{ at: { fixed: 10 } }, { at: { fixed: 20 } }] });
-    const ids = editor._getGenericMarkerUiIds({ type: 'card' }, 2);
-    editor._expandedGenericMarkerUiIds.add(ids[0]);
+    const ids = editor._referenceMarkersSection._getGenericMarkerUiIds({ type: 'card' }, 2);
+    editor._referenceMarkersSection._expandedGenericMarkerUiIds.add(ids[0]);
     const clickAction = (action) => editor._handleClick({
       target: {
         dataset: { action, scopeType: 'card', index: 'card', markerIndex: '0' },
@@ -9198,17 +9198,17 @@ describe('Sensor Bar Card Plus editor', () => {
     });
 
     clickAction('add-generic-marker');
-    const expandedIds = editor._getGenericMarkerUiIds({ type: 'card' }, 3);
-    expect(editor._expandedGenericMarkerUiIds.has(ids[0])).toBe(true);
-    expect(editor._expandedGenericMarkerUiIds.has(expandedIds[2])).toBe(true);
-    expect(editor._expandedGenericMarkerUiIds.has(expandedIds[1])).toBe(false);
+    const expandedIds = editor._referenceMarkersSection._getGenericMarkerUiIds({ type: 'card' }, 3);
+    expect(editor._referenceMarkersSection._expandedGenericMarkerUiIds.has(ids[0])).toBe(true);
+    expect(editor._referenceMarkersSection._expandedGenericMarkerUiIds.has(expandedIds[2])).toBe(true);
+    expect(editor._referenceMarkersSection._expandedGenericMarkerUiIds.has(expandedIds[1])).toBe(false);
     expect(editor._draftConfig.markers.at(-1)).toEqual({ at: { fixed: 50 } });
 
     editor.setConfig({ markers: [{ at: '40%', vendor_key: { keep: true } }] });
-    const replacementIds = editor._getGenericMarkerUiIds({ type: 'card' }, 1);
+    const replacementIds = editor._referenceMarkersSection._getGenericMarkerUiIds({ type: 'card' }, 1);
     expect(replacementIds[0]).not.toBe(ids[0]);
-    expect(editor._expandedGenericMarkerUiIds.has(ids[0])).toBe(false);
-    expect(editor._expandedGenericMarkerUiIds.size).toBe(0);
+    expect(editor._referenceMarkersSection._expandedGenericMarkerUiIds.has(ids[0])).toBe(false);
+    expect(editor._referenceMarkersSection._expandedGenericMarkerUiIds.size).toBe(0);
     expect(editor._draftConfig.markers[0].vendor_key).toEqual({ keep: true });
   });
 
@@ -9225,7 +9225,7 @@ describe('Sensor Bar Card Plus editor', () => {
     editor._handleFieldEvent({ target });
     expect(editor._draftConfig.entities[0].markers).toEqual(editor._draftConfig.markers);
     expect(editor._draftConfig.entities[0].markers).not.toBe(editor._draftConfig.markers);
-    editor._setGenericMarkerList({ type: 'entity', index: 0 }, []);
+    editor._referenceMarkersSection._setGenericMarkerList({ type: 'entity', index: 0 }, []);
     const emitted = editor._cleanupEditorEmittedConfig(editor._cloneDeep(editor._draftConfig));
     expect(emitted.entities[0].markers).toEqual([]);
   });
@@ -9240,8 +9240,8 @@ describe('Sensor Bar Card Plus editor', () => {
       }],
       entities: [{ entity: 'sensor.one' }],
     });
-    editor._setGenericMarkerField({ type: 'card' }, 0, 'generic-marker-label-precision', '0');
-    editor._setGenericMarkerField({ type: 'card' }, 0, 'generic-marker-label-show-unit', false);
+    editor._referenceMarkersSection._setGenericMarkerField({ type: 'card' }, 0, 'generic-marker-label-precision', '0');
+    editor._referenceMarkersSection._setGenericMarkerField({ type: 'card' }, 0, 'generic-marker-label-show-unit', false);
     const emitted = editor._cleanupEditorEmittedConfig(editor._cloneDeep(editor._draftConfig));
 
     expect(emitted.markers[0]).toEqual({
@@ -9262,7 +9262,7 @@ describe('Sensor Bar Card Plus editor', () => {
       entities: [{ entity: 'sensor.one' }],
     });
 
-    editor._setGenericMarkerField({ type: 'card' }, 0, 'generic-marker-label-show', true);
+    editor._referenceMarkersSection._setGenericMarkerField({ type: 'card' }, 0, 'generic-marker-label-show', true);
     const markup = editor._renderGenericMarkersEditor({ type: 'card' });
     const emitted = editor._cleanupEditorEmittedConfig(editor._cloneDeep(editor._draftConfig));
 

@@ -77,7 +77,7 @@ describe('Reference Marker value editor', () => {
     const { editor: Editor } = loadCardClass({ source: 'src' });
     const editor = new Editor();
     editor.setConfig({ entities: ['sensor.row'], markers: [{ at: { fixed: 25 } }] });
-    editor._setGenericMarkerField(entityScope, 0, 'generic-marker-fixed', '30');
+    editor._referenceMarkersSection._setGenericMarkerField(entityScope, 0, 'generic-marker-fixed', '30');
 
     expect(editor._draftConfig.entities[0].markers[0].at).toEqual({ fixed: 30 });
     expect(editor._draftConfig.markers[0].at).toEqual({ fixed: 25 });

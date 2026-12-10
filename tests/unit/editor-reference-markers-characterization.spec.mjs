@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createEditor } from '../support/load-card-class.cjs';
 const root = { type: 'card' }, row = { type: 'entity', index: 0 };
-const edit = (editor, field, value) => editor._setGenericMarkerField(root, 0, `generic-marker-${field}`, value);
+const edit = (editor, field, value) => editor._referenceMarkersSection._setGenericMarkerField(root, 0, `generic-marker-${field}`, value);
 const click = (editor, action, index = 0) => editor._handleClick({ target: { dataset: { action: `${action}-generic-marker${action === 'move' ? '-down' : ''}`, scopeType: 'card', markerIndex: String(index) }, closest() { return this; } } });
 for (const source of ['src', 'dist']) describe(`standalone Reference Marker characterization (${source})`, () => {
   it('starts empty, appends default anchors without a maximum, preserves duplicates and moves identities with rows', () => {
@@ -9,10 +9,10 @@ for (const source of ['src', 'dist']) describe(`standalone Reference Marker char
     expect(editor._getGenericMarkersSummary(root)).toBe('No reference markers');
     for (let i = 0; i < 9; i++) click(editor, 'add');
     expect(editor._draftConfig.markers).toHaveLength(9); expect(editor._draftConfig.markers[0]).toEqual({ at: { fixed: 50 } });
-    const ids = editor._getGenericMarkerUiIds(root, 9).slice();
-    click(editor, 'move'); expect(editor._getGenericMarkerUiIds(root, 9).slice(0,2)).toEqual([ids[1], ids[0]]);
-    click(editor, 'remove', 1); expect(editor._getGenericMarkerUiIds(root, 8)).not.toContain(ids[0]);
-    expect(editor._expandedGenericMarkerUiIds.has(ids[1])).toBe(true);
+    const ids = editor._referenceMarkersSection._getGenericMarkerUiIds(root, 9).slice();
+    click(editor, 'move'); expect(editor._referenceMarkersSection._getGenericMarkerUiIds(root, 9).slice(0,2)).toEqual([ids[1], ids[0]]);
+    click(editor, 'remove', 1); expect(editor._referenceMarkersSection._getGenericMarkerUiIds(root, 8)).not.toContain(ids[0]);
+    expect(editor._referenceMarkersSection._expandedGenericMarkerUiIds.has(ids[1])).toBe(true);
     expect(editor._draftConfig.markers[0]).not.toHaveProperty('markerUiId');
   });
   for (const [at, expected] of [[25, { mode: 'fixed', fixed: 25 }], [{ value: 25 }, { mode: 'fixed', fixed: 25 }], [{ fixed: 25 }, { mode: 'fixed', fixed: 25 }], ['25%', { mode: 'percent', percent: '25' }], ['sensor.reference', { mode: 'entity', entity: 'sensor.reference', fixed: '' }], [{ entity: 'sensor.reference', fixed: 25 }, { mode: 'entity-fallback', entity: 'sensor.reference', fixed: 25 }]]) it(`reads source ${JSON.stringify(at)} with direct value support`, () => {
@@ -58,16 +58,16 @@ for (const source of ['src', 'dist']) describe(`standalone Reference Marker char
   });
   it('retains echo identities/expansion, resetting them only on foreign replacement', () => {
     const editor = createEditor({ source }); editor.setConfig({ markers: [{ at: '25%' }] });
-    const id = editor._getGenericMarkerUiIds(root,1)[0]; editor._expandedGenericMarkerUiIds.add(id);
+    const id = editor._referenceMarkersSection._getGenericMarkerUiIds(root,1)[0]; editor._referenceMarkersSection._expandedGenericMarkerUiIds.add(id);
     edit(editor,'label-text','Edited'); const echo = editor._cleanupEditorEmittedConfig(editor._cloneDeep(editor._draftConfig)); editor.setConfig(echo);
-    expect(editor._getGenericMarkerUiIds(root,1)[0]).toBe(id); expect(editor._expandedGenericMarkerUiIds.has(id)).toBe(true);
-    editor.setConfig({ markers: [{ at: '50%' }] }); expect(editor._getGenericMarkerUiIds(root,1)[0]).not.toBe(id); expect(editor._expandedGenericMarkerUiIds.size).toBe(0);
+    expect(editor._referenceMarkersSection._getGenericMarkerUiIds(root,1)[0]).toBe(id); expect(editor._referenceMarkersSection._expandedGenericMarkerUiIds.has(id)).toBe(true);
+    editor.setConfig({ markers: [{ at: '50%' }] }); expect(editor._referenceMarkersSection._getGenericMarkerUiIds(root,1)[0]).not.toBe(id); expect(editor._referenceMarkersSection._expandedGenericMarkerUiIds.size).toBe(0);
   });
   it('inherits complete marker lists; empty entity overrides clear all inherited markers', () => {
     const editor = createEditor({ source }); editor.setConfig({ markers: [{ at: '25%', future: true }], entities: ['sensor.a'] });
     expect(editor._getGenericMarkersSummary(row)).toBe('Inherited');
-    editor._setGenericMarkerList(row, editor._getGenericMarkers(row)); expect(editor._getGenericMarkersSummary(row)).toBe('1 reference marker');
-    editor._setGenericMarkerList(row, []); expect(editor._getGenericMarkers(row)).toEqual([]);
+    editor._referenceMarkersSection._setGenericMarkerList(row, editor._getGenericMarkers(row)); expect(editor._getGenericMarkersSummary(row)).toBe('1 reference marker');
+    editor._referenceMarkersSection._setGenericMarkerList(row, []); expect(editor._getGenericMarkers(row)).toEqual([]);
   });
   it('standalone emit cleanup retains unknown keys while dropping defaults, label unit and legacy decimal', () => {
     const editor = createEditor({ source }); editor.setConfig({ markers: [{ at: { fixed: '25', entity: ' ', future: true }, show_marker: true, lane: 'below', shape: 'circle', direction: 'inward', color: '#888', future: true, label: { show: false, show_value: true, show_unit: true, decimal: '2', unit: 'W', future: true } }] });

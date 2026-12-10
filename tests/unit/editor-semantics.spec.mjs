@@ -140,7 +140,7 @@ describe('editor semantic preservation', () => {
     const editor = createEditor();
     expect(editor._getResolvablePartsFromTarget({ target: { at: 'sensor.source' } }, 'target', { canonicalBasePath: ['target', 'at'] }).entity).toBe('sensor.source');
     expect(editor._getResolvablePartsFromTarget({ baseline: { at: { entity: 'sensor.source', value: 12, percent: 25 } } }, 'baseline', { canonicalBasePath: ['baseline', 'at'] })).toMatchObject({ entity: 'sensor.source', fixed: 12, percent: 25 });
-    expect(editor._normalizeGradientStopPosValue('0%')).toBe(0);
-    expect(editor._normalizeGradientStopPosValue('100%')).toBe(100);
+    expect(editor._gradientStopsSection._normalizeGradientStopPosValue('0%')).toBe(0);
+    expect(editor._gradientStopsSection._normalizeGradientStopPosValue('100%')).toBe(100);
   });
 });

@@ -3,15 +3,15 @@ import { validateNormalizedConfig } from '../config/validate.js';
 import { getNumericValue, getResolvedScale } from '../config/resolve.js';
 import { isPaintPresetCompatible } from '../view-model/paint-preset-resolver.js';
 import {
-  cloneContainer, cloneDeep, serializeConfig, isObject, hasExplicitOverrideValue, hasResolvableOverride, getEffectiveDisplayValue,
-  setPathValue, deletePathValue, getPathValue, hasPath,
-  normalizeTextValue, normalizeOptionalEnabled, normalizeNumberValue, normalizeDecimalValue,
+  cloneDeep, serializeConfig, isObject, hasExplicitOverrideValue, hasResolvableOverride, getEffectiveDisplayValue,
+  setPathValue, deletePathValue, getPathValue,
+  normalizeTextValue, normalizeNumberValue, normalizeDecimalValue,
   getScopedPath, normalizePath, removePathsFromTarget, pruneEmptyObjectsInTarget,
 } from './shared/editor-config.js';
 import {
-  renderEntityAttributeInput, renderEntityInput, renderEntitySourceInput, renderBuiltinMarkerLabelControls,
-  renderWindowOptions, renderWindowHelperOptions, escapeAttribute, isHexColorValue, expandHexColor,
-  normalizeColorComparisonValue, renderColorInput, formatScaleValueInput, getEntityAttributeSuggestions,
+  renderEntityAttributeInput, renderEntityInput, renderBuiltinMarkerLabelControls,
+  renderWindowOptions, renderWindowHelperOptions, escapeAttribute,
+  normalizeColorComparisonValue, formatScaleValueInput, getEntityAttributeSuggestions,
   handleCssColorInput, syncColorInput, syncCssColorDrafts, cssColorDraftKeyFor,
 } from './shared/editor-controls.js';
 import { editorStyles } from './shared/editor-styles.js';
@@ -27,19 +27,19 @@ import { cancelDeferredPaletteSyncs, deferPaletteSyncUntilClick, trackPalettePoi
 import { releasePaintPresetConsumer, syncPaintPresetConsumer } from '../dashboard/paint-preset-consumer.js';
 
 import {
-  getScaleFixedValue, getScaleEntityValue, setScalePart,
+  getScaleFixedValue, getScaleEntityValue,
   clearScaleOverride, getScaleOverrideSummary, hasScaleOverride, renderScaleSection, handleScaleField,
 } from './sections/scale.js';
 import {
-  getFormattingValue, getEffectiveFormattingValue, setFormattingUnit, setFormattingDecimal,
+  getFormattingValue, getEffectiveFormattingValue,
   clearFormattingOverride, hasFormattingOverride, getFormattingSummary,
   renderFormattingSection, handleFormattingField,
 } from './sections/formatting.js';
 
 import {
-  getFillStyleFromColorMode, getFillStyleValue, getEffectiveFillStyleValue,
+  getFillStyleValue, getEffectiveFillStyleValue,
   getBarColorValue, getEffectiveBarColorValue, setBarFillStyle, setBarColor,
-  getBarSolidFillValue, getEffectiveBarSolidFillValue, setBarSolidFill,
+  getBarSolidFillValue, getEffectiveBarSolidFillValue,
   clearBarAppearanceOverride, hasBarAppearanceOverride, getBarAppearanceSummary, getBarAnimatedValue,
   renderBarAppearanceSection, handleBarAppearanceField, getBarPaintEditorState,
   syncBarPaintEditor, clearBarPaintPropertyOverride,
@@ -166,11 +166,6 @@ import { getBuiltinMarkerLabelOptions, setBuiltinMarkerLabelField, getEffectiveM
 import { readResolvableSourceParts, updateResolvableSourceParts, writeResolvableSourceParts } from './shared/resolvable-source.js';
 
 export class SensorBarCardPlusEditor extends HTMLElement {
-
-  get _genericMarkerUiIds() { return this._referenceMarkersSection._genericMarkerUiIds; }
-  get _expandedGenericMarkerUiIds() { return this._referenceMarkersSection._expandedGenericMarkerUiIds; }
-  get _nextGenericMarkerUiId() { return this._referenceMarkersSection._nextGenericMarkerUiId; }
-  set _nextGenericMarkerUiId(value) { this._referenceMarkersSection._nextGenericMarkerUiId = value; }
 
   constructor() {
     super();
@@ -333,8 +328,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     }
 
     if (nextConfigJson === currentDraftJson
-      || nextConfigJson === this._lastEmittedConfigJson
-      || this._getEmittedConfigJson(nextConfig) === this._getEmittedConfigJson(this._draftConfig)) {
+      || nextConfigJson === this._lastEmittedConfigJson) {
       this._pendingEmissions.length = 0;
       this._config = nextConfig;
       return;
@@ -1093,21 +1087,12 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     container.hidden = warnings.length === 0;
   }
 
-  _cloneContainer(value) {
-    return cloneContainer(value);
-  }
-
   _cloneDeep(value) {
     return cloneDeep(value);
   }
 
   _serializeConfig(value) {
     return serializeConfig(value);
-  }
-
-  _getEmittedConfigJson(config) {
-    // Equality must not collapse sources or explicit inheritance overrides.
-    return this._serializeConfig(config);
   }
 
   _isObject(value) {
@@ -1126,16 +1111,8 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return getPathValue(target, path);
   }
 
-  _hasPath(target, path) {
-    return hasPath(target, path);
-  }
-
   _normalizeTextValue(value) {
     return normalizeTextValue(value);
-  }
-
-  _normalizeOptionalEnabled(value) {
-    return normalizeOptionalEnabled(value);
   }
 
   _normalizeNumberValue(value) {
@@ -1144,19 +1121,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
   _normalizeDecimalValue(value) {
     return normalizeDecimalValue(value);
-  }
-
-  _preferStructuredPath(structuredPath, legacyPath = null) {
-    if (this._hasPath(this._draftConfig, structuredPath.slice(0, -1))) {
-      return structuredPath;
-    }
-    if (this._hasPath(this._draftConfig, structuredPath)) {
-      return structuredPath;
-    }
-    if (legacyPath && this._hasPath(this._draftConfig, legacyPath)) {
-      return legacyPath;
-    }
-    return structuredPath;
   }
 
   _getEntitiesValue() {
@@ -3037,7 +3001,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     rawComponents.forEach((item, rawIndex) => {
       if (!this._isObject(item)) return;
       entries.push({
-        rawIndex,
         item: this._cloneDeep(item),
         session: sessions[rawIndex] ?? null,
       });
@@ -3097,7 +3060,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       componentKey,
       totalComponents,
       expanded: compExpanded,
-      mountBody: true,
       modeOverride: this._stackComponentSourceModes.get(compoundKey),
       hass: this._hass,
       issues: diagnostics.components.get(componentIndex) ?? [],
@@ -3286,7 +3248,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const visible = this._visibleStackComponentEntries(stackKey, stack);
     const counter = { next: this._barSession.next };
     const session = this._barSession.createComponentKey(item, counter);
-    visible.push({ rawIndex: -1, item, session });
+    visible.push({ item, session });
     return this._commitStackComponents(stackKey, visible, {
       nextCounter: counter.next,
       expandComponentKey: session.key,
@@ -3318,7 +3280,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     }
     const counter = { next: this._barSession.next };
     const session = this._barSession.createComponentKey(copy, counter);
-    visible.splice(visibleIndex + 1, 0, { rawIndex: -1, item: copy, session });
+    visible.splice(visibleIndex + 1, 0, { item: copy, session });
     return this._commitStackComponents(stackKey, visible, {
       nextCounter: counter.next,
       expandComponentKey: session.key,
@@ -3532,41 +3494,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     }, options);
   }
 
-  _setScopedNumericOverride(scope, keyPath, rawValue, options = {}) {
-    const normalizedValue = this._normalizeNumberValue(rawValue);
-    if (rawValue === '' || rawValue === null || rawValue === undefined) {
-      return this._removeScopedValue(scope, keyPath, options);
-    }
-    if (normalizedValue === null) {
-      return false;
-    }
-    return this._setScopedValue(scope, keyPath, normalizedValue, options);
-  }
-
-  _setScopedTextOverride(scope, keyPath, rawValue, options = {}) {
-    const normalizedValue = this._normalizeTextValue(rawValue).trim();
-    if (!normalizedValue) {
-      return this._removeScopedValue(scope, keyPath, options);
-    }
-    return this._setScopedValue(scope, keyPath, normalizedValue, options);
-  }
-
-  _setCanonicalScopedNumericOverride(scope, canonicalPath, rawValue, options = {}) {
-    const normalizedValue = this._normalizeNumberValue(rawValue);
-    if (rawValue === '' || rawValue === null || rawValue === undefined || normalizedValue === null) {
-      return this._removeCanonicalScopedValue(scope, canonicalPath, options);
-    }
-    return this._setCanonicalScopedValue(scope, canonicalPath, normalizedValue, options);
-  }
-
-  _setCanonicalScopedTextOverride(scope, canonicalPath, rawValue, options = {}) {
-    const normalizedValue = this._normalizeTextValue(rawValue).trim();
-    if (!normalizedValue) {
-      return this._removeCanonicalScopedValue(scope, canonicalPath, options);
-    }
-    return this._setCanonicalScopedValue(scope, canonicalPath, normalizedValue, options);
-  }
-
   _getResolvablePartsFromTarget(target, field, options = {}) {
     const canonicalBasePath = options.canonicalBasePath ?? ['scale', field];
     const legacyFixedPath = options.legacyFixedPath ?? [field];
@@ -3677,38 +3604,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
   _setCanonicalResolvablePart(scope, field, part, rawValue, options = {}) {
     return this._persistResolvableSourcePart(scope, field, part, rawValue, options);
-  }
-
-  _clearCanonicalResolvableValue(scope, field, options = {}) {
-    const canonicalBasePath = options.canonicalBasePath ?? ['scale', field];
-    const legacyFixedPath = options.legacyFixedPath ?? [field];
-    const legacyEntityPath = options.legacyEntityPath ?? [`${field}_entity`];
-    const prunePaths = options.prunePaths ?? [canonicalBasePath, canonicalBasePath.slice(0, -1)];
-    return this._applyScopedMutation(scope, (target) => {
-      let nextTarget = this._deletePathValue(target, canonicalBasePath);
-      nextTarget = this._deletePathValue(nextTarget, legacyEntityPath);
-      const legacyFixedValue = this._getPathValue(nextTarget, legacyFixedPath);
-      if (!this._isObject(legacyFixedValue)) {
-        nextTarget = this._deletePathValue(nextTarget, legacyFixedPath);
-      }
-      prunePaths.forEach((path) => {
-        if (path.length) {
-          nextTarget = this._pruneEmptyObjectsInTarget(nextTarget, path);
-        }
-      });
-      return nextTarget;
-    }, options);
-  }
-
-  _getScopedDisplayValue(scope, canonicalPath, fallbackPaths = []) {
-    const valuesToTry = [canonicalPath, ...fallbackPaths];
-    for (const path of valuesToTry) {
-      const value = this._getScopedValue(scope, path);
-      if (value !== undefined && value !== null && value !== '') {
-        return value;
-      }
-    }
-    return '';
   }
 
   _getEffectiveScopedDisplayValue(...args) {
@@ -3841,14 +3736,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
   _getEffectiveScopedFormattingValue(scope, key) {
     return getEffectiveFormattingValue(this._createSectionContext(), scope, key);
-  }
-
-  _setScopedFormattingUnit(scope, rawValue) {
-    return setFormattingUnit(this._createSectionContext(), scope, rawValue);
-  }
-
-  _setScopedFormattingDecimal(scope, rawValue) {
-    return setFormattingDecimal(this._createSectionContext(), scope, rawValue);
   }
 
   _clearFormattingOverride(scope) {
@@ -4052,68 +3939,12 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       || this._getScopedValue(scope, ['label_width']) !== undefined;
   }
 
-  _setScaleBound(key, value) {
-    return setScalePart(this._createSectionContext(), { type: 'card' }, key, 'fixed', value);
-  }
-
   _clearScaleOverride(scope) {
     return clearScaleOverride(this._createSectionContext(), scope);
   }
 
-  _setBarFillStyle(value) {
-    return this._setScopedBarFillStyle({ type: 'card' }, value);
-  }
-
-  _setBarColor(value) {
-    return this._setScopedBarColor({ type: 'card' }, value);
-  }
-
-  _setGradientStops(...args) {
-    return this._gradientStopsSection._setGradientStops(...args);
-  }
-
-  _setSegments(...args) {
-    return this._segmentsSection._setSegments(...args);
-  }
-
-  _getDefaultGradientStops(...args) {
-    return this._gradientStopsSection._getDefaultGradientStops(...args);
-  }
-
-  _normalizeGradientStopPosValue(...args) {
-    return this._gradientStopsSection._normalizeGradientStopPosValue(...args);
-  }
-
   _sanitizeGradientStopsForEmit(...args) {
     return this._gradientStopsSection._sanitizeGradientStopsForEmit(...args);
-  }
-
-  _getGradientStopDraftColorDefault(...args) {
-    return this._gradientStopsSection._getGradientStopDraftColorDefault(...args);
-  }
-
-  _getNextSuggestedGradientStopPos(...args) {
-    return this._gradientStopsSection._getNextSuggestedGradientStopPos(...args);
-  }
-
-  _getGradientStopsDraftKey(...args) {
-    return this._gradientStopsSection._getGradientStopsDraftKey(...args);
-  }
-
-  _getGradientStopPosTextKey(...args) {
-    return this._gradientStopsSection._getGradientStopPosTextKey(...args);
-  }
-
-  _getGradientStopPosText(...args) {
-    return this._gradientStopsSection._getGradientStopPosText(...args);
-  }
-
-  _setGradientStopPosText(...args) {
-    return this._gradientStopsSection._setGradientStopPosText(...args);
-  }
-
-  _clearGradientStopPosText(...args) {
-    return this._gradientStopsSection._clearGradientStopPosText(...args);
   }
 
   _clearGradientStopScopeTextState(...args) {
@@ -4126,46 +3957,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
   _setGradientStopsUiRows(...args) {
     return this._gradientStopsSection._setGradientStopsUiRows(...args);
-  }
-
-  _getStoredScopedGradientStops(...args) {
-    return this._gradientStopsSection._getStoredScopedGradientStops(...args);
-  }
-
-  _getFallbackGradientStops(...args) {
-    return this._gradientStopsSection._getFallbackGradientStops(...args);
-  }
-
-  _createGradientStopDraftState(...args) {
-    return this._gradientStopsSection._createGradientStopDraftState(...args);
-  }
-
-  _getGradientStopsDraftState(...args) {
-    return this._gradientStopsSection._getGradientStopsDraftState(...args);
-  }
-
-  _setGradientStopsDraftState(...args) {
-    return this._gradientStopsSection._setGradientStopsDraftState(...args);
-  }
-
-  _setGradientStopsDraftField(...args) {
-    return this._gradientStopsSection._setGradientStopsDraftField(...args);
-  }
-
-  _getValidGradientDraftStop(...args) {
-    return this._gradientStopsSection._getValidGradientDraftStop(...args);
-  }
-
-  _hasGradientStopDuplicate(...args) {
-    return this._gradientStopsSection._hasGradientStopDuplicate(...args);
-  }
-
-  _canAddGradientStop(...args) {
-    return this._gradientStopsSection._canAddGradientStop(...args);
-  }
-
-  _getGradientDraftValidationMessage(...args) {
-    return this._gradientStopsSection._getGradientDraftValidationMessage(...args);
   }
 
   _isDefaultGradientStops(...args) {
@@ -4194,10 +3985,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return applied;
   }
 
-  _clearGradientStopsOverride(...args) {
-    return this._gradientStopsSection._clearGradientStopsOverride(...args);
-  }
-
   _setScopedSegments(scope, segments, options = {}) {
     const grouped = usesGroupedBarPaint(this._createSectionContext(), scope);
     const prepared = grouped ? prepareBarPaintSegments(this._createSectionContext(), scope, segments) : segments;
@@ -4219,22 +4006,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return applied;
   }
 
-  _clearSegmentsOverride(...args) {
-    return this._segmentsSection._clearSegmentsOverride(...args);
-  }
-
-  _setNeedle(...args) {
-    return this._needleSection._setNeedle(...args);
-  }
-
-  _getScopedPeakConfig(...args) {
-    return this._extremaSection._getScopedPeakConfig(...args);
-  }
-
-  _getEffectiveScopedPeakConfig(...args) {
-    return this._extremaSection._getEffectiveScopedPeakConfig(...args);
-  }
-
   _hasPeakOverride(...args) {
     return this._extremaSection._hasPeakOverride(...args);
   }
@@ -4243,36 +4014,12 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return this._extremaSection._getPeakSummary(...args);
   }
 
-  _clearPeakOverride(...args) {
-    return this._extremaSection._clearPeakOverride(...args);
-  }
-
-  _setScopedPeakEnabled(...args) {
-    return this._extremaSection._setScopedPeakEnabled(...args);
-  }
-
-  _setScopedPeakColor(...args) {
-    return this._extremaSection._setScopedPeakColor(...args);
-  }
-
-  _getScopedMarkerExtras(...args) {
-    return this._extremaSection._getScopedMarkerExtras(...args);
-  }
-
   _hasExtremumOverride(...args) {
     return this._extremaSection._hasExtremumOverride(...args);
   }
 
   _getEffectiveMarkerExtras(...args) {
     return this._extremaSection._getEffectiveMarkerExtras(...args);
-  }
-
-  _getScopedFloorConfig(...args) {
-    return this._extremaSection._getScopedFloorConfig(...args);
-  }
-
-  _getEffectiveScopedFloorConfig(...args) {
-    return this._extremaSection._getEffectiveScopedFloorConfig(...args);
   }
 
   _getFloorSummary(...args) {
@@ -4285,26 +4032,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
   _getCardTargetMarkerSummary(...args) {
     return this._targetSection._getCardTargetMarkerSummary(...args);
-  }
-
-  _setScopedExtremumEnabled(...args) {
-    return this._extremaSection._setScopedExtremumEnabled(...args);
-  }
-
-  _setScopedExtremumColor(...args) {
-    return this._extremaSection._setScopedExtremumColor(...args);
-  }
-
-  _setScopedExtremumWindow(...args) {
-    return this._extremaSection._setScopedExtremumWindow(...args);
-  }
-
-  _setScopedExtremumLabelShow(...args) {
-    return this._extremaSection._setScopedExtremumLabelShow(...args);
-  }
-
-  _setScopedExtremumLabelDecimal(...args) {
-    return this._extremaSection._setScopedExtremumLabelDecimal(...args);
   }
 
   _getBuiltinMarkerLabelOptions(scope, key) {
@@ -4320,130 +4047,12 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return setBuiltinMarkerLabelField(this._createSectionContext(), ...args);
   }
 
-  _clearFloorOverride(...args) {
-    return this._extremaSection._clearFloorOverride(...args);
-  }
-
-  _setFixedMarkerValue(rootKey, enabled, value) {
-    const numericValue = this._normalizeNumberValue(value);
-    if (!enabled || numericValue === null) {
-      return this._removeCanonicalScopedValue({ type: 'card' }, [rootKey, 'at', 'fixed'], {
-        deprecatedKeys: rootKey === 'target' ? [['target_entity']] : [],
-        prunePaths: [[rootKey, 'at'], [rootKey]],
-      });
-    }
-
-    return this._setCanonicalScopedValue({ type: 'card' }, [rootKey, 'at', 'fixed'], numericValue, {
-      deprecatedKeys: rootKey === 'target' ? [['target_entity']] : [],
-      prunePaths: [[rootKey, 'at'], [rootKey]],
-    });
-  }
-
-  _setPeakShow(...args) {
-    return this._extremaSection._setPeakShow(...args);
-  }
-
-  _readFixedMarker(rootKey) {
-    const rawValue = this._draftConfig[rootKey];
-    if (this._isObject(rawValue)) {
-      const fixed = this._isObject(rawValue?.at) ? rawValue.at.fixed : rawValue?.at;
-      return {
-        enabled: fixed !== undefined && fixed !== null && fixed !== '',
-        value: fixed ?? '',
-      };
-    }
-    return {
-      enabled: rawValue !== undefined && rawValue !== null && rawValue !== '',
-      value: rawValue ?? '',
-    };
-  }
-
-  _getGradientStopsValue(...args) {
-    return this._gradientStopsSection._getGradientStopsValue(...args);
-  }
-
-  _getSegmentsValue(...args) {
-    return this._segmentsSection._getSegmentsValue(...args);
-  }
-
-  _getSegmentsScopeKey(...args) {
-    return this._segmentsSection._getSegmentsScopeKey(...args);
-  }
-
-  _getSegmentBoundaryTextKey(...args) {
-    return this._segmentsSection._getSegmentBoundaryTextKey(...args);
-  }
-
-  _getSegmentBoundaryText(...args) {
-    return this._segmentsSection._getSegmentBoundaryText(...args);
-  }
-
-  _setSegmentBoundaryText(...args) {
-    return this._segmentsSection._setSegmentBoundaryText(...args);
-  }
-
-  _clearSegmentBoundaryText(...args) {
-    return this._segmentsSection._clearSegmentBoundaryText(...args);
-  }
-
-  _clearSegmentScopeTextState(...args) {
-    return this._segmentsSection._clearSegmentScopeTextState(...args);
-  }
-
-  _getSegmentsUiRows(...args) {
-    return this._segmentsSection._getSegmentsUiRows(...args);
-  }
-
   _setSegmentsUiRows(...args) {
     return this._segmentsSection._setSegmentsUiRows(...args);
   }
 
-  _getSegmentDraftState(...args) {
-    return this._segmentsSection._getSegmentDraftState(...args);
-  }
-
-  _setSegmentDraftState(...args) {
-    return this._segmentsSection._setSegmentDraftState(...args);
-  }
-
-  _setSegmentDraftField(...args) {
-    return this._segmentsSection._setSegmentDraftField(...args);
-  }
-
-  _isSegmentFillStyle(...args) {
-    return this._segmentsSection._isSegmentFillStyle(...args);
-  }
-
   _getDefaultSegments(...args) {
     return this._segmentsSection._getDefaultSegments(...args);
-  }
-
-  _getStoredScopedSegments(...args) {
-    return this._segmentsSection._getStoredScopedSegments(...args);
-  }
-
-  _parseSegmentBoundaryInput(...args) {
-    return this._segmentsSection._parseSegmentBoundaryInput(...args);
-  }
-
-  _formatSegmentBoundaryValue(...args) {
-    return this._segmentsSection._formatSegmentBoundaryValue(...args);
-  }
-
-  _getSegmentDraftColorDefault(...args) {
-    return this._segmentsSection._getSegmentDraftColorDefault(...args);
-  }
-
-  _getNewSegmentDefaults(...args) {
-    return this._segmentsSection._getNewSegmentDefaults(...args);
-  }
-
-  _createSegmentDraftState(...args) {
-    return this._segmentsSection._createSegmentDraftState(...args);
-  }
-
-  _normalizeSegmentForEditorComparison(...args) {
-    return this._segmentsSection._normalizeSegmentForEditorComparison(...args);
   }
 
   _segmentsEqualForEditor(...args) {
@@ -4454,108 +4063,12 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return this._segmentsSection._getFallbackSegments(...args);
   }
 
-  _parseSegmentBoundaryText(...args) {
-    return this._segmentsSection._parseSegmentBoundaryText(...args);
-  }
-
-  _compareSegmentBoundaries(...args) {
-    return this._segmentsSection._compareSegmentBoundaries(...args);
-  }
-
-  _buildSegmentValidationRows(...args) {
-    return this._segmentsSection._buildSegmentValidationRows(...args);
-  }
-
-  _getSegmentRowValidationMessage(...args) {
-    return this._segmentsSection._getSegmentRowValidationMessage(...args);
-  }
-
-  _getValidSegmentDraft(...args) {
-    return this._segmentsSection._getValidSegmentDraft(...args);
-  }
-
-  _canAddSegment(...args) {
-    return this._segmentsSection._canAddSegment(...args);
-  }
-
-  _getSegmentDraftValidationMessage(...args) {
-    return this._segmentsSection._getSegmentDraftValidationMessage(...args);
-  }
-
-  _getSegmentPreviewBoundaryValue(...args) {
-    return this._segmentsSection._getSegmentPreviewBoundaryValue(...args);
-  }
-
   _sortSegmentsForEditor(...args) {
     return this._segmentsSection._sortSegmentsForEditor(...args);
   }
 
-  _getSegmentPreviewRows(...args) {
-    return this._segmentsSection._getSegmentPreviewRows(...args);
-  }
-
-  _renderSegmentPreviewIntervals(...args) {
-    return this._segmentsSection._renderSegmentPreviewIntervals(...args);
-  }
-
-  _renderSegmentListRows(...args) {
-    return this._segmentsSection._renderSegmentListRows(...args);
-  }
-
-  _buildEditorSegmentPreviewStyle(...args) {
-    return this._segmentsSection._buildEditorSegmentPreviewStyle(...args);
-  }
-
-  _getSegmentPreviewDomIds(...args) {
-    return this._segmentsSection._getSegmentPreviewDomIds(...args);
-  }
-
-  _renderSegmentPreview(...args) {
-    return this._segmentsSection._renderSegmentPreview(...args);
-  }
-
-  _refreshSegmentPreview(...args) {
-    return this._segmentsSection._refreshSegmentPreview(...args);
-  }
-
-  _getSegmentDomIds(...args) {
-    return this._segmentsSection._getSegmentDomIds(...args);
-  }
-
-  _refreshSegmentUi(...args) {
-    return this._segmentsSection._refreshSegmentUi(...args);
-  }
-
-  _commitSegmentDraft(...args) {
-    return this._segmentsSection._commitSegmentDraft(...args);
-  }
-
-  _commitSegmentBoundaryEdit(...args) {
-    return this._segmentsSection._commitSegmentBoundaryEdit(...args);
-  }
-
-  _commitGradientStopDraft(...args) {
-    return this._gradientStopsSection._commitGradientStopDraft(...args);
-  }
-
-  _getGradientPreviewDomIds(...args) {
-    return this._gradientStopsSection._getGradientPreviewDomIds(...args);
-  }
-
-  _refreshGradientDraftUi(...args) {
-    return this._gradientStopsSection._refreshGradientDraftUi(...args);
-  }
-
-  _commitGradientStopPosEdit(...args) {
-    return this._gradientStopsSection._commitGradientStopPosEdit(...args);
-  }
-
   _getFillStyleValue() {
     return getEffectiveFillStyleValue(this._createSectionContext(), { type: 'card' });
-  }
-
-  _getFillStyleFromColorMode(colorMode) {
-    return getFillStyleFromColorMode(colorMode);
   }
 
   _getScopedFillStyleValue(scope) {
@@ -4590,10 +4103,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return getEffectiveBarSolidFillValue(this._createSectionContext(), scope);
   }
 
-  _setScopedBarSolidFill(scope, value) {
-    return setBarSolidFill(this._createSectionContext(), scope, value);
-  }
-
   _clearEntityBarAppearance(scope) {
     return clearBarAppearanceOverride(this._createSectionContext(), scope);
   }
@@ -4614,44 +4123,12 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return this._needleSection._getEffectiveScopedNeedleConfig(...args);
   }
 
-  _setScopedNeedleMode(...args) {
-    return this._needleSection._setScopedNeedleMode(...args);
-  }
-
-  _setScopedNeedleColor(...args) {
-    return this._needleSection._setScopedNeedleColor(...args);
-  }
-
-  _getNeedleValue(...args) {
-    return this._needleSection._getNeedleValue(...args);
-  }
-
-  _getPeakShowValue(...args) {
-    return this._extremaSection._getPeakShowValue(...args);
-  }
-
   _getScaleFixedValue(key, fallbackKey) {
     return getScaleFixedValue(this._createSectionContext(), key);
   }
 
   _getScaleEntityValue(key) {
     return getScaleEntityValue(this._createSectionContext(), key);
-  }
-
-  _getTargetResolvableValue(...args) {
-    return this._targetSection._getTargetResolvableValue(...args);
-  }
-
-  _getEffectiveTargetResolvableValue(...args) {
-    return this._targetSection._getEffectiveTargetResolvableValue(...args);
-  }
-
-  _getTargetMode(...args) {
-    return this._targetSection._getTargetMode(...args);
-  }
-
-  _getTargetShapeValue(...args) {
-    return this._targetSection._getTargetShapeValue(...args);
   }
 
   _getEffectiveMarkerDirection(...args) {
@@ -4662,72 +4139,8 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return setMarkerDirection(this._createSectionContext(), ...args);
   }
 
-  _hasTargetShape(...args) {
-    return this._targetSection._hasTargetShape(...args);
-  }
-
-  _getEffectiveTargetShapeValue(...args) {
-    return this._targetSection._getEffectiveTargetShapeValue(...args);
-  }
-
-  _setTargetShape(...args) {
-    return this._targetSection._setTargetShape(...args);
-  }
-
-  _getEffectiveTargetMode(...args) {
-    return this._targetSection._getEffectiveTargetMode(...args);
-  }
-
-  _setTargetMode(...args) {
-    return this._targetSection._setTargetMode(...args);
-  }
-
-  _setTargetResolvablePart(...args) {
-    return this._targetSection._setTargetResolvablePart(...args);
-  }
-
-  _clearTargetOverride(...args) {
-    return this._targetSection._clearTargetOverride(...args);
-  }
-
-  _getTargetColorValue(...args) {
-    return this._targetSection._getTargetColorValue(...args);
-  }
-
-  _getEffectiveTargetColorValue(...args) {
-    return this._targetSection._getEffectiveTargetColorValue(...args);
-  }
-
-  _hasCustomTargetColor(...args) {
-    return this._targetSection._hasCustomTargetColor(...args);
-  }
-
-  _setTargetColor(...args) {
-    return this._targetSection._setTargetColor(...args);
-  }
-
-  _getTargetLabelShowValue(...args) {
-    return this._targetSection._getTargetLabelShowValue(...args);
-  }
-
   _getEffectiveTargetLabelShowValue(...args) {
     return this._targetSection._getEffectiveTargetLabelShowValue(...args);
-  }
-
-  _setTargetLabelShow(...args) {
-    return this._targetSection._setTargetLabelShow(...args);
-  }
-
-  _getTargetLabelDecimalValue(...args) {
-    return this._targetSection._getTargetLabelDecimalValue(...args);
-  }
-
-  _getEffectiveTargetLabelDecimalValue(...args) {
-    return this._targetSection._getEffectiveTargetLabelDecimalValue(...args);
-  }
-
-  _setTargetLabelDecimal(...args) {
-    return this._targetSection._setTargetLabelDecimal(...args);
   }
 
   _hasTargetOverride(...args) {
@@ -4742,18 +4155,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return this._baselineSection._getEffectiveBaselineResolvableValue(...args);
   }
 
-  _getBaselineMode(...args) {
-    return this._baselineSection._getBaselineMode(...args);
-  }
-
-  _getEffectiveBaselineMode(...args) {
-    return this._baselineSection._getEffectiveBaselineMode(...args);
-  }
-
-  _setBaselineMode(...args) {
-    return this._baselineSection._setBaselineMode(...args);
-  }
-
   _persistBaselineSourcePart(scope, part, rawValue) {
     return this._persistResolvableSourcePart(scope, 'baseline', part, rawValue, {
       canonicalBasePath: ['baseline', 'at'],
@@ -4761,22 +4162,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       legacyEntityPath: ['baseline', 'at', 'entity'],
       prunePaths: [['baseline', 'at'], ['baseline']],
     });
-  }
-
-  _setBaselineResolvablePart(...args) {
-    return this._baselineSection._setBaselineResolvablePart(...args);
-  }
-
-  _removeScopedNeedle(...args) {
-    return this._needleSection._removeScopedNeedle(...args);
-  }
-
-  _clearBaselineOverride(...args) {
-    return this._baselineSection._clearBaselineOverride(...args);
-  }
-
-  _removeBaseline(...args) {
-    return this._baselineSection._removeBaseline(...args);
   }
 
   _hasBaselineOverride(...args) {
@@ -4850,10 +4235,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     }
   }
 
-  _toggleGenericMarkerExpanded(...args) {
-    return this._referenceMarkersSection._toggleGenericMarkerExpanded(...args);
-  }
-
   _getOverrideGroupKey(index, group, scopeKey = null) {
     return `${scopeKey ?? this._entityItemKey(index)}:${group}`;
   }
@@ -4924,10 +4305,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return getBarAppearanceSummary(this._createSectionContext(), scope);
   }
 
-  _getScopedSegmentsValue(...args) {
-    return this._segmentsSection._getScopedSegmentsValue(...args);
-  }
-
   _hasSegmentsOverride(...args) {
     return this._segmentsSection._hasSegmentsOverride(...args);
   }
@@ -4936,36 +4313,12 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return this._segmentsSection._getSegmentsSummary(...args);
   }
 
-  _getEffectiveFillStyleValue(scope) {
-    return getEffectiveFillStyleValue(this._createSectionContext(), scope);
-  }
-
-  _getScopedGradientStopsValue(...args) {
-    return this._gradientStopsSection._getScopedGradientStopsValue(...args);
-  }
-
   _hasGradientStopsOverride(...args) {
     return this._gradientStopsSection._hasGradientStopsOverride(...args);
   }
 
   _getGradientStopsSummary(...args) {
     return this._gradientStopsSection._getGradientStopsSummary(...args);
-  }
-
-  _buildGradientPreviewEffectiveStops(...args) {
-    return this._gradientStopsSection._buildGradientPreviewEffectiveStops(...args);
-  }
-
-  _buildEditorGradientPreviewStyle(...args) {
-    return this._gradientStopsSection._buildEditorGradientPreviewStyle(...args);
-  }
-
-  _getGradientPreviewStyle(...args) {
-    return this._gradientStopsSection._getGradientPreviewStyle(...args);
-  }
-
-  _renderGradientPreview(...args) {
-    return this._gradientStopsSection._renderGradientPreview(...args);
   }
 
   _getNeedleSummary(...args) {
@@ -5021,10 +4374,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return renderEntityInput(entry, index);
   }
 
-  _renderEntitySourceInput(kind, index, value, placeholder = 'sensor.example', extraDataset = {}) {
-    return renderEntitySourceInput(kind, index, value, placeholder, extraDataset);
-  }
-
   _hasMarkersOverride(...args) {
     return this._referenceMarkersSection._hasMarkersOverride(...args);
   }
@@ -5037,26 +4386,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return this._referenceMarkersSection._getGenericMarkersSummary(...args);
   }
 
-  _getGenericMarkerScopeKey(...args) {
-    return this._referenceMarkersSection._getGenericMarkerScopeKey(...args);
-  }
-
-  _getGenericMarkerUiIds(...args) {
-    return this._referenceMarkersSection._getGenericMarkerUiIds(...args);
-  }
-
-  _resetGenericMarkerUiScope(...args) {
-    return this._referenceMarkersSection._resetGenericMarkerUiScope(...args);
-  }
-
-  _getGenericMarkerSummary(...args) {
-    return this._referenceMarkersSection._getGenericMarkerSummary(...args);
-  }
-
-  _refreshGenericMarkerSummary(...args) {
-    return this._referenceMarkersSection._refreshGenericMarkerSummary(...args);
-  }
-
   _getGenericMarkerSource(...args) {
     return this._referenceMarkersSection._getGenericMarkerSource(...args);
   }
@@ -5067,22 +4396,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
   _getGenericMarkerScope(...args) {
     return this._referenceMarkersSection._getGenericMarkerScope(...args);
-  }
-
-  _setGenericMarkerList(...args) {
-    return this._referenceMarkersSection._setGenericMarkerList(...args);
-  }
-
-  _updateGenericMarker(...args) {
-    return this._referenceMarkersSection._updateGenericMarker(...args);
-  }
-
-  _setGenericMarkerSourceMode(...args) {
-    return this._referenceMarkersSection._setGenericMarkerSourceMode(...args);
-  }
-
-  _setGenericMarkerField(...args) {
-    return this._referenceMarkersSection._setGenericMarkerField(...args);
   }
 
   _cleanupGenericMarkersForEmit(target) {
@@ -5146,20 +4459,8 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return escapeAttribute(value);
   }
 
-  _isHexColorValue(value) {
-    return isHexColorValue(value);
-  }
-
-  _expandHexColor(value) {
-    return expandHexColor(value);
-  }
-
   _normalizeColorComparisonValue(value) {
     return normalizeColorComparisonValue(value);
-  }
-
-  _renderColorInput(options) {
-    return renderColorInput(options);
   }
 
   _renderListRows(items, renderItem) {

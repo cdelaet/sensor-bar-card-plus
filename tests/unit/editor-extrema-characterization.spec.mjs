@@ -3,8 +3,8 @@ import { createEditor, loadCardClass } from '../support/load-card-class.cjs';
 import { canonicalizeHistoricalWindow, parseHistoricalWindow } from '../../src/history/time-window.js';
 import { renderWindowOptions } from '../../src/editor/shared/editor-controls.js';
 const root = { type: 'card' }, row = { type: 'entity', index: 0 };
-const configOf = (editor, scope, key) => key === 'peak' ? editor._getEffectiveScopedPeakConfig(scope) : editor._getEffectiveScopedFloorConfig(scope);
-const setEnabled = (editor, scope, key, value) => key === 'peak' ? editor._setScopedPeakEnabled(scope, value) : editor._setScopedExtremumEnabled(scope, key, value);
+const configOf = (editor, scope, key) => key === 'peak' ? editor._extremaSection._getEffectiveScopedPeakConfig(scope) : editor._extremaSection._getEffectiveScopedFloorConfig(scope);
+const setEnabled = (editor, scope, key, value) => key === 'peak' ? editor._extremaSection._setScopedPeakEnabled(scope, value) : editor._extremaSection._setScopedExtremumEnabled(scope, key, value);
 
 describe('historical window selector presets', () => {
   it('shows the curated presets while preserving year aliases and non-preset values', () => {
@@ -70,14 +70,14 @@ for (const source of ['src', 'dist']) describe(`standalone extrema characterizat
       const editor = createEditor({ source }); editor.setConfig({ [key]: { enabled: true }, entities: ['sensor.a'] });
       for (const window of ['1m', '59m', '1h', '1440m', '24h', '1500m', '48h', '7d', 'today', 'yesterday',
         'quarterly', 'hourly', 'previous_week', 'previous_month', 'previous_year', 'last_week', 'last_month', 'last_year', 'yearly']) {
-        editor._setScopedExtremumWindow(root, key, window);
+        editor._extremaSection._setScopedExtremumWindow(root, key, window);
         const canonical = canonicalizeHistoricalWindow(window);
         expect(editor._draftConfig[key].window).toBe(canonical); expect(parseHistoricalWindow(window)).not.toBeNull();
         expect(editor._getMarkerResetSummary(key)).toBe(`Enabled · ${canonical}`);
       }
       const before = editor._draftConfig[key].window;
       for (const window of ['never', '0m', '1s', '1441m', 'invalid']) {
-        editor._setScopedExtremumWindow(root, key, window); expect(editor._draftConfig[key].window).toBe(before);
+        editor._extremaSection._setScopedExtremumWindow(root, key, window); expect(editor._draftConfig[key].window).toBe(before);
       }
     });
     it(`${key}: direction, color and inherited label fields retain current canonicalization`, () => {
@@ -102,7 +102,7 @@ for (const source of ['src', 'dist']) describe(`standalone extrema characterizat
     });
     it(`${key}: clears only its override and preserves unknown marker siblings`, () => {
       const editor = createEditor({ source }); editor.setConfig({ [key]: { enabled: true, window: 'daily' }, entities: [{ entity: 'sensor.a', [key]: { enabled: false, color: 'red', direction: 'outward', window: 'today', label: { show: true }, future: true }, [key === 'peak' ? 'floor' : 'peak']: { enabled: true } }] });
-      if (key === 'peak') editor._clearPeakOverride(row); else editor._clearFloorOverride(row);
+      if (key === 'peak') editor._extremaSection._clearPeakOverride(row); else editor._extremaSection._clearFloorOverride(row);
       expect(editor._draftConfig.entities[0][key]).toEqual({ future: true });
       expect(editor._draftConfig.entities[0][key === 'peak' ? 'floor' : 'peak']).toEqual({ enabled: true });
       expect(editor._draftConfig[key]).toEqual({ enabled: true, window: 'today' });
@@ -116,8 +116,8 @@ for (const source of ['src', 'dist']) describe(`standalone extrema characterizat
   }
   it('uses canonical Peak enabled before legacy show_peak and retains legacy color fallback', () => {
     const editor = createEditor({ source }); editor.setConfig({ peak: { enabled: true, color: 'red' }, peak_marker: { show: true, color: 'blue', future: true }, show_peak: false, peak_color: 'green' });
-    expect(editor._getScopedPeakConfig(root)).toEqual({ mode: 'enabled', color: 'red' });
-    editor._setScopedPeakEnabled(root, true);
+    expect(editor._extremaSection._getScopedPeakConfig(root)).toEqual({ mode: 'enabled', color: 'red' });
+    editor._extremaSection._setScopedPeakEnabled(root, true);
     expect(editor._draftConfig.peak).toEqual({ enabled: true, color: 'red', window: 'today' });
     expect(editor._draftConfig.peak_marker).toEqual({ show: true, color: 'blue', future: true });
     expect(editor._draftConfig.show_peak).toBeUndefined(); expect(editor._draftConfig.peak_color).toBeUndefined();
@@ -131,7 +131,7 @@ for (const source of ['src', 'dist']) describe(`extremum override summaries (${s
     it(`${key} shows the effective local status for helper and static-window overrides, then restores Inherited when cleared`, () => {
       const editor = createEditor({ source });
       const summary = () => key === 'peak' ? editor._getPeakSummary(row) : editor._getFloorSummary(row);
-      const clear = () => key === 'peak' ? editor._clearPeakOverride(row) : editor._clearFloorOverride(row);
+      const clear = () => key === 'peak' ? editor._extremaSection._clearPeakOverride(row) : editor._extremaSection._clearFloorOverride(row);
       const cardMarker = { enabled: true, window: 'today', window_entity: 'input_select.card_window' };
 
       editor.setConfig({ [key]: cardMarker, entities: [{ entity: 'sensor.row' }] });

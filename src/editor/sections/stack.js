@@ -284,7 +284,7 @@ export function renderCapacitySideEditor({
     </div>`;
 }
 
-export function renderStackComponentBody({
+function renderStackComponentBody({
   stack,
   stackKey,
   stackIndex,
@@ -384,7 +384,6 @@ export function renderStackComponentRow({
   componentKey,
   totalComponents,
   expanded,
-  mountBody = true,
   modeOverride,
   hass,
   issues,
@@ -393,20 +392,18 @@ export function renderStackComponentRow({
   const isAvailable = component?.available === true;
   const title = getComponentSummary(component, componentIndex);
   const badge = getComponentBadge(component);
-  const bodyHtml = mountBody
-    ? renderStackComponentBody({
-      stack,
-      stackKey,
-      stackIndex,
-      component,
-      componentIndex,
-      componentKey,
-      modeOverride,
-      hass,
-      issues,
-      paintMarkup,
-    })
-    : '';
+  const bodyHtml = renderStackComponentBody({
+    stack,
+    stackKey,
+    stackIndex,
+    component,
+    componentIndex,
+    componentKey,
+    modeOverride,
+    hass,
+    issues,
+    paintMarkup,
+  });
   return `
     <div class="stack-component-shell" data-item-key="${componentKey}" data-component-key="${componentKey}" data-component-index="${componentIndex}" data-stack-key="${stackKey}">
       <div class="stack-component-header">
@@ -423,7 +420,7 @@ export function renderStackComponentRow({
           <button type="button" data-action="remove-stack-component" data-component-key="${componentKey}" data-stack-key="${stackKey}" aria-label="Remove ${escapeAttribute(title)}" title="Remove">🗑</button>
         </div>
       </div>
-      <div class="stack-component-body"${mountBody ? '' : ' data-lazy-body="true"'} style="display:${expanded ? 'grid' : 'none'};">
+      <div class="stack-component-body" style="display:${expanded ? 'grid' : 'none'};">
         ${bodyHtml}
       </div>
     </div>`;
