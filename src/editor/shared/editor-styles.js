@@ -408,7 +408,7 @@ export const editorStyles = `
 	          border-radius: 999px;
 	          background: var(--primary-color, #03a9f4);
 	        }
-	        .bar-reorder-status {
+	        .bar-reorder-status:not(.is-warning) {
 	          position: absolute;
 	          width: 1px;
 	          height: 1px;
@@ -418,6 +418,20 @@ export const editorStyles = `
 	          clip: rect(0, 0, 0, 0);
 	          white-space: nowrap;
 	          border: 0;
+	        }
+	        .bar-reorder-status.is-warning {
+	          position: fixed;
+	          inset: auto 16px 16px;
+	          z-index: 2;
+	          max-width: 32rem;
+	          margin-inline: auto;
+	          padding: 8px 12px;
+	          border: 1px solid var(--warning-color, #9a6700);
+	          border-radius: 8px;
+	          background: var(--card-background-color, var(--primary-background-color, #fff));
+	          color: var(--primary-text-color, #212121);
+	          box-shadow: 0 2px 6px #0004;
+	          pointer-events: none;
 	        }
 	        .entity-shell {
 	          display: grid;

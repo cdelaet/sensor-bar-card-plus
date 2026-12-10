@@ -11,6 +11,8 @@ function effectiveOrder(value, kind, index, entityCount) {
   return explicit ?? implicitBarOrder(kind, index, entityCount);
 }
 
+export const isWritableEntity = item => typeof item === 'string' || isObject(item);
+
 export function buildBarSequence(entities, stacks) {
   const items = [];
   const entityList = Array.isArray(entities) ? entities : [];
@@ -77,7 +79,7 @@ export function writeBarOrder(rawStacks, ordered, { manual = false } = {}) {
 
   const bars = ordered.map(entry => ({
     ...entry,
-    writable: entry.kind === 'stack' || typeof entry.item === 'string' || isObject(entry.item),
+    writable: entry.kind === 'stack' || isWritableEntity(entry.item),
   }));
   const fixedEntities = new Map();
   const entityQueue = [];

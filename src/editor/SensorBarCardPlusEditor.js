@@ -20,7 +20,7 @@ import { applyEnabledPaintDisclosureDefaults, handlePaintDisclosureClick, render
 import { NumericInputDrafts, draftKeyFor } from './shared/editor-numeric-drafts.js';
 import { indexedControlSuffix, captureViewport, restoreViewport, captureFocusState, restoreFocusState } from './shared/interaction-state.js';
 import { EditorBarSession } from './shared/editor-session.js';
-import { buildBarSequence, writeBarOrder, writeComponentOrder } from './shared/editor-bar-order.js';
+import { buildBarSequence, isWritableEntity, writeBarOrder, writeComponentOrder } from './shared/editor-bar-order.js';
 import { placeKeyedRows, keyedRow } from './shared/keyed-rows.js';
 import { createEditorReorderController } from './shared/editor-reorder.js';
 import { buildBarDescriptors } from '../view-model/bar-descriptor.js';
@@ -72,6 +72,8 @@ import {
   renderPaintPalette, directionalPaintChildren, syncPaintSectionRows, syncDirectionalPaintRows, clearPaintSectionState,
   handlePaintPaletteEvent, handlePaintSectionEvent, invalidatePresetPaletteDrafts,
 } from './shared/paint-sections.js';
+
+const FIXED_ENTITY_ORDER_CONFLICT = Symbol('fixed Entity order conflict');
 
 function paletteComparableConfig(config) {
   let comparable = cloneDeep(config ?? {});
@@ -1190,8 +1192,9 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   _commitConfigChange(nextConfig, options = {}) {
     const { rerender = false, structural = null } = options;
     const changed = this._serializeConfig(nextConfig) !== this._serializeConfig(this._draftConfig);
-    if (!changed) {
-      if (structural?.kind !== 'components') return false;
+    const components = structural?.kind === 'components';
+    if (!changed && !structural) return false;
+    if (!changed && components) {
       const previous = this._barSession.components.get(structural.stackKey);
       if (structural.sessions.every((entry, index) => entry?.key === previous?.[index]?.key)) return false;
     }
@@ -1200,9 +1203,19 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const mountedCurrentDraft = this._mountedDraftConfig === this._draftConfig;
     if (structural) {
       const normalized = this._validateBarPayload(emittedConfig, structural.expectedKeys, structural.componentCheck);
-      if (!normalized) return false;
+      if (!normalized || normalized === FIXED_ENTITY_ORDER_CONFLICT) {
+        if (!components) {
+          const message = normalized === FIXED_ENTITY_ORDER_CONFLICT
+            ? 'Malformed Entity entries prevent this bar change. Correct these entries in YAML and try again.'
+            : 'The bar change could not be applied. Check the configuration and try again.';
+          this._reorderController?.announce(message, true);
+        }
+        return false;
+      }
+      // Fixed slots can leave the YAML identical even when the intended
+      // sequence differs. Validate first, then skip a byte-identical bar edit.
+      if (!changed && !components) return false;
 
-      const components = structural.kind === 'components';
       const action = this.shadowRoot?.activeElement?.dataset?.action;
       const structuralActions = components
         ? ['move-stack-component-up', 'move-stack-component-down', 'remove-stack-component', 'duplicate-stack-component']
@@ -1637,8 +1650,19 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       const normalized = normalizeCardConfig(candidate);
       const descriptors = buildBarDescriptors(normalized, candidate);
       const actual = descriptors.map(descriptor => descriptor.key);
-      if (actual.length !== expectedKeys.length
-        || !actual.every((key, index) => key === expectedKeys[index])) {
+      if (actual.length !== expectedKeys.length) return false;
+      if (!actual.every((key, index) => key === expectedKeys[index])) {
+        if (!componentCheck && Array.isArray(candidate.entities)) {
+          const fixedKeys = new Set(descriptors.filter(bar => bar.kind === 'entity'
+            && !isWritableEntity(candidate.entities[bar.declarationIndex])).map(bar => bar.key));
+          if (fixedKeys.size) {
+            const positions = new Map(actual.map((key, index) => [key, index]));
+            if (expectedKeys.every(key => positions.has(key)) && expectedKeys.some((key, index) => {
+              const previous = expectedKeys[index - 1];
+              return (fixedKeys.has(previous) || fixedKeys.has(key)) && positions.get(previous) > positions.get(key);
+            })) return FIXED_ENTITY_ORDER_CONFLICT;
+          }
+        }
         return false;
       }
       if (componentCheck) {
@@ -1731,6 +1755,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _commitDesiredBars(desired, options = {}) {
+    this._reorderController?.announce('');
     const written = writeBarOrder(this._rawStackList(), desired, { manual: options.manual });
     const candidate = this._structuralCandidate(written.entities, written.stacks);
     return this._commitConfigChange(candidate, {
@@ -4003,6 +4028,7 @@ ${this._renderDecorativeEffectsSection()}
 	            <h3>Bars</h3>
 	            <div class="section-note">Add and arrange Entity and Stacked bars. Bar overrides replace card defaults only for that bar.</div>
 	          </div>
+	          <div id="bar-reorder-status" class="bar-reorder-status" role="status" aria-live="polite" aria-atomic="true"></div>
 	          <div class="field-grid">
               <div id="bars-list" class="list">
                 <div id="bars-rows" class="bar-row-list">

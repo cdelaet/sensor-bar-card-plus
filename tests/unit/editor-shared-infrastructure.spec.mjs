@@ -229,7 +229,7 @@ describe('shared bar infrastructure', () => {
 
   it('rejects a failed deletion without discarding live drafts, disclosures, DOM or identities', async () => {
     const editor = await setup({
-      entities: ['sensor.same', 'sensor.same', 'sensor.last'],
+      entities: ['sensor.same', 'sensor.same', 'sensor.last', null],
     });
     const events = emit(editor);
     const lastKey = entityKey(editor, 2);
@@ -254,6 +254,8 @@ describe('shared bar infrastructure', () => {
     await flush();
     expect(preflight).toHaveBeenCalledTimes(1);
     expect(preflight.mock.results[0].value).toBe(false);
+    expect(editor.shadowRoot.getElementById('bar-reorder-status').textContent)
+      .toBe('The bar change could not be applied. Check the configuration and try again.');
     expect(events).toHaveLength(0);
     expect(editor._draftConfig).toEqual(beforeDraft);
     expect(editor._barSession.entities.map(entry => entry.key)).toEqual(beforeKeys);

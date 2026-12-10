@@ -103,7 +103,6 @@ export function createEditorReorderController({
   let pointerY = 0;
   let targetIndex = -1;
   let indicator = null;
-  let status = null;
   let frame = null;
   let keyboard = null;
   let moved = false;
@@ -113,15 +112,11 @@ export function createEditorReorderController({
     return current ? Array.from(current.children).filter(row => row.matches?.(itemSelector)) : [];
   };
 
-  const announce = text => {
-    if (!status?.isConnected && document?.createElement) {
-      status = document.createElement('div');
-      status.className = 'bar-reorder-status';
-      status.setAttribute('role', 'status');
-      status.setAttribute('aria-live', 'polite');
-      root.append(status);
-    }
-    if (status) status.textContent = text;
+  const announce = (text, warning = false) => {
+    const status = root.getElementById?.('bar-reorder-status');
+    if (!status) return;
+    status.classList.toggle('is-warning', warning);
+    if (status.textContent !== text) status.textContent = text;
   };
 
   const rowName = row => row?.querySelector?.('[data-bar-label]')?.textContent?.trim()
@@ -217,6 +212,7 @@ export function createEditorReorderController({
     const shouldDrop = commit && moved && Number.isInteger(index) && index >= 0
       && rows().includes(dragged);
     clear();
+    announce('');
     if (shouldDrop && current) onDrop?.(current, index);
   };
 
@@ -282,14 +278,17 @@ export function createEditorReorderController({
     if (handle && !keyboard) {
       if (event.key === ' ' || event.key === 'Enter') {
         event.preventDefault?.();
-        beginKeyboard(handle);
+        if (!event.repeat) beginKeyboard(handle);
       }
       return;
     }
     if (!keyboard) return;
     if (event.key === ' ' || event.key === 'Enter') {
       event.preventDefault?.();
-      finish(true);
+      // The document listener runs before the shadow root's start listener.
+      // Consume this key before finish clears the active gesture.
+      event.stopPropagation?.();
+      if (!event.repeat) finish(true);
       return;
     }
     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
@@ -334,6 +333,7 @@ export function createEditorReorderController({
   root.addEventListener?.('keydown', handleKeydownStart, true);
 
   return {
+    announce,
     cancel,
     disconnect() {
       cancel();

@@ -90,7 +90,10 @@ test.describe('shared bar infrastructure', () => {
       const beforeScroll = await page.evaluate(() => window.__mount.scrollTop);
       await handle.press('Space');
       await expect(editor.locator('.bar-drop-indicator')).toBeAttached();
-      await page.keyboard.press('Enter');
+      await page.keyboard.down('Enter');
+      expect(await editor.locator('.bar-drop-indicator').count()).toBe(0);
+      await page.keyboard.down('Enter'); // Playwright marks a second down without up as auto-repeat.
+      await page.keyboard.up('Enter');
       expect(await editor.locator('.bar-drop-indicator').count()).toBe(0);
       await expect(editor.locator('.is-reordering')).toHaveCount(0);
       await expect(handle).toBeFocused();
