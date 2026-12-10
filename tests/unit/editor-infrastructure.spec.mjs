@@ -84,6 +84,19 @@ for (const source of ['src', 'dist']) {
       expect(editor._getScopedPath({ type: 'entity', index: 0 }, ['formatting', 'decimal'])).toEqual(['entities', 0, 'formatting', 'decimal']);
     });
 
+    it.each([
+      ['Name', 'entity-name', 'First updated', entries => [{ ...entries[0], name: 'First updated' }, ...entries.slice(1)]],
+      ['Entity selection', 'entity-input', 'sensor.updated', entries => [{ entity: 'sensor.updated' }, ...entries.slice(1)]],
+    ])('preserves untouched raw Entity entries during %s edits', async (_label, kind, value, expected) => {
+      const entries = [{ entity: 'sensor.first' }, null, false, 42, 'sensor.second', { entity: 'sensor.third' }];
+      const { editor, events } = await setup(source, { entities: structuredClone(entries) });
+      const control = editor.shadowRoot.querySelector(`[data-kind="${kind}"][data-index="0"]`);
+
+      dispatch(control, 'input', value);
+
+      expect(events.at(-1).detail.config.entities).toEqual(expected(entries));
+    });
+
     it('preserves effective inherited source parts while changing only a local fixed/entity part', async () => {
       const { editor, events } = await setup(source, {
         scale: { min: { fixed: 10, entity: 'sensor.minimum' } },
