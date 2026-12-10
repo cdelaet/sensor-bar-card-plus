@@ -621,6 +621,91 @@ for (const source of ['src', 'dist']) for (const host of hosts) test(`${host} le
   await expect(fillStyle).toHaveValue('gradient');
 });
 
+for (const source of ['src', 'dist']) for (const host of hosts) test(`${host} preserves malformed legacy palettes and unchanged unsupported Paint controls (${source})`, async ({ page }) => {
+  const editor = await mount(page, source, host, 'bar');
+  const original = await page.evaluate(() => window.__paintConfig);
+  const section = await openPaint(editor, host, 'bar');
+  const fixtures = [
+    { key: 'segments', legacy: { color_mode: 'severity', severity: [
+      { from: 0, to: 50, color: '#112233' }, { from: 'bad', to: 90, color: '#445566', future: 'keep' },
+      { from: 50, to: 100, color: '#778899' },
+    ] } },
+    { key: 'segments', legacy: { bar: { fill_style: 'bands', segments: [
+      { from: 0, to: 50, color: '#112233' }, { from: 'bad', to: 100, color: '#778899', future: 'keep' },
+    ] } } },
+    { key: 'gradient_stops', legacy: { color_mode: 'gradient', gradient_stops: [
+      { pos: 0, color: '#112233', future: { keep: true } }, null, { pos: 100, color: '#778899' },
+    ] } },
+    { legacy: { bar: { fill_style: 'future-style', color: '#112233', paint: { opacity: 'future', preset: '' } } } },
+  ];
+  for (const { key, legacy } of fixtures) {
+    const config = structuredClone(original);
+    const local = host === 'Entity' ? config.entities[0] : config;
+    Object.assign(local, { ...legacy, bar: { ...local.bar, ...legacy.bar, future: 'keep bar' } });
+    await page.evaluate(async ({ config, host }) => {
+      const feature = host === 'Feature';
+      window.__paintConfig = structuredClone(config);
+      window.__paintEvents.length = 0;
+      const editor = document.querySelector(feature ? 'sensor-bar-card-plus-feature-editor' : 'sensor-bar-card-plus-editor');
+      const runtime = document.querySelector(feature ? 'sensor-bar-card-plus-feature' : 'sensor-bar-card-plus');
+      editor.setConfig(config);
+      runtime.setConfig(config);
+      await Promise.all([editor.updateComplete, runtime.updateComplete]);
+    }, { config, host });
+    await openPaint(editor, host, 'bar');
+    const base = layer(page, host, 'bar');
+    const appearance = await base.evaluate(node => node.style.backgroundImage);
+    await section.evaluate((node, key) => {
+      if (key) {
+        const family = key === 'segments' ? 'segment' : 'gradient';
+        const picker = node.querySelector(`input[data-kind$="${family}-color"]`);
+        if (picker) {
+          picker.value = '#223344';
+          picker.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        node.querySelector(`button[data-action$="add-${family}"], button[data-action$="add-entity-${family}"], button[data-action$="add-${family}-stop"], button[data-action$="add-entity-${family}-stop"]`)?.click();
+      } else {
+        for (const selector of ['[data-paint-property="fill_style"]', '[data-paint-property="opacity"]', '[data-paint-preset]']) {
+          const control = node.querySelector(selector);
+          control.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      }
+    }, key);
+    expect.soft(await page.evaluate(() => window.__paintEvents), JSON.stringify(legacy)).toEqual([]);
+    if (key) {
+      await expect.soft(section.locator(`[data-paint-palette-warning="${key}"]`)).toHaveText(/YAML editor.*Reset/, { timeout: 500 });
+      await expect.soft(section.locator(`[data-paint-palette-controls="${key}"]`)).toBeHidden();
+    }
+
+    // An option outside the Paint palette saves and echoes the entire authored configuration.
+    const direction = editor.locator(host === 'Entity' ? '#entity-0-bar-direction' : '#bar-direction');
+    await direction.selectOption('reverse');
+    local.bar.direction = 'reverse';
+    const saved = await page.evaluate(() => window.__paintEvents.at(-1));
+    expect.soft(saved).toEqual(config);
+    // Reversal changes gradient direction, so compare after restoring the original direction.
+    await direction.selectOption(host === 'Entity' ? 'inherit' : 'normal');
+    await expect.configure({ soft: true }).poll(() => base.evaluate(node => node.style.backgroundImage), { timeout: 750 }).toBe(appearance);
+
+    if (!key) {
+      const fillStyle = section.locator('[data-paint-property="fill_style"]');
+      await fillStyle.selectOption('solid');
+      expect((await savedPaint(page, host, 'bar')).fill_style).toBe('solid');
+      await expect(fillStyle).toHaveValue('solid');
+    }
+    const reset = section.locator('[data-action="reset-paint"]');
+    await expect(reset).toBeEnabled();
+    page.once('dialog', dialog => dialog.accept());
+    await reset.click();
+    const resetConfig = await page.evaluate(() => window.__paintEvents.at(-1));
+    const resetLocal = host === 'Entity' ? resetConfig.entities[0] : resetConfig;
+    expect(resetLocal).not.toHaveProperty('severity');
+    expect(resetLocal).not.toHaveProperty('gradient_stops');
+    expect(resetLocal.bar).toEqual({ ...(host === 'Entity' ? {} : { animated: false }), future: 'keep bar' });
+    await expect(reset).toBeDisabled();
+  }
+});
+
 for (const source of ['src', 'dist']) test(`Card bar canceled replacement preserves an existing preset reference (${source})`, async ({ page }) => {
   const editor = await mount(page, source, 'Card', 'bar',
     { preset: 'warm', color: '#123456', future_paint_metadata: { keep: true } }, undefined,
