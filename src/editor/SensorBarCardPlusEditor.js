@@ -2581,21 +2581,25 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       ...(scopeKey && !options.paletteEdit ? { rerenderItemKey: scopeKey } : {}),
     };
     if (scope?.type === 'entity') {
-      if (Array.isArray(this._draftConfig.entities)) {
-        // Mutate the addressed Entity and retain every untouched raw collection slot.
-        const entries = this._cloneDeep(this._draftConfig.entities);
-        const rawEntry = entries[index];
-        const entry = this._isObject(rawEntry)
-          ? this._cloneDeep(rawEntry)
-          : { entity: typeof rawEntry === 'string' ? rawEntry : rawEntry?.entity ?? '' };
-        entries[index] = mutator(entry);
+      const rawEntries = this._draftConfig.entities;
+      const hasEntityList = Array.isArray(rawEntries);
+      const rawEntry = hasEntityList ? rawEntries[index] : this._getEntityRawEntry(index);
+      const entry = this._isObject(rawEntry)
+        ? rawEntry
+        : { entity: typeof rawEntry === 'string' ? rawEntry : rawEntry?.entity ?? '' };
+      const nextEntry = mutator(this._cloneDeep(entry));
+      // Preparing a shorthand entry as an object does not itself edit YAML.
+      if (this._serializeConfig(nextEntry) === this._serializeConfig(entry)) return false;
+
+      if (hasEntityList) {
+        // Retain every untouched raw collection slot.
+        const entries = rawEntries.slice();
+        entries[index] = nextEntry;
         const nextConfig = this._setPathValue(this._draftConfig, ['entities'], entries);
         return this._applyUserConfig(nextConfig, applyOptions);
       }
       const nextConfig = this._withEntityScopeConfig((entries) => {
-        const rawEntry = entries[index];
-        const entry = this._isObject(rawEntry) ? this._cloneDeep(rawEntry) : { entity: rawEntry?.entity ?? '' };
-        entries[index] = mutator(entry);
+        entries[index] = nextEntry;
         return entries;
       });
       return this._applyUserConfig(nextConfig, applyOptions);

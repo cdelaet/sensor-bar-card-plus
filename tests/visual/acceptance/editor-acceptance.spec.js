@@ -738,11 +738,14 @@ for(const host of hosts)test(`${host}: HA picker event boundary supports entity/
   expect(await d.saved(page)).toEqual(config);
   expect(await d.count(page)).toBe(0);
 
+  await d.commit(page, bundledEditor, () => bundledEditor.locator('#title').fill('Edited title'));
+  const titledConfig = { ...config, title: 'Edited title' };
+  expect(await d.saved(page)).toEqual(titledConfig);
   await d.commit(page, bundledEditor, () => input.fill('sensor.picked'));
-  expect(await d.saved(page)).toEqual({ ...config, entities: [{ entity: 'sensor.picked' }, 'sensor.second'] });
+  expect(await d.saved(page)).toEqual({ ...titledConfig, entities: [{ entity: 'sensor.picked' }, 'sensor.second'] });
   await d.reopen(page, bundledEditor);
   await expect(input).toHaveValue('sensor.picked');
-  expect(await d.count(page)).toBe(1);
+  expect(await d.count(page)).toBe(2);
  }
 });
 test('feature: palette aliases keep raw order, untouched metadata and omitted Auto ends',async({page})=>{
