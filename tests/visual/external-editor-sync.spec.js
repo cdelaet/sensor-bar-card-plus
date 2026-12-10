@@ -310,8 +310,14 @@ for (const source of ['src', 'dist']) {
       expect(await d.count(page)).toBe(before);
       expect((await d.saved(page)).entities).toEqual(replacement.entities);
       await expect(input).toHaveValue('mdi:water');
+      // The surviving bar keeps its own disclosure state after replacement.
+      const currentPicker = await picker.elementHandle();
+      const bar = editor.locator('.entity-shell').first();
+      const disclosure = bar.locator('[data-action="toggle-bar"]');
+      if (await disclosure.getAttribute('aria-expanded') === 'false') await disclosure.click();
       // An ordinary entity edit keeps the same icon control and retargets it.
-      await editor.locator('input[data-kind="entity-input"][data-index="0"]').fill('sensor.updated');
+      await bar.locator('input[data-kind="entity-input"]').fill('sensor.updated');
+      expect(await currentPicker.evaluate(node => node.isConnected)).toBe(true);
       await input.fill('mdi:leaf');
       await input.press('Enter');
       expect(await d.count(page)).toBe(before + 2);
