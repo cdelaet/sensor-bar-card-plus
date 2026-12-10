@@ -303,12 +303,12 @@ export class PaletteSection {
     return applied;
   }
   fillStyle(scope) { return this.resolvedPaintState(scope).paint.fill_style; }
-  readPaintProperty(scope, property) {
+  readPaintProperty(scope, property, paintState) {
     if (this.destination === BAR_PAINT) return readBarPaintProperty(this.context, scope, property);
     const local = this.context.read(scope, this.destination.path);
     if (Array.isArray(local?.[property])) return cloneDeep(local[property]);
     if (scope?.type === 'stack' || scope?.type === 'component') {
-      return cloneDeep(this.resolvedPaintState(scope)?.paint?.[property]);
+      return cloneDeep((paintState ?? this.resolvedPaintState(scope))?.paint?.[property]);
     }
     const parent = scope?.type === 'entity' ? this.context.read({ type: 'card' }, this.destination.path) : null;
     if (local?.preset === undefined && parent?.preset === undefined) {

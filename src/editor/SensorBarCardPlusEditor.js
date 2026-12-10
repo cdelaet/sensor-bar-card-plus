@@ -675,10 +675,12 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     for (const scope of this._repeatedPaintScopes()) {
       const { stack, record } = this._getRepeatedPaintRecord(scope);
       if (!record) continue;
-      const signatures = ['segments', 'gradient_stops'].map(property => {
+      const { segments, gradientStops } = this._paintSections[repeatedPaintDestination(scope).id];
+      const signatures = [['segments', segments], ['gradient_stops', gradientStops]].map(([property, section]) => {
         const source = record.provenance[property];
+        const rows = section.readPaintProperty(scope, property, record);
         return serializeConfig([stack.mode, record.paint?.fill_style, source,
-          source === 'Local' ? undefined : record.presetReference, record.paint?.[property]]);
+          source === 'Local' ? undefined : record.presetReference, rows]);
       });
       sources.set(scope.componentKey ?? scope.key, { scope, signatures });
     }
