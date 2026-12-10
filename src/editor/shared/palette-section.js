@@ -1,7 +1,7 @@
 import { BAR_PAINT } from '../../view-model/paint-destinations.js';
-import { getDestinationEditorState, ownsDestinationProperty, clearDestinationProperty } from './paint-destination.js';
-import { readBarPaintProperty } from './bar-paint-bindings.js';
+import { getDestinationEditorState, ownsDestinationProperty, clearDestinationProperty, readBarPalette } from './paint-destination.js';
 import { serializeConfig, cloneDeep } from './editor-config.js';
+import { isUnchangedColorControl } from './editor-controls.js';
 
 let paletteGeneration = 0;
 const trackedPointerDocuments = new WeakSet();
@@ -304,7 +304,16 @@ export class PaletteSection {
   }
   fillStyle(scope) { return this.resolvedPaintState(scope).paint.fill_style; }
   readPaintProperty(scope, property, paintState) {
-    if (this.destination === BAR_PAINT) return readBarPaintProperty(this.context, scope, property);
+    if (this.destination === BAR_PAINT) {
+      const local = this.context.read(scope, []);
+      const parent = scope?.type === 'entity' ? this.context.read({ type: 'card' }, []) : null;
+      const rows = readBarPalette(local, property, parent);
+      if (Array.isArray(rows)) return rows;
+      if (local?.bar?.paint?.preset !== undefined || parent?.bar?.paint?.preset !== undefined) {
+        return cloneDeep((paintState ?? this.resolvedPaintState(scope)).paint[property]);
+      }
+      return rows;
+    }
     const local = this.context.read(scope, this.destination.path);
     if (Array.isArray(local?.[property])) return cloneDeep(local[property]);
     if (scope?.type === 'stack' || scope?.type === 'component') {
@@ -523,17 +532,14 @@ export class PaletteSection {
       }
       return true;
     }
-    // Preserve standalone gradient color canonicalization; the raw adapter uses
-    // the operation, so incidental display normalization never reaches Feature config.
     const current = rows();
+    const fallback = segment ? '#4a9eff' : '#4CAF50';
+    if (isUnchangedColorControl(target, value, current[index]?.color ?? fallback, fallback)) return true;
     const next = current.map((row, i) => i !== index ? row : segment ? { ...row, color: value }
       : { ...row, pos: this._normalizeGradientStopPosValue(row?.pos) ?? 0, color: field === 'color' ? value : row?.color ?? '#4a9eff' });
-    if (segment || serializeConfig(next) !== serializeConfig(this._sanitizeGradientStopsForEmit(current))) {
-      const session = this._getPaletteSession(scope);
-      const row = target.closest?.(segment ? '.segment-editor-row' : '.gradient-stop-row');
-      if (row) row.dataset.paletteGeneration = String(session.generation);
-      write(next, segment ? { sort: false, paletteSource: target } : { paletteSource: target }, { type: 'edit', index, field: 'color', value });
-    }
+    const row = target.closest?.(segment ? '.segment-editor-row' : '.gradient-stop-row');
+    if (row) row.dataset.paletteGeneration = String(session.generation);
+    write(next, segment ? { sort: false, paletteSource: target } : { paletteSource: target }, { type: 'edit', index, field: 'color', value });
     return true;
   }
 }

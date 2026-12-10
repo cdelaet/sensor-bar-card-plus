@@ -201,12 +201,25 @@ function resolvePickerColor(picker, value, fallbackHex) {
   return fallback;
 }
 
+const displayedPickerColors = new WeakMap();
+
+export function isUnchangedColorControl(control, value, color, fallbackHex) {
+  const raw = normalizeTextValue(color);
+  if (control?.type === 'color') {
+    const displayed = displayedPickerColors.get(control);
+    return value === (displayed?.raw === raw ? displayed.value : getColorPickerFallback(raw, fallbackHex));
+  }
+  const text = normalizeTextValue(value).trim();
+  return (expandHexColor(text) ?? text) === (expandHexColor(raw) ?? raw.trim());
+}
+
 export function syncColorInput(root, id, value, fallbackHex = '#000000', { cssColorDrafts, replaced } = {}) {
   const picker = root?.getElementById?.(id) ?? root?.querySelector?.(`#${id}`);
   if (!picker || picker.type !== 'color') return;
   const rawValue = normalizeTextValue(value);
   const pickerValue = resolvePickerColor(picker, rawValue, fallbackHex);
   if (picker.value !== pickerValue) picker.value = pickerValue;
+  displayedPickerColors.set(picker, { raw: rawValue, value: picker.value });
 
   const text = getColorTextInput(picker);
   if (!text) return;

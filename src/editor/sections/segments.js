@@ -1,5 +1,5 @@
 import { cloneDeep, serializeConfig, isObject, normalizeTextValue, normalizeNumberValue } from '../shared/editor-config.js';
-import { escapeAttribute, normalizeColorComparisonValue, renderColorInput, normalizeEditorColorValue, syncColorInput } from '../shared/editor-controls.js';
+import { escapeAttribute, renderColorInput, normalizeEditorColorValue, syncColorInput } from '../shared/editor-controls.js';
 import { getFiniteNumber, normalizeGaugeSegments, normalizeScaleConfig } from '../../config/normalize.js';
 import { getResolvedScale } from '../../config/resolve.js';
 import { getSegmentsForRendering, resolveSegmentBoundaryPct } from '../../view-model/bar-render-model.js';
@@ -10,7 +10,7 @@ import { safeCssColor } from '../../utils/css-values.js';
 export const MIXED_INTERVAL_PREVIEW_WEIGHT = 10;
 export const MIN_SEGMENT_PREVIEW_WIDTH = 1;
 
-function segmentCoordinate(value, legacyPercent = false) {
+function segmentCoordinate(value) {
   if (value === null || value === undefined || typeof value === 'string' && !value.trim()) return null;
   if (value && typeof value === 'object' && !Array.isArray(value)) {
     if (Number.isFinite(value.percent)) return { value: value.percent, space: 'percent' };
@@ -25,7 +25,7 @@ function segmentCoordinate(value, legacyPercent = false) {
   }
   const numeric = Number(value);
   if (!Number.isFinite(numeric)) return null;
-  return { value: numeric, space: legacyPercent ? 'percent' : 'absolute' };
+  return { value: numeric, space: 'absolute' };
 }
 
 export function allocateSegmentPreviewWidths(intervals) {
@@ -304,36 +304,6 @@ export class SegmentsSection extends PaletteSection {
     };
   }
 
-  _normalizeSegmentForEditorComparison(segment) {
-    if (!isObject(segment)) {
-      return null;
-    }
-    const from = this._formatSegmentBoundaryValue(segment.from).trim();
-    const to = this._formatSegmentBoundaryValue(segment.to).trim();
-    const color = normalizeColorComparisonValue(segment.color);
-    if (!from || !to || !color) {
-      return null;
-    }
-    return { from, to, color };
-  }
-
-  _segmentsEqualForEditor(leftSegments, rightSegments) {
-    const left = Array.isArray(leftSegments)
-      ? leftSegments.map((segment) => this._normalizeSegmentForEditorComparison(segment)).filter(Boolean)
-      : [];
-    const right = Array.isArray(rightSegments)
-      ? rightSegments.map((segment) => this._normalizeSegmentForEditorComparison(segment)).filter(Boolean)
-      : [];
-    if (left.length !== right.length) {
-      return false;
-    }
-    return left.every((segment, index) => (
-      segment.from === right[index].from
-      && segment.to === right[index].to
-      && segment.color === right[index].color
-    ));
-  }
-
   _getFallbackSegments(scope = { type: 'card' }) {
     if (scope?.type === 'entity') {
       const cardStoredSegments = this._getStoredScopedSegments({ type: 'card' });
@@ -357,9 +327,8 @@ export class SegmentsSection extends PaletteSection {
   }
 
   _compareSegmentBoundaries(left, right) {
-    const legacyPercent = this.array.segmentSpace?.() === 'percent';
-    const leftCoordinate = segmentCoordinate(left, legacyPercent);
-    const rightCoordinate = segmentCoordinate(right, legacyPercent);
+    const leftCoordinate = segmentCoordinate(left);
+    const rightCoordinate = segmentCoordinate(right);
     if (!leftCoordinate || !rightCoordinate || leftCoordinate.space !== rightCoordinate.space) {
       return null;
     }
@@ -391,7 +360,7 @@ export class SegmentsSection extends PaletteSection {
       ...(row.parsedTo.state === 'empty' ? {} : { to: row.parsedTo.value }),
       color: row.segment?.color ?? '#4a9eff',
       label: rowIndex,
-    })), { legacySegmentSpace: this.array.segmentSpace?.() });
+    })));
     const candidate = normalized?.[index];
     if (!candidate || !Number.isFinite(scale.min) || !Number.isFinite(scale.max) || scale.min === scale.max) return '';
     const from = resolveSegmentBoundaryPct(candidate.from, scale.min, scale.max);
@@ -433,7 +402,7 @@ export class SegmentsSection extends PaletteSection {
     const scale = this._getResolvedScaleForSegments(scope);
     // Temporary labels associate sorted resolved preview rows with raw indices.
     // Neither this normalization nor inferred ends are written into config.
-    const segments = normalizeGaugeSegments(rows.map((row, index) => ({ ...row, to: typeof row.to === 'string' && !row.to.trim() ? undefined : row.to, label: index })), { legacySegmentSpace: this.array.segmentSpace?.() });
+    const segments = normalizeGaugeSegments(rows.map((row, index) => ({ ...row, to: typeof row.to === 'string' && !row.to.trim() ? undefined : row.to, label: index })));
     return getSegmentsForRendering({ bar: { segments } }, scale.min, scale.max);
   }
 
@@ -601,23 +570,22 @@ export class SegmentsSection extends PaletteSection {
       return [];
     }
     const rows = cloneDeep(segments);
-    const coordinates = rows.map(segment => segmentCoordinate(segment?.from, this.array.segmentSpace?.() === 'percent'));
+    const coordinates = rows.map(segment => segmentCoordinate(segment?.from));
     const space = coordinates[0]?.space;
     if (!space || coordinates.some(coordinate => !coordinate || coordinate.space !== space)) return rows;
-    return rows.sort((left, right) => segmentCoordinate(left?.from, space === 'percent').value
-      - segmentCoordinate(right?.from, space === 'percent').value);
+    return rows.sort((left, right) => segmentCoordinate(left?.from).value
+      - segmentCoordinate(right?.from).value);
   }
 
   _getSegmentPreviewRows(scope = { type: 'card' }) {
     const committedSegments = this._getSegmentsUiRows(scope) ?? this._getScopedSegmentsValue(scope);
-    const legacyPercent = this.array.segmentSpace?.() === 'percent';
     const authored = committedSegments.map((segment, index) => ({
       segment,
       index,
       fromValue: this._parseSegmentBoundaryText(this._getSegmentBoundaryText(scope, index, 'from', segment?.from)).value,
       toValue: this._parseSegmentBoundaryText(this._getSegmentBoundaryText(scope, index, 'to', segment?.to)).value,
-      from: segmentCoordinate(this._getSegmentBoundaryText(scope, index, 'from', segment?.from), legacyPercent),
-      to: segmentCoordinate(this._getSegmentBoundaryText(scope, index, 'to', segment?.to), legacyPercent),
+      from: segmentCoordinate(this._getSegmentBoundaryText(scope, index, 'from', segment?.from)),
+      to: segmentCoordinate(this._getSegmentBoundaryText(scope, index, 'to', segment?.to)),
     })).filter(row => row.from && typeof row.segment?.color === 'string' && row.segment.color.trim());
     if (!authored.length) return [];
 
@@ -820,8 +788,15 @@ export class SegmentsSection extends PaletteSection {
       this._clearSegmentBoundaryText(scope, segmentIndex, field);
       return false;
     }
-    this._setSegmentBoundaryText(scope, segmentIndex, field, rawValue);
+    const currentSegments = this._getScopedSegmentsValue(scope);
+    const previous = this._parseSegmentBoundaryText(this._formatSegmentBoundaryValue(currentSegments[segmentIndex]?.[field]));
     const parsed = this._parseSegmentBoundaryText(rawValue);
+    if (parsed.state !== 'invalid' && parsed.state === previous.state && parsed.value === previous.value) {
+      this._clearSegmentBoundaryText(scope, segmentIndex, field);
+      inputEl?.setCustomValidity?.('');
+      return false;
+    }
+    this._setSegmentBoundaryText(scope, segmentIndex, field, rawValue);
     if (parsed.state !== 'valid' && !(this.array.autoEnds && field === 'to' && parsed.state === 'empty')) {
       inputEl?.setCustomValidity?.('Enter a valid boundary value.');
       this._refreshSegmentUi(scope);
@@ -839,7 +814,6 @@ export class SegmentsSection extends PaletteSection {
     const normalizedText = normalizeTextValue(rawValue).trim();
     const parsedValue = this._parseSegmentBoundaryInput(rawValue);
     const nextValue = this.array.autoEnds && field === 'to' && !normalizedText ? undefined : parsedValue === null ? normalizedText : parsedValue;
-    const currentSegments = this._getScopedSegmentsValue(scope);
     const nextSegments = currentSegments.map((segment, currentIndex) => (
       currentIndex === segmentIndex
         ? { ...segment, [field]: nextValue }

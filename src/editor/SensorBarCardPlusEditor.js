@@ -46,7 +46,6 @@ import {
   syncBarPaintEditor, clearBarPaintPropertyOverride,
 } from './sections/bar-appearance.js';
 
-import { createBarPaintBindings, usesGroupedBarPaint, prepareBarPaintSegments } from './shared/bar-paint-bindings.js';
 import { renderPaintEditor, renderPaletteFields, syncPaintEditor, describePaint } from './shared/paint-editor.js';
 import { renderPaintSwatch, syncPaintSwatch, getPaintPreviewScale } from './shared/paint-swatch.js';
 import { dynamicScaleStateSignature, syncDynamicPaintSwatches } from './shared/dynamic-paint-swatch.js';
@@ -3142,26 +3141,12 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return this._gradientStopsSection._setGradientStopsUiRows(...args);
   }
 
-  _isDefaultGradientStops(...args) {
-    return this._gradientStopsSection._isDefaultGradientStops(...args);
-  }
-
   _setScopedGradientStops(scope, stops, options = {}) {
     const sanitizedStops = this._sanitizeGradientStopsForEmit(stops);
-    const grouped = usesGroupedBarPaint(this._createSectionContext(), scope);
-    const shouldRemove = !grouped && sanitizedStops.length > 0 && (sanitizedStops.length < 2 || this._isDefaultGradientStops(sanitizedStops));
     const previousUiRowsJson = this._serializeConfig(this._getGradientStopsUiRows(scope) ?? []);
     this._clearGradientStopScopeTextState(scope);
     this._setGradientStopsUiRows(scope, sanitizedStops);
-    const applied = grouped ? createBarPaintBindings(this._createSectionContext(), scope).set('gradient_stops', sanitizedStops, options) : this._applyScopedMutation(scope, (target) => {
-      let nextTarget = this._deletePathValue(target, ['gradient_stops']);
-      nextTarget = this._deletePathValue(nextTarget, ['bar', 'gradient_stops']);
-      if (!shouldRemove) {
-        nextTarget = this._setPathValue(nextTarget, ['bar', 'gradient_stops'], sanitizedStops);
-      }
-      nextTarget = this._pruneEmptyObjectsInTarget(nextTarget, ['bar']);
-      return nextTarget;
-    }, options);
+    const applied = createDestinationBindings(this._createSectionContext(), scope).set('gradient_stops', sanitizedStops, options);
     if (applied === false && options?.rerender && this._serializeConfig(sanitizedStops) !== previousUiRowsJson) {
       this._render();
     }
@@ -3169,24 +3154,9 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _setScopedSegments(scope, segments, options = {}) {
-    const grouped = usesGroupedBarPaint(this._createSectionContext(), scope);
-    const prepared = grouped ? prepareBarPaintSegments(this._createSectionContext(), scope, segments) : segments;
-    const nextSegments = options?.sort === false ? this._cloneDeep(prepared) : this._sortSegmentsForEditor(prepared);
-    const fallbackSegments = this._getFallbackSegments(scope);
-    const shouldRemove = !Array.isArray(nextSegments)
-      || (!grouped && nextSegments.length > 0 && fallbackSegments.length > 0 && this._segmentsEqualForEditor(nextSegments, fallbackSegments));
+    const nextSegments = options?.sort === false ? this._cloneDeep(segments) : this._sortSegmentsForEditor(segments);
     this._setSegmentsUiRows(scope, nextSegments);
-    const applied = grouped ? createBarPaintBindings(this._createSectionContext(), scope).set('segments', nextSegments, options) : this._applyScopedMutation(scope, (target) => {
-      let nextTarget = this._deletePathValue(target, ['bar', 'segments']);
-      nextTarget = this._deletePathValue(nextTarget, ['segments']);
-      nextTarget = this._deletePathValue(nextTarget, ['severity']);
-      if (!shouldRemove) {
-        nextTarget = this._setPathValue(nextTarget, ['bar', 'segments'], nextSegments);
-      }
-      nextTarget = this._pruneEmptyObjectsInTarget(nextTarget, ['bar']);
-      return nextTarget;
-    }, options);
-    return applied;
+    return createDestinationBindings(this._createSectionContext(), scope).set('segments', nextSegments, options);
   }
 
   _hasPeakOverride(...args) {
@@ -3238,9 +3208,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return this._segmentsSection._getDefaultSegments(...args);
   }
 
-  _segmentsEqualForEditor(...args) {
-    return this._segmentsSection._segmentsEqualForEditor(...args);
-  }
 
   _getFallbackSegments(...args) {
     return this._segmentsSection._getFallbackSegments(...args);
@@ -4250,7 +4217,7 @@ ${this._renderFormattingSection({ type: 'card' })}
     const context = this._createPresetPaintContext();
     const ui = scopePaintSectionUi(this.shadowRoot, this._paletteUi(), () => '#preset-paint-editor');
     this._presetPaintSections = createPaintSectionPair(context, ui, property => ({
-      write: (scope, rows, options) => createBarPaintBindings(context, scope).set(property, rows, options),
+      write: (scope, rows, options) => createDestinationBindings(context, scope).set(property, rows, options),
     }));
     return this._presetPaintSections;
   }
@@ -5007,9 +4974,7 @@ ${this._renderFormattingSection({ type: 'card' })}
     const value = detailValue ?? (target?.type === 'checkbox' ? target.checked : target?.value);
     if (handleDecorativeEffectsField(this._createSectionContext(), { field, kind, value })) return;
     if (field?.startsWith('preset-paint-')) {
-      const property = field.slice('preset-paint-'.length);
-      const paintField = ({ fill_style: 'bar-fill-style', solid_fill: 'bar-solid-fill', color: 'bar-color', opacity: 'bar-opacity' })[property];
-      if (paintField) handleBarAppearanceField(this._createPresetPaintContext(), { field: paintField, value });
+      handlePaintPropertyControl(this._createPresetPaintContext(), target, value);
       return;
     }
     if (kind === 'preset-master') {

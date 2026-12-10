@@ -1,6 +1,6 @@
 import { parsePercentLiteral } from '../../config/normalize.js';
 import { cloneDeep, serializeConfig, isObject, normalizeTextValue, normalizeNumberValue } from '../shared/editor-config.js';
-import { escapeAttribute, normalizeColorComparisonValue, renderColorInput, normalizeEditorColorValue, isValidCssColor, syncColorInput } from '../shared/editor-controls.js';
+import { escapeAttribute, renderColorInput, normalizeEditorColorValue, isValidCssColor, syncColorInput } from '../shared/editor-controls.js';
 import { PaletteRowSession, PaletteSection } from '../shared/palette-section.js';
 import { getDefaultPaintGradientStops } from '../shared/paint-editor-paint.js';
 import { safeCssColor } from '../../utils/css-values.js';
@@ -292,18 +292,6 @@ export class GradientStopsSection extends PaletteSection {
     return '';
   }
 
-  _isDefaultGradientStops(stops) {
-    const sanitizedStops = this._sanitizeGradientStopsForEmit(stops);
-    const defaultStops = this._getDefaultGradientStops();
-    if (sanitizedStops.length !== defaultStops.length) {
-      return false;
-    }
-    return sanitizedStops.every((stop, index) => (
-      stop.pos === defaultStops[index].pos
-      && normalizeColorComparisonValue(stop.color) === normalizeColorComparisonValue(defaultStops[index].color)
-    ));
-  }
-
   _isCurrentGradientStopRow(scope, stopIndex, target) {
     const rows = this._getScopedGradientStopsValue(scope) ?? [];
     const session = this._getPaletteSession(scope);
@@ -440,6 +428,10 @@ export class GradientStopsSection extends PaletteSection {
     }
 
     const currentStops = this._getScopedGradientStopsValue(scope);
+    if (nextPos === this._normalizeGradientStopPosValue(currentStops[stopIndex]?.pos)) {
+      this._clearGradientStopPosText(scope, stopIndex);
+      return false;
+    }
     const nextStops = currentStops.map((stop, currentStopIndex) => (
       currentStopIndex === stopIndex
         ? { ...stop, pos: nextPos }

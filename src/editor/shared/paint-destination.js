@@ -1,14 +1,13 @@
 import { PAINT_PROPERTIES } from '../../config/paint-defaults.js';
-import { normalizeScaleConfig, INVALID_PAINT_OPACITY } from '../../config/normalize.js';
+import { getFiniteNumber, getPaintExplicitness, normalizeScaleConfig, normalizeSeverityToSegments, INVALID_PAINT_OPACITY, PAINT_PROPERTY_SOURCES } from '../../config/normalize.js';
 import { getResolvedScale } from '../../config/resolve.js';
 import { BAR_PAINT, BASELINE_PAINTS, TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT, STACK_PAINT, COMPONENT_PAINT, resolveConfiguredDestination } from '../../view-model/paint-destinations.js';
 import { createPaintBindings } from './paint-bindings.js';
-import { createBarPaintBindings, ownsBarPaintProperty, clearBarPaintProperties } from './bar-paint-bindings.js';
 import { cloneDeep, getPathValue, setPathValue, deletePathValue, isObject, removePathsFromTarget, pruneEmptyObjectsInTarget, serializeConfig, normalizeNumberValue } from './editor-config.js';
 import { resolvePaintEditorPaint } from './paint-editor-paint.js';
 import { INHERITED_PAINT_PRESET_VALUE } from './paint-editor.js';
 import { getPaintPreviewScale } from './paint-swatch.js';
-import { normalizeEditorColorValue } from './editor-controls.js';
+import { isUnchangedColorControl, normalizeEditorColorValue } from './editor-controls.js';
 
 const cancelledPresetSelection = Symbol('cancelled-paint-preset-selection');
 const owns = (object, property) => Object.prototype.hasOwnProperty.call(object ?? {}, property);
@@ -34,11 +33,15 @@ function promote(target, destination) {
   return next;
 }
 
-export function ownsDestinationProperty(context, scope, destination, property) {
-  if (destination === BAR_PAINT) return ownsBarPaintProperty(context, scope, property);
-  const config = promote(context.read(scope, []) ?? {}, destination);
+function ownsProperty(config, destination, property) {
   return owns(getPathValue(config, destination.path), property)
-    || (destination.aliases[property] ?? []).some(path => getPathValue(config, path) !== undefined);
+    || (destination.aliases[property] ?? []).some(path => getPathValue(config, path) !== undefined)
+    || (destination.shorthands ?? []).some(shorthand => shorthand.property === property
+      && typeof getPathValue(config, shorthand.path) === 'string');
+}
+
+export function ownsDestinationProperty(context, scope, destination, property) {
+  return ownsProperty(context.read(scope, []), destination, property);
 }
 
 export function hasDestinationConfiguration(context, scope, destination) {
@@ -47,47 +50,89 @@ export function hasDestinationConfiguration(context, scope, destination) {
 }
 
 export function clearDestinationConfiguration(target, destination) {
-  if (destination === BAR_PAINT) return pruneEmptyObjectsInTarget(
-    deletePathValue(clearBarPaintProperties(target, ['preset', ...PAINT_PROPERTIES]), destination.path), ['bar']);
-  let next = removePathsFromTarget(promote(target, destination),
-    [destination.path, ...Object.values(destination.aliases).flat()]);
-  for (let length = destination.path.length - 1; length > 0; length--) {
-    next = pruneEmptyObjectsInTarget(next, destination.path.slice(0, length));
+  let next = removePathsFromTarget(target, [destination.path, ...Object.values(destination.aliases).flat()]);
+  for (const { path, property } of destination.shorthands ?? []) {
+    if (PAINT_PROPERTIES.includes(property) && typeof getPathValue(target, path) === 'string') {
+      next = deletePathValue(next, path);
+    }
   }
-  return next;
+  return pruneEmptyObjectsInTarget(next, destination.path.slice(0, -1));
 }
 
-export function createDestinationBindings(context, scope, destination = BAR_PAINT, options = {}) {
-  if (destination === BAR_PAINT) return createBarPaintBindings(context, scope, options);
-  const promoted = target => {
-    let next = promote(target, destination);
-    if (getPathValue(next, destination.path) === null) next = setPathValue(next, destination.path, {});
-    return next;
-  };
-  const binding = createPaintBindings({
-    read: (_scope, path) => getPathValue(promoted(context.read(scope, [])), path),
-    mutate: (_scope, mutation, mutationOptions) => context.mutate(scope,
-      target => mutation(promoted(target)), { preserveRawConfig: true, ...mutationOptions }),
-  }, { scope, path: destination.path });
+export function createDestinationBindings(context, scope, destination = BAR_PAINT) {
   return {
-    ...binding,
+    ...createPaintBindings(context, { scope, path: destination.path }),
     hasOverride: property => ownsDestinationProperty(context, scope, destination, property),
     set(property, value, mutationOptions) {
+      if (destination === BAR_PAINT && property === 'segments' && Array.isArray(value)) {
+        const parent = scope?.type === 'entity' ? context.read({ type: 'card' }, []) : null;
+        if (barSegmentSpace(context.read(scope, []), parent) === 'percent') {
+          value = mapSegmentBoundaries(value, fixed => ({ fixed }));
+        }
+      }
       return context.mutate(scope, target => {
-        const next = setPathValue(promoted(target), [...destination.path, property], cloneDeep(value));
+        let next = setPathValue(promote(target, destination), [...destination.path, property], cloneDeep(value));
+        if (destination === BAR_PAINT && property === 'solid_fill') {
+          const local = getPaintExplicitness(target);
+          const parent = scope?.type === 'entity' ? context.read({ type: 'card' }, []) : null;
+          // A sampling toggle makes the runtime consider the Bar explicitly
+          // painted. Retain the Solid style inferred from a local color alone.
+          if (local.color && !local.paint && !getPaintExplicitness(parent).paint) {
+            next = setPathValue(next, [...destination.path, 'fill_style'], 'solid');
+          }
+        }
         return removePathsFromTarget(next, destination.aliases[property] ?? []);
-      }, { preserveRawConfig: true, ...mutationOptions });
+      }, mutationOptions);
     },
     clear(property, mutationOptions) {
       if (!ownsDestinationProperty(context, scope, destination, property)) return false;
       return context.mutate(scope, target => {
-        const next = removePathsFromTarget(promoted(target),
+        const next = removePathsFromTarget(promote(target, destination),
           [[...destination.path, property], ...(destination.aliases[property] ?? [])]);
-        // Clearing a property preserves explicit activation. Only Reset removes it.
-        return getPathValue(next, destination.path) === undefined ? setPathValue(next, destination.path, {}) : next;
-      }, { preserveRawConfig: true, ...mutationOptions });
+        // Overlay Clear preserves activation. Reset removes the destination.
+        return destination !== BAR_PAINT && getPathValue(next, destination.path) === undefined
+          ? setPathValue(next, destination.path, {}) : next;
+      }, mutationOptions);
     },
   };
+}
+
+function barSegmentSpace(config, parent) {
+  const local = config?.bar?.segment_space;
+  return local === 'percent' || local === 'scale' ? local : parent?.bar?.segment_space;
+}
+
+function mapSegmentBoundaries(rows, convert) {
+  return rows.map(row => {
+    if (!isObject(row)) return row;
+    const next = { ...row };
+    for (const key of ['from', 'to']) {
+      const number = getFiniteNumber(row[key]);
+      if (number !== null) next[key] = convert(number);
+    }
+    return next;
+  });
+}
+
+// Keep raw row metadata. Severity's ordered, inferred end and percent units
+// come from the runtime reader before the rows can become a pinned edit base.
+export function readBarPalette(config, property, parent) {
+  const bar = BAR_PAINT.normalize(config);
+  const source = bar.paint[PAINT_PROPERTY_SOURCES][property];
+  if (!source) return undefined;
+  const rows = getPathValue(config, source.split('.'));
+  if (!Array.isArray(rows)) return cloneDeep(rows);
+  if (property === 'segments' && source.startsWith('bar.') && barSegmentSpace(config, parent) === 'percent') {
+    return mapSegmentBoundaries(cloneDeep(rows), number => `${number}%`);
+  }
+  if (source !== 'severity') return cloneDeep(rows);
+  const ordered = rows.filter(row => Number.isFinite(row?.from) && row.color).sort((a, b) => a.from - b.from);
+  return normalizeSeverityToSegments(rows).map(({ from, to }, index) => {
+    const row = { ...ordered[index], from: `${from}%` };
+    if (Number.isFinite(ordered[index].to) || index === ordered.length - 1) row.to = `${to}%`;
+    else delete row.to;
+    return row;
+  });
 }
 
 export function getDestinationEditorState(context, scope, destination = BAR_PAINT, paletteValues, registry = context.paintPresetRegistry) {
@@ -95,7 +140,7 @@ export function getDestinationEditorState(context, scope, destination = BAR_PAIN
   const parent = scope?.type === 'entity' ? context.read({ type: 'card' }, []) : null;
   const bindings = createDestinationBindings(context, scope, destination);
   const configured = hasDestinationConfiguration(context, scope, destination);
-  const authored = Object.fromEntries(PAINT_PROPERTIES.map(property => [property, ownsDestinationProperty(context, scope, destination, property)]));
+  const authored = Object.fromEntries(PAINT_PROPERTIES.map(property => [property, ownsProperty(local, destination, property)]));
   // The editor draft and the runtime both resolve through the same owner; the
   // editor supplies its current draft plus authored ownership for Clear/Reset.
   const resolved = resolveConfiguredDestination(local, parent, destination, registry);
@@ -139,15 +184,15 @@ export function getDestinationEditorState(context, scope, destination = BAR_PAIN
 
 export function setDestinationEnabled(context, scope, destination, enabled) {
   context.clearPaintPaletteState?.(scope, destination);
-  return context.mutate(scope, target => setPathValue(clearDestinationConfiguration(target, destination), destination.path, enabled ? {} : null),
-    { preserveRawConfig: true });
+  return context.mutate(scope, target => setPathValue(promote(clearDestinationConfiguration(target, destination), destination),
+    destination.path, enabled ? {} : null));
 }
 
 export function resetDestinationPaint(context, scope, destination = BAR_PAINT) {
   if (!hasDestinationConfiguration(context, scope, destination)) return false;
   context.clearPaintPaletteState?.(scope, destination);
   return context.mutate(scope, target => clearDestinationConfiguration(target, destination),
-    { preserveRawConfig: true, rerender: true });
+    { rerender: true });
 }
 
 export function clearDestinationProperty(context, scope, destination, property) {
@@ -156,11 +201,10 @@ export function clearDestinationProperty(context, scope, destination, property) 
   if (property === 'preset' && ownsDestinationProperty(context, scope, destination, property)) {
     context.invalidatePresetPaletteDrafts?.(scope, destination);
   }
-  return createDestinationBindings(context, scope, destination,
-    property === 'preset' ? { grouped: true } : {}).clear(property, { preserveRawConfig: true });
+  return createDestinationBindings(context, scope, destination).clear(property);
 }
 
-export function setDestinationProperty(context, scope, destination, property, rawValue, options = {}) {
+export function setDestinationProperty(context, scope, destination, property, rawValue) {
   if (!PAINT_PROPERTIES.includes(property)) return false;
   let value = rawValue;
   if (property === 'color') value = normalizeEditorColorValue(rawValue) || undefined;
@@ -185,14 +229,14 @@ export function selectDestinationPreset(context, scope, destination, value, { co
       const promotedTarget = promote(target, destination);
       const paint = getPathValue(promotedTarget, destination.path);
       return setPathValue(promotedTarget, destination.path, { ...(isObject(paint) ? paint : {}), preset: null });
-    }, { preserveRawConfig: true });
+    });
   }
   if (hasLocalPreset && rawPaint.preset === value) return true;
   const hasProperties = isObject(rawPaint) ? Object.keys(rawPaint).some(key => key !== 'preset') : rawPaint != null;
   if ((hasProperties || PAINT_PROPERTIES.some(property => ownsDestinationProperty(context, scope, destination, property))) && confirm?.(value) !== true) return false;
   context.clearPaintPaletteState?.(scope, destination);
-  return context.mutate(scope, target => setPathValue(clearDestinationConfiguration(target, destination),
-    destination.path, { preset: value }), { preserveRawConfig: true, preservePaintViewport: true });
+  return context.mutate(scope, target => setPathValue(promote(clearDestinationConfiguration(target, destination), destination),
+    destination.path, { preset: value }), { preservePaintViewport: true });
 }
 
 export function reapplyDestinationPreset(context, scope, destination, { confirm } = {}) {
@@ -201,8 +245,8 @@ export function reapplyDestinationPreset(context, scope, destination, { confirm 
   if (!PAINT_PROPERTIES.some(property => ownsDestinationProperty(context, scope, destination, property))) return false;
   if (confirm?.(paint.preset) !== true) return false;
   context.clearPaintPaletteState?.(scope, destination);
-  return context.mutate(scope, target => setPathValue(clearDestinationConfiguration(target, destination),
-    destination.path, { preset: paint.preset }), { preserveRawConfig: true, preservePaintViewport: true });
+  return context.mutate(scope, target => setPathValue(promote(clearDestinationConfiguration(target, destination), destination),
+    destination.path, { preset: paint.preset }), { preservePaintViewport: true });
 }
 
 function controlDestination(target) {
@@ -241,6 +285,8 @@ export function handlePaintPresetControl(context, target, value, { eventType } =
   }
   const destination = controlDestination(target);
   const scope = controlScope(context, target);
+  const rawPreset = context.read(scope, [...destination.path, 'preset']);
+  if (scope.type === 'card' && selection === '' && rawPreset === undefined) return true;
   const window = target.ownerDocument?.defaultView;
   const selected = selectDestinationPreset(context, scope, destination, value, {
     confirm: name => window?.confirm?.(`Applying paint preset “${name}” replaces local paint properties. Continue?`) === true,
@@ -257,14 +303,22 @@ export function handlePaintPresetControl(context, target, value, { eventType } =
   return true;
 }
 
-export function handlePaintPropertyControl(context, target, value, options = {}) {
+export function handlePaintPropertyControl(context, target, value) {
   const property = target?.dataset?.paintProperty;
   const activation = target?.dataset?.paintEnabled === 'true';
   if (!property && !activation) return false;
   const destination = controlDestination(target);
   const scope = controlScope(context, target);
-  if (activation) setDestinationEnabled(context, scope, destination, !!value);
-  else setDestinationProperty(context, scope, destination, property, value, options);
+  const { paint, enabled } = context.destinationState?.(scope, destination) ?? getDestinationEditorState(context, scope, destination);
+  if (activation) {
+    if (!!value !== enabled) setDestinationEnabled(context, scope, destination, !!value);
+  } else {
+    const unchanged = property === 'color' ? isUnchangedColorControl(target, value, paint.color, '#4a9eff')
+      : property === 'opacity' ? value !== '' && normalizeNumberValue(value) === (paint.opacity ?? 100)
+        : property === 'solid_fill' ? !!value === !!paint.solid_fill
+          : value === (paint.fill_style ?? 'bands');
+    if (!unchanged) setDestinationProperty(context, scope, destination, property, value);
+  }
   return true;
 }
 
