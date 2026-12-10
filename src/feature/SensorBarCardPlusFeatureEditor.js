@@ -41,7 +41,7 @@ import { getFeatureReferenceMarkerSource, patchFeatureReferenceMarkerSource, pat
 import { patchFeatureExtremumField } from './feature-editor-extrema.js';
 import { patchFeatureTargetField } from './feature-editor-target.js';
 import { patchFeatureNeedle, patchFeatureBaselineField } from './feature-editor-needle-baseline.js';
-import { releasePaintPresetConsumer, syncPaintPresetConsumer } from '../dashboard/paint-preset-consumer.js';
+import { releaseEditorPaintPresetConsumer, syncEditorPaintPresetConsumer } from '../editor/runtime-handoff.js';
 
 const root = { type: 'card' };
 
@@ -206,19 +206,19 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     this._renderEpoch += 1; this._renderScheduled = false;
     this._pendingRenderOptions = {};
     cancelDeferredPaletteSyncs(this);
-    releasePaintPresetConsumer(this);
+    releaseEditorPaintPresetConsumer(this);
   }
 
   _canPerformDomWork() { return !this._lifecycleManaged || this._editorConnected; }
 
   _syncPaintPresetRegistry() {
     if (!this.isConnected || !this._hass?.connection) {
-      releasePaintPresetConsumer(this, this._hass?.connection
+      releaseEditorPaintPresetConsumer(this, this._hass?.connection
         ? { status: 'loading', presets: {} }
         : { status: 'empty', presets: {}, diagnostic: { code: 'connection_unavailable' } });
       return;
     }
-    syncPaintPresetConsumer(this, handle => {
+    syncEditorPaintPresetConsumer(this, handle => {
       const synchronize = () => {
         if (!this.isConnected || this._paintPresetHandle !== handle) return;
         if (this.shadowRoot?.innerHTML) this._syncControls();

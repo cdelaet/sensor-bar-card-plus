@@ -14,10 +14,14 @@ const loadMessage = 'Unable to load the Sensor Bar Card Plus visual editor. Chec
 let runtimes;
 let ownedEditors;
 let runtimeValidator;
+let syncRuntimePresetConsumer;
+let releaseRuntimePresetConsumer;
 
-export function setEditorRuntimeOwners(card, feature, validator) {
+export function setEditorRuntimeOwners(card, feature, validator, syncPresetConsumer, releasePresetConsumer) {
   runtimes = [card, feature];
   runtimeValidator = validator;
+  syncRuntimePresetConsumer = syncPresetConsumer;
+  releaseRuntimePresetConsumer = releasePresetConsumer;
 }
 
 function validateOwners() {
@@ -42,15 +46,17 @@ defineCompanion('editor', {
     const constructors = [companion.SensorBarCardPlusEditor, companion.SensorBarCardPlusFeatureEditor];
     if (constructors.some(ctor => typeof ctor !== 'function' || !(ctor.prototype instanceof HTMLElement))
         || constructors[0] === constructors[1]
-        || typeof companion.installEditorRuntimeValidator !== 'function'
-        || typeof runtimeValidator !== 'function') throw new Error(updateMessage);
+        || typeof companion.installEditorRuntimeHandoff !== 'function'
+        || [runtimeValidator, syncRuntimePresetConsumer, releaseRuntimePresetConsumer].some(fn => typeof fn !== 'function')) {
+      throw new Error(updateMessage);
+    }
     // Preflight the complete pair before defining either tag. Existing tags are
     // trusted only when this loader registered these exact constructors itself.
     if (editorTags.some((tag, index) => {
       const existing = customElements.get(tag);
       return existing && (!ownedEditors || existing !== ownedEditors[index] || existing !== constructors[index]);
     })) throw new Error(conflictMessage);
-    companion.installEditorRuntimeValidator(runtimeValidator);
+    companion.installEditorRuntimeHandoff(runtimeValidator, syncRuntimePresetConsumer, releaseRuntimePresetConsumer);
     for (let index = 0; index < editorTags.length; index++) {
       if (!customElements.get(editorTags[index])) customElements.define(editorTags[index], constructors[index]);
     }

@@ -25,7 +25,7 @@ import { placeKeyedRows, keyedRow } from './shared/keyed-rows.js';
 import { createEditorReorderController } from './shared/editor-reorder.js';
 import { buildBarDescriptors } from '../view-model/bar-descriptor.js';
 import { cancelDeferredPaletteSyncs, deferPaletteSyncUntilClick, trackPalettePointerSync } from './shared/palette-section.js';
-import { releasePaintPresetConsumer, syncPaintPresetConsumer } from '../dashboard/paint-preset-consumer.js';
+import { releaseEditorPaintPresetConsumer, syncEditorPaintPresetConsumer } from './runtime-handoff.js';
 
 import {
   getScaleFixedValue, getScaleEntityValue,
@@ -479,7 +479,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     this._setAddBarMenuOpen(false);
     this._releaseDecorativeEffectsCalendar();
     cancelDeferredPaletteSyncs(this);
-    releasePaintPresetConsumer(this);
+    releaseEditorPaintPresetConsumer(this);
   }
 
   _ensureDecorativeEffectsCalendar() {
@@ -504,12 +504,12 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
   _syncPaintPresetRegistry() {
     if (!this.isConnected || !this._hass?.connection) {
-      releasePaintPresetConsumer(this, this._hass?.connection
+      releaseEditorPaintPresetConsumer(this, this._hass?.connection
         ? { status: 'loading', presets: {} }
         : { status: 'empty', presets: {}, diagnostic: { code: 'connection_unavailable' } });
       return;
     }
-    syncPaintPresetConsumer(this, () => {
+    syncEditorPaintPresetConsumer(this, () => {
       this._syncPresetMasterControls();
       this._syncDecorativeEffectsControls();
       this._syncPaintEditors({ deferActivePointerSync: true });

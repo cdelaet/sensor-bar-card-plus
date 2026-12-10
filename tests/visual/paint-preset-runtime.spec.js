@@ -168,6 +168,57 @@ for (const source of ['src', 'dist']) {
   });
 }
 
+for (const source of ['src', 'dist']) {
+  test(`core and editor use one preset registry with independent consumer cleanup (${source})`, async ({ page }) => {
+    await page.goto(`/tests/visual/fixtures/harness.html?source=${source}`);
+    const result = await page.evaluate(async () => {
+      const entity = 'sensor.shared_registry';
+      let callback;
+      let subscriptions = 0;
+      let unsubscriptions = 0;
+      let reads = 0;
+      const connection = {
+        connected: true,
+        addEventListener() {}, removeEventListener() {},
+        sendMessagePromise: async () => {
+          reads += 1;
+          return { sbcp_fragments: { paint_presets: { shared: { color: '#4488cc' } } } };
+        },
+        subscribeEvents: async listener => {
+          subscriptions += 1;
+          callback = listener;
+          return async () => { unsubscriptions += 1; callback = null; };
+        },
+      };
+      const hass = { states: { [entity]: window.__sbcpCreateState(42) }, connection, connected: true };
+      const card = document.createElement('sensor-bar-card-plus');
+      const feature = document.createElement('sensor-bar-card-plus-feature');
+      const editor = await customElements.get('sensor-bar-card-plus').getConfigElement();
+      card.setConfig({ entity });
+      feature.setConfig({ entity, bar: { paint: { preset: 'shared' } } });
+      editor.setConfig({ entity });
+      card.hass = feature.hass = editor.hass = hass;
+      document.querySelector('#mount').append(card, feature, editor);
+      await feature.updateComplete;
+      await new Promise(resolve => setTimeout(resolve, 0));
+      const sharedSnapshot = card._paintPresetRegistry === editor._paintPresetRegistry
+        && card._paintPresetRegistry === feature._paintPresetRegistry;
+      const beforeCleanup = { reads, subscriptions, unsubscriptions, sharedSnapshot };
+      editor.remove();
+      const afterEditorCleanup = { unsubscriptions, runtimeStillSubscribed: Boolean(callback) };
+      feature.remove();
+      card.remove();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      return { beforeCleanup, afterEditorCleanup, finalUnsubscriptions: unsubscriptions };
+    });
+    expect(result).toEqual({
+      beforeCleanup: { reads: 1, subscriptions: 1, unsubscriptions: 0, sharedSnapshot: true },
+      afterEditorCleanup: { unsubscriptions: 0, runtimeStillSubscribed: true },
+      finalUnsubscriptions: 1,
+    });
+  });
+}
+
 test('missing runtime preset falls back to normalized inherited paint in Card and Feature', async ({ page }) => {
   await page.goto('/tests/visual/fixtures/harness.html');
   await page.evaluate(async () => {

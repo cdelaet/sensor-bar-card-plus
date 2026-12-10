@@ -89,7 +89,7 @@ test('companion evaluation exports the pair without registration or discovery si
       untouched: before === JSON.stringify([window.customCards, window.customCardFeatures]),
       tags: ['sensor-bar-card-plus', 'sensor-bar-card-plus-feature', 'sensor-bar-card-plus-editor', 'sensor-bar-card-plus-feature-editor'].map(tag => !!customElements.get(tag)) };
   });
-  expect(result).toEqual({ exports: ['SensorBarCardPlusEditor', 'SensorBarCardPlusFeatureEditor', 'buildIdentity', 'installEditorRuntimeValidator'],
+  expect(result).toEqual({ exports: ['SensorBarCardPlusEditor', 'SensorBarCardPlusFeatureEditor', 'buildIdentity', 'installEditorRuntimeHandoff'],
     identity: getBuildIdentity(), untouched: true, tags: [false, false, false, false] });
 });
 
