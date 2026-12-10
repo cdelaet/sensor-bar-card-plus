@@ -31,7 +31,7 @@ async function mount(page, source, config, { height = 520, pageScroll = false } 
 
 const keys = editor => editor.evaluate(el => ({
   entities: el._barSession.entities.map(entry => entry.key),
-  stacks: el._barSession.stacks.map(entry => entry.key),
+  stacks: el._barSession.stacks.map(entry => entry?.key ?? null),
 }));
 
 async function rowBox(editor, key) {
