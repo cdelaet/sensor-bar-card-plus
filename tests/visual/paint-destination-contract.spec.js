@@ -729,10 +729,12 @@ for (const source of ['src', 'dist']) for (const host of hosts) test(`${host} pr
       // Two supported edits can arrive before Tile's queued DOM sync.
       await editor.evaluate(async (el, config) => { el.setConfig(config); await el.updateComplete; }, before);
       await opacity.evaluate(input => {
-        for (const value of ['37', '']) {
+        const send = value => {
           input.value = value;
           input.dispatchEvent(new Event('input', { bubbles: true }));
-        }
+        };
+        document.querySelector('#mount').addEventListener('config-changed', () => send(''), { once: true });
+        send('37');
       });
       expect(await page.evaluate(start => window.__paintEvents.slice(start + 3), start)).toEqual([edited, cleared]);
       await editor.evaluate(async (el, config) => { el.setConfig(config); await el.updateComplete; }, before);
