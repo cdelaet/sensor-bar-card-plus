@@ -115,9 +115,9 @@ export function renderScaleSection(context, scope) {
                         <label>Min entity</label>
                         ${renderEntitySourceInput('entity-override-min-entity-source', index, minParts.entity, parentMin.entity || 'sensor.example')}
                       </div>
-                      ${minParts.entity ? `<div class="field-row">
+                      ${minParts.entity || parentMin.entity ? `<div class="field-row">
                         <label>Min attribute</label>
-                        ${renderEntityAttributeInput('entity-override-min-attribute', index, minParts.attribute, minParts.entity, context.hass)}
+                        ${renderEntityAttributeInput('entity-override-min-attribute', index, minParts.attribute, minParts.entity || parentMin.entity, context.hass, {}, parentMin.attribute)}
                       </div>` : ''}
                       <div class="field-row">
                         <label for="${prefix}-max">Max fallback</label>
@@ -127,9 +127,9 @@ export function renderScaleSection(context, scope) {
                         <label>Max entity</label>
                         ${renderEntitySourceInput('entity-override-max-entity-source', index, maxParts.entity, parentMax.entity || 'sensor.example')}
                       </div>
-                      ${maxParts.entity ? `<div class="field-row">
+                      ${maxParts.entity || parentMax.entity ? `<div class="field-row">
                         <label>Max attribute</label>
-                        ${renderEntityAttributeInput('entity-override-max-attribute', index, maxParts.attribute, maxParts.entity, context.hass)}
+                        ${renderEntityAttributeInput('entity-override-max-attribute', index, maxParts.attribute, maxParts.entity || parentMax.entity, context.hass, {}, parentMax.attribute)}
                       </div>` : ''}
                       ${renderDirectionControl(context, scope, {
                         path: ['scale', 'direction'], id: `${prefix}-scale-direction`,

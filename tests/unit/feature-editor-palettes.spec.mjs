@@ -178,10 +178,11 @@ for (const source of ['src', 'dist']) describe(`shared Feature palettes (${sourc
     const oldInput = editor.shadowRoot.querySelectorAll('input[data-kind="gradient-pos"]')[0];
     oldInput.value = '91';
     editor._handleField({ type: 'input', target: oldInput });
-    expect(gradient._getGradientStopPosText(root, 0)).toBe('91');
+    expect(editor._config.bar.paint.gradient_stops[0].pos).toBe(91);
+    const emissions = events.length;
 
     const replacement = structuredClone(editor._config);
-    replacement.bar.gradient_stops = [
+    replacement.bar.paint.gradient_stops = [
       { pos: 0, color: '#111111' },
       { pos: 45, color: '#222222' },
       { pos: 80, color: '#333333' },
@@ -189,7 +190,7 @@ for (const source of ['src', 'dist']) describe(`shared Feature palettes (${sourc
     editor.setConfig(replacement); await editor.updateComplete;
 
     expect(editor.shadowRoot.querySelectorAll('input[data-kind="gradient-pos"]')[0]).not.toBe(oldInput);
-    expect(gradient._getGradientStopPosText(root, 0, replacement.bar.gradient_stops[0].pos)).toBe('0');
+    expect(gradient._getGradientStopPosText(root, 0, replacement.bar.paint.gradient_stops[0].pos)).toBe('0');
     expect(editor._config).toEqual(replacement);
     expect(oldInput.dataset.paletteGeneration).not.toBe(String(gradient._getPaletteSession(root).generation));
     for (const type of ['keydown', 'change', 'blur']) {
@@ -197,7 +198,7 @@ for (const source of ['src', 'dist']) describe(`shared Feature palettes (${sourc
     }
     await editor.updateComplete;
     expect(editor._config).toEqual(replacement);
-    expect(events).toHaveLength(0);
+    expect(events).toHaveLength(emissions);
   });
   it('does not persist displayed defaults until an explicit palette operation', async () => {
     const { editor, events } = await setup(source, { type, bar: { fill_style: 'bands', extra: true } });

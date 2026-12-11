@@ -27,6 +27,7 @@ export function renderResolvableSourceControls({
   showAttribute = true,
 }) {
   const entityValue = source.entity ?? '';
+  const attributeEntity = entityValue || fallback.entity;
   const attributeValue = source.attribute ?? '';
   const valueId = value.id;
   const valueMarkup = `<div class="field-row resolvable-source-value">
@@ -37,9 +38,9 @@ export function renderResolvableSourceControls({
     <label>${escapeAttribute(labels.entity ?? 'Entity')}</label>
     ${renderEntitySourceInput(entity.kind, entity.index, entityValue, fallback.entity || placeholders.entity || 'sensor.example', entity.extraDataset)}
   </div>` : '';
-  const attributeMarkup = showEntity && showAttribute && entityValue ? `<div class="field-row resolvable-source-attribute">
+  const attributeMarkup = showEntity && showAttribute && attributeEntity ? `<div class="field-row resolvable-source-attribute">
     <label>${escapeAttribute(labels.attribute ?? 'Attribute')}</label>
-    ${renderEntityAttributeInput(attribute.kind, attribute.index, attributeValue, entityValue, hass, attribute.extraDataset)}
+    ${renderEntityAttributeInput(attribute.kind, attribute.index, attributeValue, attributeEntity, hass, attribute.extraDataset, fallback.attribute)}
   </div>` : '';
   return `${valueMarkup}${entityMarkup}${attributeMarkup}`;
 }

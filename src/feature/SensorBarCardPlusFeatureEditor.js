@@ -599,7 +599,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     const activeKind = this.shadowRoot.activeElement?.dataset?.kind;
     const defer = !this._configReplaced && (activeKind?.endsWith('-text-fallback') || activeField?.endsWith('-text-fallback')
       || activeField === 'feature-entity-override' && !this._context.entity_id && !this._explicitEntity
-      || this.shadowRoot.activeElement?.validity?.badInput && this._numericDrafts.captureFocus(this.shadowRoot));
+    );
     const structureChanged = signature !== this._structureSignature || markerSignature !== this._referenceStructureSignature;
     if (!defer && structureChanged
       && deferPaletteSyncUntilClick(null, () => this._requestRender(options), this.shadowRoot, this)) return;
@@ -614,7 +614,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
       const context = this._createSectionContext();
       this._isRendering = true;
       try {
-      this.shadowRoot.innerHTML = `<style>${editorStyles}
+      const html = `<style>${editorStyles}
         :host { container-type: inline-size; }
         @container (max-width: 320px) {
           .generic-marker-header { flex-wrap: wrap; }
@@ -646,6 +646,13 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
         })}
         ${renderFormattingSection(context, root, { includeUnit: false })}
       </div>`;
+      const active = this.shadowRoot.activeElement;
+      if (!this._configReplaced && active?.type === 'number' && active.dataset.liveClear === 'true') {
+        const template = this.ownerDocument.createElement('template');
+        template.innerHTML = html;
+        this._numericDrafts.transfer(active, template.content);
+        this.shadowRoot.replaceChildren(template.content);
+      } else this.shadowRoot.innerHTML = html;
       } finally { this._isRendering = false; }
       this._structureSignature = signature;
       this._syncControls(options);

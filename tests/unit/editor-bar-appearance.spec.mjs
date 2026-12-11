@@ -41,7 +41,7 @@ for (const source of ['src', 'dist']) describe(`Bar Appearance characterization 
       const { editor, events } = await setup(source, config);
       expect(editor._getFillStyleValue()).toBe(effective);
       expect(editor._getScopedFillStyleValue(root)).toBe(config.bar?.fill_style ?? 'bands');
-      expect(editor.shadowRoot.querySelector('#bar-fill-style').value).toBe(effective);
+      expect(editor.shadowRoot.querySelector('#bar-fill-style').value).toBe(config.bar?.fill_style ?? 'inherit');
       expect(events).toHaveLength(0);
     }
   });
@@ -49,7 +49,7 @@ for (const source of ['src', 'dist']) describe(`Bar Appearance characterization 
   it('keeps legacy color-only entity style inference when no preset applies', async () => {
     const { editor, events } = await setup(source, { entities: [{ entity: 'sensor.power', color: '#123456' }] });
     expect(editor._getEffectiveScopedFillStyleValue(row)).toBe('solid');
-    expect(editor.shadowRoot.querySelector('#entity-0-bar-fill-style').value).toBe('solid');
+    expect(editor.shadowRoot.querySelector('#entity-0-bar-fill-style').value).toBe('inherit');
     expect(events).toHaveLength(0);
 
     const { editor: invalid } = await setup(source, { bar: { paint: { opacity: 120 } } });
@@ -146,7 +146,7 @@ for (const source of ['src', 'dist']) describe(`Bar Appearance characterization 
     expect(editor._hasEntityBarAppearanceOverride(row)).toBe(false);
     expect(editor._getBarAppearanceSummary(row)).toBe('Inherited');
     editor._render();
-    expect(editor.shadowRoot.querySelector('#entity-0-bar-fill-style').value).toBe('gradient');
+    expect(editor.shadowRoot.querySelector('#entity-0-bar-fill-style').value).toBe('inherit');
   });
 
   it('summarizes local default Bar settings as custom and refreshes the mounted summary', async () => {

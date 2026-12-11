@@ -1,8 +1,5 @@
-import { normalizeNumberValue, normalizeDecimalValue } from './editor-config.js';
-import { parseScaleValueInput } from './editor-controls.js';
-
-// Native entry fields without a section-owned text draft. Palette and built-in
-// percentage controls retain their existing draft stores and commit policies.
+import { normalizeNumberValue } from './editor-config.js';
+import { canAuthorControl, parseScaleValueInput } from './editor-controls.js';
 
 function itemKeyFor(input) {
   try {
@@ -50,35 +47,20 @@ export class NumericInputDrafts {
 
   handle(event, rendering = false) {
     const input = event.target;
-    const route = input?.dataset?.field ?? input?.dataset?.kind ?? '';
+    if (input?.dataset?.liveClear !== 'true') return false;
+    const sourceValue = input.dataset.resolvableSourceValue === 'true';
+    if (!sourceValue && input.type !== 'number') return false;
+    if (rendering || input.isConnected === false) return true;
     const key = draftKeyFor(input);
-    // innerHTML replacement can dispatch a native change before detaching the
-    // old focused control; that is not a user's blank reset commit.
-    const scaleValue = input?.dataset?.resolvableSourceValue === 'true'
-      || route === 'generic-marker-fixed' || /^(?:entity-)?(?:target|baseline)-value$/.test(route);
-    if (rendering && (input?.type === 'number' || scaleValue && input?.type === 'text')) return true;
-    if (scaleValue && input?.type === 'text' && key) {
-      if (input.isConnected === false) return true;
-      const value = input.value.trim();
-      const complete = parseScaleValueInput(value) !== null;
-      const clear = value === '' && (input.dataset.liveClear === 'true' || event.type === 'change');
-      if (complete || clear) { this.values.delete(key); return false; }
-      this.values.set(key, input.value);
-      return true;
-    }
-    if (input?.type !== 'number' || !key || /^(?:entity-)?gradient-/.test(route)
-      || /^(?:target|baseline)-percent$/.test(route)) return false;
-    if (input.isConnected === false) return true;
     const value = input.value;
-    const precision = /(?:precision|decimal)$/.test(route);
-    const number = precision ? normalizeDecimalValue(value) : normalizeNumberValue(value);
-    const complete = number !== null && !input.validity?.badInput
-      && (!/(?:layout-height|override-height)$/.test(route) || number >= 24);
-    // Authored-only fields can clear on input. Other numeric owners still
-    // display effective values or use a blank as a draft for a required value.
-    const clear = value === '' && !input.validity?.badInput
-      && (input.dataset?.liveClear === 'true' || event.type === 'change');
-    if (complete || clear) { this.values.delete(key); return false; }
+    const number = normalizeNumberValue(value);
+    const numericValid = number !== null && (input.dataset.clamp === 'true'
+      || ((!(input.min ?? input.getAttribute?.('min')) || number >= Number(input.min ?? input.getAttribute('min'))) && (!(input.max ?? input.getAttribute?.('max')) || number <= Number(input.max ?? input.getAttribute('max')))
+        && ((input.step ?? input.getAttribute?.('step')) !== '1' || Number.isInteger(number))));
+    if (!input.validity?.badInput && (value === '' || (sourceValue ? parseScaleValueInput(value) !== null : numericValid))) {
+      this.values.delete(key);
+      return false;
+    }
     this.values.set(key, value);
     return true;
   }
@@ -101,7 +83,7 @@ export class NumericInputDrafts {
     const finish = () => {
       if (!input.isConnected || input.getRootNode() !== root) return;
       const unfinished = this.values.delete(draftKeyFor(input));
-      if (!input.disabled && input.checkVisibility() && !unfinished && !input.validity.badInput
+      if (canAuthorControl(input, root) && !unfinished && !input.validity.badInput
         && input.value !== input.defaultValue && (input.value || input.type !== 'number' || normalizeNumberValue(input.defaultValue) !== null)) {
         write({ target: input, type: 'input' });
       }
@@ -117,10 +99,11 @@ export class NumericInputDrafts {
   }
 
   transfer(input, destination) {
-    if (!input || input.type !== 'number' || !input.validity.badInput && input.dataset.liveClear !== 'true') return;
+    if (input?.type !== 'number' || input.dataset.liveClear !== 'true') return;
     const key = draftKeyFor(input);
     const next = findInput(destination, key);
-    if (!next || next.type !== input.type || next.disabled || next.defaultValue !== input.defaultValue) {
+    if (!next || next.type !== input.type || next.disabled || next.min !== input.min || next.max !== input.max || next.step !== input.step
+      || next.dataset.kind !== input.dataset.kind || next.dataset.field !== input.dataset.field || next.defaultValue !== input.defaultValue) {
       this.values.delete(key);
       return;
     }

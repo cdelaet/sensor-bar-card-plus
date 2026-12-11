@@ -61,7 +61,7 @@ for (const source of ['src', 'dist']) describe(`standalone Needle/Baseline chara
     expect(cardMarkup).toContain('class="field-row resolvable-source-value"');
     expect(cardMarkup).toContain('data-resolvable-source-value="true"');
     expect(cardMarkup).toContain('type="text"');
-    expect(cardMarkup).toContain('value="25%"');
+    expect(cardMarkup).toContain('value="" placeholder="25%"');
     expect(cardMarkup).toContain('data-kind="baseline-entity-source"');
     expect(cardMarkup).toContain('data-kind="baseline-attribute"');
     expect(editor._draftConfig).toEqual(config);
@@ -90,7 +90,7 @@ for (const source of ['src', 'dist']) describe(`standalone Needle/Baseline chara
     const rowMarkup = editor._baselineSection.render(row);
     expect(rowMarkup).toContain('id="entity-0-baseline-inherit"');
     expect(rowMarkup).toContain('checked');
-    expect(rowMarkup).toContain('value="25%"');
+    expect(rowMarkup).toContain('value="" placeholder="25%"');
     expect(editor._getEffectiveBaselineResolvableValue(row)).toMatchObject({ entity: 'sensor.base', attribute: 'reading', percent: 25 });
 
     editor._baselineSection.handleField({ kind: 'entity-baseline-value', index: 0, value: '35%' });
@@ -109,7 +109,7 @@ for (const source of ['src', 'dist']) describe(`standalone Needle/Baseline chara
     expect(cardMarkup).toContain('<label for="baseline-show">Enable Baseline</label>');
     expect(cardMarkup).not.toContain('<label for="baseline-show">Show marker</label>');
     expect(rowMarkup).toContain('<label for="entity-0-baseline-show">Enable Baseline</label>');
-    expect(rowMarkup).toContain('value="25"');
+    expect(rowMarkup).toContain('value="" placeholder="25"');
     expect(rowMarkup).toContain('value="red"');
     expect(rowMarkup).toContain('id="entity-0-baseline-above-paint-enabled"');
     expect(rowMarkup).toContain('data-paint-enabled="true" checked');

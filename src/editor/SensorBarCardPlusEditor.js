@@ -14,7 +14,7 @@ import {
   renderWindowOptions, renderWindowHelperOptions, escapeAttribute,
   formatScaleValueInput, getEntityAttributeSuggestions,
   handleCssColorInput, syncColorInput, syncCssColorDrafts, cssColorDraftKeyFor,
-  authoredInput, canAuthorControl, inheritedOption, syncInheritedChoice,
+  authoredInput, canAuthorControl, syncInheritedChoice,
 } from './shared/editor-controls.js';
 import { editorStyles } from './shared/editor-styles.js';
 import { applyEnabledPaintDisclosureDefaults, handlePaintDisclosureClick, renderCardGroup, renderMarkersSection, setDisclosureExpanded } from './shared/editor-disclosures.js';
@@ -2827,6 +2827,9 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       };
       const fixedDraft = part === 'fixed' && this._normalizeNumberValue(rawValue) === null && rawValue !== '' && rawValue !== null && rawValue !== undefined
         ? '' : rawValue;
+      if (part === 'attribute' && rawValue && !nextParts.entity && (scope.type === 'entity' || scope.type === 'stack')) {
+        nextParts.entity = this._getResolvableScopedValue({ type: 'card' }, field, options).entity;
+      }
       const update = updateResolvableSourceParts(nextParts, part, fixedDraft);
       if (!update.valid) return target;
 
@@ -3030,7 +3033,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       <div class="field-row">
         <label for="${prefix}-label-position">Label position</label>
         <select id="${prefix}-label-position" ${route('label-position')} value="${labelPosition}">
-          ${card ? '' : inheritedOption(labelPosition, this._getEditorPaintConfig().normalized.layout.label.position, '')}
+          ${card ? '' : `<option value=""${labelPosition === '' ? ' selected' : ''}>inherit (${labelPosition === '' ? effectivePosition : this._getEditorPaintConfig().normalized.layout.label.position})</option>`}
           ${labelPosition === 'configured' ? `<option value="configured" disabled selected>configured (${effectivePosition})</option>` : ''}
           ${positions.map(value => `<option value="${value}"${labelPosition === value ? ' selected' : ''}>${value}</option>`).join('')}
         </select>
@@ -3046,7 +3049,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       </div>
       <div class="field-row">
         <label for="${prefix}-hero-value-size">Maximum font size</label>
-        <input id="${prefix}-hero-value-size" type="number" min="12" max="112" step="1" data-live-clear="true" ${route('hero-value-size')} value="${escapeAttribute(this._getScopedValue(scope, ['layout', 'hero', 'value_size']) ?? '')}" placeholder="${heroMaximumHint(parent)}">
+        <input id="${prefix}-hero-value-size" type="number" min="12" max="112" step="1" data-clamp="true" data-live-clear="true" ${route('hero-value-size')} value="${escapeAttribute(this._getScopedValue(scope, ['layout', 'hero', 'value_size']) ?? '')}" placeholder="${heroMaximumHint(parent)}">
         <div class="section-note">The hero value may render smaller when needed to fit. A custom value overrides the Hero size preset.</div>
       </div>` : ''}`;
   }
@@ -3061,7 +3064,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       const field = scope.type === 'card' ? `data-field="layout-${suffix}"`
         : `data-kind="entity-${key === 'height' ? 'override-height' : 'layout-label-width'}" data-index="${scope.index}"`;
       return `<div class="field-row"><label for="${prefix}-${suffix}">${label}</label>
-        <input id="${prefix}-${suffix}" type="number" ${key === 'height' ? 'min="24"' : ''} step="1" ${field} ${authoredInput(this._getScopedLayoutValue(scope, key), this._dimensionHint(scope, key))}></div>`;
+        <input id="${prefix}-${suffix}" type="number" ${key === 'height' ? 'min="24"' : ''} step="any" ${field} ${authoredInput(this._getScopedLayoutValue(scope, key), this._dimensionHint(scope, key))}></div>`;
     };
     return number('height', 'height', 'Row height') + this._renderLayoutPositionControls(scope, prefix)
       + number('width', 'label-width', 'Label width');
@@ -4337,7 +4340,7 @@ ${this._renderFormattingSection({ type: 'card' })}
       if (!picker._sbcpEntityChangeHandler && typeof picker.addEventListener === 'function') {
         picker._sbcpEntityChangeHandler = (event) => {
           event._sbcpEntityPickerHandled = true;
-          this._handleFieldEvent(event);
+          this._handleFieldEvent({ type: event.type, detail: event.detail, target: picker });
         };
         picker.addEventListener('value-changed', picker._sbcpEntityChangeHandler);
       }
@@ -4502,7 +4505,7 @@ ${this._renderFormattingSection({ type: 'card' })}
         const selected = local.hasWindowEntity ? local.windowEntity : 'inherit';
         const cacheKey = `${signature}\u0000${helper}`;
         if (control.dataset.windowHelperOptionKey !== cacheKey) {
-          control.innerHTML = inheritedOption(selected, cardHelper || 'Static window') + getOptions(local.windowEntity);
+          control.innerHTML = renderWindowHelperOptions(this._hass, selected, cardHelper || 'Static window');
           control.dataset.windowHelperOptionKey = cacheKey;
           if (control === active) control.focus({ preventScroll: true });
         }
@@ -4557,7 +4560,7 @@ ${this._renderFormattingSection({ type: 'card' })}
           ? { type: 'stack', index: owned.index, key: owned.key }
           : { type: 'entity', index };
         const source = this._createSectionContext().source(barScope, sourceKey);
-        return { entity: source.entity, attribute: source.attribute, label: `${barScope.type === 'stack' ? 'Stack' : 'Entity'} ${barScope.index + 1} ${sourceKey} attribute` };
+        return { entity: source.entity || cardSource(sourceKey).entity, attribute: source.attribute, label: `${barScope.type === 'stack' ? 'Stack' : 'Entity'} ${barScope.index + 1} ${sourceKey} attribute` };
       }
       if (sourceKey && kind.startsWith('scale-')) {
         const source = cardSource(sourceKey);
@@ -4565,7 +4568,7 @@ ${this._renderFormattingSection({ type: 'card' })}
       }
       if (kind === 'baseline-attribute' || kind === 'entity-baseline-attribute') {
         const source = kind.startsWith('entity-') ? scopedSource(index, 'baseline') : cardSource('baseline');
-        return { entity: source.entity, attribute: source.attribute, label: 'Baseline attribute' };
+        return { entity: source.entity || cardSource('baseline').entity, attribute: source.attribute, label: 'Baseline attribute' };
       }
       if (kind === 'stack-capacity-attribute') {
         const stackIndex = owned?.kind === 'stack' ? owned.index : Number(control.dataset.index);

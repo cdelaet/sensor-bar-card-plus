@@ -1,3 +1,4 @@
+import { NumericInputDrafts } from '../../src/editor/shared/editor-numeric-drafts.js';
 import { describe, expect, it, vi } from 'vitest';
 import { JSDOM } from 'jsdom';
 import { createPaintBindings } from '../../src/editor/shared/paint-bindings.js';
@@ -30,7 +31,7 @@ describe('shared Paint Editor', () => {
     const paint = { ...palettes, fill_style };
     const { bindings } = bindingFor(paint, []);
     const html = renderPaintEditor({ id: 'paint', bindings, paint });
-    expect(html.match(/<option /g)).toHaveLength(6);
+    expect(html.match(/<option /g)).toHaveLength(7);
     for (const option of ['solid', 'gradient', 'bands', 'soft_bands', 'band_gradient']) {
       expect(html).toContain(`data-paint-property="fill_style"`);
       expect(html).toContain(`<option value="${option}"`);
@@ -184,13 +185,14 @@ describe('shared Paint Editor', () => {
   it('updates the compact summary and swatch without replacing the editor or controls', () => {
     const description = { textContent: 'old' }, swatch = { style: {} }, opacity = { id: 'paint-opacity', value: '35' };
     const editor = { querySelector: selector => selector.includes('description') ? description
-      : selector.includes('swatch') ? swatch : opacity };
+      : selector.includes('swatch') ? swatch : selector === '[data-paint-property="opacity"]' ? opacity : null };
     const root = { querySelector: () => editor };
     const paint = { ...palettes, fill_style: 'solid', opacity: 60 };
-    syncPaintEditor(root, 'paint', { paint, inherited: true });
+    syncPaintEditor(root, 'paint', { paint, inherited: true }, { numericDrafts: new NumericInputDrafts() });
     expect(description.textContent).toBe('Inherited · Solid · #123456');
     expect(swatch.style.backgroundImage).toBe(compilePaint(paint).gradient);
-    expect(opacity.value).toBe('60');
+    expect(opacity.value).toBe('');
+    expect(opacity.placeholder).toBe('60');
     expect(root.querySelector()).toBe(editor);
   });
 
@@ -212,7 +214,8 @@ describe('shared Paint Editor', () => {
     const opacity = { id: 'bar-opacity', value: '' };
     const editor = { querySelector: selector => selector.includes('opacity') ? opacity : null };
     const root = { querySelector: () => editor };
-    const numericDrafts = { values: new Map([['bar-opacity', '-']]) };
+    const numericDrafts = new NumericInputDrafts();
+    numericDrafts.values.set('bar-opacity', '-');
 
     syncPaintEditor(root, 'paint', { paint: { opacity: 75 } }, { numericDrafts });
 
@@ -225,7 +228,8 @@ describe('shared Paint Editor', () => {
     const editor = { querySelector: selector => selector.includes('opacity') ? opacity : null };
     const root = { activeElement: opacity, querySelector: () => editor };
 
-    syncPaintEditor(root, 'paint', { paint: { opacity: 37 } });
+    opacity.getRootNode = () => root;
+    syncPaintEditor(root, 'paint', { paint: { opacity: 37 } }, { numericDrafts: new NumericInputDrafts() });
 
     expect(opacity.value).toBe('37.0');
   });

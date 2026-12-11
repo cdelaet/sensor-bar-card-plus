@@ -1178,6 +1178,7 @@ test.describe('shared bar infrastructure', () => {
       expect(afterReorder.focusedKey).toBe(reorderResult.charlieKey);
       expect(afterReorder.focusedAction).toBe('drag-component');
 
+      await load.locator('.stack-component-shell').nth(1).getByRole('button', { name: /Segments/ }).filter({ visible: true }).first().click();
       const paletteEdit = await editor.evaluate((el, selector) => {
         const input = window.__secondBoundary;
         const row = input.closest('.stack-component-shell');
@@ -1195,6 +1196,7 @@ test.describe('shared bar infrastructure', () => {
       await firstComp.locator('[data-action="toggle-stack-component"]').click();
       await firstComp.locator('details.paint-editor summary').click();
       const segTo = firstComp.locator('[data-kind="segment-to"][data-index="0"]');
+      await firstComp.getByRole('button', { name: /Segments/ }).first().click();
       await segTo.fill('abc');
       await editor.evaluate(el => {
         const next = structuredClone(el._draftConfig);

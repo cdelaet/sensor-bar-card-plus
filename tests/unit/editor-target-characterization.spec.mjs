@@ -65,7 +65,7 @@ for (const source of ['src', 'dist']) describe(`standalone Target characterizati
     expect(cardMarkup).toContain('class="field-row resolvable-source-value"');
     expect(cardMarkup).toContain('data-resolvable-source-value="true"');
     expect(cardMarkup).toContain('type="text"');
-    expect(cardMarkup).toContain('value="25%"');
+    expect(cardMarkup).toContain('value="" placeholder="25%"');
     expect(cardMarkup).toContain('data-kind="target-entity-source"');
     expect(cardMarkup).toContain('data-kind="target-attribute"');
     expect(editor._draftConfig).toEqual(config);
@@ -114,7 +114,7 @@ for (const source of ['src', 'dist']) describe(`standalone Target characterizati
     const rowMarkup = editor._targetSection.render(row);
     expect(rowMarkup).toContain('id="entity-0-target-inherit"');
     expect(rowMarkup).toContain('checked');
-    expect(rowMarkup).toContain('value="25%"');
+    expect(rowMarkup).toContain('value="" placeholder="25%"');
     expect(editor._targetSection._getEffectiveTargetResolvableValue(row)).toMatchObject({ entity: 'sensor.goal', attribute: 'reading', percent: 25 });
 
     editor._targetSection.handleField({ kind: 'entity-target-value', index: 0, value: '35%' });
@@ -132,7 +132,7 @@ for (const source of ['src', 'dist']) describe(`standalone Target characterizati
     expect(inheritedMarkup).toContain('id="entity-0-target-inherit" type="checkbox" data-kind="entity-target-inherit" data-index="0" checked');
     expect(inheritedMarkup).toContain('id="entity-0-target-show" type="checkbox" data-kind="entity-target-show" data-index="0"');
     expect(inheritedMarkup).not.toMatch(/id="entity-0-target-(?:show|value|shape)[^>]* disabled/);
-    expect(inheritedMarkup).toContain('value="20"');
+    expect(inheritedMarkup).toContain('value="" placeholder="20"');
     expect(inheritedMarkup).toContain('value="triangle"');
 
     editor._targetSection.handleField({ kind: 'entity-target-show', index: 0, value: true });
@@ -142,7 +142,7 @@ for (const source of ['src', 'dist']) describe(`standalone Target characterizati
     editor._targetSection.handleField({ kind: 'entity-target-inherit', index: 0, value: true });
     expect(editor._draftConfig.entities[0]).toEqual({ entity: 'sensor.row', future_row: true });
     expect(editor._draftConfig.target).toEqual({ enabled: false, at: 20, shape: 'triangle', future: true });
-    expect(editor._targetSection.render(row)).toContain('value="20"');
+    expect(editor._targetSection.render(row)).toContain('value="" placeholder="20"');
   });
 
   it('keeps an explicitly selected inherited direction as an entity override', async () => {

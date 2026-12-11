@@ -57,10 +57,10 @@ export function getBarAnimatedValue(context, scope) {
 }
 
 export function setBarAnimated(context, scope, value) {
-  // Keep a canonical true only when an inherited/flat false needs overriding.
+  // At root, true is implicit unless a flat false still applies.
   const fallback = context.read(scope, ['animated'])
-    ?? (scope?.type === 'entity' ? normalizeBarConfig(context.read({ type: 'card' }, []), null).animated : true);
-  return context.mutate(scope, target => value && fallback
+    ?? true;
+  return context.mutate(scope, target => scope.type !== 'entity' && value && fallback
     ? deletePathValue(target, ['bar', 'animated'])
     : setPathValue(target, ['bar', 'animated'], !!value));
 }

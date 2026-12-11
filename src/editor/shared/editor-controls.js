@@ -24,7 +24,7 @@ export function syncInheritedChoice(control, value, fallback, token = 'inherit')
 export function canAuthorControl(control, root) {
   if (!control || control.disabled || control.isConnected === false || control.getRootNode && control.getRootNode() !== root) return false;
   const surface = control.tagName?.includes('-') ? control.parentElement : control;
-  return surface?.checkVisibility?.() !== false && !control.closest?.('[inert]');
+  return surface?.checkVisibility?.({ visibilityProperty: true }) !== false && !control.closest?.('[inert]')?.hasAttribute?.('inert');
 }
 
 export function renderEntityInput(entry, index) {
@@ -52,7 +52,7 @@ export function getEntityAttributeSuggestions(hass, entityId) {
     .map(([key]) => key);
 }
 
-export function renderEntityAttributeInput(kind, index, value, entityId, hass, extraDataset = {}) {
+export function renderEntityAttributeInput(kind, index, value, entityId, hass, extraDataset = {}, placeholder = 'attribute key') {
   const extraAttrs = Object.entries(extraDataset)
     .map(([key, entry]) => `data-${key}="${escapeAttribute(entry)}"`)
     .join(' ');
@@ -66,7 +66,7 @@ export function renderEntityAttributeInput(kind, index, value, entityId, hass, e
   const options = getEntityAttributeSuggestions(hass, entityId)
     .map(attribute => `<option value="${escapeAttribute(attribute)}"></option>`)
     .join('');
-  return `<input type="text" ${dataset} list="${listId}" value="${escapeAttribute(value ?? '')}" placeholder="attribute key" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false"><datalist id="${listId}">${options}</datalist>`;
+  return `<input type="text" ${dataset} list="${listId}" value="${escapeAttribute(value ?? '')}" placeholder="${escapeAttribute(placeholder || 'attribute key')}" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false"><datalist id="${listId}">${options}</datalist>`;
 }
 
 export function renderBuiltinMarkerLabelControls(scope, key, title, options) {
@@ -95,7 +95,7 @@ export function renderBuiltinMarkerLabelControls(scope, key, title, options) {
       </div>`;
 }
 
-export function renderWindowOptions(value) {
+export function renderWindowOptions(value, fallback) {
   const normalized = normalizeTextValue(value).trim().toLowerCase() || 'today';
   const selected = canonicalizeHistoricalWindow(normalized);
   const options = [
@@ -107,14 +107,14 @@ export function renderWindowOptions(value) {
     ['12h', 'Last 12 hours'], ['24h', 'Last 24 hours'], ['48h', 'Last 48 hours'],
     ['7d', 'Last 7 days'], ['14d', 'Last 14 days'], ['30d', 'Last 30 days'],
   ];
-  if (!options.some(([option]) => option === selected)) {
+  if (value !== 'inherit' && !options.some(([option]) => option === selected)) {
     const valid = isEligibleHistoricalWindow(selected);
     options.push([selected, valid ? selected : `Invalid window: ${selected}`, !valid]);
   }
-  return options.map(([option, label, disabled]) => `<option value="${escapeAttribute(option)}"${selected === option ? ' selected' : ''}${disabled ? ' disabled' : ''}>${escapeAttribute(label)}</option>`).join('');
+  return (fallback === undefined ? '' : inheritedOption(value, fallback)) + options.map(([option, label, disabled]) => `<option value="${escapeAttribute(option)}"${selected === option ? ' selected' : ''}${disabled ? ' disabled' : ''}>${escapeAttribute(label)}</option>`).join('');
 }
 
-export function renderWindowHelperOptions(hass, value) {
+export function renderWindowHelperOptions(hass, value, fallback) {
   const selected = typeof value === 'string' ? value.trim() : '';
   const helpers = Object.entries(hass?.states ?? {})
     .filter(([entity]) => /^input_select\.[a-z0-9_]+$/i.test(entity))
@@ -122,10 +122,10 @@ export function renderWindowHelperOptions(hass, value) {
   const options = [['', 'Static window'], ...helpers.map(([entity, state]) => [
     entity, state?.attributes?.friendly_name || entity,
   ])];
-  if (selected && !options.some(([entity]) => entity === selected)) {
+  if (selected && selected !== 'inherit' && !options.some(([entity]) => entity === selected)) {
     options.push([selected, `Unavailable helper: ${selected}`]);
   }
-  return options.map(([entity, label]) => `<option value="${escapeAttribute(entity)}"${selected === entity ? ' selected' : ''}>${escapeAttribute(label)}</option>`).join('');
+  return (fallback === undefined ? '' : inheritedOption(value, fallback)) + options.map(([entity, label]) => `<option value="${escapeAttribute(entity)}"${selected === entity ? ' selected' : ''}>${escapeAttribute(label)}</option>`).join('');
 }
 
 export function escapeAttribute(value) {
@@ -287,32 +287,6 @@ export function formatScaleValueInput(source) {
     ? normalizeNumberValue(source.percent) : null;
   if (Number.isFinite(percent)) return `${percent}%`;
   return '';
-}
-
-// Same compact percentage input used by Reference, Target and Baseline.
-export function renderScalePercentageInput(id, routing, value) {
-  return `<input id="${id}" type="number" min="0" max="100" step="any" ${routing} value="${escapeAttribute(value)}">%`;
-}
-
-export function getMarkerSourceMode(source) {
-  if (Number.isFinite(source.percent)) return 'percent';
-  if (source.entity) return source.fixed !== '' && source.fixed !== undefined ? 'entity-fallback' : 'entity';
-  return 'fixed';
-}
-
-export function renderMarkerPercentageControls(key, mode, percent) {
-  return `<div class="field-row">
-      <label for="${key}-source-mode">Source</label>
-      <select id="${key}-source-mode" data-field="${key}-source-mode">
-        ${[['fixed','Fixed'],['entity','Entity'],['entity-fallback','Entity with fixed fallback'],['percent','Percentage']].map(([value,title]) => `<option value="${value}"${mode === value ? ' selected' : ''}>${title}</option>`).join('')}
-      </select>
-    </div>
-    <div class="field-row">
-      <label for="${key}-percent">Scale percentage</label>
-      ${renderScalePercentageInput(`${key}-percent`, `data-field="${key}-percent"`, percent)}
-      <button type="button" data-action="${key}-clear-percent">Clear percentage</button>
-      <div class="section-note">Percentage uses the current scale. Entity and fixed values take precedence when present.</div>
-    </div>`;
 }
 
 export function renderColorInput({ id, field = null, kind = null, index = null, value = '', authored = value, fallbackHex = '#000000', placeholder = '', extraDataset = {}, label = 'Color', palette = false }) {

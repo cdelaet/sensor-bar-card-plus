@@ -100,7 +100,7 @@ for (const source of ['src', 'dist']) describe(`Feature extrema (${source})`, ()
       const config = raw(), { editor } = await setup(source, config);
       expect(editor.shadowRoot.querySelector(`#${key}-label-precision`).value).toBe('3');
       await edit(editor, `${key}-color`, '#888888'); await edit(editor, `${key}-label-text`, ''); await edit(editor, `${key}-label-precision`, '');
-      const expected = structuredClone(config); delete expected[key].color; delete expected[key].label.text; delete expected[key].label.decimal;
+      const expected = structuredClone(config); expected[key].color = '#888888'; delete expected[key].label.text; delete expected[key].label.decimal;
       expect(editor._config).toEqual(expected);
       await edit(editor, `${key}-label-precision`, '-1'); expect(editor._config).toEqual(expected);
       await edit(editor, `${key}-label-precision`, '0'); expect(editor._config[key].label.precision).toBe(0);

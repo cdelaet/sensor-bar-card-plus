@@ -361,6 +361,11 @@ export function handlePaintPropertyControl(context, target, value) {
   const parent = scope.type === 'entity' ? context.read({ type: 'card' }, []) : null;
   const paint = destination.repeated ? context.repeatedPaint?.(scope)
     : resolveConfiguredDestination(local, parent, destination, context.paintPresetRegistry).paint;
+  if (property && ownsProperty(local, destination, property) && paint) {
+    // Re-selecting a value already authored using a legacy alias is a no-op.
+    if (property === 'fill_style' && value === paint.fill_style || property === 'solid_fill' && value === paint.solid_fill
+      || property === 'color' && value === paint.color) return true;
+  }
   if (activation) {
     if (!!value !== (paint != null)) setDestinationEnabled(context, scope, destination, !!value);
   } else if (paint || !destination.repeated) {

@@ -63,7 +63,8 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
     if (host === 'Card') {
       const scope = { type: 'entity', index: 0 };
       const opacity = editor.shadowRoot.querySelector('#entity-0-bar-opacity');
-      expect(opacity.value).toBe('35');
+      expect(opacity.value).toBe('');
+      expect(opacity.placeholder).toBe('35');
       expect(editor._hasEntityBarAppearanceOverride(scope)).toBe(true);
       await edit(editor, 'entity-0-bar-opacity', '0');
       expect(state.config().entities[0]).toEqual({ entity, bar: { needle: { show: true }, future: true, paint: { opacity: 0 } } });

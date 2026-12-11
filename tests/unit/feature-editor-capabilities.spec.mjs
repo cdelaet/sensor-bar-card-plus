@@ -56,12 +56,12 @@ for(const source of ['src','dist']) describe(`Feature capability closure (${sour
   });
   it(`${key} invalid/incomplete Value stays local through echo/context; blank clears fallback only`,async()=>{
    const config=raw(),{editor,events}=await setup(source,config);
-   for(const invalid of ['-1%','101%','','-','1e']){
+   for(const invalid of ['-1%','101%','-','1e']){
     await edit(editor,`#${key}-value`,invalid);expect(editor._config).toEqual(config);expect(events).toHaveLength(0);
     editor.setConfig(editor._config);editor.context={entity_id:'sensor.changed'};await editor.updateComplete;expect(editor.shadowRoot.querySelector(`#${key}-value`).value).toBe(invalid);
    }
    await edit(editor,`#${key}-value`,'42.5%');expect(editor._config[key].at.percent).toBe(42.5);expect(events).toHaveLength(1);
-   await edit(editor,`#${key}-value`,'','change');
+   await edit(editor,`#${key}-value`,'','input');
    expect(editor._config[key].at).toEqual(metadata());expect(events).toHaveLength(2);
    await edit(editor,`#${key}-value`,'-1%');editor.setConfig({type,[key]:{at:'0%'}});await editor.updateComplete;expect(editor.shadowRoot.querySelector(`#${key}-value`).value).toBe('0%');
   });
