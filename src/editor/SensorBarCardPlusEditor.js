@@ -1414,7 +1414,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     this._syncDecorativeEffectsControls();
     this._setElementChecked('bar-animated', getBarAnimatedValue(this._createSectionContext(), { type: 'card' }));
     this._setElementText('card-group-marker-target-summary', this._getCardTargetMarkerSummary());
-    this._setElementText('card-group-needle-summary', this._getNeedleSummary({ type: 'card' }));
+    this._setElementText('card-group-needle-summary', this._needleSection._getNeedleSummary({ type: 'card' }));
     this._setElementChecked('bar-needle-mode', this._needleSection._getScopedNeedleConfig({ type: 'card' }).mode === 'enabled');
     this._setElementText('card-group-marker-peak-summary', this._getMarkerResetSummary('peak'));
     this._setElementText('card-group-marker-floor-summary', this._getMarkerResetSummary('floor'));
@@ -1429,24 +1429,24 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     for (let index = 0; index < count; index += 1) {
       const scope = { type: 'entity', index };
       this._setElementChecked(`entity-${index}-scale-inherit`, !hasScaleOverride(this._createSectionContext(), scope));
-      this._setElementChecked(`entity-${index}-baseline-inherit`, !this._hasBaselineOverride(scope));
+      this._setElementChecked(`entity-${index}-baseline-inherit`, !this._baselineSection._hasBaselineOverride(scope));
       this._setElementChecked(`entity-${index}-needle-inherit`, !this._hasNeedleOverride(scope));
       this._setElementChecked(`entity-${index}-needle-mode`, this._needleSection._getEffectiveScopedNeedleConfig(scope).mode === 'enabled');
-      this._setElementChecked(`entity-${index}-peak-inherit`, !this._hasPeakOverride(scope));
-      this._setElementChecked(`entity-${index}-floor-inherit`, !this._hasExtremumOverride(scope, 'floor'));
-      this._setElementChecked(`entity-${index}-markers-inherit`, !this._hasMarkersOverride(scope));
+      this._setElementChecked(`entity-${index}-peak-inherit`, !this._extremaSection._hasPeakOverride(scope));
+      this._setElementChecked(`entity-${index}-floor-inherit`, !this._extremaSection._hasExtremumOverride(scope, 'floor'));
+      this._setElementChecked(`entity-${index}-markers-inherit`, !this._referenceMarkersSection._hasMarkersOverride(scope));
       this._setElementChecked(`entity-${index}-bar-inherit`, !this._hasEntityBarAppearanceOverride(scope));
       this._setElementChecked(`entity-${index}-bar-animated`, getBarAnimatedValue(this._createSectionContext(), scope));
       this._setElementChecked(`entity-${index}-segments-inherit`, !this._hasSegmentsOverride(scope));
-      this._setElementChecked(`entity-${index}-gradient-stops-inherit`, !this._hasGradientStopsOverride(scope));
+      this._setElementChecked(`entity-${index}-gradient-stops-inherit`, !this._gradientStopsSection._hasGradientStopsOverride(scope));
       this._setElementChecked(`entity-${index}-layout-inherit`, !this._hasLayoutOverride(scope));
       this._setElementChecked(`entity-${index}-formatting-inherit`, !this._hasFormattingOverride(scope));
 
       this._setElementText(`entity-${index}-group-scale-summary`, this._getScaleOverrideSummary(scope));
-      this._setElementText(`entity-${index}-group-target-summary`, this._getTargetOverrideSummary(scope));
-      this._setElementText(`entity-${index}-group-baseline-summary`, this._getBaselineOverrideSummary(scope));
+      this._setElementText(`entity-${index}-group-target-summary`, this._targetSection._getTargetOverrideSummary(scope));
+      this._setElementText(`entity-${index}-group-baseline-summary`, this._baselineSection._getBaselineOverrideSummary(scope));
       this._setElementText(`entity-${index}-group-bar-summary`, this._getBarAppearanceSummary(scope));
-      this._setElementText(`entity-${index}-group-needle-summary`, this._getNeedleSummary(scope));
+      this._setElementText(`entity-${index}-group-needle-summary`, this._needleSection._getNeedleSummary(scope));
       this._setElementText(`entity-${index}-group-peak-summary`, this._getPeakSummary(scope));
       this._setElementText(`entity-${index}-group-floor-summary`, this._getFloorSummary(scope));
       this._setElementText(`entity-${index}-group-markers-summary`, this._getGenericMarkersSummary(scope));
@@ -3199,27 +3199,11 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return clearScaleOverride(this._createSectionContext(), scope);
   }
 
-  _sanitizeGradientStopsForEmit(...args) {
-    return this._gradientStopsSection._sanitizeGradientStopsForEmit(...args);
-  }
-
-  _clearGradientStopScopeTextState(...args) {
-    return this._gradientStopsSection._clearGradientStopScopeTextState(...args);
-  }
-
-  _getGradientStopsUiRows(...args) {
-    return this._gradientStopsSection._getGradientStopsUiRows(...args);
-  }
-
-  _setGradientStopsUiRows(...args) {
-    return this._gradientStopsSection._setGradientStopsUiRows(...args);
-  }
-
   _setScopedGradientStops(scope, stops, options = {}) {
-    const sanitizedStops = this._sanitizeGradientStopsForEmit(stops);
-    const previousUiRowsJson = this._serializeConfig(this._getGradientStopsUiRows(scope) ?? []);
-    this._clearGradientStopScopeTextState(scope);
-    this._setGradientStopsUiRows(scope, options.sort === false ? stops : sanitizedStops);
+    const sanitizedStops = this._gradientStopsSection._sanitizeGradientStopsForEmit(stops);
+    const previousUiRowsJson = this._serializeConfig(this._gradientStopsSection._getGradientStopsUiRows(scope) ?? []);
+    this._gradientStopsSection._clearGradientStopScopeTextState(scope);
+    this._gradientStopsSection._setGradientStopsUiRows(scope, options.sort === false ? stops : sanitizedStops);
     const applied = createDestinationBindings(this._createSectionContext(), scope).set('gradient_stops', sanitizedStops, options);
     if (applied === false && options?.rerender && this._serializeConfig(sanitizedStops) !== previousUiRowsJson) {
       this._render();
@@ -3228,21 +3212,13 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _setScopedSegments(scope, segments, options = {}) {
-    const nextSegments = options?.sort === false ? this._cloneDeep(segments) : this._sortSegmentsForEditor(segments);
-    this._setSegmentsUiRows(scope, nextSegments);
+    const nextSegments = options?.sort === false ? this._cloneDeep(segments) : this._segmentsSection._sortSegmentsForEditor(segments);
+    this._segmentsSection._setSegmentsUiRows(scope, nextSegments);
     return createDestinationBindings(this._createSectionContext(), scope).set('segments', nextSegments, options);
-  }
-
-  _hasPeakOverride(...args) {
-    return this._extremaSection._hasPeakOverride(...args);
   }
 
   _getPeakSummary(...args) {
     return this._extremaSection._getPeakSummary(...args);
-  }
-
-  _hasExtremumOverride(...args) {
-    return this._extremaSection._hasExtremumOverride(...args);
   }
 
   _getEffectiveMarkerExtras(...args) {
@@ -3262,7 +3238,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _getBuiltinMarkerLabelOptions(scope, key) {
-    const show = key === 'target' ? this._getEffectiveTargetLabelShowValue(scope) : this._getEffectiveMarkerExtras(scope, key).labelShow;
+    const show = key === 'target' ? this._targetSection._getEffectiveTargetLabelShowValue(scope) : this._getEffectiveMarkerExtras(scope, key).labelShow;
     return getBuiltinMarkerLabelOptions(this._createSectionContext(), scope, key, show);
   }
 
@@ -3274,22 +3250,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return setBuiltinMarkerLabelField(this._createSectionContext(), ...args);
   }
 
-  _setSegmentsUiRows(...args) {
-    return this._segmentsSection._setSegmentsUiRows(...args);
-  }
-
-  _getDefaultSegments(...args) {
-    return this._segmentsSection._getDefaultSegments(...args);
-  }
-
-
-  _getFallbackSegments(...args) {
-    return this._segmentsSection._getFallbackSegments(...args);
-  }
-
-  _sortSegmentsForEditor(...args) {
-    return this._segmentsSection._sortSegmentsForEditor(...args);
-  }
 
   _getFillStyleValue() {
     return getEffectiveFillStyleValue(this._createSectionContext(), { type: 'card' });
@@ -3363,10 +3323,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return setMarkerDirection(this._createSectionContext(), ...args);
   }
 
-  _getEffectiveTargetLabelShowValue(...args) {
-    return this._targetSection._getEffectiveTargetLabelShowValue(...args);
-  }
-
   _hasTargetOverride(...args) {
     return this._targetSection._hasTargetOverride(...args);
   }
@@ -3386,10 +3342,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       legacyEntityPath: ['baseline', 'at', 'entity'],
       prunePaths: [['baseline', 'at'], ['baseline']],
     });
-  }
-
-  _hasBaselineOverride(...args) {
-    return this._baselineSection._hasBaselineOverride(...args);
   }
 
   _entityItemKey(index) {
@@ -3513,14 +3465,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return parts.length ? parts.join(' • ') : 'Inherited';
   }
 
-  _getTargetOverrideSummary(...args) {
-    return this._targetSection._getTargetOverrideSummary(...args);
-  }
-
-  _getBaselineOverrideSummary(...args) {
-    return this._baselineSection._getBaselineOverrideSummary(...args);
-  }
-
   _getCardBaselineSummary(...args) {
     return this._baselineSection._getCardBaselineSummary(...args);
   }
@@ -3537,16 +3481,8 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return this._segmentsSection._getSegmentsSummary(...args);
   }
 
-  _hasGradientStopsOverride(...args) {
-    return this._gradientStopsSection._hasGradientStopsOverride(...args);
-  }
-
   _getGradientStopsSummary(...args) {
     return this._gradientStopsSection._getGradientStopsSummary(...args);
-  }
-
-  _getNeedleSummary(...args) {
-    return this._needleSection._getNeedleSummary(...args);
   }
 
   _getFormattingSummary(scope) {
@@ -3598,10 +3534,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return renderEntityInput(entry, index);
   }
 
-  _hasMarkersOverride(...args) {
-    return this._referenceMarkersSection._hasMarkersOverride(...args);
-  }
-
   _getGenericMarkers(...args) {
     return this._referenceMarkersSection._getGenericMarkers(...args);
   }
@@ -3616,10 +3548,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
   _renderGenericMarkersEditor(...args) {
     return this._referenceMarkersSection._renderGenericMarkersEditor(...args);
-  }
-
-  _getGenericMarkerScope(...args) {
-    return this._referenceMarkersSection._getGenericMarkerScope(...args);
   }
 
   _renderWindowOptions(value) {
@@ -3716,7 +3644,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       scopeKey: key,
       group: 'target',
       title: 'Target',
-      summary: this._getTargetOverrideSummary(scope),
+      summary: this._targetSection._getTargetOverrideSummary(scope),
       content: this._targetSection.render(scope, { ...this._targetRenderOptions(scope), includePaint: false }),
     });
     const markersGroup = this._renderOverrideGroup({
@@ -3849,8 +3777,8 @@ export class SensorBarCardPlusEditor extends HTMLElement {
                         const scope = { type: 'entity', index };
 	                        const targetInherited = !this._hasTargetOverride(scope);
 	                        const layoutInherited = !this._hasLayoutOverride(scope);
-	                        const peakInherited = !this._hasPeakOverride(scope);
-                        const floorInherited = !this._hasExtremumOverride(scope, 'floor');
+	                        const peakInherited = !this._extremaSection._hasPeakOverride(scope);
+                        const floorInherited = !this._extremaSection._hasExtremumOverride(scope, 'floor');
 	                        const scaleGroup = this._renderOverrideGroup({
 	                          index,
 	                          group: 'scale',
@@ -3877,7 +3805,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 	                          index,
 	                          group: 'needle',
 	                          title: 'Needle',
-	                          summary: this._getNeedleSummary(scope),
+	                          summary: this._needleSection._getNeedleSummary(scope),
 	                          content: this._needleSection.render(scope),
 	                        });
 	                        const formattingGroup = this._renderOverrideGroup({
@@ -3926,7 +3854,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 	                          index,
 	                          group: 'baseline',
 	                          title: 'Baseline',
-	                          summary: this._getBaselineOverrideSummary(scope),
+	                          summary: this._baselineSection._getBaselineOverrideSummary(scope),
                           content: this._baselineSection.render(scope, undefined, { root: this.shadowRoot,
                             registry: this._paintPresetRegistry,
                             paletteValues: (paintScope, direction) => this._baselinePaintPaletteValues(paintScope, direction),
@@ -3937,7 +3865,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 	                          index,
 	                          group: 'target',
 	                          title: 'Target',
-	                          summary: this._getTargetOverrideSummary(scope),
+	                          summary: this._targetSection._getTargetOverrideSummary(scope),
 	                          content: this._targetSection.render(scope, this._targetRenderOptions(scope)),
 	                        });
                         const actionsGroup = this._renderOverrideGroup({
@@ -4038,7 +3966,7 @@ ${this._renderScaleSection({ type: 'card' })}
 
 ${renderBarAppearanceSection(this._createSectionContext(), { type: 'card' }, () => `${this._baselineSection.render({ type: 'card' }, options => this._renderCardGroup(options), { root: this.shadowRoot,
   registry: this._paintPresetRegistry, paletteValues: (paintScope, direction) => this._baselinePaintPaletteValues(paintScope, direction),
-  paintChildren: directionalPaintChildren(this._paintSections, 'baseline', opts => this._renderCardGroup(opts)) })}${this._renderCardGroup({ group: 'needle', title: 'Needle', summary: this._getNeedleSummary({ type: 'card' }), content: this._needleSection.render({ type: 'card' }) })}`, { heading: 'Bar', root: this.shadowRoot, animation: true, paintPresetRegistry: this._paintPresetRegistry, paletteValues: this._paintPaletteValues({ type: 'card' }), paintChildren: () => renderPaintPalette(this._paintSections.bar, { type: 'card' }, opts => this._renderCardGroup(opts)) })}
+  paintChildren: directionalPaintChildren(this._paintSections, 'baseline', opts => this._renderCardGroup(opts)) })}${this._renderCardGroup({ group: 'needle', title: 'Needle', summary: this._needleSection._getNeedleSummary({ type: 'card' }), content: this._needleSection.render({ type: 'card' }) })}`, { heading: 'Bar', root: this.shadowRoot, animation: true, paintPresetRegistry: this._paintPresetRegistry, paletteValues: this._paintPaletteValues({ type: 'card' }), paintChildren: () => renderPaintPalette(this._paintSections.bar, { type: 'card' }, opts => this._renderCardGroup(opts)) })}
 
 ${renderMarkersSection({
   renderGroup: options => this._renderCardGroup(options),
@@ -4416,13 +4344,13 @@ ${this._renderFormattingSection({ type: 'card' })}
       }
 
       if (kind === 'generic-marker-entity') {
-        const scope = this._getGenericMarkerScope(picker);
+        const scope = this._referenceMarkersSection._getGenericMarkerScope(picker);
         const marker = this._getGenericMarkers(scope)[Number(picker.dataset.markerIndex)];
         picker.value = this._getGenericMarkerSource(marker, scope, Number(picker.dataset.markerIndex)).entity ?? '';
         picker.label = 'Reference marker entity';
       }
       if (kind === 'generic-marker-label-entity') {
-        const scope = this._getGenericMarkerScope(picker);
+        const scope = this._referenceMarkersSection._getGenericMarkerScope(picker);
         const marker = this._getGenericMarkers(scope)[Number(picker.dataset.markerIndex)];
         picker.value = getMarkerLabelSource(marker?.label).entity;
         picker.label = 'Label content entity';

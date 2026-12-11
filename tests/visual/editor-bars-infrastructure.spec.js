@@ -425,6 +425,7 @@ test.describe('shared bar infrastructure', () => {
 
     await editor.locator('#title').fill('Edited before reconnect');
     expect(await heightInput.evaluate(node => node.validity.badInput)).toBe(false);
+    await heightInput.evaluate(node => { window.__heightDraftNode = node; });
     await editor.evaluate(el => {
       const { parentNode, nextSibling } = el;
       el.remove();
