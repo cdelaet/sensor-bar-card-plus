@@ -488,7 +488,7 @@ describe('shared bar infrastructure', () => {
 describe('shared failures, echoes and lifecycle', () => {
   it('resolves a retained picker through its item key after a move', async () => {
     const { editor } = await createDomEditorFixture({ source: 'src', withIconPicker: true });
-    editor.setConfig({ entities: [{ entity: 'sensor.one' }, { entity: 'sensor.two' }] });
+    editor.setConfig({ entities: [{ entity: 'sensor.one', icon: 'mdi:home' }, { entity: 'sensor.two' }] });
     await editor.updateComplete;
     const events = emit(editor);
     const key = entityKey(editor, 0);

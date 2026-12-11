@@ -802,7 +802,7 @@ export class SegmentsSection extends PaletteSection {
       this._refreshSegmentUi(scope);
       return false;
     }
-    if (this.array.patchOnly) {
+    if (eventType === 'input' || this.array.patchOnly) {
       const message = this._getSegmentRowValidationMessage(scope, segmentIndex);
       if (message) {
         inputEl?.setCustomValidity?.(message);

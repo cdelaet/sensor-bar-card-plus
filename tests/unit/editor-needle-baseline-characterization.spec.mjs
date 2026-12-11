@@ -61,7 +61,7 @@ for (const source of ['src', 'dist']) describe(`standalone Needle/Baseline chara
     expect(cardMarkup).toContain('class="field-row resolvable-source-value"');
     expect(cardMarkup).toContain('data-resolvable-source-value="true"');
     expect(cardMarkup).toContain('type="text"');
-    expect(cardMarkup).toContain('value="" placeholder="25%"');
+    expect(cardMarkup).toContain('value="25%"');
     expect(cardMarkup).toContain('data-kind="baseline-entity-source"');
     expect(cardMarkup).toContain('data-kind="baseline-attribute"');
     expect(editor._draftConfig).toEqual(config);
@@ -110,7 +110,7 @@ for (const source of ['src', 'dist']) describe(`standalone Needle/Baseline chara
     expect(cardMarkup).not.toContain('<label for="baseline-show">Show marker</label>');
     expect(rowMarkup).toContain('<label for="entity-0-baseline-show">Enable Baseline</label>');
     expect(rowMarkup).toContain('value="" placeholder="25"');
-    expect(rowMarkup).toContain('value="red"');
+    expect(rowMarkup).toContain('placeholder="red"');
     expect(rowMarkup).toContain('id="entity-0-baseline-above-paint-enabled"');
     expect(rowMarkup).toContain('data-paint-enabled="true" checked');
     expect(rowMarkup).not.toMatch(/id="entity-0-baseline-(?:show|value|above-color-enabled)[^>]* disabled/);
@@ -128,7 +128,7 @@ for (const source of ['src', 'dist']) describe(`standalone Needle/Baseline chara
     expect(editor._baselineSection.render(row)).not.toContain('id="entity-0-baseline-above-paint-enabled" type="checkbox" data-kind="entity-baseline-above-paint-enabled" data-index="0" checked');
     editor._baselineSection.handleField({ kind: 'entity-baseline-inherit', index: 0, value: true });
     expect(editor._draftConfig.entities[0]).toEqual({ entity: 'sensor.row', future_row: true });
-    expect(editor._baselineSection.render(row)).toContain('value="red"');
+    expect(editor._baselineSection.render(row)).toContain('placeholder="red"');
   });
 
   it('reads legacy scalar Baseline as direct Value without materializing edits on open', async () => {

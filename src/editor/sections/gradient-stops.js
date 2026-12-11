@@ -256,11 +256,8 @@ export class GradientStopsSection extends PaletteSection {
   }
 
   _hasGradientStopDuplicate(scope = { type: 'card' }, candidatePos, excludeIndex = null) {
-    if (this.array.patchOnly) return this._getScopedGradientStopsValue(scope).some((stop, index) => (
+    return this._getScopedGradientStopsValue(scope).some((stop, index) => (
       index !== excludeIndex && this._normalizeGradientStopPosValue(stop?.pos) === candidatePos
-    ));
-    return this._sanitizeGradientStopsForEmit(this._getScopedGradientStopsValue(scope)).some((stop, index) => (
-      index !== excludeIndex && stop.pos === candidatePos
     ));
   }
 
@@ -438,20 +435,12 @@ export class GradientStopsSection extends PaletteSection {
         ? { ...stop, pos: nextPos }
         : stop
     ));
-    const sortedStops = this._sanitizeGradientStopsForEmit(nextStops);
-    const nextIndex = sortedStops.findIndex(stop => stop.pos === nextPos);
-    const orderChanged = nextIndex !== stopIndex;
-    const rerender = !this.array.patchOnly && orderChanged;
-    if (!this.array.patchOnly && orderChanged) {
-      const selector = scope?.type === 'entity'
-        ? `input[data-kind="entity-gradient-pos"][data-index="${scope.index}"][data-stop-index="${nextIndex}"]`
-        : `input[data-kind="gradient-pos"][data-index="${nextIndex}"]`;
-      this.ui.focus(selector, scope, { preserveViewport: true });
-    }
+    // Editing order belongs to the mounted rows. Preview and serialization
+    // order positions independently, so crossing a neighbor keeps focus.
     const session = this._getPaletteSession(scope);
     const row = inputEl?.closest?.('.gradient-stop-row');
     if (row) row.dataset.paletteGeneration = String(session.generation);
-    return this._setScopedGradientStops(scope, nextStops, { rerender, paletteSource: inputEl }, { type: 'edit', index: stopIndex, field: 'pos', value: nextPos });
+    return this._setScopedGradientStops(scope, nextStops, { sort: false, rerender: false, paletteSource: inputEl }, { type: 'edit', index: stopIndex, field: 'pos', value: nextPos });
   }
 
   _readLiveGradientStopsValue(scope) {

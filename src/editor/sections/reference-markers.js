@@ -226,7 +226,7 @@ export class ReferenceMarkersSection {
               id: `${rowId}-color`,
               kind: 'generic-marker-color',
               index: scopeIndex,
-              value: marker?.color ?? '#888888',
+              value: marker?.color ?? '#888888', authored: marker?.color ?? '',
               fallbackHex: '#888888',
               placeholder: '#888888',
               extraDataset: { 'scope-type': scopeType, 'marker-index': markerIndex },
@@ -437,7 +437,7 @@ export class ReferenceMarkersSection {
     const index = Number(target.dataset.markerIndex);
     if (kind === 'generic-marker-color') {
       const color = this._getGenericMarkers(scope)[index]?.color ?? '#888888';
-      if (isUnchangedColorControl(target, value, color, '#888888')) return true;
+      if (target?.type === 'color' && isUnchangedColorControl(target, value, color, '#888888')) return true;
     }
     this._setGenericMarkerField(scope, index, kind, value);
     return true;
@@ -564,7 +564,7 @@ export class ReferenceMarkersSection {
         lane: marker?.lane ?? 'below', shape: marker?.shape ?? 'circle', direction: normalizeMarkerDirection(marker?.direction),
         'label-text': label.text ?? '', 'label-precision': label.precision ?? label.decimal ?? '',
       };
-      syncColorInput(root, `${prefix}${ids[index]}-color`, marker?.color ?? '#888888', '#888888', { cssColorDrafts: options.cssColorDrafts, replaced: replaced || options.replaced });
+      syncColorInput(root, `${prefix}${ids[index]}-color`, marker?.color ?? '#888888', '#888888', { authored: marker?.color ?? '', cssColorDrafts: options.cssColorDrafts, replaced: replaced || options.replaced });
       for (const [field, value] of Object.entries(values)) {
         const control = root.querySelector(`#${prefix}${ids[index]}-${field}`);
         if (control?.dataset.liveClear === 'true' && options.numericDrafts) options.numericDrafts.sync(control, value, undefined, replaced);

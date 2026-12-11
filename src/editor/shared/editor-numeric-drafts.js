@@ -55,8 +55,8 @@ export class NumericInputDrafts {
     const value = input.value;
     const number = normalizeNumberValue(value);
     const numericValid = number !== null && (input.dataset.clamp === 'true'
-      || ((!(input.min ?? input.getAttribute?.('min')) || number >= Number(input.min ?? input.getAttribute('min'))) && (!(input.max ?? input.getAttribute?.('max')) || number <= Number(input.max ?? input.getAttribute('max')))
-        && ((input.step ?? input.getAttribute?.('step')) !== '1' || Number.isInteger(number))));
+      || ((!input.min || number >= Number(input.min)) && (!input.max || number <= Number(input.max))
+        && (input.step !== '1' || Number.isInteger(number))));
     if (!input.validity?.badInput && (value === '' || (sourceValue ? parseScaleValueInput(value) !== null : numericValid))) {
       this.values.delete(key);
       return false;
@@ -81,9 +81,9 @@ export class NumericInputDrafts {
     const input = event.target;
     if (input?.dataset?.liveClear !== 'true' || event.type === 'keydown' && event.key !== 'Enter') return false;
     const finish = () => {
-      if (!input.isConnected || input.getRootNode() !== root) return;
+      if (!canAuthorControl(input, root)) return;
       const unfinished = this.values.delete(draftKeyFor(input));
-      if (canAuthorControl(input, root) && !unfinished && !input.validity.badInput
+      if (!unfinished && !input.validity.badInput
         && input.value !== input.defaultValue && (input.value || input.type !== 'number' || normalizeNumberValue(input.defaultValue) !== null)) {
         write({ target: input, type: 'input' });
       }

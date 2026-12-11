@@ -40,10 +40,9 @@ export class TargetSection {
 
   _getTargetResolvableValue(scope) { return this.context.source(scope, 'target'); }
 
-  _getEffectiveTargetResolvableValue(scope) {
-    return getAuthoredSharedTargetSource(this.context.read(scope, []))
-      ?? (isBarScope(scope) ? getAuthoredSharedTargetSource(this.context.read({ type: 'card' }, [])) : null)
-      ?? {};
+  _inheritedSource(scope) {
+    return isBarScope(scope) && getAuthoredSharedTargetSource(this.context.read(scope, [])) === undefined
+      ? this._getTargetResolvableValue({ type: 'card' }) : {};
   }
 
   _getTargetMode(scope) {
@@ -434,6 +433,7 @@ export class TargetSection {
     entityControl.id = `${id}-entity`;
     entityControl.setAttribute('aria-label', `${side === 'above' ? 'Above' : 'Below'} Target entity`);
     syncValue(entityControl, localSource.entity);
+    entityControl.placeholder = source.entity || 'sensor.example';
     if (entityControl.tagName === 'HA-ENTITY-PICKER') {
       entityControl.hass = this.context.hass; entityControl.label = `${side === 'above' ? 'Above' : 'Below'} Target entity`; entityControl.allowCustomEntity = true;
     }
@@ -613,7 +613,7 @@ export class TargetSection {
     if (!section) return;
     const includePaint = options.includePaint !== false && scope.type !== 'stack';
     const source = this._getTargetResolvableValue(scope);
-    const fallback = bar ? this._getTargetResolvableValue({ type: 'card' }) : {};
+    const fallback = this._inheritedSource(scope);
     const labels = this._getBuiltinMarkerLabelOptions(scope, 'target');
     const color = this._getEffectiveTargetColorValue(scope) || '#888';
     const values = {
@@ -710,7 +710,7 @@ export class TargetSection {
     const includePaint = options.includePaint !== false && scope.type !== 'stack';
     const field = name => bar ? `data-kind="entity-target-${name}" data-index="${scope.index}"` : `data-field="target-${name}"`;
     const source = this._getTargetResolvableValue(scope);
-    const fallback = bar ? this._getTargetResolvableValue({ type: 'card' }) : {};
+    const fallback = this._inheritedSource(scope);
     const appearance = `${this._appearanceSelects(scope, null, `${prefix}target`, field)}
       <div class="field-row"><label for="${prefix}target-color">Target color</label>${renderColorInput({ label: 'Target color', id: `${prefix}target-color`,
         ...(bar ? { kind: 'entity-target-color', index: scope.index } : { field: 'target-color' }), value: this._getEffectiveTargetColorValue(scope), authored: this._getTargetColorValue(scope), fallbackHex: '#888' })}</div>`;

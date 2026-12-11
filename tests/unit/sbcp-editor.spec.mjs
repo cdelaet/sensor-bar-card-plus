@@ -1141,7 +1141,7 @@ describe('Sensor Bar Card Plus editor', () => {
 
     dispatchClick(editor.shadowRoot.querySelectorAll('button[data-action="toggle-entity-overrides"]')[0]);
     expect(editor.shadowRoot.querySelector('#entity-0-bar-inherit').checked).toBe(true);
-    expect(editor.shadowRoot.querySelector('#entity-0-bar-fill-style').value).toBe('gradient');
+    expect(editor.shadowRoot.querySelector('#entity-0-bar-fill-style').value).toBe('inherit');
     expect(editor.shadowRoot.querySelector('#entity-0-bar-color').value.toLowerCase()).toBe('#ff9800');
     expect(editor.shadowRoot.querySelector('#entity-0-bar-solid-fill').checked).toBe(true);
   });
@@ -2736,7 +2736,7 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('default target color #888 is suppressed', async () => {
+  it('default target color #888 is explicitly authored', async () => {
     const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
@@ -2749,8 +2749,9 @@ describe('Sensor Bar Card Plus editor', () => {
 
     dispatchInput(editor.shadowRoot.querySelector('#target-color'), '#888');
 
-    expect(events).toHaveLength(0);
+    expect(events).toHaveLength(1);
     expect(editor._draftConfig.target).toEqual({
+      color: '#888',
       at: { fixed: 2500 },
     });
   });
@@ -2836,7 +2837,7 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#floor-direction').value).toBe('outward');
     const genericDirectionId = `card-card-generic-${editor._referenceMarkersSection._getGenericMarkerUiIds({ type: 'card' }, 1)[0]}-direction`;
     expect(editor.shadowRoot.querySelector(`#${genericDirectionId}`).value).toBe('outward');
-    expect(editor.shadowRoot.querySelector('#entity-0-target-direction').value).toBe('outward');
+    expect(editor.shadowRoot.querySelector('#entity-0-target-direction').value).toBe('inherit');
 
     dispatchChange(editor.shadowRoot.querySelector('#entity-0-target-direction'), 'inward');
     expect(events.at(-1).detail.config.entities[0].target.direction).toBe('inward');
@@ -3386,7 +3387,7 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('empty/default per-entity target override removes empty entity-level target', async () => {
+  it('clearing the entity target color removes its empty target', async () => {
     const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
@@ -3401,7 +3402,7 @@ describe('Sensor Bar Card Plus editor', () => {
     });
 
     dispatchClick(editor.shadowRoot.querySelectorAll('button[data-action="toggle-entity-overrides"]')[0]);
-    dispatchInput(editor.shadowRoot.querySelectorAll('input[data-kind="entity-target-color"]')[0], '#888');
+    dispatchInput(editor.shadowRoot.querySelectorAll('input[data-kind="entity-target-color-text-fallback"]')[0], '');
 
     expect(events.at(-1).detail.config.entities).toEqual([
       { entity: 'sensor.one', name: 'One' },
@@ -4626,12 +4627,13 @@ describe('Sensor Bar Card Plus editor', () => {
       bar: { color: barColor, needle },
     });
 
-    expect(editor.shadowRoot.querySelector('#bar-fill-style').value).toBe('solid');
+    expect(editor.shadowRoot.querySelector('#bar-fill-style').value).toBe('inherit');
     expect(normalizeCardConfig({ entity: 'sensor.one' }).entities[0].bar.fill_style).toBe('bands');
     expect(normalizeCardConfig({ entity: 'sensor.one', bar: { color: barColor } }).entities[0].bar.fill_style).toBe('solid');
 
     dispatchChange(editor.shadowRoot.querySelector('#bar-fill-style'), 'solid');
-    expect(events).toHaveLength(0);
+    expect(events).toHaveLength(1);
+    expect(events[0].detail.config.bar.paint.fill_style).toBe('solid');
     for (const fillStyle of ['bands', 'gradient', 'soft_bands', 'band_gradient', 'solid']) {
       dispatchChange(editor.shadowRoot.querySelector('#bar-fill-style'), fillStyle);
       const emitted = events.at(-1).detail.config;
@@ -5632,10 +5634,10 @@ describe('Sensor Bar Card Plus editor', () => {
     const fromInput = editor.shadowRoot.querySelectorAll('input[data-kind="segment-from"]')[0];
     dispatchInput(fromInput, '5');
     expect(fromInput.value).toBe('5');
-    expect(events).toHaveLength(0);
+    expect(events).toHaveLength(1);
     dispatchInput(fromInput, '50');
     expect(fromInput.value).toBe('50');
-    expect(events).toHaveLength(0);
+    expect(events).toHaveLength(2);
   });
 
   it('segment draft Add stays disabled for invalid values and shows a short hint', async () => {
@@ -5860,7 +5862,7 @@ describe('Sensor Bar Card Plus editor', () => {
     });
   });
 
-  it('default needle color #ffffff is suppressed', async () => {
+  it('default needle color #ffffff can be explicitly authored', async () => {
     const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
@@ -5875,9 +5877,10 @@ describe('Sensor Bar Card Plus editor', () => {
 
     dispatchInput(editor.shadowRoot.querySelector('#bar-needle-color'), '#ffffff');
 
-    expect(events).toHaveLength(0);
+    expect(events).toHaveLength(1);
     expect(editor._draftConfig.bar).toEqual({
       needle: {
+        color: '#ffffff',
         show: true,
       },
     });
@@ -5896,7 +5899,7 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#target-color').value).toBe('#888888');
   });
 
-  it('default-equivalent target colors are still suppressed after color picker conversion', async () => {
+  it('default-equivalent target colors remain authored after color picker conversion', async () => {
     const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
@@ -5913,6 +5916,7 @@ describe('Sensor Bar Card Plus editor', () => {
     dispatchInput(editor.shadowRoot.querySelector('#target-color'), '#888888');
 
     expect(events.at(-1).detail.config.target).toEqual({
+      color: '#888888',
       at: {
         fixed: 2500,
       },
@@ -6217,7 +6221,7 @@ describe('Sensor Bar Card Plus editor', () => {
     ]);
   });
 
-  it('per-entity default needle color is suppressed', async () => {
+  it('per-entity default needle color can override inheritance', async () => {
     const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
@@ -6225,7 +6229,8 @@ describe('Sensor Bar Card Plus editor', () => {
     dispatchClick(editor.shadowRoot.querySelectorAll('button[data-action="toggle-entity-overrides"]')[0]);
     dispatchInput(editor.shadowRoot.querySelectorAll('input[data-kind="entity-needle-color"]')[0], '#ffffff');
 
-    expect(events).toHaveLength(0);
+    expect(events).toHaveLength(1);
+    expect(events[0].detail.config.entities[0].bar.needle.color).toBe('#ffffff');
   });
 
   it('enabling per-entity needle removes only that entity baseline', async () => {
@@ -6946,7 +6951,7 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#peak-show').checked).toBe(true);
   });
 
-  it('peak enabled with default color omits peak.color', async () => {
+  it('peak enabled with default color retains its authored color', async () => {
     const editor = await createEditor();
     const events = trackConfigEvents(editor);
 
@@ -6968,10 +6973,10 @@ describe('Sensor Bar Card Plus editor', () => {
 
     const finalConfig = events.at(-1).detail.config;
     expect(finalConfig.peak).toEqual({
+      color: '#888',
       enabled: true,
       window: 'today',
     });
-    expect(finalConfig.peak.color).toBeUndefined();
   });
 
   it('peak enabled with custom color keeps peak.color', async () => {
@@ -7075,7 +7080,7 @@ describe('Sensor Bar Card Plus editor', () => {
     });
 
     const finalConfig = events.at(-1).detail.config;
-    expect(finalConfig.peak).toEqual({ enabled: false });
+    expect(finalConfig.peak).toEqual({ enabled: false, color: '#888' });
   });
 
   it('unrelated peak keys survive color cleanup and pruning does not remove siblings', async () => {
@@ -7101,6 +7106,7 @@ describe('Sensor Bar Card Plus editor', () => {
 
     const finalConfig = events.at(-1).detail.config;
     expect(finalConfig.peak).toEqual({
+      color: '#888',
       enabled: true,
       custom_peak_key: 'keep',
       window: 'today',
@@ -7207,7 +7213,7 @@ describe('Sensor Bar Card Plus editor', () => {
     });
 
     expect(events.at(-1).detail.config.entities).toEqual([
-      { entity: 'sensor.one', name: 'One', peak: { enabled: true, window: 'today' } },
+      { entity: 'sensor.one', name: 'One', peak: { enabled: true } },
     ]);
   });
 
@@ -7497,7 +7503,7 @@ describe('Sensor Bar Card Plus editor', () => {
   });
 
 
-  it('card-level committed gradient pos input preserves intermediate typing state until blur commit', async () => {
+  it('card-level committed gradient pos input emits valid intermediate positions while typing', async () => {
     const { editor } = await createDomEditorFixture();
     const events = trackConfigEvents(editor);
 
@@ -7516,20 +7522,21 @@ describe('Sensor Bar Card Plus editor', () => {
 
     dispatchInput(posInput, '5');
     expect(posInput.value).toBe('5');
-    expect(events).toHaveLength(0);
+    expect(events).toHaveLength(1);
 
     dispatchInput(posInput, '50');
     expect(posInput.value).toBe('50');
-    expect(events).toHaveLength(0);
+    expect(events).toHaveLength(2);
 
     dispatchChange(posInput, '50');
+    expect(events).toHaveLength(2);
     expect(events.at(-1).detail.config.bar.paint.gradient_stops).toEqual([
       { pos: 0, color: '#4CAF50' },
       { pos: 50, color: '#F44336' },
     ]);
   });
 
-  it('card-level committed gradient pos input commits on Enter and sorts after commit', async () => {
+  it('card-level committed gradient pos input completes on Enter and sorts after commit', async () => {
     const { editor } = await createDomEditorFixture();
     const events = trackConfigEvents(editor);
 
@@ -7547,8 +7554,9 @@ describe('Sensor Bar Card Plus editor', () => {
     const posInput = editor.shadowRoot.querySelectorAll('input[data-kind="gradient-pos"]')[0];
     dispatchInput(posInput, '60');
 
-    expect(events).toHaveLength(0);
+    expect(events).toHaveLength(1);
     dispatchKeydown(posInput, 'Enter');
+    expect(events).toHaveLength(1);
 
     expect(events.at(-1).detail.config.bar.paint.gradient_stops).toEqual([
       { pos: 60, color: '#4CAF50' },
@@ -8011,7 +8019,7 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-0-gradient-draft-pos').value).toBe('50');
   });
 
-  it('per-entity committed gradient pos input preserves intermediate typing state until blur commit', async () => {
+  it('per-entity committed gradient pos input emits valid intermediate positions while typing', async () => {
     const { editor } = await createDomEditorFixture();
     const events = trackConfigEvents(editor);
 
@@ -8033,11 +8041,11 @@ describe('Sensor Bar Card Plus editor', () => {
 
     dispatchInput(posInput, '2');
     expect(posInput.value).toBe('2');
-    expect(events).toHaveLength(0);
+    expect(events).toHaveLength(1);
 
     dispatchInput(posInput, '25');
     expect(posInput.value).toBe('25');
-    expect(events).toHaveLength(0);
+    expect(events).toHaveLength(2);
 
     dispatchChange(posInput, '25');
     expect(events.at(-1).detail.config.entities[0].bar.paint.gradient_stops).toEqual([
@@ -8630,7 +8638,7 @@ describe('Sensor Bar Card Plus editor', () => {
   });
 
   it('adding from inherited/default entity segments emits explicit entity-level bar.paint.segments', async () => {
-    const editor = await createEditor();
+    const { editor } = await createDomEditorFixture();
     const events = trackConfigEvents(editor);
 
     editor.setConfig({

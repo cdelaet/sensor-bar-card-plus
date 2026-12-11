@@ -180,8 +180,9 @@ test.describe('shared bar infrastructure', () => {
       const height = good.locator('#entity-0-height');
       await height.focus();
       await page.keyboard.type('-');
-      await good.locator('#entity-0-target-value').fill('-');
       await expect.poll(() => height.evaluate(node => node.validity.badInput)).toBe(true);
+      await good.locator('#entity-0-target-value').fill('-');
+      await expect.poll(() => height.evaluate(node => node.validity.badInput)).toBe(false);
       await handle.focus();
       await handle.scrollIntoViewIfNeeded();
       await editor.evaluate(el => {
@@ -217,11 +218,12 @@ test.describe('shared bar infrastructure', () => {
           sameRows: rows.length === before.rows.length && rows.every((row, i) => row === before.rows[i]),
           sameExpanded: el._expandedBarKey === before.expanded,
           sameScroll: window.__mount.scrollTop === before.scroll,
-          nativeDraft: root.querySelector('#entity-0-height') === before.height && before.height.validity.badInput,
+          sameHeight: root.querySelector('#entity-0-height') === before.height,
+          nativeDraft: before.height.validity.badInput,
           targetDraft: root.querySelector('#entity-0-target-value').value,
           events: window.__barEvents.length,
         };
-      })).toEqual({ sameDraft: true, sameRows: true, sameExpanded: true, sameScroll: true, nativeDraft: true, targetDraft: '-', events: 0 });
+      })).toEqual({ sameDraft: true, sameRows: true, sameExpanded: true, sameScroll: true, sameHeight: true, nativeDraft: false, targetDraft: '', events: 0 });
 
       await handle.hover();
       const rejectedTarget = await rowBox(editor, nullKey);
@@ -251,7 +253,7 @@ test.describe('shared bar infrastructure', () => {
         };
       });
       expect(result).toEqual({ count: 1, rejectedSlots: [null, false, false], sequence: ['entity:0', 'entity:1', 'entity:2', 'stack:1'] });
-      await expect.poll(() => height.evaluate(node => node.validity.badInput)).toBe(true);
+      await expect.poll(() => height.evaluate(node => node.validity.badInput)).toBe(false);
     });
   }
 
@@ -405,7 +407,7 @@ test.describe('shared bar infrastructure', () => {
 
     await row.locator('#entity-0-label-position').selectOption('hero');
     await expect(row.locator('#entity-0-label-hero-size')).toBeAttached();
-    await expect(row.locator('#entity-0-target-value')).toHaveValue('-');
+    await expect(row.locator('#entity-0-target-value')).toHaveValue('');
     expect(await row.locator('#entity-0-height').evaluate(node => ({
       sameNode: node === window.__heightDraftNode,
       badInput: node.validity.badInput,
@@ -422,7 +424,7 @@ test.describe('shared bar infrastructure', () => {
     await expect(maximum).toBeFocused();
 
     await editor.locator('#title').fill('Edited before reconnect');
-    expect(await heightInput.evaluate(node => node.validity.badInput)).toBe(true);
+    expect(await heightInput.evaluate(node => node.validity.badInput)).toBe(false);
     await editor.evaluate(el => {
       const { parentNode, nextSibling } = el;
       el.remove();
@@ -431,7 +433,7 @@ test.describe('shared bar infrastructure', () => {
     expect(await heightInput.evaluate(node => ({
       sameNode: node === window.__heightDraftNode,
       badInput: node.validity.badInput,
-    }))).toEqual({ sameNode: true, badInput: true });
+    }))).toEqual({ sameNode: true, badInput: false });
 
     // Keep an explicitly Hero Entity eligible across a whole Card Layout render.
     await row.locator('#entity-0-label-position').selectOption('hero');
@@ -1064,7 +1066,6 @@ test.describe('shared bar infrastructure', () => {
       const capacity = stack.locator('[data-kind="stack-capacity-fixed"][data-capacity-side="positive"]');
       await capacity.focus();
       await page.keyboard.press('ControlOrMeta+a');
-      await page.keyboard.press('Backspace');
       await page.keyboard.type('-');
       const scrollTop = await page.evaluate(() => {
         window.__echoBarConfig = false;
@@ -1225,7 +1226,6 @@ test.describe('shared bar infrastructure', () => {
       await negCap.evaluate(node => { window.__negCapNode = node; });
       await negCap.focus();
       await page.keyboard.press('ControlOrMeta+a');
-      await page.keyboard.press('Backspace');
       await page.keyboard.type('-');
       const beforeRoundTrip = await negCap.evaluate(el => ({
         badInput: el.validity.badInput,
@@ -1271,9 +1271,16 @@ test.describe('shared bar infrastructure', () => {
       expect.soft(await firstSourceMode.inputValue(), 'An authoritative source replaces a pending mode').toBe('entity');
       expect.soft(await firstComp.locator('[data-kind="stack-component-entity"]').isVisible()).toBe(true);
 
-      // 4. Capacity diagnostic updates immediately on -5 (Item 6).
+      // A negative draft is rejected immediately. Imported invalid capacity still has a diagnostic.
       const posCap = load.locator('[data-kind="stack-capacity-fixed"][data-capacity-side="positive"]');
       await posCap.fill('-5');
+      expect(await posCap.evaluate(node => node.validity.rangeUnderflow)).toBe(true);
+      expect(await editor.evaluate(el => el._draftConfig.stacks[0].capacity.positive.fixed)).toBe(100);
+      await editor.evaluate(el => {
+        const config = structuredClone(el._draftConfig);
+        config.stacks[0].capacity.positive.fixed = -5;
+        el.setConfig(config);
+      });
       await expect(load.locator('.stack-capacity-side-diagnostics[data-capacity-side="positive"] .stack-diagnostic')).toHaveCount(1);
       await posCap.fill('100');
       await expect(load.locator('.stack-capacity-side-diagnostics[data-capacity-side="positive"] .stack-diagnostic')).toHaveCount(0);

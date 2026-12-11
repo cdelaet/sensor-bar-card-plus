@@ -194,7 +194,8 @@ for (const source of ['src', 'dist']) describe(`Entity attributes (${source})`, 
     const events = track(editor);
     editor.setConfig({ formatting: { unit: 'W' }, entities: [{ entity: 'sensor.one' }] });
     let unit = editor.shadowRoot.querySelectorAll('input[data-kind="entity-formatting-unit"]')[0];
-    expect(unit.value).toBe('W');
+    expect(unit.value).toBe('');
+    expect(unit.placeholder).toBe('W');
     expect(editor.shadowRoot.querySelectorAll('input[data-kind="entity-formatting-unit"]')).toHaveLength(1);
     expect(editor._renderFormattingSection({ type: 'entity', index: 0 }, { includeUnit: false })).not.toContain('data-kind="entity-formatting-unit"');
     dispatch(editor, unit, 'kW');
@@ -203,7 +204,7 @@ for (const source of ['src', 'dist']) describe(`Entity attributes (${source})`, 
     dispatch(editor, editor.shadowRoot.querySelectorAll('input[data-kind="entity-formatting-unit"]')[0], '');
     expect(events.at(-1).entities[0].formatting).toBeUndefined();
     editor._render();
-    expect(editor.shadowRoot.querySelectorAll('input[data-kind="entity-formatting-unit"]')[0].value).toBe('W');
+    expect(editor.shadowRoot.querySelectorAll('input[data-kind="entity-formatting-unit"]')[0]).toMatchObject({ value: '', placeholder: 'W' });
     dispatch(editor, editor.shadowRoot.querySelectorAll('input[data-kind="entity-attribute"]')[0], 'temperature');
     expect(events.at(-1).formatting.unit).toBe('W');
     expect(events.at(-1).entities[0].attribute).toBe('temperature');

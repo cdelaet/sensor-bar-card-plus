@@ -7,7 +7,7 @@ for (const source of ['src', 'dist']) describe(`standalone Target characterizati
     expect(editor._targetSection._getTargetMode(root)).toBe(target?.enabled === true ? 'enabled' : target?.enabled === false ? 'disabled' : 'auto');
     expect(editor._targetSection._getEffectiveTargetShapeValue(row)).toBe('diamond');
     expect(editor._getEffectiveMarkerDirection(row, 'target')).toBe('inward');
-    expect(editor._getBuiltinMarkerLabelOptions(root, 'target')).toEqual({ show: false, text: '', showValue: true, showUnit: true, precision: '' });
+    expect(editor._getBuiltinMarkerLabelOptions(root, 'target')).toEqual({ show: false, text: '', textHint: 'Optional semantic text', showValue: true, showUnit: true, precision: '', precisionHint: 'Primary precision' });
     expect(editor._hasTargetOverride(row)).toBe(false);
   });
   it('preserves percent and unknown source siblings on a canonical source edit', async () => {
@@ -115,14 +115,14 @@ for (const source of ['src', 'dist']) describe(`standalone Target characterizati
     expect(rowMarkup).toContain('id="entity-0-target-inherit"');
     expect(rowMarkup).toContain('checked');
     expect(rowMarkup).toContain('value="" placeholder="25%"');
-    expect(editor._targetSection._getEffectiveTargetResolvableValue(row)).toMatchObject({ entity: 'sensor.goal', attribute: 'reading', percent: 25 });
+    expect(editor._targetSection.render(row)).toMatch(/value="" placeholder="sensor.goal"/);
 
     editor._targetSection.handleField({ kind: 'entity-target-value', index: 0, value: '35%' });
     expect(editor._draftConfig.entities[0].target.at).toEqual({ entity: { id: 'sensor.goal', attribute: 'reading' }, percent: 35 });
     editor._targetSection.handleField({ kind: 'entity-target-inherit', index: 0, value: true });
     expect(editor._draftConfig.target.at).toEqual({ entity: { id: 'sensor.goal', attribute: 'reading' }, percent: 25 });
     expect(editor._draftConfig.entities[0]).toEqual({ entity: 'sensor.row' });
-    expect(editor._targetSection._getEffectiveTargetResolvableValue(row)).toMatchObject({ entity: 'sensor.goal', attribute: 'reading', percent: 25 });
+    expect(editor._targetSection.render(row)).toMatch(/value="" placeholder="sensor.goal"/);
   });
 
   it('keeps inherited Target controls editable and restores inherited values after an override is cleared', async () => {

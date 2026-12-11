@@ -2,7 +2,8 @@ import { normalizeBarConfig, normalizeCardConfig, normalizeHeroFontSize, normali
 import { normalizeStackComponentList } from '../config/stack.js';
 import { validateEditorConfig } from './runtime-handoff.js';
 import { getResolvedScale } from '../config/resolve.js';
-import { isPaintPresetCompatible } from '../view-model/paint-preset-resolver.js';
+import { normalizeRepeatedPaint } from '../config/normalize.js';
+import { isPaintPresetCompatible, resolvePaintScope } from '../view-model/paint-preset-resolver.js';
 import {
   cloneDeep, serializeConfig, isObject, hasExplicitOverrideValue, hasResolvableOverride,
   setPathValue, deletePathValue, getPathValue,
@@ -738,6 +739,10 @@ export class SensorBarCardPlusEditor extends HTMLElement {
         .map(property => [property, Object.prototype.hasOwnProperty.call(rawPaint, property)]))
       : {};
     const anchorSpace = proportional ? 'composition' : 'scale';
+    const inheritedStyle = overrides.fill_style ? resolvePaintScope({
+      normalized: normalizeRepeatedPaint(deletePathValue(rawPaint, ['fill_style']), parentRecord?.normalized).paint,
+      parent: parentRecord, registry: this._paintPresetRegistry, anchorSpace,
+    }).paint?.fill_style : record.paint.fill_style;
     const presetReference = record.presetReference;
     const ownPreset = rawPaint && Object.prototype.hasOwnProperty.call(rawPaint, 'preset') ? rawPaint.preset : undefined;
     const presetInherited = ownPreset === undefined && !record.authored && presetReference === parentRecord?.presetReference;
@@ -768,7 +773,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return {
       bindings: createDestinationBindings(context, scope, dest),
       paint: record.paint,
-      authored: rawPaint,
+      authored: rawPaint, inheritedStyle,
       enabled: true,
       destination: dest.id,
       inherited: !record.authored,
@@ -3214,7 +3219,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const sanitizedStops = this._sanitizeGradientStopsForEmit(stops);
     const previousUiRowsJson = this._serializeConfig(this._getGradientStopsUiRows(scope) ?? []);
     this._clearGradientStopScopeTextState(scope);
-    this._setGradientStopsUiRows(scope, sanitizedStops);
+    this._setGradientStopsUiRows(scope, options.sort === false ? stops : sanitizedStops);
     const applied = createDestinationBindings(this._createSectionContext(), scope).set('gradient_stops', sanitizedStops, options);
     if (applied === false && options?.rerender && this._serializeConfig(sanitizedStops) !== previousUiRowsJson) {
       this._render();

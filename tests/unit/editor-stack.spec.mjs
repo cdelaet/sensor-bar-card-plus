@@ -334,15 +334,16 @@ describe('S5b Stack editor and unified Bars section', () => {
     expect(checkboxes[1].checked).toBe(false);
     expect(editor._draftConfig.stacks[0].components[1]).toEqual({ name: 'Load', side: 'positive', value: { fixed: 35 } });
 
-    // Entering -5 into positive capacity immediately displays a validation warning beside the field.
+    // Entering -5 into positive capacity leaves the invalid buffer local and preserves the configured capacity.
     const posCap = editor.shadowRoot.querySelector('[data-kind="stack-capacity-fixed"][data-capacity-side="positive"]');
     const posDiagSlot = editor.shadowRoot.querySelector('.stack-capacity-side-diagnostics[data-capacity-side="positive"]');
     expect(posDiagSlot.querySelectorAll('.stack-diagnostic')).toHaveLength(0);
     posCap.value = '-5';
     dispatchDomEvent(posCap, 'input');
     await flush();
-    expect(events).toHaveLength(1);
-    expect(posDiagSlot.querySelectorAll('.stack-diagnostic').length).toBeGreaterThan(0);
+    expect(events).toHaveLength(0);
+    expect(editor._draftConfig.stacks[0].capacity.positive.fixed).not.toBe(-5);
+    expect(posCap.validity.rangeUnderflow).toBe(true);
 
     // Correcting to 100 immediately clears the warning.
     posCap.value = '100';

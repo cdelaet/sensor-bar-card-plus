@@ -181,11 +181,13 @@ for (const source of ['src', 'dist']) test(`Built-in direct Values ${source}: pe
     await ensureDisclosureOpen(editor.locator(`#card-group-${group}`));
     if (key === 'target') await ensureDisclosureOpen(editor.locator('#card-group-target-shared'));
     const input = editor.locator(`#${key}-value`);
-    const before = await saved(editor); await input.fill(''); await echoAndRender(editor);
-    expect(await saved(editor)).toEqual(before); await expect(input).toHaveValue(''); await expect(input).toBeFocused();
-    await input.fill('75%'); expect((await saved(editor))[key].at.percent).toBe(75);
+    await input.fill('');
+    expect((await saved(editor))[key]?.at?.fixed).toBeUndefined();
+    const cleared = await saved(editor); await echoAndRender(editor);
+    expect(await saved(editor)).toEqual(cleared); await expect(input).toHaveValue(''); await expect(input).toBeFocused();
+    await input.fill('75%'); expect((await saved(editor))[key].at).toBe('75%');
     await input.fill('101%'); await echoAndRender(editor);
-    expect((await saved(editor))[key].at.percent).toBe(75); await expect(input).toHaveValue('101%');
+    expect((await saved(editor))[key].at).toBe('75%'); await expect(input).toHaveValue('101%');
     await input.fill(''); await input.press('Tab');
     expect((await saved(editor))[key]?.at?.fixed).toBeUndefined();
     expect((await saved(editor))[key]?.at?.percent).toBeUndefined();
@@ -205,7 +207,10 @@ for (const source of ['src', 'dist']) for (const host of ['feature', 'standalone
   }
   await from.fill('-10'); await from.press('Tab'); expect((await saved(editor)).bar.paint.segments[0].from).toBe(-10);
   const to = editor.locator('[data-kind="segment-to"]').last(), beforeEnd = await saved(editor);
-  await to.fill(''); expect(await saved(editor)).toEqual(beforeEnd); await to.press('Tab');
+  await to.fill('');
+  if (host === 'feature') expect((await saved(editor)).bar.paint.segments[1].to).toBeUndefined();
+  else expect(await saved(editor)).toEqual(beforeEnd);
+  await to.press('Tab');
   if (host === 'feature') expect((await saved(editor)).bar.paint.segments[1].to).toBeUndefined();
   else expect(await saved(editor)).toEqual(beforeEnd);
   await editor.locator('#bar-fill-style').selectOption('gradient'); await ensureDisclosureOpen(editor.locator('#card-group-gradient-stops'));

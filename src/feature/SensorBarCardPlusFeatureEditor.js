@@ -99,6 +99,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     this._segmentsSection = this._paintSections.bar.segments;
     this._gradientStopsSection = this._paintSections.bar.gradientStops;
     for (const type of ['click', 'keydown']) this.shadowRoot.addEventListener(type, event => {
+      if (this._isRendering || this._configReplaced || !canAuthorControl(event.target, this.shadowRoot)) return;
       if (type === 'keydown' && this._numericDrafts.complete(event, this.shadowRoot, edit => this._handleField(edit))) return;
       if (type === 'click') {
         const target = event.target?.closest?.('[data-action]') ?? event.target;

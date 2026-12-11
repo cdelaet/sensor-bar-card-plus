@@ -1458,7 +1458,7 @@ export function normalizeStackConfig(stackConfig, cardConfig, index) {
   return normalized;
 }
 
-function normalizeRepeatedPaint(input, parentPaint) {
+export function normalizeRepeatedPaint(input, parentPaint) {
   const inherited = parentPaint ?? getOverlayPaintDefaults();
   if (input == null) return { paint: inherited };
   // A local colour-only definition has its own solid fill. A named preset

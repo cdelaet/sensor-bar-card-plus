@@ -83,7 +83,7 @@ for (const source of ['src', 'dist']) describe(`standalone extrema characterizat
     it(`${key}: direction, color and inherited label fields retain current canonicalization`, async () => {
       const editor = await createEditor({ source }); editor.setConfig({ [key]: { enabled: true, color: '#123456', direction: 'outward', label: { show: true, text: 'Root', decimal: 2 } }, entities: ['sensor.a'] });
       expect(editor._getEffectiveMarkerDirection(row, key)).toBe('outward');
-      expect(editor._getBuiltinMarkerLabelOptions(row, key)).toMatchObject({ show: true, text: 'Root', precision: 2 });
+      expect(editor._getBuiltinMarkerLabelOptions(row, key)).toMatchObject({ show: true, text: '', textHint: 'Root', precision: '', precisionHint: '2' });
       editor._setMarkerDirection(root, key, 'inward'); expect(editor._draftConfig[key].direction).toBeUndefined();
       editor._setBuiltinMarkerLabelField(root, key, 'text', '  Peak   energy ');
       editor._setBuiltinMarkerLabelField(root, key, 'precision', '0');

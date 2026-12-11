@@ -67,6 +67,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Entity', 'Fea
           localAtAfterBoth: sourceAt(afterBoth),
           value: await value.inputValue(),
           entity: await entity.inputValue(),
+          hints: [await value.getAttribute('placeholder'), await entity.getAttribute('placeholder')],
           source: await editor.locator(`.target-directional-controls[data-target-side="${side}"] .resolvable-source-value [data-target-source="source"]`).first().textContent(),
           markerPosition: await position(runtime, side),
           siblingAt: (host === 'Entity' ? afterBoth.entities[0] : afterBoth).target[`when_${side === 'above' ? 'below' : 'above'}`].at,
@@ -75,7 +76,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Entity', 'Fea
         }).toEqual({
           firstState: { at: { entity: 'sensor.sbcp_playground_target' }, value: '', entity: 'sensor.sbcp_playground_target', clearValueHidden: true },
           localAtAfterBoth: undefined,
-          value: '1', entity: 'sensor.shared_target', source: 'Inherited', markerPosition: '1%',
+          value: '', entity: '', hints: ['1', 'sensor.shared_target'], source: 'Inherited', markerPosition: '1%',
           siblingAt: { fixed: 50, entity: 'sensor.sbcp_playground_target' },
           marker: target[`when_${side}`].marker, paint: target[`when_${side}`].paint,
         });
@@ -97,6 +98,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Entity', 'Fea
           localAtAfterBoth: sourceAt(afterBoth),
           value: await value.inputValue(),
           entity: await entity.inputValue(),
+          hints: [await value.getAttribute('placeholder'), await entity.getAttribute('placeholder')],
           source: await editor.locator(`.target-directional-controls[data-target-side="${side}"] .resolvable-source-value [data-target-source="source"]`).first().textContent(),
           markerPosition: await position(runtime, side),
           siblingAt: (host === 'Entity' ? afterBoth.entities[0] : afterBoth).target[`when_${side === 'above' ? 'below' : 'above'}`].at,
@@ -105,7 +107,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Entity', 'Fea
         }).toEqual({
           firstState: { at: { fixed: 50 }, value: '50', entity: '', clearValueHidden: false },
           localAtAfterBoth: undefined,
-          value: '1', entity: 'sensor.shared_target', source: 'Inherited', markerPosition: '1%',
+          value: '', entity: '', hints: ['1', 'sensor.shared_target'], source: 'Inherited', markerPosition: '1%',
           siblingAt: { fixed: 50, entity: 'sensor.sbcp_playground_target' },
           marker: target[`when_${side}`].marker, paint: target[`when_${side}`].paint,
         });
@@ -408,7 +410,7 @@ for (const source of ['src', 'dist']) {
     const { editor, runtime } = await mount(page, source, 'Entity', { entities: [{ entity: 'sensor.power', target: { at: 25, label: { show: true, text: 'Local', precision: 1, show_value: false, show_unit: false } } }] });
     await openTarget(editor, 'Entity', ['shared', 'above', 'above-threshold']);
     const shared = editor.locator('#entity-0-target-value'), above = editor.locator('#entity-0-target-above-value');
-    await expect(shared).toHaveValue('25'); await expect(above).toHaveValue('25');
+    await expect(shared).toHaveValue('25'); await expect(above).toHaveValue(''); await expect(above).toHaveAttribute('placeholder', '25');
     await expect(editor.locator('#entity-0-target-entity')).toHaveValue('');
     await expect(editor.locator('#entity-0-target-above-entity')).toHaveValue('');
     expect(await position(runtime, 'above')).toBe('25%');
@@ -416,14 +418,15 @@ for (const source of ['src', 'dist']) {
       const next = structuredClone(window.__targetConfig); next.entities[0].target.at = 'sensor.local'; window.__replaceTarget(next);
     });
     await expect(shared).toHaveValue(''); await expect(above).toHaveValue('');
-    await expect(editor.locator('#entity-0-target-above-entity')).toHaveValue('sensor.local');
+    await expect(editor.locator('#entity-0-target-above-entity')).toHaveValue('');
+    await expect(editor.locator('#entity-0-target-above-entity')).toHaveAttribute('placeholder', 'sensor.local');
     await expect(marker(runtime, 'above')).toHaveCSS('display', 'none');
     await setStates(page, { 'sensor.local': { state: '35', attributes: {} } });
     await expect(marker(runtime, 'above')).toHaveCSS('display', 'block');
     expect(await position(runtime, 'above')).toBe('35%');
     await editor.locator('#entity-0-target-inherit').check();
     expect((await saved(page)).entities[0].target).toBeUndefined();
-    await expect(shared).toHaveValue('60');
-    await expect(above).toHaveValue('60');
+    await expect(shared).toHaveValue(''); await expect(shared).toHaveAttribute('placeholder', '60');
+    await expect(above).toHaveValue(''); await expect(above).toHaveAttribute('placeholder', '60');
   });
 }

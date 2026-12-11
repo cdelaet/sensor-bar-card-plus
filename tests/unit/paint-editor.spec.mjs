@@ -30,7 +30,7 @@ describe('shared Paint Editor', () => {
   it.each(['solid', 'gradient', 'bands', 'soft_bands', 'band_gradient'])('shows all five choices and a compiler swatch for %s', fill_style => {
     const paint = { ...palettes, fill_style };
     const { bindings } = bindingFor(paint, []);
-    const html = renderPaintEditor({ id: 'paint', bindings, paint });
+    const html = renderPaintEditor({ id: 'paint', bindings, paint, overrides: { fill_style: true } });
     expect(html.match(/<option /g)).toHaveLength(7);
     for (const option of ['solid', 'gradient', 'bands', 'soft_bands', 'band_gradient']) {
       expect(html).toContain(`data-paint-property="fill_style"`);
