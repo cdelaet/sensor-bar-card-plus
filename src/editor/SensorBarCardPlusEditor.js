@@ -1,7 +1,10 @@
 import { onPickerDefinition, syncAttributeContext, syncMountedPickerHass, syncPickerValue, upgradePickerFallbacks } from './shared/resolvable-source-controls.js';
-import { normalizeBarConfig, normalizeCardConfig, normalizeHeroFontSize, normalizeHeroSize, normalizeLabelPosition, normalizeScaleConfig, normalizeRepeatedPaint, normalizeStructuredResolvableValue } from '../config/normalize.js';
+import { normalizeBarConfig, normalizeHeroFontSize, normalizeHeroSize, normalizeLabelPosition, normalizeScaleConfig, normalizeRepeatedPaint, normalizeStructuredResolvableValue } from '../config/normalize.js';
 import { normalizeStackComponentList } from '../config/stack.js';
-import { validateEditorConfig } from './runtime-handoff.js';
+import {
+  normalizeCardConfig, createPaintInventory, preparePaintState, buildBarDescriptors,
+  validateEditorConfig, releaseEditorPaintPresetConsumer, syncEditorPaintPresetConsumer,
+} from './runtime-handoff.js';
 import { getResolvedScale } from '../config/resolve.js';
 import { isPaintPresetCompatible, resolvePaintScope } from '../view-model/paint-preset-resolver.js';
 import {
@@ -25,9 +28,7 @@ import { EditorBarSession } from './shared/editor-session.js';
 import { buildBarSequence, isWritableEntity, writeBarOrder, writeComponentOrder } from './shared/editor-bar-order.js';
 import { placeKeyedRows, keyedRow } from './shared/keyed-rows.js';
 import { createEditorReorderController } from './shared/editor-reorder.js';
-import { buildBarDescriptors } from '../view-model/bar-descriptor.js';
 import { cancelDeferredPaletteSyncs, deferPaletteSyncUntilClick, trackPalettePointerSync } from './shared/palette-section.js';
-import { releaseEditorPaintPresetConsumer, syncEditorPaintPresetConsumer } from './runtime-handoff.js';
 
 import {
   getScaleOverrideSummary, hasScaleOverride, renderScaleSection, syncScaleControls, handleScaleField,
@@ -48,7 +49,7 @@ import { renderPaintEditor, renderPaletteFields, syncPaintEditor, describePaint 
 import { renderPaintSwatch, syncPaintSwatch, getPaintPreviewScale } from './shared/paint-swatch.js';
 import { dynamicScaleStateSignature, syncDynamicPaintSwatches } from './shared/dynamic-paint-swatch.js';
 import { resolvePaintEditorPaint } from './shared/paint-editor-paint.js';
-import { BASELINE_PAINTS, TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT, BAR_PAINT, STACK_PAINT, COMPONENT_PAINT, PAINT_DESTINATIONS, createPaintInventory, preparePaintState } from '../view-model/paint-destinations.js';
+import { BASELINE_PAINTS, TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT, BAR_PAINT, STACK_PAINT, COMPONENT_PAINT, PAINT_DESTINATIONS } from '../view-model/paint-destinations.js';
 import {
   collectInapplicableCardNotes,
   collectStackDiagnostics,

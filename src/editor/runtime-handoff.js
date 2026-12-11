@@ -2,13 +2,25 @@ let validateNormalizedConfig;
 let syncPaintPresetConsumer;
 let releasePaintPresetConsumer;
 
-export function installEditorRuntimeHandoff(validator, syncConsumer, releaseConsumer) {
-  if ([validator, syncConsumer, releaseConsumer].some(fn => typeof fn !== 'function')) {
+// Paint reads Core's private normalization symbols. Core validation compares
+// inventory destinations by reference. Keep these operations together.
+export let normalizeCardConfig, createPaintInventory, preparePaintState, buildBarDescriptors;
+
+export function installEditorRuntimeHandoff(validator, syncConsumer, releaseConsumer, model) {
+  const {
+    normalizeCardConfig: normalize, createPaintInventory: inventory,
+    preparePaintState: prepare, buildBarDescriptors: descriptors,
+  } = model ?? {};
+  if ([validator, syncConsumer, releaseConsumer, normalize, inventory, prepare, descriptors].some(fn => typeof fn !== 'function')) {
     throw new TypeError('The core editor dependencies are unavailable.');
   }
   validateNormalizedConfig = validator;
   syncPaintPresetConsumer = syncConsumer;
   releasePaintPresetConsumer = releaseConsumer;
+  normalizeCardConfig = normalize;
+  createPaintInventory = inventory;
+  preparePaintState = prepare;
+  buildBarDescriptors = descriptors;
 }
 
 export function validateEditorConfig(...args) {

@@ -1,4 +1,7 @@
 import { defineCompanion, loadCompanion } from './companion-loader.js';
+import { normalizeCardConfig } from './config/normalize.js';
+import { buildBarDescriptors } from './view-model/bar-descriptor.js';
+import { createPaintInventory, preparePaintState } from './view-model/paint-destinations.js';
 
 const editorFile = typeof __SBCP_EDITOR_FILE__ === 'string'
   ? __SBCP_EDITOR_FILE__
@@ -56,7 +59,9 @@ defineCompanion('editor', {
       const existing = customElements.get(tag);
       return existing && (!ownedEditors || existing !== ownedEditors[index] || existing !== constructors[index]);
     })) throw new Error(conflictMessage);
-    companion.installEditorRuntimeHandoff(runtimeValidator, syncRuntimePresetConsumer, releaseRuntimePresetConsumer);
+    companion.installEditorRuntimeHandoff(runtimeValidator, syncRuntimePresetConsumer, releaseRuntimePresetConsumer, {
+      normalizeCardConfig, createPaintInventory, preparePaintState, buildBarDescriptors,
+    });
     for (let index = 0; index < editorTags.length; index++) {
       if (!customElements.get(editorTags[index])) customElements.define(editorTags[index], constructors[index]);
     }
