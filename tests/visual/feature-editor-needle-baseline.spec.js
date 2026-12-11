@@ -3,22 +3,23 @@ const { expandFeatureGroups, featureGroup } = require('./feature-editor-test-uti
 const { test, expect } = require('./visual-test.cjs');
 const { snapshotName } = require('./snapshot-name.cjs');
 const { ensureDisclosureOpen } = require('./disclosure-test-utils.cjs');
-async function mount(page, source, width, percentage = false) {
+const { mount: mountWithRuntime } = require('./target-test-utils.cjs');
+async function mount(page, source, width) {
   await page.goto(`/tests/visual/fixtures/harness.html?source=${source}`);
-  await page.evaluate(async ({ width, percentage }) => {
+  await page.evaluate(async width => {
     await customElements.whenDefined('sensor-bar-card-plus-feature');
     const editor = await customElements.get('sensor-bar-card-plus-feature').getConfigElement();
     const config = { type: 'custom:sensor-bar-card-plus-feature', future: { keep: true }, target: { at: '80%' }, markers: [{ at: 25 }],
-      bar: { fill_style: 'gradient', animated: false, needle: percentage ? { show: false, color: 'var(--accent-color)', future: { keep: true } } : true,
+      bar: { fill_style: 'gradient', animated: false, needle: true,
         segments: [{ from: 60, to: 100, color: 'red' }, { from: 0, to: 60, color: 'blue' }], gradient_stops: [{ pos: 100, color: 'red' }, { pos: 0, color: 'blue' }],
       },
-      baseline: { enabled: false, at: percentage ? '50%' : { entity: 'sensor.b', value: 20, future: { keep: true } }, above: { color: 'red', future: true }, below: { color: 'blue', future: true }, future: { keep: true } },
+      baseline: { enabled: false, at: { entity: 'sensor.b', value: 20, future: { keep: true } }, above: { color: 'red', future: true }, below: { color: 'blue', future: true }, future: { keep: true } },
     };
     window.__physicalOriginal = structuredClone(config); window.__physicalEvents = [];
     editor.addEventListener('config-changed', event => { window.__physicalEvents.push(structuredClone(event.detail.config)); editor.setConfig(event.detail.config); });
     editor.setConfig(config); editor.context = { entity_id: 'sensor.a' }; editor.hass = { states: {} };
     document.querySelector('#mount').style.width = `${width}px`; document.querySelector('#mount').append(editor); await editor.updateComplete;
-  }, { width, percentage });
+  }, width);
   const editor = page.locator('sensor-bar-card-plus-feature-editor');
   await expandFeatureGroups(editor);
   return editor;
@@ -76,9 +77,36 @@ for (const source of ['src', 'dist']) for (const width of [360, 240]) test(`Feat
 });
 for (const source of ['src', 'dist']) test(`Feature percentage Baseline and HA picker (${source})`, async ({ page }) => {
   await page.addInitScript(() => { customElements.define('ha-entity-picker', class extends HTMLElement {}); });
-  const editor = await mount(page, source, 240, true);
+  const { editor, runtime } = await mountWithRuntime(page, source, 'Feature', {
+    scale: { min: 0, max: 200 }, baseline: 20,
+    bar: { animated: false, needle: { show: false, color: 'var(--accent-color)', future: { keep: true } } },
+  });
+  await expandFeatureGroups(editor, ['baseline']);
   const value = editor.locator('#baseline-value');
+  const marker = runtime.locator('.baseline-indicator');
+  const position = () => marker.evaluate(node => node.style.left);
+  const events = () => page.evaluate(() => window.__targetEvents);
+  const original = await page.evaluate(() => window.__targetConfig);
+  await expect(value).toHaveValue('20');
+  expect(await position()).toBe('10%');
+  expect(await events()).toEqual([]);
+
+  await value.fill('25%');
+  await expect(value).toBeFocused();
+  const expected = [{ ...original, baseline: { at: '25%' } }];
+  expect({ events: await events(), position: await position() }).toEqual({ events: expected, position: '25%' });
+  await value.press('Tab');
+  expect(await events()).toEqual(expected);
+
+  await value.fill('40');
+  expect((await events()).at(-1)).toEqual({ ...original, baseline: { at: 40 } });
+  expect(await position()).toBe('20%');
+  await value.fill('');
+  const { baseline, ...cleared } = original;
+  expect((await events()).at(-1)).toEqual(cleared);
+  await value.fill('50%');
   await expect(value).toHaveValue('50%');
+  expect(await position()).toBe('50%');
   await expect(editor.locator('#baseline-source-mode')).toHaveCount(0);
   await expect(editor.locator('#baseline-percent')).toHaveCount(0);
   await editor.locator('#baseline-show').check();
