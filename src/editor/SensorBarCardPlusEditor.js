@@ -139,10 +139,6 @@ function paletteSourceSignature(config, destination = BAR_PAINT) {
 
 const HERO_PRESET_ALIASES = [['layout', 'label', 'hero_size'], ['layout', 'label', 'heroSize'], ['hero_size'], ['heroSize']];
 
-function isHeroMaximum(input) {
-  return input?.dataset?.field === 'layout-hero-value-size' || input?.dataset?.kind === 'entity-layout-hero-value-size';
-}
-
 function heroMaximumHint(parent) {
   return parent?.value_size == null ? 'use Hero size preset' : `${parent.value_size} px`;
 }
@@ -1798,20 +1794,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     });
   }
 
-  _preserveNativeNumberBuffer(input, root) {
-    const key = draftKeyFor(input);
-    const replacement = root.querySelector(`#${input.id}`);
-    if (!replacement || draftKeyFor(replacement) !== key) {
-      if (isHeroMaximum(input)) this._numericDrafts.values.delete(key);
-      return;
-    }
-    // A native partial number cannot be reconstructed from .value. Also keep
-    // the digits of a focused maximum whose clamped value is already authored.
-    if (input.validity.badInput || normalizeHeroFontSize(input.valueAsNumber) === replacement.valueAsNumber) {
-      replacement.replaceWith(input);
-    }
-  }
-
   _initializeMountedControls({ root = this.shadowRoot, numericFocus = null, paintScope = null, syncPaint = true } = {}) {
     if (!root) return;
     this._syncEntityPickers(root);
@@ -1982,9 +1964,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const next = template.content.firstElementChild;
     if (!next) return;
     for (const input of row.querySelectorAll('input[type="number"][id]')) {
-      if (input.validity.badInput || input === this.shadowRoot.activeElement && isHeroMaximum(input)) {
-        this._preserveNativeNumberBuffer(input, next);
-      }
+      if (input.validity.badInput || input === this.shadowRoot.activeElement) this._numericDrafts.transfer(input, next);
     }
     row.replaceWith(next);
     this._lastRenderedConfigJson = this._serializeConfig(this._draftConfig);
@@ -3083,22 +3063,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return changed;
   }
 
-  _finishHeroMaximum(input) {
-    if (this._isRendering || !input.isConnected || input.getRootNode() !== this.shadowRoot) return;
-    const scope = input.dataset.field ? { type: 'card' } : this._resolveControlScope(input);
-    if (!scope) return;
-    const path = ['layout', 'hero', 'value_size'];
-    const authored = this._getScopedValue(scope, path);
-    const draft = this._numericDrafts.values.delete(draftKeyFor(input));
-    // A native bad-input buffer and malformed YAML can both display as blank.
-    // Only reconcile a blank final edit when it represents a real numeric clear.
-    if (!input.validity.badInput && input.value !== String(authored ?? '')
-      && (input.value !== '' || !draft && normalizeNumberValue(authored) !== null)) {
-      this._editHeroSizing(input, scope, 'value_size');
-    }
-    input.value = this._getScopedValue(scope, path) ?? '';
-  }
-
   _editHeroSizing(input, scope, key) {
     if (this._isRendering || input.isConnected === false || input.checkVisibility?.() === false
       || !this._getLayoutControlState(scope).hero || input.value === 'configured') return;
@@ -3113,6 +3077,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       ? this._removeCanonicalScopedValue(scope, path, options)
       : this._setCanonicalScopedValue(scope, path, value, options);
 
+    if (key === 'value_size') this._numericDrafts.sync(input, this._getScopedValue(scope, path));
     if (changed && scope.type === 'card') {
       const parent = this._getEditorPaintConfig().normalized.layout.hero;
       for (const control of this.shadowRoot.querySelectorAll(`[data-kind="entity-${input.dataset.field}"]`)) {
@@ -4000,9 +3965,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     if (!this.shadowRoot || this._isRendering || !this._canPerformDomWork()) return;
     const numericFocus = this._numericDrafts.captureFocus(this.shadowRoot);
     const active = this.shadowRoot.activeElement;
-    const maximum = this._mountedDraftConfig && isHeroMaximum(active) ? active : null;
-    // WebKit can erase a native bad-input buffer if its hint changes while unfocused.
-    if (maximum?.dataset.kind) maximum.placeholder = heroMaximumHint(this._getEditorPaintConfig().normalized.layout.hero);
     this._isRendering = true;
     try {
       const entities = this._getEntitiesValue();
@@ -4011,7 +3973,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       this._syncBarSession();
       this._syncExpandedEntityOverrides();
 
-      this.shadowRoot.innerHTML = `
+      const html = `
 	      <style>${editorStyles}</style>
 	      <div class="editor">
 ${this._renderPresetMasterControls()}
@@ -4093,7 +4055,12 @@ ${this._renderFormattingSection({ type: 'card' })}
       </div>
     `;
 
-      if (maximum) this._preserveNativeNumberBuffer(maximum, this.shadowRoot);
+      if (this._mountedDraftConfig && numericFocus && active?.type === 'number') {
+        const template = this.ownerDocument.createElement('template');
+        template.innerHTML = html;
+        this._numericDrafts.transfer(active, template.content);
+        this.shadowRoot.replaceChildren(template.content);
+      } else this.shadowRoot.innerHTML = html;
       this._syncPresetMasterControls();
       this._bindShadowListeners();
       this._initializeMountedControls({ root: this.shadowRoot, numericFocus, syncPaint: true });
@@ -4349,11 +4316,7 @@ ${this._renderFormattingSection({ type: 'card' })}
       }
     }, true);
     this.shadowRoot.addEventListener('focusout', event => {
-      const input = event.target;
-      if (isHeroMaximum(input) && !this._isRendering) queueMicrotask(() => {
-        // A keyed row rebuild may have moved and refocused the same native input.
-        if (this.shadowRoot.activeElement !== input) this._finishHeroMaximum(input);
-      });
+      if (!this._isRendering) this._numericDrafts.complete(event, this.shadowRoot, this._boundHandleInput);
       if (event.target?.type === 'color' || event.target?.dataset?.cssColor === 'true'
         || /^(?:entity-)?(?:segment|gradient)-/.test(event.target?.dataset?.kind ?? '')) {
         const scope = this._resolveControlScope(event.target);
@@ -4956,7 +4919,7 @@ ${this._renderFormattingSection({ type: 'card' })}
 
   _handleKeydown(event) {
     if (event.target?.closest?.('[data-stack-inapplicable]')?.hidden) return;
-    if (event.key === 'Enter' && isHeroMaximum(event.target)) return this._finishHeroMaximum(event.target);
+    if (this._numericDrafts.complete(event, this.shadowRoot, this._boundHandleInput)) return;
     if (event.key === 'Escape' && this._addBarMenuOpen) {
       this._setAddBarMenuOpen(false);
       this.shadowRoot?.querySelector('[data-action="toggle-add-bar-menu"]')?.focus?.({ preventScroll: true });
@@ -5239,7 +5202,7 @@ ${this._renderFormattingSection({ type: 'card' })}
     if (field === 'layout-label-hero-size' || kind === 'entity-layout-label-hero-size') {
       return void this._editHeroSizing(target, field ? { type: 'card' } : layoutScope, 'size');
     }
-    if (isHeroMaximum(target)) {
+    if (field === 'layout-hero-value-size' || kind === 'entity-layout-hero-value-size') {
       return void this._editHeroSizing(target, field ? { type: 'card' } : layoutScope, 'value_size');
     }
 

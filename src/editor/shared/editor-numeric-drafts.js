@@ -83,6 +83,53 @@ export class NumericInputDrafts {
     return true;
   }
 
+  // The value attribute tracks the authored value while .value belongs to the
+  // native editing buffer. Setting it only when changed also protects WebKit.
+  sync(input, authored, hint, replaced = false) {
+    if (!input) return;
+    const value = String(authored ?? '');
+    if (hint !== undefined && input.placeholder !== hint) input.placeholder = hint;
+    if (input.defaultValue !== value) input.defaultValue = value;
+    if (replaced || input !== input.getRootNode().activeElement && !this.values.has(draftKeyFor(input))) {
+      if (input.value !== value || input.validity?.badInput) input.value = value;
+    }
+  }
+
+  complete(event, root, write) {
+    const input = event.target;
+    if (input?.dataset?.liveClear !== 'true' || event.type === 'keydown' && event.key !== 'Enter') return false;
+    const finish = () => {
+      if (!input.isConnected || input.getRootNode() !== root) return;
+      const unfinished = this.values.delete(draftKeyFor(input));
+      if (!input.disabled && input.checkVisibility() && !unfinished && !input.validity.badInput
+        && input.value !== input.defaultValue && (input.value || input.type !== 'number' || normalizeNumberValue(input.defaultValue) !== null)) {
+        write({ target: input, type: 'input' });
+      }
+      this.values.delete(draftKeyFor(input));
+      input.value = input.defaultValue;
+    };
+    if (event.type === 'focusout') queueMicrotask(() => {
+      // Moving a focused control can produce focusout before synchronous refocus.
+      if (root.activeElement !== input) finish();
+    });
+    else finish();
+    return true;
+  }
+
+  transfer(input, destination) {
+    if (!input || input.type !== 'number' || !input.validity.badInput && input.dataset.liveClear !== 'true') return;
+    const key = draftKeyFor(input);
+    const next = findInput(destination, key);
+    if (!next || next.type !== input.type || next.disabled || next.defaultValue !== input.defaultValue) {
+      this.values.delete(key);
+      return;
+    }
+    // Apply the hint before moving the focused node. WebKit loses badInput
+    // when the placeholder changes between removal and refocus.
+    if (input.placeholder !== next.placeholder) input.placeholder = next.placeholder;
+    next.replaceWith(input);
+  }
+
   captureFocus(root) {
     const input = root.activeElement;
     return input && (input.dataset?.liveClear === 'true' || this.values.has(draftKeyFor(input))) ? draftKeyFor(input) : null;
