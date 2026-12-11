@@ -85,21 +85,38 @@ test('companion evaluation exports the pair without registration or discovery si
   const result = await page.evaluate(async () => {
     const before = JSON.stringify([window.customCards, window.customCardFeatures]);
     const companion = await import('/dist/sensor-bar-card-plus-editor.js');
+    const noop = () => {};
+    const model = { normalizeCardConfig: noop, createPaintInventory: noop, preparePaintState: noop, buildBarDescriptors: noop };
+    const rejectsIncompleteModel = Object.keys(model).every(key => {
+      try { companion.installEditorRuntimeHandoff(noop, noop, noop, { ...model, [key]: undefined }); }
+      catch (error) { return error instanceof TypeError; }
+      return false;
+    });
     return { exports: Object.keys(companion).sort(), identity: companion.buildIdentity,
+      rejectsIncompleteModel,
       untouched: before === JSON.stringify([window.customCards, window.customCardFeatures]),
       tags: ['sensor-bar-card-plus', 'sensor-bar-card-plus-feature', 'sensor-bar-card-plus-editor', 'sensor-bar-card-plus-feature-editor'].map(tag => !!customElements.get(tag)) };
   });
   expect(result).toEqual({ exports: ['SensorBarCardPlusEditor', 'SensorBarCardPlusFeatureEditor', 'buildIdentity', 'installEditorRuntimeHandoff'],
-    identity: getBuildIdentity(), untouched: true, tags: [false, false, false, false] });
+    identity: getBuildIdentity(), rejectsIncompleteModel: true, untouched: true, tags: [false, false, false, false] });
 });
 
 test('core URL, including a nested deployment path and core cache query, determines the companion path', async ({ page }) => {
   await page.route('**/local/community/sbcp/sensor-bar-card-plus.js?*', route => route.fulfill({ path: corePath, contentType: 'text/javascript' }));
   await page.route('**/local/community/sbcp/sensor-bar-card-plus-editor.js?*', route => route.fulfill({ path: editorPath, contentType: 'text/javascript' }));
-  const requests = await boot(page, 'dist', '/local/community/sbcp/sensor-bar-card-plus.js?v=core-cache');
-  expect(await open(page)).toEqual({ tag: tags[0] });
+  const core = '/local/community/sbcp/sensor-bar-card-plus.js?v=core-cache';
+  const scripts = [];
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (request.resourceType() === 'script' && url.pathname !== '/tests/visual/fixtures/harness.js') {
+      scripts.push(request.url());
+    }
+  });
+  await boot(page, 'dist', core);
   const origin = await page.evaluate(() => location.origin);
-  expect(requests).toEqual([`${origin}/local/community/sbcp/sensor-bar-card-plus-editor.js?sbcp_build=${digest}`]);
+  expect(scripts).toEqual([origin + core]);
+  expect(await open(page)).toEqual({ tag: tags[0] });
+  expect(scripts).toEqual([origin + core, `${origin}/local/community/sbcp/sensor-bar-card-plus-editor.js?sbcp_build=${digest}`]);
 });
 
 test('same-version mismatched identity fails closed on both explicit attempts', async ({ page }) => {

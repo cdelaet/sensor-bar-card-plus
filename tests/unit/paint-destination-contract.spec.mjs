@@ -594,6 +594,33 @@ describe('configuration-time Paint inventory and prepared state', () => {
   });
   const normalized = () => normalizeCardConfig(raw());
 
+  it('keeps dist editor Paint records and diagnostics consistent with Core across the handoff', async () => {
+    // Direct source imports share Symbols and destination objects, masking a split owner in dist.
+    const classes = loadCardClass({ source: 'dist' });
+    await classes.editorReady;
+    const editor = new classes.editor();
+    const config = {
+      entities: [entity], baseline: { at: 25, above: '#123456' },
+      bar: { paint: { preset: 'absent', segments: [
+        { from: 0, to: 50, color: 'red' }, { from: 40, to: 90, color: 'blue' },
+      ] } },
+      target: { at: 35, when_below: { paint: { fill_style: 'invalid' } } },
+      stacks: [{ mode: 'actual', components: [{ value: 17 }, { value: 23 }] }],
+    };
+    editor.setConfig(config);
+    editor._paintPresetRegistry = { status: 'ready', presets: {} };
+    const { normalized, prepared } = editor._preparedEditorPaint();
+    expect(prepared.root.records.get('baseline-above').paint.color).toBe('#123456');
+    expect(prepared.diagnostics).toContainEqual(expect.objectContaining({
+      code: 'paint_preset_missing', path: 'bar.paint.preset', fallback: 'inherited',
+    }));
+    const stack = normalized.stacks[0];
+    expect(prepared.scopes.get(stack).records.has('stack')).toBe(true);
+    expect(prepared.scopes.get(stack.components[0]).records.has('component')).toBe(true);
+    const { errors, warnings } = validateNormalizedConfig(normalizeCardConfig(config));
+    expect(editor._getValidationDiagnostics()).toEqual([...errors, ...warnings]);
+  });
+
   it('enumerates one entry per destination at Card and Entity scope with authoring paths', () => {
     const { scopes } = createPaintInventory(normalized());
     expect(scopes.map(scope => scope.type)).toEqual(['card', 'entity']);
