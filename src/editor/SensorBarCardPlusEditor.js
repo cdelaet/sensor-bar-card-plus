@@ -4,7 +4,7 @@ import { validateEditorConfig } from './runtime-handoff.js';
 import { getResolvedScale } from '../config/resolve.js';
 import { isPaintPresetCompatible } from '../view-model/paint-preset-resolver.js';
 import {
-  cloneDeep, serializeConfig, isObject, hasExplicitOverrideValue, hasResolvableOverride, getEffectiveDisplayValue,
+  cloneDeep, serializeConfig, isObject, hasExplicitOverrideValue, hasResolvableOverride,
   setPathValue, deletePathValue, getPathValue,
   normalizeTextValue, normalizeNumberValue,
   getScopedPath, normalizePath, removePathsFromTarget, pruneEmptyObjectsInTarget,
@@ -14,10 +14,11 @@ import {
   renderWindowOptions, renderWindowHelperOptions, escapeAttribute,
   formatScaleValueInput, getEntityAttributeSuggestions,
   handleCssColorInput, syncColorInput, syncCssColorDrafts, cssColorDraftKeyFor,
-  authoredInput,
+  authoredInput, canAuthorControl, inheritedOption, syncInheritedChoice,
 } from './shared/editor-controls.js';
 import { editorStyles } from './shared/editor-styles.js';
 import { applyEnabledPaintDisclosureDefaults, handlePaintDisclosureClick, renderCardGroup, renderMarkersSection, setDisclosureExpanded } from './shared/editor-disclosures.js';
+import { syncDirectionControl } from './shared/direction-control.js';
 import { NumericInputDrafts, draftKeyFor } from './shared/editor-numeric-drafts.js';
 import { indexedControlSuffix, captureViewport, restoreViewport, captureFocusState, restoreFocusState } from './shared/interaction-state.js';
 import { EditorBarSession } from './shared/editor-session.js';
@@ -865,10 +866,10 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       const prefix = scope.type === 'entity' ? `entity-${scope.index}-` : '';
       const needle = this._needleSection._getEffectiveScopedNeedleConfig(scope);
       syncColorInput(this.shadowRoot, `${prefix}${scope.type === 'entity' ? 'needle-color' : 'bar-needle-color'}`,
-        needle.color, '#ffffff', colorOptions);
+        needle.color, '#ffffff', { ...colorOptions, authored: this._needleSection._getScopedNeedleConfig(scope).color });
       for (const key of ['peak', 'floor']) {
         const marker = { ...this._extremaSection._getMarkerConfig(scope, key), ...this._extremaSection._getEffectiveMarkerExtras(scope, key) };
-        syncColorInput(this.shadowRoot, `${prefix}${key}-color`, marker.color, key === 'peak' ? '#888' : '#888888', colorOptions);
+        syncColorInput(this.shadowRoot, `${prefix}${key}-color`, marker.color, key === 'peak' ? '#888' : '#888888', { ...colorOptions, authored: this._extremaSection.authoredColor(scope, key) });
       }
       this._referenceMarkersSection.syncControls(this._hass, false, scope, { ...colorOptions, numericDrafts: this._numericDrafts });
     }
@@ -1374,6 +1375,12 @@ export class SensorBarCardPlusEditor extends HTMLElement {
         const input = this._getShadowElementById(`${prefix || 'layout-'}${suffix}`);
         if (input) this._numericDrafts.sync(input, this._getScopedLayoutValue(scope, key), this._dimensionHint(scope, key));
       }
+      if (prefix) {
+        for (const group of ['scale', 'bar']) {
+          const control = this._getShadowElementById(`${prefix}${group}-direction`);
+          if (control) syncDirectionControl(control, context, scope, [group, 'direction']);
+        }
+      }
       for (const key of ['min', 'max', 'baseline']) {
         const input = this._getShadowElementById(prefix + (key === 'baseline' ? 'baseline-value' : prefix ? key : `scale-${key}`));
         if (!input) continue;
@@ -1384,6 +1391,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       for (const key of ['peak', 'floor']) {
         const text = this._getShadowElementById(`${prefix}${key}-label-text`);
         if (!text) continue;
+        if (scope.type === 'entity') this._extremaSection.syncChoices(this.shadowRoot, scope, key, prefix);
         const label = this._extremaSection._getBuiltinMarkerLabelOptions(scope, key);
         this._numericDrafts.sync(text, label.text, label.textHint);
         this._numericDrafts.sync(this._getShadowElementById(`${prefix}${key}-label-precision`), label.precision, label.precisionHint);
@@ -2848,10 +2856,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return this._persistResolvableSourcePart(scope, field, part, rawValue, options);
   }
 
-  _getEffectiveScopedDisplayValue(...args) {
-    return getEffectiveDisplayValue(this._createSectionContext(), ...args);
-  }
-
   _paintPaletteValues(scope) {
     return readPaintPalette(this._paintSections.bar, scope);
   }
@@ -3026,7 +3030,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       <div class="field-row">
         <label for="${prefix}-label-position">Label position</label>
         <select id="${prefix}-label-position" ${route('label-position')} value="${labelPosition}">
-          ${card ? '' : `<option value=""${labelPosition === '' ? ' selected' : ''}>inherit${labelPosition === '' ? ` (${effectivePosition})` : ''}</option>`}
+          ${card ? '' : inheritedOption(labelPosition, this._getEditorPaintConfig().normalized.layout.label.position, '')}
           ${labelPosition === 'configured' ? `<option value="configured" disabled selected>configured (${effectivePosition})</option>` : ''}
           ${positions.map(value => `<option value="${value}"${labelPosition === value ? ' selected' : ''}>${value}</option>`).join('')}
         </select>
@@ -4494,14 +4498,15 @@ ${this._renderFormattingSection({ type: 'card' })}
         const control = this.shadowRoot.querySelector(`#entity-${index}-${key}-window-entity`);
         const helper = this._extremaSection._getEffectiveMarkerExtras({ type: 'entity', index }, key).windowEntity ?? '';
         if (!control) return;
-        const selected = control === active ? control.value : helper;
+        const local = this._extremaSection._getScopedMarkerExtras({ type: 'entity', index }, key);
+        const selected = local.hasWindowEntity ? local.windowEntity : 'inherit';
         const cacheKey = `${signature}\u0000${helper}`;
         if (control.dataset.windowHelperOptionKey !== cacheKey) {
-          control.innerHTML = getOptions(helper);
+          control.innerHTML = inheritedOption(selected, cardHelper || 'Static window') + getOptions(local.windowEntity);
           control.dataset.windowHelperOptionKey = cacheKey;
           if (control === active) control.focus({ preventScroll: true });
         }
-        control.value = selected;
+        syncInheritedChoice(control, selected, cardHelper || 'Static window');
       });
     }
   }
@@ -4654,7 +4659,7 @@ ${this._renderFormattingSection({ type: 'card' })}
       picker.disabled = mode !== 'custom';
       if (!picker._sbcpIconChangeHandler && typeof picker.addEventListener === 'function') {
         picker._sbcpIconChangeHandler = (event) => {
-          if (!picker.isConnected || picker.getRootNode() !== this.shadowRoot) return;
+          if (!canAuthorControl(picker, this.shadowRoot)) return;
           const currentOwned = this._resolveOwnedBar(picker);
           const currentKey = currentOwned?.key ?? null;
           const currentIndex = currentOwned?.kind === 'entity' ? currentOwned.index : Number(picker.dataset.index);
@@ -4682,7 +4687,7 @@ ${this._renderFormattingSection({ type: 'card' })}
       picker.disabled = mode !== 'custom';
       if (!picker._sbcpIconChangeHandler && typeof picker.addEventListener === 'function') {
         picker._sbcpIconChangeHandler = (event) => {
-          if (!picker.isConnected || picker.getRootNode() !== this.shadowRoot) return;
+          if (!canAuthorControl(picker, this.shadowRoot)) return;
           const currentOwned = this._resolveOwnedBar(picker);
           if (!currentOwned || currentOwned.kind !== 'stack') return;
           const selectedIcon = typeof event.detail?.value === 'string' ? event.detail.value.trim() : '';
@@ -4698,7 +4703,7 @@ ${this._renderFormattingSection({ type: 'card' })}
   }
 
   _handleClick(event) {
-    if (event.target?.closest?.('[data-stack-inapplicable]')?.hidden) return;
+    if (this._isRendering || !canAuthorControl(event.target, this.shadowRoot)) return;
     const presetManager = event.target?.closest?.('.paint-preset-manager');
     if (presetManager) {
       if (handlePaintPaletteEvent(this._presetPaintSections, event, 'click')) return;
@@ -4869,7 +4874,7 @@ ${this._renderFormattingSection({ type: 'card' })}
   }
 
   _handleChange(event) {
-    if (event.target?.closest?.('[data-stack-inapplicable]')?.hidden) return;
+    if (this._isRendering || !canAuthorControl(event.target, this.shadowRoot)) return;
     if (['HA-ENTITY-PICKER', 'HA-ENTITY-ATTRIBUTE-PICKER'].includes(event.target?.tagName)) return;
     if (this._numericDrafts.handle(event, this._isRendering)) return;
     if (!this._handleCssColorEvent(event)) return;
@@ -4881,7 +4886,7 @@ ${this._renderFormattingSection({ type: 'card' })}
   }
 
   _handleInput(event) {
-    if (event.target?.closest?.('[data-stack-inapplicable]')?.hidden) return;
+    if (this._isRendering || !canAuthorControl(event.target, this.shadowRoot)) return;
     if (this._numericDrafts.handle(event, this._isRendering)) return;
     const presetManager = event.target?.closest?.('.paint-preset-manager');
     if (!this._handleCssColorEvent(event)) return;
@@ -4913,7 +4918,7 @@ ${this._renderFormattingSection({ type: 'card' })}
   }
 
   _handleKeydown(event) {
-    if (event.target?.closest?.('[data-stack-inapplicable]')?.hidden) return;
+    if (this._isRendering || !canAuthorControl(event.target, this.shadowRoot)) return;
     if (this._numericDrafts.complete(event, this.shadowRoot, this._boundHandleInput)) return;
     if (event.key === 'Escape' && this._addBarMenuOpen) {
       this._setAddBarMenuOpen(false);
@@ -4929,7 +4934,7 @@ ${this._renderFormattingSection({ type: 'card' })}
   }
 
   _handleFieldEvent(event) {
-    if (event.target?.closest?.('[data-stack-inapplicable]')?.hidden) return;
+    if (this._isRendering || !canAuthorControl(event.target, this.shadowRoot)) return;
     if (handlePaintSectionEvent(this._paintSections, event, 'field')) return;
     const target = event.target;
     const rawField = target?.dataset?.field;
@@ -4937,7 +4942,7 @@ ${this._renderFormattingSection({ type: 'card' })}
     const field = rawField?.endsWith('-text-fallback') ? rawField.slice(0, -14) : rawField;
     const kind = rawKind?.endsWith('-text-fallback') ? rawKind.slice(0, -14) : rawKind;
     const detailValue = event.detail?.value;
-    const value = detailValue ?? (target?.type === 'checkbox' ? target.checked : target?.value);
+    const value = event.type === 'value-changed' ? detailValue : (target?.type === 'checkbox' ? target.checked : target?.value);
     if (handleDecorativeEffectsField(this._createSectionContext(), { field, kind, value })) return;
     if (field?.startsWith('preset-paint-')) {
       handlePaintPropertyControl(this._createPresetPaintContext(), target, value);
@@ -5039,12 +5044,15 @@ ${this._renderFormattingSection({ type: 'card' })}
         }
         const rerender = kind === 'stack-component-available' || kind === 'stack-component-side' || kind === 'stack-component-entity';
         if (kind !== 'stack-component-source-mode') {
-          this._stackComponentSourceModes.delete(`${owned.key}:${ownedComponent.componentKey}`);
+          const modeKey = `${owned.key}:${ownedComponent.componentKey}`;
+          if (target.type === 'number' && value === '') this._stackComponentSourceModes.set(modeKey, kind.split('-').at(-1));
+          else this._stackComponentSourceModes.delete(modeKey);
         }
         this._applyScopedMutation(stackScope, () => proposed, rerender ? { rerender: true } : {});
         if (!rerender) {
           const stack = this._rawStackList()[owned.index];
           const comp = stack?.components?.[ownedComponent.index];
+          if (target.type === 'number') this._numericDrafts.sync(target, readStackSourceParts(comp?.value)[kind.split('-').at(-1)]);
           const titleEl = ownedComponent.row?.querySelector('.stack-component-title');
           if (titleEl && comp) titleEl.textContent = getComponentSummary(comp, ownedComponent.index);
           const badgeEl = ownedComponent.row?.querySelector('.component-kind-badge');
@@ -5055,7 +5063,9 @@ ${this._renderFormattingSection({ type: 'card' })}
       }
       const side = target.dataset.capacitySide === 'negative' ? 'negative' : 'positive';
       if (kind.startsWith('stack-capacity-')) {
-        this._stackCapacitySourceModes.delete(`${owned.key}:${side}`);
+        const modeKey = `${owned.key}:${side}`;
+        if (target.type === 'number' && value === '') this._stackCapacitySourceModes.set(modeKey, kind.split('-').at(-1));
+        else this._stackCapacitySourceModes.delete(modeKey);
       }
       if (kind === 'stack-icon-value') {
         this._stackIconCustomPending.delete(owned.key);
@@ -5063,6 +5073,9 @@ ${this._renderFormattingSection({ type: 'card' })}
       const rerender = kind === 'stack-mode' || kind === 'stack-capacity-entity';
       this._applyScopedMutation(stackScope, stack => mutateStackField(stack, { kind, value, side }) ?? stack,
         rerender ? { rerender: true } : {});
+      if (kind.startsWith('stack-capacity-') && target.type === 'number') {
+        this._numericDrafts.sync(target, readStackSourceParts(this._rawStackList()[owned.index]?.capacity?.[side])[kind.split('-').at(-1)]);
+      }
       if (kind === 'stack-name') {
         const stack = this._rawStackList()[owned.index];
         const titleEl = owned.row?.querySelector('.entity-title');

@@ -250,13 +250,13 @@ export function renderCapacitySideEditor({
     sourceControl = `
       <div class="field-row">
         <label for="${idPrefix}-fixed">Value</label>
-        <input id="${idPrefix}-fixed" type="number" min="0" step="any" data-kind="stack-capacity-fixed" data-index="${stackIndex}" data-capacity-side="${side}" value="${escapeAttribute(parts.fixed)}" placeholder="e.g. 100">
+        <input id="${idPrefix}-fixed" type="number" data-live-clear="true" min="0" step="any" data-kind="stack-capacity-fixed" data-index="${stackIndex}" data-capacity-side="${side}" value="${escapeAttribute(parts.fixed)}" placeholder="e.g. 100">
       </div>`;
   } else if (mode === 'percent') {
     sourceControl = `
       <div class="field-row">
         <label for="${idPrefix}-percent">Percent of Scale</label>
-        <input id="${idPrefix}-percent" type="number" min="0" step="any" data-kind="stack-capacity-percent" data-index="${stackIndex}" data-capacity-side="${side}" value="${escapeAttribute(parts.percent)}" placeholder="e.g. 100">
+        <input id="${idPrefix}-percent" type="number" data-live-clear="true" min="0" step="any" data-kind="stack-capacity-percent" data-index="${stackIndex}" data-capacity-side="${side}" value="${escapeAttribute(parts.percent)}" placeholder="e.g. 100">
       </div>`;
   } else if (mode === 'entity') {
     sourceControl = `
@@ -337,13 +337,13 @@ function renderStackComponentBody({
       valueControl = `
         <div class="field-row">
           <label for="${idPrefix}-fixed">Fixed value</label>
-          <input id="${idPrefix}-fixed" type="number" step="any" data-kind="stack-component-fixed" data-index="${stackIndex}" data-component-key="${componentKey}" value="${escapeAttribute(parts.fixed)}" placeholder="e.g. 25">
+          <input id="${idPrefix}-fixed" type="number" data-live-clear="true" step="any" data-kind="stack-component-fixed" data-index="${stackIndex}" data-component-key="${componentKey}" value="${escapeAttribute(parts.fixed)}" placeholder="e.g. 25">
         </div>`;
     } else if (sourceMode === 'percent') {
       valueControl = `
         <div class="field-row">
           <label for="${idPrefix}-percent">Percent of capacity</label>
-          <input id="${idPrefix}-percent" type="number" step="any" data-kind="stack-component-percent" data-index="${stackIndex}" data-component-key="${componentKey}" value="${escapeAttribute(parts.percent)}" placeholder="e.g. 25">
+          <input id="${idPrefix}-percent" type="number" data-live-clear="true" step="any" data-kind="stack-component-percent" data-index="${stackIndex}" data-component-key="${componentKey}" value="${escapeAttribute(parts.percent)}" placeholder="e.g. 25">
         </div>`;
     }
     sourceBody = `

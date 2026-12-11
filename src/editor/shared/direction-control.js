@@ -1,5 +1,5 @@
 import { deletePathValue, pruneEmptyObjectsInTarget, setPathValue } from './editor-config.js';
-import { escapeAttribute } from './editor-controls.js';
+import { escapeAttribute, inheritedOption, syncInheritedChoice } from './editor-controls.js';
 
 const isBarScope = scope => scope?.type === 'entity' || scope?.type === 'stack';
 
@@ -28,14 +28,18 @@ export function renderDirectionControl(context, scope, { path, id, field, kind, 
     ? `data-kind="${escapeAttribute(kind)}" data-index="${escapeAttribute(scope.index)}"`
     : `data-field="${escapeAttribute(field)}"`;
   const options = [
-    ...(isBar ? [['inherit', 'Inherit']] : []),
     ['normal', 'Normal'],
     ['reverse', 'Reverse'],
   ];
   return `<div class="field-row">
     <label for="${escapeAttribute(id)}">${escapeAttribute(label)}</label>
     <select id="${escapeAttribute(id)}" ${routing} value="${escapeAttribute(selection)}">
+      ${isBar ? inheritedOption(selection, getDirectionSelection(context, { type: 'card' }, path)) : ''}
       ${options.map(([value, title]) => `<option value="${value}"${selection === value ? ' selected' : ''}>${title}</option>`).join('')}
     </select>
   </div>`;
+}
+
+export function syncDirectionControl(control, context, scope, path) {
+  syncInheritedChoice(control, getDirectionSelection(context, scope, path), getDirectionSelection(context, { type: 'card' }, path));
 }

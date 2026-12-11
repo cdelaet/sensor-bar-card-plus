@@ -1,3 +1,4 @@
+import { canAuthorControl } from '../editor/shared/editor-controls.js';
 import {
   cloneDeep, serializeConfig, isObject, getPathValue, setPathValue, deletePathValue,
 } from '../editor/shared/editor-config.js';
@@ -124,7 +125,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     };
     for (const type of ['input', 'change', 'value-changed']) this.shadowRoot.addEventListener(type, handleField);
     this.shadowRoot.addEventListener('focusout', event => {
-      if (!this._isRendering) this._numericDrafts.complete(event, this.shadowRoot, edit => this._handleField(edit));
+      if (!this._isRendering && !this._configReplaced) this._numericDrafts.complete(event, this.shadowRoot, edit => this._handleField(edit));
       // Only editable controls can defer reconciliation until blur. Refreshing
       // after a button loses focus can move WebKit's pending click target.
       const kind = event.target?.dataset?.kind ?? '';
@@ -423,7 +424,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
   _handleField(event) {
     const target = event.target;
     // Replacing focused native controls can dispatch change from the old DOM.
-    if (this._configReplaced || target?.isConnected === false) return;
+    if (this._isRendering || this._configReplaced || !canAuthorControl(target, this.shadowRoot)) return;
     if (event.type === 'input' && target?.type === 'checkbox' && (target.dataset.paintProperty || target.dataset.paintEnabled)) return;
     // Picker input/change events are internal; HA's value-changed is authoritative.
     if (['HA-ENTITY-PICKER', 'HA-ENTITY-ATTRIBUTE-PICKER'].includes(target?.tagName) && event.type !== 'value-changed') return;
@@ -596,9 +597,9 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     // Keep active controls mounted through their native input/change sequence.
     const activeField = this.shadowRoot.activeElement?.dataset?.field;
     const activeKind = this.shadowRoot.activeElement?.dataset?.kind;
-    const defer = activeKind?.endsWith('-text-fallback') || activeField?.endsWith('-text-fallback')
+    const defer = !this._configReplaced && (activeKind?.endsWith('-text-fallback') || activeField?.endsWith('-text-fallback')
       || activeField === 'feature-entity-override' && !this._context.entity_id && !this._explicitEntity
-      || this.shadowRoot.activeElement?.validity?.badInput && this._numericDrafts.captureFocus(this.shadowRoot);
+      || this.shadowRoot.activeElement?.validity?.badInput && this._numericDrafts.captureFocus(this.shadowRoot));
     const structureChanged = signature !== this._structureSignature || markerSignature !== this._referenceStructureSignature;
     if (!defer && structureChanged
       && deferPaletteSyncUntilClick(null, () => this._requestRender(options), this.shadowRoot, this)) return;
@@ -682,7 +683,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     }
     const context = this._createSectionContext();
     const colorOptions = { cssColorDrafts: this._cssColorDrafts, replaced: this._configReplaced };
-    const paintState = syncBarPaintEditor(this.shadowRoot, context, root, readPaintPalette(this._paintSections.bar, root),
+    syncBarPaintEditor(this.shadowRoot, context, root, readPaintPalette(this._paintSections.bar, root),
       { numericDrafts: this._numericDrafts, ...colorOptions, registry: this._paintPresetRegistry });
     const needle = this._needleSection._getEffectiveScopedNeedleConfig(root);
     syncColorInput(this.shadowRoot, 'bar-needle-color', needle.color, '#ffffff', colorOptions);
@@ -761,8 +762,6 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
       }
     }
     this._referenceMarkersSection.syncControls(this._hass, this._configReplaced, root, { numericDrafts: this._numericDrafts, cssColorDrafts: this._cssColorDrafts });
-    const solid = paletteRoot?.querySelector('#bar-solid-fill');
-    if (solid) solid.checked = !!paintState.paint.solid_fill;
     const animated = this.shadowRoot.querySelector('#bar-animated');
     if (animated) animated.checked = getBarAnimatedValue(context, root);
     const override = this.shadowRoot.querySelector('#feature-entity-override');

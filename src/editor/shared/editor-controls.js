@@ -20,6 +20,13 @@ export function syncInheritedChoice(control, value, fallback, token = 'inherit')
   if (control.value !== value) control.value = value;
 }
 
+// A custom element can delegate its visible UI to a child or an overlay.
+export function canAuthorControl(control, root) {
+  if (!control || control.disabled || control.isConnected === false || control.getRootNode && control.getRootNode() !== root) return false;
+  const surface = control.tagName?.includes('-') ? control.parentElement : control;
+  return surface?.checkVisibility?.() !== false && !control.closest?.('[inert]');
+}
+
 export function renderEntityInput(entry, index) {
   if (globalThis.customElements?.get?.('ha-entity-picker')) {
     return `<ha-entity-picker data-kind="entity-picker" data-index="${index}"></ha-entity-picker>`;

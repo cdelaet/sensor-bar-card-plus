@@ -11,7 +11,6 @@ export class NeedleSection {
 
   _getScopedNeedleConfig(scope) {
     const rawNeedle = this.context.read(scope, ['bar', 'needle']);
-    const defaultColor = '#ffffff';
     let mode = scope?.type === 'entity' ? 'inherit' : 'disabled';
     let color = '';
 
@@ -26,10 +25,6 @@ export class NeedleSection {
         mode = 'disabled';
       }
       color = rawNeedle.color ?? '';
-    }
-
-    if (color === defaultColor) {
-      color = '';
     }
 
     return { mode, color };
@@ -90,8 +85,7 @@ export class NeedleSection {
     return this.context.mutate(scope, (target) => {
       let nextTarget = cloneDeep(target);
       const current = this._getScopedNeedleConfig(scope);
-      const hasCustomColor = normalizedValue
-        && normalizeColorComparisonValue(normalizedValue) !== normalizeColorComparisonValue('#ffffff');
+      const hasCustomColor = normalizedValue;
 
       nextTarget = deletePathValue(nextTarget, ['bar', 'needle', 'color']);
 
@@ -187,7 +181,7 @@ export class NeedleSection {
                           id: `entity-${index}-needle-color`,
                           kind: 'entity-needle-color',
                           index,
-                          value: entityNeedle.color,
+                          value: entityNeedle.color, authored: this._getScopedNeedleConfig(scope).color,
                           fallbackHex: '#ffffff',
 	                          placeholder: '#ffffff',
 	                        })}

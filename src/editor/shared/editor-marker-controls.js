@@ -80,8 +80,8 @@ export function getEffectiveMarkerDirection(context, scope, key) {
 
 export function setMarkerDirection(context, scope, key, rawValue) {
   const direction = normalizeMarkerDirection(rawValue);
-  const value = !isBarScope(scope) && direction === 'inward' ? undefined : direction;
+  const value = rawValue === 'inherit' || !isBarScope(scope) && direction === 'inward' ? undefined : direction;
   return context.mutate(scope, target => pruneEmptyObjectsInTarget(value === undefined
-    ? deletePathValue(target, [key, 'direction']) : setPathValue(target, [key, 'direction'], value), [key]),
+    ? deletePathValue(deletePathValue(target, [key, 'direction']), [`${key}_marker`, 'direction']) : setPathValue(target, [key, 'direction'], value), [key]),
     { prunePaths: [[key]], markerEdit: { key, path: ['direction'], value: direction } });
 }
