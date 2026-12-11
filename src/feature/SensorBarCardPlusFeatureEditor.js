@@ -119,7 +119,14 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     this._onEntityPickerChange = event => this._handleField(event);
     for (const type of ['input', 'change', 'value-changed']) {
       this.shadowRoot.addEventListener(type, event => {
-        if (event.target?.tagName !== 'HA-ENTITY-PICKER') this._handleField(event);
+        const input = event.target;
+        if (input?.tagName === 'HA-ENTITY-PICKER') return;
+        const previous = this._config;
+        this._handleField(event);
+        // A second numeric edit can arrive before the queued render reflects this commit.
+        if (previous !== this._config && !this._configReplaced && input.type === 'number' && input.dataset.liveClear === 'true') {
+          input.defaultValue = input.value;
+        }
       });
     }
     this.shadowRoot.addEventListener('focusout', event => {
