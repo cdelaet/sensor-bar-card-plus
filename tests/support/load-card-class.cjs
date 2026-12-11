@@ -15,7 +15,7 @@ function parseAttributes(rawAttrs = '') {
   return attrs;
 }
 
-function createShadowRoot() {
+function createShadowRoot(host) {
   const listeners = new Map();
   const state = {
     _innerHTML: '',
@@ -56,10 +56,12 @@ function createShadowRoot() {
       querySelectorAll(selector) {
         return shadowRoot.querySelectorAll(selector).filter(node => node !== this && this.contains(node));
       },
+      getRootNode() { return shadowRoot; },
+      get options() { return this.querySelectorAll('option'); },
       _listeners: new Map(),
       addEventListener(type, listener) {
         const bucket = this._listeners.get(type) ?? [];
-        bucket.push(listener);
+        if (!bucket.includes(listener)) bucket.push(listener);
         this._listeners.set(type, bucket);
       },
       getAttribute(name) {
@@ -71,9 +73,8 @@ function createShadowRoot() {
       dispatchEvent(event) {
         event.target = this;
         event.currentTarget = this;
-        shadowRoot.dispatchEvent(event, true);
         (this._listeners.get(event.type) ?? []).forEach((listener) => listener.call(this, event));
-        return event.bubbles === false ? true : shadowRoot.dispatchEvent(event, false);
+        return event.bubbles === false ? true : shadowRoot.dispatchEvent(event);
       },
     };
   }
@@ -100,23 +101,20 @@ function createShadowRoot() {
   }
 
   const shadowRoot = {
-    get firstElementChild() {
-      return state._elements[0] ?? null;
-    },
-    addEventListener(type, listener, capture = false) {
+    host,
+    get firstElementChild() { return state._elements[0] ?? null; },
+    addEventListener(type, listener) {
       const bucket = listeners.get(type) ?? [];
-      bucket.push({ listener, capture });
+      bucket.push(listener);
       listeners.set(type, bucket);
     },
     removeEventListener(type, listener) {
       const bucket = listeners.get(type) ?? [];
-      listeners.set(type, bucket.filter(entry => entry.listener !== listener));
+      listeners.set(type, bucket.filter((entry) => entry !== listener));
     },
-    dispatchEvent(event, capture) {
+    dispatchEvent(event) {
       const bucket = listeners.get(event.type) ?? [];
-      for (const entry of bucket) {
-        if (capture === undefined || entry.capture === capture) entry.listener.call(shadowRoot, event);
-      }
+      bucket.forEach((listener) => listener.call(shadowRoot, event));
       return true;
     },
     querySelector(selector) {
@@ -138,7 +136,9 @@ function createShadowRoot() {
       }
       const kind = selector.match(/^\[data-kind="([^"]+)"\]$/);
       if (kind) return state._elements.filter(element => element.dataset.kind === kind[1]);
-      if (selector === 'ha-selector') return state._elements.filter(element => element.tagName === 'HA-SELECTOR');
+      if (selector === 'ha-selector' || selector === 'option') {
+        return state._elements.filter(element => element.tagName === selector.toUpperCase());
+      }
       if (selector === 'ha-entity-picker') {
         return state._elements.filter(element => element.tagName === 'HA-ENTITY-PICKER');
       }
@@ -240,7 +240,7 @@ function loadCardClass(options = {}) {
     },
     HTMLElement: class {
       attachShadow() {
-        this.shadowRoot = createShadowRoot();
+        this.shadowRoot = createShadowRoot(this);
         return this.shadowRoot;
       }
       dispatchEvent() {

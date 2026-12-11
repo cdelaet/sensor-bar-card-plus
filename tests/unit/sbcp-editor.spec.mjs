@@ -2361,7 +2361,7 @@ describe('Sensor Bar Card Plus editor', () => {
   });
 
   it('fake ha-entity-picker value-changed works for dynamic Min/Max', async () => {
-    const editor = await createEditor({ withEntityPicker: true });
+    const { editor } = await createDomEditorFixture({ withEntityPicker: true });
     const events = trackConfigEvents(editor);
 
     editor.hass = { states: {} };
@@ -4586,7 +4586,7 @@ describe('Sensor Bar Card Plus editor', () => {
   });
 
   it('fake ha-entity-picker value-changed works for per-entity baseline entity', async () => {
-    const editor = await createEditor({ withEntityPicker: true });
+    const { editor } = await createDomEditorFixture({ withEntityPicker: true });
     const events = trackConfigEvents(editor);
 
     editor.hass = { states: {} };

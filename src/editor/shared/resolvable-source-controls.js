@@ -1,5 +1,4 @@
 import { authoredInput, escapeAttribute, formatScaleValueInput, getEntityAttributeSuggestions, renderEntityAttributeInput, renderEntitySourceInput } from './editor-controls.js';
-
 import { deferPaletteSyncUntilClick } from './palette-section.js';
 
 function extraAttributes(dataset = {}) {
@@ -56,8 +55,12 @@ export function syncPickerValue(control, value, label, hass, replaced) {
   if (control.tagName.startsWith('HA-')) {
     if (control.hass !== hass) control.hass = hass;
     control.label = label;
-    if (control.tagName === 'HA-ENTITY-PICKER') control.allowCustomEntity = true;
-    else control.allowCustomValue = true;
+    if (control.tagName === 'HA-ENTITY-PICKER') {
+      control.allowCustomEntity = true;
+      // HA can emit a non-bubbling selection. The same host listener is
+      // idempotent on a retained node and respects the picker's own shadow.
+      control.addEventListener('value-changed', control.getRootNode().host._onEntityPickerChange);
+    } else control.allowCustomValue = true;
   }
 }
 
@@ -103,11 +106,11 @@ export function upgradePickerFallbacks(root, hass, tag) {
         || (name.startsWith('data-') && name !== 'data-picker-fallback')) picker.setAttribute(name, value);
     }
     if (picker.dataset.kind === 'entity-input') picker.dataset.kind = 'entity-picker';
-    syncPickerValue(picker, input.value, input.getAttribute('aria-label') || '', hass, true);
-    if (name === 'ha-entity-attribute-picker') syncAttributeContext(picker, input.dataset.sourceEntity, hass);
     const focused = root.activeElement === input;
     input.list?.remove();
     input.replaceWith(picker);
+    syncPickerValue(picker, input.value, input.getAttribute('aria-label') || '', hass, true);
+    if (name === 'ha-entity-attribute-picker') syncAttributeContext(picker, input.dataset.sourceEntity, hass);
     if (focused) picker.focus({ preventScroll: true });
   }
 }

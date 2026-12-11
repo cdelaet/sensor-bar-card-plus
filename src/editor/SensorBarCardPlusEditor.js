@@ -279,7 +279,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     this._boundHandleClick = (event) => this._handleClick(event);
     this._boundHandleChange = (event) => this._handleChange(event);
     this._boundHandleInput = (event) => this._handleInput(event);
-    this._boundHandleValueChanged = (event) => this._handleValueChanged(event);
+    this._onEntityPickerChange = event => this._handleValueChanged(event);
     this._boundHandleKeydown = (event) => this._handleKeydown(event);
     onPickerDefinition(this, tag => {
       if (this._mountedDraftConfig === this._draftConfig) upgradePickerFallbacks(this.shadowRoot, this._hass, tag);
@@ -4209,7 +4209,9 @@ ${this._renderFormattingSection({ type: 'card' })}
     this.shadowRoot.addEventListener('click', this._boundHandleClick);
     this.shadowRoot.addEventListener('change', this._boundHandleChange);
     this.shadowRoot.addEventListener('input', this._boundHandleInput);
-    this.shadowRoot.addEventListener('value-changed', this._boundHandleValueChanged, true);
+    this.shadowRoot.addEventListener('value-changed', event => {
+      if (event.target?.tagName !== 'HA-ENTITY-PICKER') this._handleValueChanged(event);
+    });
     this.shadowRoot.addEventListener('keydown', this._boundHandleKeydown);
     this.shadowRoot.addEventListener('toggle', event => {
       const target = event.target;

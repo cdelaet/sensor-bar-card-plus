@@ -116,8 +116,11 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
       }
       handlePaintSectionEvent(this._paintSections, event);
     });
+    this._onEntityPickerChange = event => this._handleField(event);
     for (const type of ['input', 'change', 'value-changed']) {
-      this.shadowRoot.addEventListener(type, event => this._handleField(event), type === 'value-changed');
+      this.shadowRoot.addEventListener(type, event => {
+        if (event.target?.tagName !== 'HA-ENTITY-PICKER') this._handleField(event);
+      });
     }
     this.shadowRoot.addEventListener('focusout', event => {
       if (!this._isRendering && !this._configReplaced) this._numericDrafts.complete(event, this.shadowRoot, edit => this._handleField(edit));
