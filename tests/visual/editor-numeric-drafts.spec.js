@@ -120,9 +120,13 @@ async function replaceNumber(editor, page, selector, value, read) {
 }
 for (const source of ['src', 'dist']) for (const host of ['feature', 'standalone']) test(`Ordinary numeric drafts ${host} ${source}: fixed, Scale and precision survive echo/render and commit`, async ({ page }) => {
   const malformed = { fixed: { toString: 'unsupported' } };
-  const editor = await mount(page, source, host, { ...initial, target: { at: malformed } });
-  await expect(editor.locator('#target-value')).toHaveValue('');
+  const editor = await mount(page, source, host, { ...initial, target: { at: malformed }, baseline: { at: malformed }, markers: [{ at: malformed }] });
+  for (const selector of ['#target-value', '#baseline-value', '[data-kind="generic-marker-fixed"]']) {
+    await expect(editor.locator(selector)).toHaveValue('');
+  }
   expect((await saved(editor)).target.at).toEqual(malformed);
+  expect((await saved(editor)).baseline.at).toEqual(malformed);
+  expect((await saved(editor)).markers[0].at).toEqual(malformed);
   await editor.evaluate(async (el, config) => {
     el.setConfig({ ...(el._draftConfig ?? el._config), ...config });
     await el.updateComplete;

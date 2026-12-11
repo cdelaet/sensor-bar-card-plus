@@ -1,3 +1,4 @@
+import { formatScaleValueInput } from '../shared/editor-controls.js';
 import { cloneDeep, isObject, getPathValue, setPathValue, deletePathValue,
   pruneEmptyObjectsInTarget } from '../shared/editor-config.js';
 import { renderResolvableSourceControls } from '../shared/resolvable-source-controls.js';
@@ -115,7 +116,8 @@ export class BaselineSection {
     if (mode === 'disabled') return 'Disabled';
     const parts = [];
     const baseline = this._getBaselineResolvableValue(scope);
-    if (baseline.fixed !== '' && baseline.fixed !== undefined) parts.push(`Baseline ${baseline.fixed}`);
+    const value = formatScaleValueInput(baseline);
+    if (value) parts.push(`Baseline ${value}`);
     if (baseline.entity) parts.push('Entity');
     if (this._hasBaselinePaint(scope, 'above')) parts.push('Above');
     if (this._hasBaselinePaint(scope, 'below')) parts.push('Below');
@@ -127,8 +129,7 @@ export class BaselineSection {
     if (mode === 'disabled') return 'Disabled';
 
     const baseline = this._getBaselineResolvableValue({ type: 'card' });
-    const origin = baseline.entity
-      || (baseline.fixed !== '' && baseline.fixed !== undefined ? baseline.fixed : '');
+    const origin = baseline.entity || formatScaleValueInput(baseline);
     const modeLabel = mode === 'enabled' ? 'Enabled' : 'Auto';
     return origin !== '' ? `${modeLabel} · ${origin}` : modeLabel;
   }

@@ -7,8 +7,8 @@ for (const source of ['src', 'dist']) describe(`standalone Needle/Baseline chara
   for (const needle of [undefined, true, false, { show: true, color: '#123456' }, { color: 'red' }]) it(`reads/inherits Needle ${JSON.stringify(needle)}`, async () => {
     const editor = await createEditor({ source }); editor.setConfig({ bar: { needle }, entities: [{ entity: 'sensor.a' }] });
     const mode = needle === true || needle?.show === true ? 'enabled' : 'disabled';
-    expect(editor._getScopedNeedleConfig(root).mode).toBe(mode);
-    expect(editor._getEffectiveScopedNeedleConfig(row)).toEqual(editor._getScopedNeedleConfig(root));
+    expect(editor._needleSection._getScopedNeedleConfig(root).mode).toBe(mode);
+    expect(editor._needleSection._getEffectiveScopedNeedleConfig(row)).toEqual(editor._needleSection._getScopedNeedleConfig(root));
     expect(editor._hasNeedleOverride(row)).toBe(false);
   });
   it('removes only local active Baseline on Needle enable, leaving disabled/percentage-only Baselines', async () => {
@@ -28,11 +28,16 @@ for (const source of ['src', 'dist']) describe(`standalone Needle/Baseline chara
     expect(editor._draftConfig.bar.needle).toEqual({ show: true, color: '#123456' });
     editor._needleSection._setScopedNeedleMode(root, 'disabled'); expect(editor._draftConfig.bar?.needle).toBeUndefined();
     editor._needleSection._setScopedNeedleColor(root, 'red'); expect(editor._draftConfig.bar?.needle).toBeUndefined();
+    editor.setConfig({ bar: { needle: { show: true, future: 'keep' } } });
+    editor._needleSection._setScopedNeedleColor(root, '#ffffff');
+    expect(editor._draftConfig.bar.needle).toEqual({ show: true, color: '#ffffff', future: 'keep' });
+    editor._needleSection._setScopedNeedleMode(root, 'disabled');
+    expect(editor._draftConfig.bar.needle).toEqual({ future: 'keep' });
   });
   it('reads percent, fixed/value/entity sources and preserves current source commit canonicalization', async () => {
     const editor = await createEditor({ source }); editor.setConfig({ baseline: { at: { value: 5, entity: 'sensor.b', future: true } }, bar: { needle: true }, entities: [{ entity: 'sensor.a' }] });
     expect(editor._getBaselineResolvableValue(root)).toEqual({ fixed: 5, entity: 'sensor.b' });
-    expect(editor._getEffectiveBaselineResolvableValue(row)).toEqual({ fixed: 5, entity: 'sensor.b' });
+    expect(editor._baselineSection._getEffectiveBaselineResolvableValue(row)).toEqual({ fixed: 5, entity: 'sensor.b' });
     editor._baselineSection._setBaselineResolvablePart(root, 'fixed', '8');
     expect(editor._draftConfig.baseline.at).toEqual({ fixed: 8, entity: 'sensor.b', future: true });
     expect(editor._draftConfig.bar.needle).toBe(true);
@@ -91,14 +96,14 @@ for (const source of ['src', 'dist']) describe(`standalone Needle/Baseline chara
     expect(rowMarkup).toContain('id="entity-0-baseline-inherit"');
     expect(rowMarkup).toContain('checked');
     expect(rowMarkup).toContain('value="" placeholder="25%"');
-    expect(editor._getEffectiveBaselineResolvableValue(row)).toMatchObject({ entity: 'sensor.base', attribute: 'reading', percent: 25 });
+    expect(editor._baselineSection._getEffectiveBaselineResolvableValue(row)).toMatchObject({ entity: 'sensor.base', attribute: 'reading', percent: 25 });
 
     editor._baselineSection.handleField({ kind: 'entity-baseline-value', index: 0, value: '35%' });
     expect(editor._draftConfig.entities[0].baseline.at).toEqual({ entity: { id: 'sensor.base', attribute: 'reading' }, percent: 35 });
     editor._baselineSection.handleField({ kind: 'entity-baseline-inherit', index: 0, value: true });
     expect(editor._draftConfig.baseline.at).toEqual({ entity: { id: 'sensor.base', attribute: 'reading' }, percent: 25 });
     expect(editor._draftConfig.entities[0]).toEqual({ entity: 'sensor.row' });
-    expect(editor._getEffectiveBaselineResolvableValue(row)).toMatchObject({ entity: 'sensor.base', attribute: 'reading', percent: 25 });
+    expect(editor._baselineSection._getEffectiveBaselineResolvableValue(row)).toMatchObject({ entity: 'sensor.base', attribute: 'reading', percent: 25 });
   });
 
   it('labels Baseline as Enable Baseline and keeps inherited controls editable', async () => {

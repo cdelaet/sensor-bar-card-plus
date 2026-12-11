@@ -83,13 +83,13 @@ for (const source of ['src', 'dist']) describe(`standalone extrema characterizat
     it(`${key}: direction, color and inherited label fields retain current canonicalization`, async () => {
       const editor = await createEditor({ source }); editor.setConfig({ [key]: { enabled: true, color: '#123456', direction: 'outward', label: { show: true, text: 'Root', decimal: 2 } }, entities: ['sensor.a'] });
       expect(editor._getEffectiveMarkerDirection(row, key)).toBe('outward');
-      expect(editor._getBuiltinMarkerLabelOptions(row, key)).toMatchObject({ show: true, text: '', textHint: 'Root', precision: '', precisionHint: '2' });
+      expect(editor._extremaSection._getBuiltinMarkerLabelOptions(row, key)).toMatchObject({ show: true, text: '', textHint: 'Root', precision: '', precisionHint: '2' });
       editor._setMarkerDirection(root, key, 'inward'); expect(editor._draftConfig[key].direction).toBeUndefined();
       editor._setBuiltinMarkerLabelField(root, key, 'text', '  Peak   energy ');
       editor._setBuiltinMarkerLabelField(root, key, 'precision', '0');
       editor._setBuiltinMarkerLabelField(root, key, 'showValue', false); editor._setBuiltinMarkerLabelField(root, key, 'showUnit', false);
       expect(editor._draftConfig[key].label).toEqual({ show: true, text: 'Peak energy', precision: 0, show_value: false, show_unit: false });
-      editor.setConfig(editor._draftConfig); expect(editor._getBuiltinMarkerLabelOptions(root, key).precision).toBe(0);
+      editor.setConfig(editor._draftConfig); expect(editor._extremaSection._getBuiltinMarkerLabelOptions(root, key).precision).toBe(0);
       expect(editor._setBuiltinMarkerLabelField(root, key, 'precision', '-1')).toBe(false);
     });
     it(`${key}: preserves an existing unsupported duration through unrelated edits`, async () => {
@@ -98,7 +98,7 @@ for (const source of ['src', 'dist']) describe(`standalone extrema characterizat
       editor._setMarkerDirection(root, key, 'outward');
       expect(editor._draftConfig[key].window).toBe('1441m');
       expect(editor._draftConfig.entities[0][key].window).toBe('1441m');
-      expect(editor._renderWindowOptions('1441m')).toContain('Invalid window: 1441m');
+      expect(renderWindowOptions('1441m')).toContain('Invalid window: 1441m');
     });
     it(`${key}: clears only its override and preserves unknown marker siblings`, async () => {
       const editor = await createEditor({ source }); editor.setConfig({ [key]: { enabled: true, window: 'daily' }, entities: [{ entity: 'sensor.a', [key]: { enabled: false, color: 'red', direction: 'outward', window: 'today', label: { show: true }, future: true }, [key === 'peak' ? 'floor' : 'peak']: { enabled: true } }] });

@@ -320,6 +320,7 @@ export class ExtremaSection {
 
   _setScopedExtremumWindowEntity(scope, key, value) {
     const helper = normalizeTextValue(value).trim();
+    if (helper === 'inherit' && scope.type !== 'entity') return false;
     if (helper !== 'inherit' && helper && !/^input_select\.[a-z0-9_]+$/i.test(helper)) return false;
     return this.context.mutate(scope, (target) => {
       let nextTarget = cloneDeep(target);
@@ -397,14 +398,32 @@ export class ExtremaSection {
     return (key === 'peak' ? this._getScopedPeakConfig(scope) : this._getScopedFloorConfig(scope)).color;
   }
 
-  syncChoices(root, scope, key, prefix) {
+  syncControls(root, scope, key, drafts, replaced = false) {
+    const entity = scope.type === 'entity';
+    const prefix = entity ? `entity-${scope.index}-${key}` : key;
+    const find = suffix => root.querySelector?.(`#${prefix}-${suffix}`);
+    const text = find('label-text');
+    if (!text || scope.type === 'stack') return;
+    const label = this._getBuiltinMarkerLabelOptions(scope, key);
+    drafts.sync(text, label.text, label.textHint, replaced);
+    drafts.sync(find('label-precision'), label.precision, label.precisionHint, replaced);
+    for (const [suffix, checked] of [[entity ? 'enabled' : 'show', this._getMarkerConfig(scope, key).mode === 'enabled'],
+      ['label-show', label.show], ['label-show-value', label.showValue], ['label-show-unit', label.showUnit]]) {
+      const control = find(suffix);
+      if (control) control.checked = checked;
+    }
     const parent = { type: 'card' };
     const local = this._getScopedMarkerExtras(scope, key);
     const inherited = this._getEffectiveMarkerExtras(parent, key);
     const direction = this.context.read(scope, [key, 'direction']) ?? this.context.read(scope, [`${key}_marker`, 'direction']);
-    syncInheritedChoice(root.querySelector(`#${prefix}${key}-direction`), direction ?? 'inherit', this._getEffectiveMarkerDirection(parent, key));
-    syncInheritedChoice(root.querySelector(`#${prefix}${key}-window`), local.window ?? 'inherit', inherited.window);
-    syncInheritedChoice(root.querySelector(`#${prefix}${key}-window-entity`), local.hasWindowEntity ? local.windowEntity : 'inherit', inherited.windowEntity || 'Static window');
+    const window = local.window == null ? entity ? 'inherit' : 'today' : canonicalizeHistoricalWindow(local.window);
+    const control = find('window');
+    if (control?.options && ![...control.options].some(option => option.value === window)) {
+      control.innerHTML = renderWindowOptions(window, entity ? inherited.window : undefined);
+    }
+    syncInheritedChoice(control, window, inherited.window);
+    syncInheritedChoice(find('direction'), direction ?? (entity ? 'inherit' : this._getEffectiveMarkerDirection(scope, key)), this._getEffectiveMarkerDirection(parent, key));
+    syncInheritedChoice(find('window-entity'), local.hasWindowEntity ? local.windowEntity : entity ? 'inherit' : '', inherited.windowEntity || 'Static window');
   }
 
   _getMarkerConfig(scope, key) {

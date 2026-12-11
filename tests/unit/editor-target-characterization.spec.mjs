@@ -7,7 +7,7 @@ for (const source of ['src', 'dist']) describe(`standalone Target characterizati
     expect(editor._targetSection._getTargetMode(root)).toBe(target?.enabled === true ? 'enabled' : target?.enabled === false ? 'disabled' : 'auto');
     expect(editor._targetSection._getEffectiveTargetShapeValue(row)).toBe('diamond');
     expect(editor._getEffectiveMarkerDirection(row, 'target')).toBe('inward');
-    expect(editor._getBuiltinMarkerLabelOptions(root, 'target')).toEqual({ show: false, text: '', textHint: 'Optional semantic text', showValue: true, showUnit: true, precision: '', precisionHint: 'Primary precision' });
+    expect(editor._targetSection._getBuiltinMarkerLabelOptions(root, 'target')).toEqual({ show: false, text: '', textHint: 'Optional semantic text', showValue: true, showUnit: true, precision: '', precisionHint: 'Primary precision' });
     expect(editor._hasTargetOverride(row)).toBe(false);
   });
   it('preserves percent and unknown source siblings on a canonical source edit', async () => {

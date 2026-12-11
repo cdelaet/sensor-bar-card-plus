@@ -1,5 +1,5 @@
 import { deletePathValue, pruneEmptyObjectsInTarget } from '../shared/editor-config.js';
-import { authoredInput, renderEntityAttributeInput, renderEntitySourceInput } from '../shared/editor-controls.js';
+import { authoredInput, formatScaleValueInput, renderEntityAttributeInput, renderEntitySourceInput } from '../shared/editor-controls.js';
 import { renderDirectionControl, setDirectionValue } from '../shared/direction-control.js';
 
 // The host supplies source reading/canonicalization and a scoped mutation sink.
@@ -34,9 +34,9 @@ export function getScaleOverrideSummary(context, scope) {
   const max = getScaleParts(context, scope, 'max');
   const direction = context.read(scope, ['scale', 'direction']);
   if (min.entity) parts.push('Min entity');
-  else if (min.fixed !== '' && min.fixed !== undefined) parts.push(`Min ${min.fixed}`);
+  else if (formatScaleValueInput(min)) parts.push(`Min ${formatScaleValueInput(min)}`);
   if (max.entity) parts.push('Max entity');
-  else if (max.fixed !== '' && max.fixed !== undefined) parts.push(`Max ${max.fixed}`);
+  else if (formatScaleValueInput(max)) parts.push(`Max ${formatScaleValueInput(max)}`);
   if (direction !== undefined) parts.push(`Direction ${direction === 'reverse' ? 'Reverse' : 'Normal'}`);
   return parts.length ? parts.join(' • ') : 'Inherited';
 }
@@ -109,7 +109,7 @@ export function renderScaleSection(context, scope) {
 	                      <div class="section-note">Fixed values are used as fallback when entity values are unavailable.</div>
                       <div class="field-row">
                         <label for="${prefix}-min">Min fallback</label>
-                        <input id="${prefix}-min" type="number" step="any" data-kind="entity-override-min" data-index="${index}" ${authoredInput(minParts.fixed, parentMin.fixed === '' ? '0' : parentMin.fixed)}>
+                        <input id="${prefix}-min" type="number" step="any" data-kind="entity-override-min" data-index="${index}" ${authoredInput(formatScaleValueInput(minParts), formatScaleValueInput(parentMin) || '0')}>
                       </div>
                       <div class="field-row">
                         <label>Min entity</label>
@@ -121,7 +121,7 @@ export function renderScaleSection(context, scope) {
                       </div>` : ''}
                       <div class="field-row">
                         <label for="${prefix}-max">Max fallback</label>
-                        <input id="${prefix}-max" type="number" step="any" data-kind="entity-override-max" data-index="${index}" ${authoredInput(maxParts.fixed, parentMax.fixed === '' ? '100' : parentMax.fixed)}>
+                        <input id="${prefix}-max" type="number" step="any" data-kind="entity-override-max" data-index="${index}" ${authoredInput(formatScaleValueInput(maxParts), formatScaleValueInput(parentMax) || '100')}>
                       </div>
                       <div class="field-row">
                         <label>Max entity</label>
@@ -137,8 +137,8 @@ export function renderScaleSection(context, scope) {
                       })}
                           `;
   }
-  const scaleMin = getScaleFixedValue(context, 'min');
-  const scaleMax = getScaleFixedValue(context, 'max');
+  const scaleMin = formatScaleValueInput(getScaleParts(context, { type: 'card' }, 'min'));
+  const scaleMax = formatScaleValueInput(getScaleParts(context, { type: 'card' }, 'max'));
   const scaleMinEntity = getScaleEntityValue(context, 'min');
   const scaleMaxEntity = getScaleEntityValue(context, 'max');
   return `	        <div class="section">

@@ -22,8 +22,11 @@ export function syncInheritedChoice(control, value, fallback, token = 'inherit')
 
 // A custom element can delegate its visible UI to a child or an overlay.
 export function canAuthorControl(control, root) {
-  if (!control || control.disabled || control.isConnected === false || control.getRootNode && control.getRootNode() !== root) return false;
-  const surface = control.tagName?.includes('-') ? control.parentElement : control;
+  if (!control || control.hidden || control.disabled || control.isConnected === false || control.getRootNode && control.getRootNode() !== root) return false;
+  const custom = control.tagName?.includes('-');
+  const style = custom && control.ownerDocument?.defaultView?.getComputedStyle(control);
+  if (style && (style.display === 'none' || style.visibility === 'hidden')) return false;
+  const surface = custom ? control.parentElement : control;
   return surface?.checkVisibility?.({ visibilityProperty: true }) !== false && !control.closest?.('[inert]')?.hasAttribute?.('inert');
 }
 
@@ -283,7 +286,7 @@ export function parseScaleValueInput(value) {
 
 export function formatScaleValueInput(source) {
   if (typeof source?.fixed === 'number' || typeof source?.fixed === 'string' && source.fixed !== '') return String(source.fixed);
-  const percent = source?.percent !== '' && source?.percent !== undefined && source?.percent !== null
+  const percent = typeof source?.percent === 'number' || typeof source?.percent === 'string'
     ? normalizeNumberValue(source.percent) : null;
   if (Number.isFinite(percent)) return `${percent}%`;
   return '';

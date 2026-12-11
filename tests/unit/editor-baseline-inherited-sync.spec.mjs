@@ -23,7 +23,7 @@ for (const source of ['src', 'dist']) describe(`Baseline inherited synchronizati
     expect(target.value).toBe('65');
     expect(percent.value).toBe('');
     expect(percent.placeholder).toBe('20%');
-    expect(editor._getEffectiveBaselineResolvableValue({ type: 'entity', index: 0 })).toMatchObject({ percent: 20 });
+    expect(editor._baselineSection._getEffectiveBaselineResolvableValue({ type: 'entity', index: 0 })).toMatchObject({ percent: 20 });
     expect(editor._draftConfig.entities[0]).toMatchObject({ target: { at: { fixed: 65 } } });
     expect(editor._draftConfig.entities[0]).not.toHaveProperty('baseline');
 

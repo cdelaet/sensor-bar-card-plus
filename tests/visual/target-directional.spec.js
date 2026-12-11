@@ -343,6 +343,16 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Entity', 'Fea
     await expect(labels(runtime, host).first()).toHaveText('Upper');
     await editor.locator(`#${prefix}target-above-color`).fill('#00ff00');
     await expect(marker(runtime, 'above')).toHaveCSS('--marker-color', '#00ff00');
+    const shape = editor.locator(`#${prefix}target-above-shape`);
+    await expect(shape).toHaveValue('inherit');
+    await expect(shape.locator('option:checked')).toContainText('diamond');
+    await shape.selectOption('diamond');
+    const explicit = await saved(page);
+    expect((host === 'Entity' ? explicit.entities[0] : explicit).target.when_above.marker.shape).toBe('diamond');
+    await shape.selectOption('inherit');
+    const cleared = await saved(page);
+    expect((host === 'Entity' ? cleared.entities[0] : cleared).target.when_above.marker.shape).toBeUndefined();
+    await expect(marker(runtime, 'above')).toHaveAttribute('data-shape', 'diamond');
     await editor.locator(`#${prefix}target-above-shape`).selectOption('triangle');
     await expect(marker(runtime, 'above')).toHaveAttribute('data-shape', 'triangle');
     await editor.locator(`#${prefix}target-above-show`).uncheck();

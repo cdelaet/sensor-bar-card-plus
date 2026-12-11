@@ -1,7 +1,7 @@
 import { normalizeMarkerDirection } from '../../config/normalize.js';
 import { placeKeyedRows } from '../shared/keyed-rows.js';
 import { cloneDeep, isObject, setPathValue, deletePathValue, normalizeTextValue } from '../shared/editor-config.js';
-import { escapeAttribute, getEntityAttributeSuggestions, isUnchangedColorControl, normalizeEditorColorValue, renderColorInput, renderEntityAttributeInput, renderEntitySourceInput, syncColorInput } from '../shared/editor-controls.js';
+import { formatScaleValueInput, escapeAttribute, getEntityAttributeSuggestions, isUnchangedColorControl, normalizeEditorColorValue, renderColorInput, renderEntityAttributeInput, renderEntitySourceInput, syncColorInput } from '../shared/editor-controls.js';
 import { renderResolvableSourceControls } from '../shared/resolvable-source-controls.js';
 import { readResolvableSourceParts, updateResolvableSourceParts, writeResolvableSourceParts } from '../shared/resolvable-source.js';
 import { normalizeMarkerLabelField } from '../shared/editor-marker-controls.js';
@@ -118,11 +118,11 @@ export class ReferenceMarkersSection {
     const shape = marker?.shape ?? 'circle';
     let sourceSummary;
     if (source.mode === 'percent') {
-      sourceSummary = source.percent === '' ? 'Percentage' : `${source.percent}%`;
+      sourceSummary = formatScaleValueInput(source) || 'Percentage';
     } else if (source.mode === 'entity' || source.mode === 'entity-fallback') {
       sourceSummary = source.entity || 'Entity';
     } else {
-      sourceSummary = source.fixed === '' ? 'Fixed value' : String(source.fixed);
+      sourceSummary = formatScaleValueInput(source) || 'Fixed value';
     }
     return `${lane} · ${shape.charAt(0).toUpperCase()}${shape.slice(1)} · ${sourceSummary}`;
   }
@@ -559,8 +559,7 @@ export class ReferenceMarkersSection {
     markers.forEach((marker, index) => {
       const source = this._getGenericMarkerSource(marker, scope, index), label = marker?.label ?? {};
       const values = {
-        fixed: source.fixed !== '' && source.fixed !== undefined && source.fixed !== null
-          ? source.fixed : source.percent !== '' && source.percent !== undefined && source.percent !== null ? `${source.percent}%` : '',
+        fixed: formatScaleValueInput(source),
         lane: marker?.lane ?? 'below', shape: marker?.shape ?? 'circle', direction: normalizeMarkerDirection(marker?.direction),
         'label-text': label.text ?? '', 'label-precision': label.precision ?? label.decimal ?? '',
       };

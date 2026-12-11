@@ -1,8 +1,7 @@
-import { normalizeBarConfig, normalizeCardConfig, normalizeHeroFontSize, normalizeHeroSize, normalizeLabelPosition, normalizeScaleConfig, normalizeStructuredResolvableValue } from '../config/normalize.js';
+import { normalizeBarConfig, normalizeCardConfig, normalizeHeroFontSize, normalizeHeroSize, normalizeLabelPosition, normalizeScaleConfig, normalizeRepeatedPaint, normalizeStructuredResolvableValue } from '../config/normalize.js';
 import { normalizeStackComponentList } from '../config/stack.js';
 import { validateEditorConfig } from './runtime-handoff.js';
 import { getResolvedScale } from '../config/resolve.js';
-import { normalizeRepeatedPaint } from '../config/normalize.js';
 import { isPaintPresetCompatible, resolvePaintScope } from '../view-model/paint-preset-resolver.js';
 import {
   cloneDeep, serializeConfig, isObject, hasExplicitOverrideValue, hasResolvableOverride,
@@ -11,8 +10,8 @@ import {
   getScopedPath, normalizePath, removePathsFromTarget, pruneEmptyObjectsInTarget,
 } from './shared/editor-config.js';
 import {
-  renderEntityAttributeInput, renderEntityInput, renderBuiltinMarkerLabelControls,
-  renderWindowOptions, renderWindowHelperOptions, escapeAttribute,
+  renderEntityAttributeInput, renderEntityInput,
+  renderWindowHelperOptions, escapeAttribute,
   formatScaleValueInput, getEntityAttributeSuggestions,
   handleCssColorInput, syncColorInput, syncCssColorDrafts, cssColorDraftKeyFor,
   authoredInput, canAuthorControl, syncInheritedChoice,
@@ -164,7 +163,7 @@ import {
   syncDecorativeEffectsControls,
 } from './sections/decorative-effects.js';
 import { subscribeCalendarBoundary } from '../seasonal/calendar.js';
-import { getBuiltinMarkerLabelOptions, setBuiltinMarkerLabelField, getEffectiveMarkerDirection, setMarkerDirection } from './shared/editor-marker-controls.js';
+import { setBuiltinMarkerLabelField, getEffectiveMarkerDirection, setMarkerDirection } from './shared/editor-marker-controls.js';
 import { readResolvableSourceParts, updateResolvableSourceParts, writeResolvableSourceParts } from './shared/resolvable-source.js';
 
 export class SensorBarCardPlusEditor extends HTMLElement {
@@ -1394,12 +1393,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
         this._numericDrafts.sync(input, value, inherited || (key === 'min' ? '0' : key === 'max' ? '100' : '25 or 25%'));
       }
       for (const key of ['peak', 'floor']) {
-        const text = this._getShadowElementById(`${prefix}${key}-label-text`);
-        if (!text) continue;
-        if (scope.type === 'entity') this._extremaSection.syncChoices(this.shadowRoot, scope, key, prefix);
-        const label = this._extremaSection._getBuiltinMarkerLabelOptions(scope, key);
-        this._numericDrafts.sync(text, label.text, label.textHint);
-        this._numericDrafts.sync(this._getShadowElementById(`${prefix}${key}-label-precision`), label.precision, label.precisionHint);
+        this._extremaSection.syncControls(this.shadowRoot, scope, key, this._numericDrafts);
       }
       for (const key of ['unit', 'decimal']) {
         const input = this._getShadowElementById(`${prefix}formatting-${key}`);
@@ -3237,14 +3231,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return this._targetSection._getCardTargetMarkerSummary(...args);
   }
 
-  _getBuiltinMarkerLabelOptions(scope, key) {
-    const show = key === 'target' ? this._targetSection._getEffectiveTargetLabelShowValue(scope) : this._getEffectiveMarkerExtras(scope, key).labelShow;
-    return getBuiltinMarkerLabelOptions(this._createSectionContext(), scope, key, show);
-  }
 
-  _renderBuiltinMarkerLabelControls(scope, key, title) {
-    return renderBuiltinMarkerLabelControls(scope, key, title, this._getBuiltinMarkerLabelOptions(scope, key));
-  }
 
   _setBuiltinMarkerLabelField(...args) {
     return setBuiltinMarkerLabelField(this._createSectionContext(), ...args);
@@ -3295,17 +3282,11 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return hasBarAppearanceOverride(this._createSectionContext(), scope);
   }
 
-  _getScopedNeedleConfig(...args) {
-    return this._needleSection._getScopedNeedleConfig(...args);
-  }
 
   _hasNeedleOverride(...args) {
     return this._needleSection._hasNeedleOverride(...args);
   }
 
-  _getEffectiveScopedNeedleConfig(...args) {
-    return this._needleSection._getEffectiveScopedNeedleConfig(...args);
-  }
 
   _getScaleFixedValue(key, fallbackKey) {
     return getScaleFixedValue(this._createSectionContext(), key);
@@ -3331,9 +3312,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return this._baselineSection._getBaselineResolvableValue(...args);
   }
 
-  _getEffectiveBaselineResolvableValue(...args) {
-    return this._baselineSection._getEffectiveBaselineResolvableValue(...args);
-  }
 
   _persistBaselineSourcePart(scope, part, rawValue) {
     return this._persistResolvableSourcePart(scope, 'baseline', part, rawValue, {
@@ -3550,9 +3528,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return this._referenceMarkersSection._renderGenericMarkersEditor(...args);
   }
 
-  _renderWindowOptions(value) {
-    return renderWindowOptions(value);
-  }
 
   _escapeAttribute(value) {
     return escapeAttribute(value);

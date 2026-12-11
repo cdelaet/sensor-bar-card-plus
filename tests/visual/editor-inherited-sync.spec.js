@@ -76,6 +76,17 @@ for (const source of ['src', 'dist']) for (const scenario of scenarios) {
     if (scenario.source) await expect(entityControl.locator('xpath=..').locator(scenario.source)).toHaveText('Inherited');
     expect(await editor.evaluate(el => el._draftConfig.entities[0])).toEqual({ entity: 'sensor.a' });
 
+    if (scenario.name === 'Label width') {
+      await entityControl.fill(scenario.value);
+      expect(await editor.evaluate(el => el._draftConfig.entities[0].layout.label.width)).toBe(Number(scenario.value));
+      await cardControl.fill('150');
+      await expect(entityControl).toHaveValue(scenario.value);
+      await entityControl.fill('');
+      expect(await editor.evaluate(el => el._draftConfig.entities[0])).toEqual({ entity: 'sensor.a' });
+      await expectInherited(entityControl, '150');
+      await cardControl.fill(scenario.value);
+    }
+
     editor = await reopenEditor(page, editor);
     await editor.locator('[data-action="toggle-entity-overrides"][data-index="0"]').click();
     for (const group of scenario.groups) await openGroup(editor, group);
@@ -105,7 +116,7 @@ for (const source of ['src', 'dist']) {
 
     // Regression: mounted sync must keep the complete effective source value.
     await expectInherited(baselineValue, '20%');
-    expect(await editor.evaluate(el => el._getEffectiveBaselineResolvableValue({ type: 'entity', index: 0 }).percent)).toBe(20);
+    expect(await editor.evaluate(el => el._baselineSection._getEffectiveBaselineResolvableValue({ type: 'entity', index: 0 }).percent)).toBe(20);
 
     await openGroup(editor, '#card-group-baseline');
     const cardBaseline = editor.locator('#baseline-value');
@@ -179,7 +190,7 @@ for (const source of ['src', 'dist']) {
     await expectInherited(inherited, '25%');
     await expect(localPercent).toHaveValue('35%');
     await expect(localFixed).toHaveValue('12');
-    await expect.poll(() => editor.evaluate(el => el._getEffectiveBaselineResolvableValue({ type: 'entity', index: 0 }).percent)).toBe(25);
+    await expect.poll(() => editor.evaluate(el => el._baselineSection._getEffectiveBaselineResolvableValue({ type: 'entity', index: 0 }).percent)).toBe(25);
     expect(await editor.evaluate(el => el._draftConfig.entities)).toEqual([
       { entity: 'sensor.inherited', target: { at: { fixed: 65 } } },
       { entity: 'sensor.percent', baseline: { at: { percent: 35 } } },
@@ -193,8 +204,8 @@ for (const source of ['src', 'dist']) {
     await expect(editor.locator('#entity-1-baseline-inherit')).toBeChecked();
     await expect.poll(() => page.evaluate(() => window.__baselineSyncEvents.length)).toBe(3);
 
-    await expect(editor.locator('#entity-0-baseline-above-paint-color-text-fallback')).toHaveValue('red');
-    await expect(editor.locator('#entity-0-baseline-below-paint-color-text-fallback')).toHaveValue('blue');
+    await expectInherited(editor.locator('#entity-0-baseline-above-paint-color-text-fallback'), 'red');
+    await expectInherited(editor.locator('#entity-0-baseline-below-paint-color-text-fallback'), 'blue');
     expect(await editor.evaluate(el => el._draftConfig.baseline)).toEqual({
       at: { percent: 25 }, above: { paint: { color: 'red' } }, below: { paint: { color: 'blue' } },
     });

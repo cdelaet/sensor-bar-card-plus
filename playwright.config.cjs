@@ -19,7 +19,7 @@ module.exports = {
     { name: 'webkit-reference-identity', testMatch: /editor-reference-marker-identity\.spec\.js/, use: { browserName: 'webkit' } },
     { name: 'webkit-bar-identity', testMatch: /bar-identity\.spec\.js/, use: { browserName: 'webkit' } },
     { name: 'webkit-stack-actual', testMatch: /stack-actual\.spec\.js/, use: { browserName: 'webkit' } },
-    { name: 'webkit-editor-disclosure-scroll', testMatch: /(?:editor-disclosure-scroll|editor-inherited-sync|external-editor-sync|editor-color-controls|paint-editor-ux|editor-paint-preset-library|editor-bars-infrastructure)\.spec\.js/, use: { browserName: 'webkit' } },
+    { name: 'webkit-editor-disclosure-scroll', testMatch: /(?:editor-disclosure-scroll|editor-numeric-drafts|editor-inherited-sync|external-editor-sync|editor-color-controls|paint-editor-ux|editor-paint-preset-library|editor-bars-infrastructure)\.spec\.js/, use: { browserName: 'webkit' } },
     { name: 'webkit-lazy-editors', testMatch: /lazy-editor-loading\.spec\.js/, use: { browserName: 'webkit' } },
     { name: 'webkit-seasonal-companions', testMatch: /seasonal-companion-loading\.spec\.js/, use: { browserName: 'webkit' } },
     { name: 'webkit-history-loading-messages', testMatch: /(?:history-loading-messages|universal-message-icon-alignment)\.spec\.js/, use: { browserName: 'webkit' } },

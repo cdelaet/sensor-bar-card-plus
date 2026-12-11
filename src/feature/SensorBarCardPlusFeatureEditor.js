@@ -1,9 +1,8 @@
-import { canAuthorControl } from '../editor/shared/editor-controls.js';
 import {
   cloneDeep, serializeConfig, isObject, getPathValue, setPathValue, deletePathValue,
 } from '../editor/shared/editor-config.js';
 import {
-  escapeAttribute, formatScaleValueInput, renderEntitySourceInput, renderEntityAttributeInput, renderWindowOptions,
+  escapeAttribute, formatScaleValueInput, renderEntitySourceInput, renderEntityAttributeInput, canAuthorControl,
   renderWindowHelperOptions, getEntityAttributeSuggestions,
   handleCssColorInput, syncColorInput, syncCssColorDrafts,
 } from '../editor/shared/editor-controls.js';
@@ -694,10 +693,10 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     syncBarPaintEditor(this.shadowRoot, context, root, readPaintPalette(this._paintSections.bar, root),
       { numericDrafts: this._numericDrafts, ...colorOptions, registry: this._paintPresetRegistry });
     const needle = this._needleSection._getEffectiveScopedNeedleConfig(root);
-    syncColorInput(this.shadowRoot, 'bar-needle-color', needle.color, '#ffffff', colorOptions);
+    syncColorInput(this.shadowRoot, 'bar-needle-color', needle.color, '#ffffff', { ...colorOptions, authored: this._needleSection._getScopedNeedleConfig(root).color });
     for (const key of ['peak', 'floor']) {
       const marker = { ...this._extremaSection._getMarkerConfig(root, key), ...this._extremaSection._getEffectiveMarkerExtras(root, key) };
-      syncColorInput(this.shadowRoot, `${key}-color`, marker.color, key === 'peak' ? '#888' : '#888888', colorOptions);
+      syncColorInput(this.shadowRoot, `${key}-color`, marker.color, key === 'peak' ? '#888' : '#888888', { ...colorOptions, authored: this._extremaSection.authoredColor(root, key) });
     }
     const baselinePaletteValues = readDirectionalPaintPalettes(this._paintSections, 'baseline', root);
     this._baselineSection.syncPaintEditors(this.shadowRoot, root, baselinePaletteValues, this._paintPresetRegistry,
@@ -724,25 +723,10 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
       'formatting-decimal': getFormattingValue(context, root, 'decimal'),
     };
     for (const key of ['peak', 'floor']) {
-      const marker = this._extremaSection._getMarkerConfig(root, key);
-      const label = this._extremaSection._getBuiltinMarkerLabelOptions(root, key);
-      Object.assign(values, {
-        [`${key}-window`]: this._extremaSection._getEffectiveMarkerExtras(root, key).window,
-        [`${key}-window-entity`]: this._extremaSection._getEffectiveMarkerExtras(root, key).windowEntity ?? '',
-        [`${key}-direction`]: this._extremaSection._getEffectiveMarkerDirection(root, key),
-        [`${key}-label-text`]: label.text,
-        [`${key}-label-precision`]: label.precision,
-      });
-      for (const [suffix, checked] of [['show', marker.mode === 'enabled'], ['label-show', label.show],
-        ['label-show-value', label.showValue], ['label-show-unit', label.showUnit]]) {
-        const control = this.shadowRoot.querySelector(`#${key}-${suffix}`);
-        if (control) control.checked = checked;
-      }
+      this._extremaSection.syncControls(this.shadowRoot, root, key, this._numericDrafts, this._configReplaced);
     }
     for (const [field, value] of Object.entries(values)) {
       const control = this.shadowRoot?.querySelector(`[data-field="${field}"]`);
-      if (control && /^(peak|floor)-window$/.test(field) && control.options
-        && ![...control.options].some(option => option.value === String(value))) control.innerHTML = renderWindowOptions(value);
       if (control?.dataset?.liveClear === 'true') {
         this._numericDrafts.sync(control, value, undefined, this._configReplaced);
         continue;

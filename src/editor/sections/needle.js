@@ -1,6 +1,6 @@
-import { cloneDeep, isObject, getPathValue, setPathValue, deletePathValue,
+import { isObject, getPathValue, setPathValue, deletePathValue,
   pruneEmptyObjectsInTarget } from '../shared/editor-config.js';
-import { normalizeEditorColorValue, normalizeColorComparisonValue, renderColorInput } from '../shared/editor-controls.js';
+import { normalizeEditorColorValue, renderColorInput } from '../shared/editor-controls.js';
 
 export class NeedleSection {
   constructor(context) { this.context = context; }
@@ -51,73 +51,32 @@ export class NeedleSection {
 
   _setScopedNeedleMode(scope, mode) {
     return this.context.mutate(scope, (target) => {
-      let nextTarget = cloneDeep(target);
-      const existingNeedle = getPathValue(nextTarget, ['bar', 'needle']);
-      const existingColor = isObject(existingNeedle) ? existingNeedle.color : undefined;
-
-      nextTarget = deletePathValue(nextTarget, ['bar', 'needle']);
-
-      if (scope?.type === 'entity' && mode === 'inherit') {
-        nextTarget = pruneEmptyObjectsInTarget(nextTarget, ['bar']);
-        return nextTarget;
+      if (scope.type === 'entity' && mode === 'inherit') {
+        return pruneEmptyObjectsInTarget(deletePathValue(target, ['bar', 'needle']), ['bar']);
       }
-
-      if (mode === 'disabled') {
-        if (scope?.type === 'entity') {
-          nextTarget = setPathValue(nextTarget, ['bar', 'needle'], { show: false });
-        }
-        nextTarget = pruneEmptyObjectsInTarget(nextTarget, ['bar']);
-        return nextTarget;
+      const raw = getPathValue(target, ['bar', 'needle']);
+      const needle = isObject(raw) ? { ...raw } : {};
+      if (mode === 'enabled') needle.show = true;
+      else {
+        delete needle.color;
+        if (scope.type === 'entity') needle.show = false;
+        else delete needle.show;
       }
-
-      const nextNeedle = { show: true };
-      if (existingColor && existingColor !== '#ffffff') {
-        nextNeedle.color = existingColor;
-      }
-      nextTarget = setPathValue(nextTarget, ['bar', 'needle'], nextNeedle);
-      nextTarget = pruneEmptyObjectsInTarget(nextTarget, ['bar']);
-      return nextTarget;
+      const next = setPathValue(target, ['bar', 'needle'], needle);
+      return pruneEmptyObjectsInTarget(pruneEmptyObjectsInTarget(next, ['bar', 'needle']), ['bar']);
     }, { needleEdit: { field: 'mode', value: mode } });
   }
 
   _setScopedNeedleColor(scope, rawValue) {
     const normalizedValue = normalizeEditorColorValue(rawValue);
     return this.context.mutate(scope, (target) => {
-      let nextTarget = cloneDeep(target);
-      const current = this._getScopedNeedleConfig(scope);
-      const hasCustomColor = normalizedValue;
-
-      nextTarget = deletePathValue(nextTarget, ['bar', 'needle', 'color']);
-
-      if (scope?.type !== 'entity' && current.mode === 'disabled') {
-        nextTarget = pruneEmptyObjectsInTarget(nextTarget, ['bar', 'needle']);
-        nextTarget = pruneEmptyObjectsInTarget(nextTarget, ['bar']);
-        return nextTarget;
-      }
-
-      const showValue = current.mode === 'enabled'
-        ? true
-        : current.mode === 'disabled'
-          ? false
-          : undefined;
-
-      const nextNeedle = {};
-      if (showValue !== undefined) {
-        nextNeedle.show = showValue;
-      }
-      if (hasCustomColor) {
-        nextNeedle.color = normalizedValue;
-      }
-
-      if (Object.keys(nextNeedle).length) {
-        nextTarget = setPathValue(nextTarget, ['bar', 'needle'], nextNeedle);
-      } else {
-        nextTarget = deletePathValue(nextTarget, ['bar', 'needle']);
-      }
-
-      nextTarget = pruneEmptyObjectsInTarget(nextTarget, ['bar', 'needle']);
-      nextTarget = pruneEmptyObjectsInTarget(nextTarget, ['bar']);
-      return nextTarget;
+      const raw = getPathValue(target, ['bar', 'needle']);
+      const needle = isObject(raw) ? { ...raw } : typeof raw === 'boolean' ? { show: raw } : {};
+      if (normalizedValue && (scope.type === 'entity' || needle.show === true)) needle.color = normalizedValue;
+      else delete needle.color;
+      if (scope.type !== 'entity' && needle.show === false) delete needle.show;
+      const next = setPathValue(target, ['bar', 'needle'], needle);
+      return pruneEmptyObjectsInTarget(pruneEmptyObjectsInTarget(next, ['bar', 'needle']), ['bar']);
     }, { needleEdit: { field: 'color', value: normalizedValue } });
   }
 
