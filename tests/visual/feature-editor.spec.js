@@ -142,6 +142,20 @@ test('late HA picker loading and CSS-to-hex typing preserve focus', async ({ pag
   await expect(editor.locator('#formatting-unit')).toHaveValue('kW');
   await expect(editor.locator('#formatting-unit')).toBeFocused();
   expect(await page.evaluate(() => window.__featureEditorEvents.length)).toBe(eventCount);
+
+  const attribute = editor.locator('input#feature-attribute');
+  await attribute.fill('weather_');
+  await attribute.evaluate(input => {
+    input.setSelectionRange(8, 8);
+    customElements.define('ha-entity-attribute-picker', class extends HTMLElement {});
+  });
+  await expect(attribute).toBeFocused();
+  await page.keyboard.type('code');
+  await attribute.press('Tab');
+  const nativeAttribute = editor.locator('ha-entity-attribute-picker#feature-attribute');
+  await expect(nativeAttribute).toHaveJSProperty('value', 'weather_code');
+  await expect(nativeAttribute).toHaveJSProperty('entityId', 'sensor.parent');
+  expect((await configOf(editor)).attribute).toBe('weather_code');
 });
 
 test('Feature editor inherited composition has a focused visual baseline', async ({ page, browserName }) => {
