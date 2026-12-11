@@ -182,8 +182,12 @@ for (const source of ['src', 'dist']) test(`Standalone numeric drafts ${source}:
   const editor = await mount(page, source, 'standalone', { ...initial, layout: { height: 32, label: { position: 'hero', width: 160 }, hero: { value_size: 80 } } });
   const config = await saved(editor);
   const height = editor.locator('#layout-height');
-  const malformed = { ...config, layout: { ...config.layout, height: '0x25' } };
+  const malformed = { ...config, layout: { ...config.layout, height: '0x25', hero: { value_size: 999 } } };
   await editor.evaluate(async (el, next) => { el.setConfig(next); await el.updateComplete; }, malformed);
+  const hero = editor.locator('#layout-hero-value-size');
+  await expect(hero).toHaveValue('999');
+  await hero.dispatchEvent('change');
+  expect(await saved(editor)).toEqual(malformed);
   expect(await height.evaluate(input => [input.defaultValue, input.value, input.validity.badInput])).toEqual(['0x25', '', false]);
   await height.focus();
   await height.blur();
