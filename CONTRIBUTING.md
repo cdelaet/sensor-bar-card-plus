@@ -98,7 +98,7 @@ Targeted Playwright runs must name the intended projects explicitly and select o
 | `webkit-reference-identity` | `editor-reference-marker-identity` |
 | `webkit-bar-identity` | `bar-identity` |
 | `webkit-stack-actual` | `stack-actual` |
-| `webkit-editor-disclosure-scroll` | `editor-disclosure-scroll`, `editor-inherited-sync`, `external-editor-sync`, `editor-color-controls`, `paint-editor-ux`, `editor-paint-preset-library`, `editor-bars-infrastructure` |
+| `webkit-editor-disclosure-scroll` | `editor-disclosure-scroll`, `editor-numeric-drafts`, `editor-inherited-sync`, `external-editor-sync`, `editor-color-controls`, `paint-editor-ux`, `editor-paint-preset-library`, `editor-bars-infrastructure` |
 | `webkit-lazy-editors` | `lazy-editor-loading` |
 | `webkit-seasonal-companions` | `seasonal-companion-loading` |
 | `webkit-history-loading-messages` | `history-loading-messages`, `universal-message-icon-alignment` |
