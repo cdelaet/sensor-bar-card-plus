@@ -679,6 +679,7 @@ for (const source of ['src', 'dist']) for (const host of hosts) test(`${host} pr
       }
     }, key);
     expect.soft(await page.evaluate(() => window.__paintEvents), JSON.stringify(legacy)).toEqual([]);
+    if (!key) await expect(base).toHaveCSS('opacity', '1');
     if (key) {
       await expect.soft(section.locator(`[data-paint-palette-warning="${key}"]`)).toHaveText(/YAML editor.*Reset/, { timeout: 500 });
       await expect.soft(section.locator(`[data-paint-palette-controls="${key}"]`)).toBeHidden();
@@ -708,10 +709,7 @@ for (const source of ['src', 'dist']) for (const host of hosts) test(`${host} pr
       const cleared = structuredClone(edited);
       delete (host === 'Entity' ? cleared.entities[0] : cleared).bar.paint.opacity;
       const start = await page.evaluate(() => window.__paintEvents.length);
-      await opacity.evaluate(input => {
-        input.value = '37';
-        input.dispatchEvent(new Event('change', { bubbles: true }));
-      });
+      await opacity.fill('37');
       await expect(base).toHaveCSS('opacity', '0.37');
       await opacity.fill('');
       await opacity.blur();
@@ -729,12 +727,12 @@ for (const source of ['src', 'dist']) for (const host of hosts) test(`${host} pr
       // Two supported edits can arrive before Tile's queued DOM sync.
       await editor.evaluate(async (el, config) => { el.setConfig(config); await el.updateComplete; }, before);
       await opacity.evaluate(input => {
-        const send = value => {
+        const send = (value, type) => {
           input.value = value;
-          input.dispatchEvent(new Event('input', { bubbles: true }));
+          input.dispatchEvent(new Event(type, { bubbles: true }));
         };
-        document.querySelector('#mount').addEventListener('config-changed', () => send(''), { once: true });
-        send('37');
+        document.querySelector('#mount').addEventListener('config-changed', () => send('', 'input'), { once: true });
+        send('37', 'change');
       });
       expect(await page.evaluate(start => window.__paintEvents.slice(start + 3), start)).toEqual([edited, cleared]);
       await editor.evaluate(async (el, config) => { el.setConfig(config); await el.updateComplete; }, before);
