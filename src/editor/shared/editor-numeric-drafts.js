@@ -74,8 +74,10 @@ export class NumericInputDrafts {
     const number = precision ? normalizeDecimalValue(value) : normalizeNumberValue(value);
     const complete = number !== null && !input.validity?.badInput
       && (!/(?:layout-height|override-height)$/.test(route) || number >= 24);
-    // Blank reset/inherit is an intentional commit on change (blur), never input.
-    const clear = event.type === 'change' && value === '' && !input.validity?.badInput;
+    // Authored-only fields can clear on input. Other numeric owners still
+    // display effective values or use a blank as a draft for a required value.
+    const clear = value === '' && !input.validity?.badInput
+      && (input.dataset?.liveClear === 'true' || event.type === 'change');
     if (complete || clear) { this.values.delete(key); return false; }
     this.values.set(key, value);
     return true;
@@ -83,7 +85,7 @@ export class NumericInputDrafts {
 
   captureFocus(root) {
     const input = root.activeElement;
-    return input && this.values.has(draftKeyFor(input)) ? draftKeyFor(input) : null;
+    return input && (input.dataset?.liveClear === 'true' || this.values.has(draftKeyFor(input))) ? draftKeyFor(input) : null;
   }
 
   apply(root, focusKey = null) {

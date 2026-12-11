@@ -637,7 +637,7 @@ layout:
 
 Both settings apply only to Hero. The Visual Editor keeps them when you change the label position, so they take effect again when you return to Hero. The legacy `layout.label.hero_size` alias remains accepted, with `layout.hero.size` taking precedence when both are supplied.
 
-The sizing controls show the effective preset and maximum. Editing the Card updates rows that inherit those values. Clearing a row's maximum restores the inherited maximum, or the preset when no maximum applies.
+Maximum font size shows the value entered at this scope. An empty field shows the inherited maximum in its placeholder, or “use Hero size preset” when the preset controls the size. Entering a number updates the preview as you type. Clearing it restores the inherited or preset size immediately. Entering the same number as the Card creates a local override. The preset menu identifies its default or inherited choice separately from an explicit Small, Medium or Large.
 
 For a Stack, the Visual Editor offers Hero size controls when Hero is selected in that Stack's Layout. A Stack that inherits its position can render in Hero using the effective sizing from its authored settings and the Card.
 

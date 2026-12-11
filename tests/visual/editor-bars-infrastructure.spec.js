@@ -499,7 +499,11 @@ test.describe('shared bar infrastructure', () => {
       expect.soft(inheritedFields).toEqual([]);
       await position(inheriting).selectOption('hero');
       await expect(inheriting.locator('[id$="-hero-value-size"]')).toBeVisible();
-      expect.soft(await inheriting.locator(heroFields).evaluateAll(nodes => nodes.map(node => node.value))).toEqual(['large', '42']);
+      const preset = inheriting.locator('[id$="-label-hero-size"]');
+      expect(await preset.inputValue()).toBe('');
+      await expect(preset.locator('option:checked')).toHaveText('inherit (large)');
+      await expect(inheriting.locator('[id$="-hero-value-size"]')).toHaveValue('');
+      await expect(inheriting.locator('[id$="-hero-value-size"]')).toHaveAttribute('placeholder', '42 px');
       const count = (await emissions()).length;
       const stale = await inheriting.locator('[id$="-label-hero-size"]').elementHandle();
       await position(inheriting).selectOption('');
@@ -515,7 +519,8 @@ test.describe('shared bar infrastructure', () => {
       localHero.stacks[1].layout = { label: { position: 'hero' } };
       const maximum = inheriting.locator('[id$="-hero-value-size"]');
       const cardMaximum = editor.locator('#layout-hero-value-size');
-      const sizing = () => inheriting.locator(heroFields).evaluateAll(nodes => nodes.map(node => node.value));
+      const sizing = () => inheriting.locator(heroFields).evaluateAll(([preset, maximum]) =>
+        [preset.value, preset.selectedOptions[0].textContent, maximum.value, maximum.placeholder]);
       const renderedSizing = () => inheritedHero.evaluate(node => [
         node.dataset.heroSize, node.style.getPropertyValue('--sbcp-hero-base-size'),
       ]);
@@ -571,7 +576,7 @@ test.describe('shared bar infrastructure', () => {
 
       await install(localHero);
       await showStackLayout(1);
-      expect(await sizing()).toEqual(['large', '42']);
+      expect(await sizing()).toEqual(['', 'inherit (large)', '', '42 px']);
       await editor.locator('#layout-label-hero-size').selectOption('small');
       await cardMaximum.fill('55');
       await cardMaximum.press('Tab');
@@ -582,11 +587,11 @@ test.describe('shared bar infrastructure', () => {
       await expect.poll(renderedSizing).toEqual(['small', '55px']);
       const parentPreview = await renderedSizing();
       const afterParent = await sizing();
-      expect.soft(afterParent, 'open Stack follows Card sizing').toEqual(['small', '55']);
+      expect.soft(afterParent, 'open Stack follows Card sizing').toEqual(['', 'inherit (small)', '', '55 px']);
       const disclosure = inheriting.locator('button[data-action="toggle-override-group"][data-group="layout"]');
       await disclosure.click();
       await disclosure.click();
-      expect.soft(await sizing(), 'reopened Stack follows Card sizing').toEqual(['small', '55']);
+      expect.soft(await sizing(), 'reopened Stack follows Card sizing').toEqual(['', 'inherit (small)', '', '55 px']);
 
       // An authoritative replacement starts an independent clear under the original 42 px parent.
       const overridden = structuredClone(localHero);
@@ -602,7 +607,7 @@ test.describe('shared bar infrastructure', () => {
       expect(clearEdits).toEqual([cleared]);
       await expect.poll(renderedSizing).toEqual(['large', '42px']);
       const afterClear = await sizing();
-      expect.soft(afterClear, 'cleared Stack maximum displays inherited pixels').toEqual(['large', '42']);
+      expect.soft(afterClear, 'cleared Stack shows the inherited maximum as a hint').toEqual(['', 'inherit (large)', '', '42 px']);
       await testInfo.attach('Mounted Hero sizing', { contentType: 'application/json',
         body: JSON.stringify({ parentEdits, afterParent, parentPreview,
           clearEdits, afterClear, clearPreview: await renderedSizing(), placeholder: await maximum.getAttribute('placeholder') }) });
@@ -616,7 +621,8 @@ test.describe('shared bar infrastructure', () => {
         node.dispatchEvent(new Event('input', { bubbles: true }));
       });
       await expect(maximum).toBeFocused();
-      expect.soft(await maximum.inputValue()).toBe('56');
+      expect.soft(await maximum.inputValue()).toBe('');
+      await expect(maximum).toHaveAttribute('placeholder', '56 px');
       await expect.poll(renderedSizing).toEqual(['medium', '56px']);
       expect(await emissions()).toEqual([{ ...localHero, layout: { ...localHero.layout, hero: { value_size: 56 } } }]);
 

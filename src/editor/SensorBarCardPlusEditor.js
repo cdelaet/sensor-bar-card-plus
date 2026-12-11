@@ -1,4 +1,4 @@
-import { normalizeBarConfig, normalizeCardConfig, normalizeHeroFontSize, normalizeLabelPosition, normalizeScaleConfig, normalizeStructuredResolvableValue } from '../config/normalize.js';
+import { normalizeBarConfig, normalizeCardConfig, normalizeHeroFontSize, normalizeHeroSize, normalizeLabelPosition, normalizeScaleConfig, normalizeStructuredResolvableValue } from '../config/normalize.js';
 import { normalizeStackComponentList } from '../config/stack.js';
 import { validateEditorConfig } from './runtime-handoff.js';
 import { getResolvedScale } from '../config/resolve.js';
@@ -135,6 +135,12 @@ function paletteSourceSignature(config, destination = BAR_PAINT) {
     root: paintSourceSignature(config, destination),
     entities: Array.isArray(config?.entities) ? config.entities.map(entity => paintSourceSignature(entity, destination)) : [],
   });
+}
+
+const HERO_PRESET_ALIASES = [['layout', 'label', 'hero_size'], ['layout', 'label', 'heroSize'], ['hero_size'], ['heroSize']];
+
+function heroMaximumHint(parent) {
+  return parent?.value_size == null ? 'use Hero size preset' : `${parent.value_size} px`;
 }
 
 function repeatedPaintDestination(scope) {
@@ -1324,9 +1330,9 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     }
   }
 
-  _setElementValue(id, value, preserveActive = true) {
+  _setElementValue(id, value) {
     const element = this._getShadowElementById(id);
-    if (element && !(preserveActive && element === this.shadowRoot.activeElement) && !this._numericDrafts.values.has(draftKeyFor(element))) {
+    if (element && element !== this.shadowRoot.activeElement && !this._numericDrafts.values.has(draftKeyFor(element))) {
       const nextValue = value === undefined || value === null ? '' : String(value);
       if (element.value !== nextValue) element.value = nextValue;
     }
@@ -3001,6 +3007,10 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const card = scope.type === 'card';
     const route = name => card ? `data-field="layout-${name}"`
       : `data-kind="entity-layout-${name}" data-index="${scope.index}"`;
+    const parent = card ? null : this._getEditorPaintConfig().normalized.layout.hero;
+    const rawPreset = hero && (this._getScopedValue(scope, ['layout', 'hero', 'size'])
+      ?? HERO_PRESET_ALIASES.map(path => this._getScopedValue(scope, path)).find(value => value != null));
+    const preset = rawPreset == null ? '' : normalizeHeroSize(rawPreset, 'configured');
     const positions = scope.type === 'stack' ? ['above', 'left', 'inside', 'hero', 'off'] : ['left', 'above', 'inside', 'hero', 'off'];
     return `
       <div class="field-row">
@@ -3014,13 +3024,15 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       ${hero ? `
       <div class="field-row">
         <label for="${prefix}-label-hero-size">Hero size</label>
-        <select id="${prefix}-label-hero-size" ${route('label-hero-size')} value="${hero.size}">
-          ${['small', 'medium', 'large'].map(size => `<option value="${size}"${hero.size === size ? ' selected' : ''}>${size}</option>`).join('')}
+        <select id="${prefix}-label-hero-size" ${route('label-hero-size')} value="${preset}">
+          <option value=""${preset === '' ? ' selected' : ''}>${card ? 'default' : 'inherit'} (${parent?.size ?? 'medium'})</option>
+          ${preset === 'configured' ? `<option value="configured" disabled selected>configured (${hero.size})</option>` : ''}
+          ${['small', 'medium', 'large'].map(size => `<option value="${size}"${preset === size ? ' selected' : ''}>${size}</option>`).join('')}
         </select>
       </div>
       <div class="field-row">
         <label for="${prefix}-hero-value-size">Maximum font size</label>
-        <input id="${prefix}-hero-value-size" type="number" min="12" max="112" step="1" ${route('hero-value-size')} value="${hero.value_size ?? ''}" placeholder="${card ? 'use Hero size preset' : 'use inherited maximum or preset'}">
+        <input id="${prefix}-hero-value-size" type="number" min="12" max="112" step="1" data-live-clear="true" ${route('hero-value-size')} value="${escapeAttribute(this._getScopedValue(scope, ['layout', 'hero', 'value_size']) ?? '')}" placeholder="${heroMaximumHint(parent)}">
         <div class="section-note">The hero value may render smaller when needed to fit. A custom value overrides the Hero size preset.</div>
       </div>` : ''}`;
   }
@@ -3057,11 +3069,12 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _editHeroSizing(event, scope, key) {
-    if (!this._getLayoutControlState(scope).hero) return;
     const input = event.target;
+    if (this._isRendering || input.isConnected === false || input.checkVisibility?.() === false
+      || !this._getLayoutControlState(scope).hero || input.value === 'configured') return;
     const path = ['layout', 'hero', key];
     const options = {
-      deprecatedKeys: key === 'size' ? [['layout', 'label', 'hero_size']] : [],
+      deprecatedKeys: key !== 'size' ? [] : input.value === '' ? HERO_PRESET_ALIASES : [HERO_PRESET_ALIASES[0]],
       prunePaths: [['layout']],
     };
     const value = key === 'size' ? input.value : normalizeHeroFontSize(normalizeNumberValue(input.value));
@@ -3070,18 +3083,11 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       ? this._removeCanonicalScopedValue(scope, path, options)
       : this._setCanonicalScopedValue(scope, path, value, options);
 
-    // Reconcile even a no-op clear. During input, leave the user's digits alone
-    // until change commits the clear or the clamped maximum.
-    if (event.type === 'change' && input.isConnected !== false) {
-      this._setElementValue(input.id, this._getLayoutControlState(scope).hero?.[key], false);
-    }
     if (changed && scope.type === 'card') {
+      const parent = this._getEditorPaintConfig().normalized.layout.hero;
       for (const control of this.shadowRoot.querySelectorAll(`[data-kind="entity-${input.dataset.field}"]`)) {
-        const owner = this._resolveControlScope(control);
-        if (!owner) continue;
-        const { hero } = this._getLayoutControlState(owner);
-        // A user may still be typing the second digit of a clamped maximum.
-        if (hero) this._setElementValue(control.id, hero[key], control.matches(':out-of-range'));
+        if (key === 'size') control.options[0].textContent = `inherit (${parent.size})`;
+        else control.placeholder = heroMaximumHint(parent);
       }
     }
   }
@@ -4308,6 +4314,15 @@ ${this._renderFormattingSection({ type: 'card' })}
       }
     }, true);
     this.shadowRoot.addEventListener('focusout', event => {
+      const input = event.target;
+      const maximum = input?.dataset?.field === 'layout-hero-value-size' || input?.dataset?.kind === 'entity-layout-hero-value-size';
+      if (maximum && !this._isRendering && input.isConnected) {
+        // Input already installed the last valid value (including a clear).
+        // Discard any remaining bad-input buffer and display the authored result.
+        this._numericDrafts.values.delete(draftKeyFor(input));
+        const scope = this._resolveControlScope(input) ?? { type: 'card' };
+        input.value = this._getScopedValue(scope, ['layout', 'hero', 'value_size']) ?? '';
+      }
       if (event.target?.type === 'color' || event.target?.dataset?.cssColor === 'true'
         || /^(?:entity-)?(?:segment|gradient)-/.test(event.target?.dataset?.kind ?? '')) {
         const scope = this._resolveControlScope(event.target);
