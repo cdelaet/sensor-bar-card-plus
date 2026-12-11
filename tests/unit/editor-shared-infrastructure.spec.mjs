@@ -421,7 +421,8 @@ describe('shared bar infrastructure', () => {
     const events = emit(editor);
 
     const stopInput = editor.shadowRoot.querySelector('#card-paint-editor input[data-kind="gradient-pos"][data-index="1"]');
-    expect(stopInput.value).toBe('40');
+    expect(stopInput.value).toBe('');
+    expect(stopInput.placeholder).toBe('40');
     stopInput.value = '42';
     dispatchDomEvent(stopInput, 'input');
 
@@ -776,7 +777,8 @@ describe('draft visibility lifecycle', () => {
     await flush();
     expect(session.isPinned).toBe(false);
     const updatedTo = compPaint.querySelector('[data-kind="segment-to"][data-index="0"]');
-    expect(updatedTo.value).toBe('65%');
+    expect(updatedTo.value).toBe('');
+    expect(updatedTo.placeholder).toBe('65%');
 
     // Completing a new edit now localizes against the authoritative magenta rows, never the old green rows.
     updatedTo.value = '55%';

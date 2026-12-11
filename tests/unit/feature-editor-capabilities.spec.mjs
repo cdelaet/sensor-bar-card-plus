@@ -128,7 +128,8 @@ for(const source of ['src','dist']) describe(`Feature capability closure (${sour
   await edit(editor,'#segment-color-0-text-fallback','rgb(');expect(events).toHaveLength(0);editor.hass={states:{}};await editor.updateComplete;expect(editor.shadowRoot.querySelector('#segment-color-0-text-fallback')).toBe(control);expect(control.value).toBe('rgb(');
   await edit(editor,'#segment-draft-color-text-fallback','bogus');expect(editor._segmentsSection._getValidSegmentDraft(root)).toBeNull();
   editor.setConfig({type,bar:{fill_style:'bands',segments:[{from:0,color:'blue'}]}});await editor.updateComplete;expect(editor.shadowRoot.querySelector('#segment-color-0-text-fallback')?.value).toBe('blue');expect(editor._cssColorDrafts.size).toBe(0);
-  await edit(editor,'#bar-fill-style','gradient','change');expect(editor.shadowRoot.querySelector('#gradient-color-0-text-fallback').value).toMatch(/^#/);expect(editor.shadowRoot.querySelector('#gradient-draft-color-text-fallback').value).toMatch(/^#/);
+  await edit(editor,'#bar-fill-style','gradient','change');const gradientColor = editor.shadowRoot.querySelector('#gradient-color-0-text-fallback');
+  expect(gradientColor.value).toBe('');expect(gradientColor.placeholder).toMatch(/^#/);expect(editor.shadowRoot.querySelector('#gradient-draft-color-text-fallback').value).toMatch(/^#/);
  });
 });
 it('all four capabilities have exact source/dist template parity in picker/fallback environments',async()=>{

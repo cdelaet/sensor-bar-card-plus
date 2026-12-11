@@ -4960,12 +4960,12 @@ describe('Sensor Bar Card Plus editor', () => {
     });
 
     expect(editor.shadowRoot.querySelectorAll('input[data-kind="segment-from"]')).toHaveLength(3);
-    expect(editor.shadowRoot.querySelectorAll('input[data-kind="segment-from"]')[0].value).toBe('0%');
-    expect(editor.shadowRoot.querySelectorAll('input[data-kind="segment-to"]')[0].value).toBe('33%');
-    expect(editor.shadowRoot.querySelectorAll('input[data-kind="segment-from"]')[1].value).toBe('33%');
-    expect(editor.shadowRoot.querySelectorAll('input[data-kind="segment-to"]')[1].value).toBe('75%');
-    expect(editor.shadowRoot.querySelectorAll('input[data-kind="segment-from"]')[2].value).toBe('75%');
-    expect(editor.shadowRoot.querySelectorAll('input[data-kind="segment-to"]')[2].value).toBe('100%');
+    expect(editor.shadowRoot.querySelectorAll('input[data-kind="segment-from"]')[0]).toMatchObject({ value: '', placeholder: '0%' });
+    expect(editor.shadowRoot.querySelectorAll('input[data-kind="segment-to"]')[0]).toMatchObject({ value: '', placeholder: '33%' });
+    expect(editor.shadowRoot.querySelectorAll('input[data-kind="segment-from"]')[1]).toMatchObject({ value: '', placeholder: '33%' });
+    expect(editor.shadowRoot.querySelectorAll('input[data-kind="segment-to"]')[1]).toMatchObject({ value: '', placeholder: '75%' });
+    expect(editor.shadowRoot.querySelectorAll('input[data-kind="segment-from"]')[2]).toMatchObject({ value: '', placeholder: '75%' });
+    expect(editor.shadowRoot.querySelectorAll('input[data-kind="segment-to"]')[2]).toMatchObject({ value: '', placeholder: '100%' });
     expect(editor.shadowRoot.innerHTML).toContain('Default bands');
     expect(events).toHaveLength(0);
   });
@@ -7338,9 +7338,9 @@ describe('Sensor Bar Card Plus editor', () => {
     });
 
     expect(editor.shadowRoot.querySelectorAll('input[data-kind="gradient-pos"]')).toHaveLength(3);
-    expect(editor.shadowRoot.querySelectorAll('input[data-kind="gradient-pos"]')[0].value).toBe('0');
-    expect(editor.shadowRoot.querySelectorAll('input[data-kind="gradient-pos"]')[1].value).toBe('50');
-    expect(editor.shadowRoot.querySelectorAll('input[data-kind="gradient-pos"]')[2].value).toBe('100');
+    expect(editor.shadowRoot.querySelectorAll('input[data-kind="gradient-pos"]')[0]).toMatchObject({ value: '', placeholder: '0' });
+    expect(editor.shadowRoot.querySelectorAll('input[data-kind="gradient-pos"]')[1]).toMatchObject({ value: '', placeholder: '50' });
+    expect(editor.shadowRoot.querySelectorAll('input[data-kind="gradient-pos"]')[2]).toMatchObject({ value: '', placeholder: '100' });
     expect(editor.shadowRoot.innerHTML).toContain('Default gradient');
     expect(events).toHaveLength(0);
   });
@@ -7899,9 +7899,9 @@ describe('Sensor Bar Card Plus editor', () => {
     });
 
     expect(editor.shadowRoot.querySelectorAll('input[data-kind="entity-gradient-pos"]')).toHaveLength(3);
-    expect(editor.shadowRoot.querySelectorAll('input[data-kind="entity-gradient-pos"]')[0].value).toBe('0');
-    expect(editor.shadowRoot.querySelectorAll('input[data-kind="entity-gradient-pos"]')[1].value).toBe('50');
-    expect(editor.shadowRoot.querySelectorAll('input[data-kind="entity-gradient-pos"]')[2].value).toBe('100');
+    expect(editor.shadowRoot.querySelectorAll('input[data-kind="entity-gradient-pos"]')[0]).toMatchObject({ value: '', placeholder: '0' });
+    expect(editor.shadowRoot.querySelectorAll('input[data-kind="entity-gradient-pos"]')[1]).toMatchObject({ value: '', placeholder: '50' });
+    expect(editor.shadowRoot.querySelectorAll('input[data-kind="entity-gradient-pos"]')[2]).toMatchObject({ value: '', placeholder: '100' });
     expect(events).toHaveLength(0);
   });
 
@@ -8456,8 +8456,8 @@ describe('Sensor Bar Card Plus editor', () => {
     });
 
     expect(editor.shadowRoot.querySelectorAll('input[data-kind="entity-segment-from"]')).toHaveLength(3);
-    expect(editor.shadowRoot.querySelectorAll('input[data-kind="entity-segment-from"]')[0].value).toBe('0%');
-    expect(editor.shadowRoot.querySelectorAll('input[data-kind="entity-segment-to"]')[2].value).toBe('100%');
+    expect(editor.shadowRoot.querySelectorAll('input[data-kind="entity-segment-from"]')[0]).toMatchObject({ value: '', placeholder: '0%' });
+    expect(editor.shadowRoot.querySelectorAll('input[data-kind="entity-segment-to"]')[2]).toMatchObject({ value: '', placeholder: '100%' });
     expect(events).toHaveLength(0);
   });
 

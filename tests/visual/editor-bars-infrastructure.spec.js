@@ -1215,7 +1215,8 @@ test.describe('shared bar infrastructure', () => {
         ];
         el.setConfig(next);
       });
-      await expect(segTo).toHaveValue('65%');
+      await expect(segTo).toHaveValue('');
+      await expect(segTo).toHaveAttribute('placeholder', '65%');
       await segTo.fill('55%');
       await segTo.dispatchEvent('change');
       await expect.poll(() => page.evaluate(() => window.__barEvents.length)).toBeGreaterThan(eventsBeforeExternal);
