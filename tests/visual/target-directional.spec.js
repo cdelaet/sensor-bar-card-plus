@@ -374,10 +374,21 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Entity', 'Fea
     const prefix = host === 'Entity' ? 'entity-0-' : '';
     await openTarget(editor, host, ['below', 'below-threshold']);
     const picker = editor.locator(`#${prefix}target-below-entity`);
+    const before = await page.evaluate(() => window.__targetEvents.length);
+    await picker.evaluate(node => {
+      const inner = document.createElement('span');
+      node.attachShadow({ mode: 'open' }).append(inner);
+      inner.addEventListener('value-changed', event => event.stopPropagation());
+      inner.dispatchEvent(new CustomEvent('value-changed', {
+        bubbles: true, composed: true, detail: { value: 'sensor.internal' },
+      }));
+    });
+    expect(await page.evaluate(() => window.__targetEvents.length)).toBe(before);
     await picker.evaluate(node => {
       window.__directionPicker = node;
-      node.dispatchEvent(new CustomEvent('value-changed', { bubbles: true, composed: true, detail: { value: 'sensor.goal' } }));
+      node.dispatchEvent(new CustomEvent('value-changed', { bubbles: false, composed: false, detail: { value: 'sensor.goal' } }));
     });
+    expect(await page.evaluate(() => window.__targetEvents.length)).toBe(before + 1);
     const attr = editor.locator(`#${prefix}target-below-attribute`);
     await attr.evaluate(node => node.dispatchEvent(new CustomEvent('value-changed', { bubbles: true, composed: true, detail: { value: 'limit' } })));
     const next = await saved(page), scope = host === 'Entity' ? next.entities[0] : next;
