@@ -454,8 +454,10 @@ test.describe('shared bar infrastructure', () => {
       const emissions = () => page.evaluate(() => window.__barEvents);
       const showStackLayout = async index => {
         const row = stacks.nth(index);
-        await row.locator('[data-action="toggle-bar"]').click();
-        await row.locator('[data-group="layout"] button[data-action="toggle-override-group"]').click();
+        const toggle = row.locator('[data-action="toggle-bar"]');
+        if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+        const layout = row.locator('[data-group="layout"] button[data-action="toggle-override-group"]');
+        if (await layout.getAttribute('aria-expanded') === 'false') await layout.click();
       };
       const install = raw => editor.evaluate((el, saved) => {
         el.setConfig(saved);
@@ -513,19 +515,28 @@ test.describe('shared bar infrastructure', () => {
       malformed.layout.label.position = null;
       malformed.stacks[1].layout = { label: { position: null } };
       await install(malformed);
+      await showStackLayout(1);
       const cardNullStack = await selectedText(inheriting);
       await expect(stackPreview.nth(1).locator('.label-left')).toBeVisible();
+      expect.soft(await editor.locator('#layout-label-position option:checked').textContent()).toBe('configured (left)');
       expect.soft(cardNullStack).toBe('configured (left)');
       await position(inheriting).selectOption('');
       expect.soft(await selectedText(inheriting)).toBe('inherit (left)');
       delete malformed.stacks[1].layout;
       expect.soft(await emissions()).toEqual([malformed]);
 
+      delete malformed.layout.label;
+      await install(malformed);
+      await showStackLayout(1);
+      await expect(stackPreview.nth(1).locator('.above-line')).toBeVisible();
+      expect.soft(await selectedText(inheriting)).toBe('inherit (above)');
+
       // A present canonical invalid value wins over a valid alias. A canonical null can fall through to it.
       const variant = { ...config, entities: [{ entity: 'sensor.local', label_position: 'inside',
         layout: { label: { position: 'unknown', vendor_metadata: 'keep' } } }] };
       await install(variant);
-      await entity.locator('[data-action="toggle-bar"]').click();
+      const entityToggle = entity.locator('[data-action="toggle-bar"]');
+      if (await entityToggle.getAttribute('aria-expanded') === 'false') await entityToggle.click();
       if (await entity.locator('#entity-0-group-layout').isHidden()) {
         await entity.locator('[data-action="toggle-entity-overrides"]').click();
       }
@@ -548,6 +559,19 @@ test.describe('shared bar infrastructure', () => {
       await install(variant);
       await expect(entityPreview.locator('.inside-value')).toBeVisible();
       expect.soft(await selectedText(entity)).toBe('inside');
+
+      // The Card rerenders on a timer. The previous Hero select is still mounted
+      // within the position event's task but its edit is already inapplicable.
+      const cardEvents = await editor.evaluate(el => {
+        const position = el.shadowRoot.querySelector('#layout-label-position');
+        const size = el.shadowRoot.querySelector('#layout-label-hero-size');
+        position.value = 'above';
+        position.dispatchEvent(new Event('change', { bubbles: true }));
+        size.value = 'small';
+        size.dispatchEvent(new Event('change', { bubbles: true }));
+        return window.__barEvents;
+      });
+      expect.soft(cardEvents).toEqual([{ ...variant, layout: { ...variant.layout, label: { position: 'above' } } }]);
 
       await testInfo.attach('Layout observations and actual Inherit payloads', {
         body: JSON.stringify({ entityLegacyNull, stackLegacyNull, wrongStackFields, inheritedFields, cardNullStack,
