@@ -293,10 +293,18 @@ export class PaletteSection {
     this._paletteSessions.delete(key);
   }
 
-  prepareExternalSync(scope) {
+  prepareExternalSync(scope, previousTarget, previousParent) {
     const session = this._existingSession(scope);
     if (!session) return;
-    session.uiRows = null;
+    if (session.uiRows) {
+      // Card Bar positions can cross while their canonical payload stays sorted.
+      // An unrelated replacement still describes the same editing rows.
+      const previous = readBarPalette(previousTarget, this.property, previousParent);
+      const parent = scope.type === 'entity' ? this.context.read({ type: 'card' }, []) : null;
+      const next = readBarPalette(this.context.read(scope, []), this.property, parent);
+      if (Array.isArray(previous) && serializeConfig(previous) === serializeConfig(next)) return;
+      session.uiRows = null;
+    }
     // A foreign configuration can retire a pinned inherited edit. Compare
     // while the new config is installed, even when its controls are unmounted.
     if (session.isPinned) this._getPaletteSession(scope, true);
@@ -322,7 +330,7 @@ export class PaletteSection {
   }
 
   _existingSession(scope) {
-    return this._paletteSessions.get(this._passScopeKey(scope));
+    return this._passFor(scope)?.session ?? this._paletteSessions.get(this._passScopeKey(scope));
   }
 
   readRows(scope) {
@@ -335,12 +343,12 @@ export class PaletteSection {
   }
 
   _getPendingAdd(scope) {
-    const session = this._sessionFor(scope);
+    const session = this._passFor(scope)?.session ?? this._sessionFor(scope);
     return cloneDeep(session.pendingAdd ??= this._createPendingAdd(scope));
   }
 
   _passFor(scope) {
-    return this._palettePass?.scopeKey === this._passScopeKey(scope)
+    return this._palettePass && this._palettePass.scopeKey === this._passScopeKey(scope)
       ? this._palettePass : null;
   }
   _withPalettePass(scope, run, paintState = undefined) {

@@ -393,18 +393,18 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     for (const destination of PAINT_DESTINATIONS) {
       const pair = this._paintSections[destination.id];
       const rootChanged = paintSourceSignature(previousConfig, destination) !== paintSourceSignature(nextConfig, destination);
-      const syncScope = (scope, changed) => {
+      const syncScope = (scope, changed, previousTarget, previousParent) => {
         for (const section of [pair.segments, pair.gradientStops]) {
           if (changed || (rootChanged && !section.ownsPaintProperty(scope, section.property))) section.clearScopeState(scope);
-          else section.prepareExternalSync(scope);
+          else section.prepareExternalSync(scope, previousTarget, previousParent);
         }
       };
-      syncScope({ type: 'card' }, rootChanged);
+      syncScope({ type: 'card' }, rootChanged, previousConfig);
       previousEntities.forEach(({ key }, oldIndex) => {
         const index = this._barSession.keyAt('entity', oldIndex) === key ? oldIndex : this._barSession.indexOf('entity', key);
         const changed = index < 0 || paintSourceSignature(previousConfig.entities?.[oldIndex], destination)
           !== paintSourceSignature(nextConfig.entities?.[index], destination);
-        syncScope({ type: 'entity', index, key }, changed);
+        syncScope({ type: 'entity', index, key }, changed, previousConfig.entities?.[oldIndex], previousConfig);
       });
     }
     if (paletteOnlyReplacement || targetOnlyReplacement) {

@@ -41,7 +41,7 @@ for (const source of ['src', 'dist']) for (const scope of ['root', 'entity']) {
     ]);
   });
 
-  test(`Card/Entity reordered Gradient Stop Enter restores focus to the moved stop (${source}, ${scope})`, async ({ page }) => {
+  test(`Card/Entity crossed Gradient Stop Enter keeps focus on its editing row (${source}, ${scope})`, async ({ page }) => {
     const editor = await mountPaletteEditor(page, source, scope, 'Gradient Stops', [
       { pos: 20, color: '#112233' },
       { pos: 80, color: '#445566' },
@@ -54,9 +54,10 @@ for (const source of ['src', 'dist']) for (const scope of ['root', 'entity']) {
     await page.keyboard.press('Enter');
 
     await expect.poll(() => d.count(page)).toBe(eventsBefore + 1);
-    const moved = editor.locator(paletteSelector(scope, 'pos')).nth(1);
-    await expect(moved).toHaveValue('90');
-    await expect(moved).toBeFocused();
+    await expect(control).toHaveValue('90');
+    await expect(control).toBeFocused();
+    expect(await control.evaluate(node => node === window.__keyboardFocusTarget)).toBe(true);
+    await expect(editor.locator(paletteSelector(scope, 'pos')).nth(1)).toHaveValue('80');
     expect(await page.evaluate(() => ({ windowY: window.scrollY, mountTop: document.querySelector('#mount').scrollTop }))).toEqual(viewportBefore);
     const path = scope === 'entity' ? 'entities.0.bar.paint.gradient_stops' : 'bar.paint.gradient_stops';
     expect(d.read(await d.saved(page), path)).toEqual([
