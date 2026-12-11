@@ -194,6 +194,8 @@ for (const source of ['src', 'dist']) test(`Standalone numeric drafts ${source}:
   await height.dispatchEvent('change');
   expect(await saved(editor)).toEqual(malformed);
   expect(await page.evaluate(() => window.__numericEvents)).toEqual([]);
+  await hero.fill('120');
+  expect((await saved(editor)).layout.hero.value_size).toBe(112);
   await editor.evaluate(async (el, next) => { el.setConfig(next); await el.updateComplete; }, config);
   for (const [selector, value, read] of [
     ['#layout-height', '36', el => el._draftConfig.layout.height],

@@ -59,6 +59,7 @@ export class NumericInputDrafts {
         && (input.step !== '1' || Number.isInteger(number))));
     if (!input.validity?.badInput && (value === '' || (sourceValue ? parseScaleValueInput(value) !== null : numericValid))) {
       this.values.delete(key);
+      if (input.type === 'number' && value === input.defaultValue) return true;
       if (value === '' && input.type === 'number' && input.defaultValue) {
         // The browser may already display the authored value as blank (e.g. "future" or "0x25").
         // Read its native representation without touching the live editing buffer.
