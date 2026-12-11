@@ -708,8 +708,6 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
       'scale-min': getFeatureScaleSource(this._config, 'min').fixed,
       'scale-max': getFeatureScaleSource(this._config, 'max').fixed,
       'scale-direction': getDirectionSelection(context, root, ['scale', 'direction']),
-      'bar-fill-style': paintState.paint.fill_style,
-      'bar-opacity': paintState.paint.opacity,
       'bar-direction': getDirectionSelection(context, root, ['bar', 'direction']),
       'bar-needle-mode': this._needleSection._getScopedNeedleConfig(root).mode === 'enabled',
       'baseline-value': formatScaleValueInput(getFeatureBaselineSource(this._config)),
@@ -733,8 +731,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
       }
     }
     for (const [field, value] of Object.entries(values)) {
-      const controlRoot = ['bar-fill-style', 'bar-opacity'].includes(field) ? paletteRoot : this.shadowRoot;
-      const control = controlRoot?.querySelector(`[data-field="${field}"]`);
+      const control = this.shadowRoot?.querySelector(`[data-field="${field}"]`);
       if (control && /^(peak|floor)-window$/.test(field) && control.options
         && ![...control.options].some(option => option.value === String(value))) control.innerHTML = renderWindowOptions(value);
       if (control?.dataset?.liveClear === 'true') {

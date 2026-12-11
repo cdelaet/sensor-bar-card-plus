@@ -212,7 +212,7 @@ export function getDestinationEditorState(context, scope, destination = BAR_PAIN
   });
   const hasLocalOverrides = PAINT_PROPERTIES.some(property => authored[property]);
   const canReapplyPreset = typeof ownPreset === 'string' && ownPreset.trim() !== '' && hasLocalOverrides && !malformedLocalPalette;
-  return { bindings, paint, enabled, destination: destination.id, inherited: !!parent && !configured, resetDisabled: !configured,
+  return { bindings, paint, enabled, authored: context.read(scope, destination.path), destination: destination.id, inherited: !!parent && !configured, resetDisabled: !configured,
     presetReference, presetInherited: scope?.type === 'entity' && ownPreset === undefined,
     presetEntity: scope?.type === 'entity', presetInheritedReference: inheritedPreset,
     presetOptions, overrides: authored, canReapplyPreset, sources, diagnostics, blockedPalettes, malformedLocalPalette,
@@ -354,7 +354,7 @@ export function handlePaintPropertyControl(context, target, value) {
   if (!property && !activation) return false;
   // An unsupported style leaves the select without a selection. Clear uses
   // the property action, while the select can only author supported choices.
-  if (property === 'fill_style' && !isValidGroupedPaintProperty(property, value)) return true;
+  if (property === 'fill_style' && value !== 'inherit' && !isValidGroupedPaintProperty(property, value)) return true;
   const destination = controlDestination(target);
   const scope = controlScope(context, target);
   const local = context.read(scope, []) ?? {};
@@ -364,12 +364,11 @@ export function handlePaintPropertyControl(context, target, value) {
   if (activation) {
     if (!!value !== (paint != null)) setDestinationEnabled(context, scope, destination, !!value);
   } else if (paint || !destination.repeated) {
-    const displayed = paint ?? getDestinationEditorState(context, scope, destination).paint;
-    const unchanged = property === 'color' ? isUnchangedColorControl(target, value, displayed.color, '#4a9eff')
-      : property === 'opacity' ? value !== '' && normalizeNumberValue(value) === (displayed.opacity ?? 100)
-        : property === 'solid_fill' ? !!value === !!displayed.solid_fill
-          : value === (displayed.fill_style ?? 'bands');
-    if (!unchanged) setDestinationProperty(context, scope, destination, property, value);
+    if (property === 'fill_style' && value === 'inherit') clearDestinationProperty(context, scope, destination, property);
+    else if (property !== 'color' || target.type !== 'color' ||
+      !isUnchangedColorControl(target, value, paint?.color, '#4a9eff')) {
+      setDestinationProperty(context, scope, destination, property, value);
+    }
   }
   return true;
 }

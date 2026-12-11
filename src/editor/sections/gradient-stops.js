@@ -409,14 +409,15 @@ export class GradientStopsSection extends PaletteSection {
     `).join('');
   }
 
-  _commitGradientStopPosEdit(scope = { type: 'card' }, stopIndex, rawValue, inputEl = null) {
+  _commitGradientStopPosEdit(scope = { type: 'card' }, stopIndex, rawValue, inputEl = null, eventType = 'change') {
     const nextPos = this._normalizeGradientStopPosValue(rawValue);
     if (nextPos === null || this._hasGradientStopDuplicate(scope, nextPos, stopIndex)) {
+      this._setGradientStopPosText(scope, stopIndex, rawValue);
       if (inputEl?.setCustomValidity) {
         inputEl.setCustomValidity(nextPos === null
           ? 'Enter a value from 0 to 100.'
           : 'Position already exists.');
-        if (inputEl.reportValidity) {
+        if (eventType !== 'input' && inputEl.reportValidity) {
           inputEl.reportValidity();
         }
       }
@@ -440,7 +441,7 @@ export class GradientStopsSection extends PaletteSection {
     const sortedStops = this._sanitizeGradientStopsForEmit(nextStops);
     const nextIndex = sortedStops.findIndex(stop => stop.pos === nextPos);
     const orderChanged = nextIndex !== stopIndex;
-    const rerender = this.array.patchOnly || orderChanged;
+    const rerender = !this.array.patchOnly && orderChanged;
     if (!this.array.patchOnly && orderChanged) {
       const selector = scope?.type === 'entity'
         ? `input[data-kind="entity-gradient-pos"][data-index="${scope.index}"][data-stop-index="${nextIndex}"]`
@@ -450,7 +451,7 @@ export class GradientStopsSection extends PaletteSection {
     const session = this._getPaletteSession(scope);
     const row = inputEl?.closest?.('.gradient-stop-row');
     if (row) row.dataset.paletteGeneration = String(session.generation);
-    return this._setScopedGradientStops(scope, nextStops, { rerender }, { type: 'edit', index: stopIndex, field: 'pos', value: nextPos });
+    return this._setScopedGradientStops(scope, nextStops, { rerender, paletteSource: inputEl }, { type: 'edit', index: stopIndex, field: 'pos', value: nextPos });
   }
 
   _readLiveGradientStopsValue(scope) {

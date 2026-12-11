@@ -783,7 +783,7 @@ export class SegmentsSection extends PaletteSection {
     return applied;
   }
 
-  _commitSegmentBoundaryEdit(scope = { type: 'card' }, segmentIndex, field, rawValue, inputEl = null) {
+  _commitSegmentBoundaryEdit(scope = { type: 'card' }, segmentIndex, field, rawValue, inputEl = null, eventType = 'change') {
     if (!this._isCurrentSegmentRow(scope, segmentIndex, inputEl)) {
       this._clearSegmentBoundaryText(scope, segmentIndex, field);
       return false;
@@ -806,7 +806,7 @@ export class SegmentsSection extends PaletteSection {
       const message = this._getSegmentRowValidationMessage(scope, segmentIndex);
       if (message) {
         inputEl?.setCustomValidity?.(message);
-        inputEl?.reportValidity?.();
+        if (eventType !== 'input') inputEl?.reportValidity?.();
         this._refreshSegmentUi(scope);
         return false;
       }
@@ -822,7 +822,7 @@ export class SegmentsSection extends PaletteSection {
     const session = this._getPaletteSession(scope);
     const row = inputEl?.closest?.('.segment-editor-row');
     if (row) row.dataset.paletteGeneration = String(session.generation);
-    const applied = this._setScopedSegments(scope, nextSegments, { rerender: false, paletteSource: inputEl }, { type: 'edit', index: segmentIndex, field, value: nextValue });
+    const applied = this._setScopedSegments(scope, nextSegments, { rerender: false, sort: false, paletteSource: inputEl }, { type: 'edit', index: segmentIndex, field, value: nextValue });
     if (applied !== false && nextSegments[segmentIndex]) {
       const row = inputEl?.closest?.('.segment-editor-row');
       if (row) row.dataset.paletteIndex = String(segmentIndex);
@@ -830,7 +830,7 @@ export class SegmentsSection extends PaletteSection {
     const message = this._getSegmentRowValidationMessage(scope, segmentIndex);
     if (inputEl?.setCustomValidity) {
       inputEl.setCustomValidity(message || '');
-      if (message) {
+      if (message && eventType !== 'input') {
         inputEl.reportValidity?.();
       }
     }

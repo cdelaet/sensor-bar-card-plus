@@ -767,6 +767,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return {
       bindings: createDestinationBindings(context, scope, dest),
       paint: record.paint,
+      authored: rawPaint,
       enabled: true,
       destination: dest.id,
       inherited: !record.authored,

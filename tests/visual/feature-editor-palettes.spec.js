@@ -65,7 +65,10 @@ for (const source of ['src', 'dist']) for (const style of ['bands', 'gradient'])
     expect(await page.evaluate(() => window.__paletteEvents.length)).toBe(before);
     await expect(position).toBeFocused();
     await position.fill(segment ? '65%' : '90');
+    expect((await saved(editor)).bar.paint[key][0][segment ? 'from' : 'pos']).toBe(segment ? '65%' : 90);
+    const liveCount = await page.evaluate(() => window.__paletteEvents.length);
     await position.press('Enter');
+    expect(await page.evaluate(() => window.__paletteEvents.length)).toBe(liveCount);
     expect((await saved(editor)).bar.paint[key][0][segment ? 'from' : 'pos']).toBe(segment ? '65%' : 90);
     const color = editor.locator(segment ? 'input[data-kind="segment-color"]' : 'input[data-kind="gradient-color-text-fallback"]').first();
     if (segment) await color.evaluate(el => { el.value = '#334455'; el.dispatchEvent(new Event('input', { bubbles: true })); });
@@ -104,7 +107,7 @@ test('unchanged refresh preserves authored focus and selection; external replace
   expect(await position.evaluate(node => [node.selectionStart, node.selectionEnd])).toEqual([1, 3]);
   expect(await page.evaluate(() => window.__paletteEvents.length)).toBe(eventsBeforeRefresh);
 
-  const replacement = await saved(editor);
+  const replacement = await page.evaluate(() => structuredClone(window.__paletteOriginal));
   replacement.bar.segments.splice(1, 0, { from: '30%', to: '50%', color: '#abcdef' });
   await editor.evaluate((element, config) => element.setConfig(config), replacement);
   const rebuiltPosition = editor.locator('input[data-kind="segment-from"]').first();

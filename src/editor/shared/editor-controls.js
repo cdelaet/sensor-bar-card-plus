@@ -8,6 +8,18 @@ export function authoredInput(value, hint) {
   return `value="${escapeAttribute(value ?? '')}" placeholder="${escapeAttribute(hint)}" data-live-clear="true"`;
 }
 
+export function inheritedOption(value, fallback, token = 'inherit') {
+  return `<option value="${escapeAttribute(token)}"${value === token ? ' selected' : ''}>Inherit (${escapeAttribute(fallback)})</option>`;
+}
+
+export function syncInheritedChoice(control, value, fallback, token = 'inherit') {
+  if (!control) return;
+  const option = control.options?.[0];
+  const caption = `Inherit (${fallback})`;
+  if (option?.value === token && option.textContent !== caption) option.textContent = caption;
+  if (control.value !== value) control.value = value;
+}
+
 export function renderEntityInput(entry, index) {
   if (globalThis.customElements?.get?.('ha-entity-picker')) {
     return `<ha-entity-picker data-kind="entity-picker" data-index="${index}"></ha-entity-picker>`;
@@ -217,7 +229,7 @@ export function isUnchangedColorControl(control, value, color, fallbackHex) {
   return (expandHexColor(text) ?? text) === (expandHexColor(raw) ?? raw.trim());
 }
 
-export function syncColorInput(root, id, value, fallbackHex = '#000000', { cssColorDrafts, replaced } = {}) {
+export function syncColorInput(root, id, value, fallbackHex = '#000000', { cssColorDrafts, replaced, authored = value } = {}) {
   const picker = root?.getElementById?.(id) ?? root?.querySelector?.(`#${id}`);
   if (!picker || picker.type !== 'color') return;
   const rawValue = normalizeTextValue(value);
@@ -227,10 +239,11 @@ export function syncColorInput(root, id, value, fallbackHex = '#000000', { cssCo
 
   const text = getColorTextInput(picker);
   if (!text) return;
-  const draft = cssColorDrafts?.get(text.id);
+  const draft = cssColorDrafts?.get(cssColorDraftKeyFor(text));
+  text.placeholder = rawValue || fallbackHex;
   const activeElement = picker.getRootNode?.().activeElement;
   if (draft !== undefined || replaced || text !== activeElement) {
-    const next = draft ?? rawValue;
+    const next = draft ?? normalizeTextValue(authored);
     if (text.value !== next) text.value = next;
   }
 }
@@ -295,7 +308,7 @@ export function renderMarkerPercentageControls(key, mode, percent) {
     </div>`;
 }
 
-export function renderColorInput({ id, field = null, kind = null, index = null, value = '', fallbackHex = '#000000', placeholder = '', extraDataset = {}, label = 'Color', palette = false }) {
+export function renderColorInput({ id, field = null, kind = null, index = null, value = '', authored = value, fallbackHex = '#000000', placeholder = '', extraDataset = {}, label = 'Color', palette = false }) {
   const controlValue = normalizeTextValue(value);
   const pickerValue = getColorPickerFallback(controlValue, fallbackHex);
   const extraAttrs = Object.entries(extraDataset)
@@ -311,7 +324,7 @@ export function renderColorInput({ id, field = null, kind = null, index = null, 
   return `
       <div class="color-controls${palette ? ' palette-color-controls' : ''}">
         <input id="${id}" type="color" ${baseAttrs} aria-label="${escapeAttribute(label)}" value="${escapeAttribute(pickerValue)}">
-        <input id="${id}-text-fallback" data-css-color="true" aria-label="${escapeAttribute(label)} (CSS value)" type="text" ${fallbackAttrs} value="${escapeAttribute(controlValue)}" placeholder="${escapeAttribute(placeholder || 'CSS color value')}">
+        <input id="${id}-text-fallback" data-css-color="true" aria-label="${escapeAttribute(label)} (CSS value)" type="text" ${fallbackAttrs} value="${escapeAttribute(authored)}" placeholder="${escapeAttribute(controlValue || placeholder || fallbackHex)}">
       </div>
     `;
 }

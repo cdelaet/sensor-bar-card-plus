@@ -524,12 +524,9 @@ export class PaletteSection {
       return true;
     }
     if (segment && ['from', 'to'].includes(field) || !segment && field === 'pos') {
-      if (mode === 'input') {
-        if (segment) { this._setSegmentBoundaryText(scope, index, field, value); refresh(); }
-        else this._setGradientStopPosText(scope, index, value);
-      } else if (mode === 'change') {
-        if (segment) this._commitSegmentBoundaryEdit(scope, index, field, value, target);
-        else this._commitGradientStopPosEdit(scope, index, value, target);
+      if (mode === 'input' || mode === 'change') {
+        if (segment) this._commitSegmentBoundaryEdit(scope, index, field, value, target, mode);
+        else this._commitGradientStopPosEdit(scope, index, value, target, mode);
       }
       return true;
     }
