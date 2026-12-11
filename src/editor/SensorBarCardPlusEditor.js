@@ -5,7 +5,7 @@ import { validateEditorConfig } from './runtime-handoff.js';
 import { getResolvedScale } from '../config/resolve.js';
 import { isPaintPresetCompatible, resolvePaintScope } from '../view-model/paint-preset-resolver.js';
 import {
-  cloneDeep, serializeConfig, isObject, hasExplicitOverrideValue, hasResolvableOverride,
+  cloneDeep, serializeConfig, isObject, hasResolvableOverride,
   setPathValue, deletePathValue, getPathValue,
   normalizeTextValue, normalizeNumberValue,
   getScopedPath, normalizePath, removePathsFromTarget, pruneEmptyObjectsInTarget,
@@ -30,20 +30,16 @@ import { cancelDeferredPaletteSyncs, deferPaletteSyncUntilClick, trackPalettePoi
 import { releaseEditorPaintPresetConsumer, syncEditorPaintPresetConsumer } from './runtime-handoff.js';
 
 import {
-  getScaleFixedValue, getScaleEntityValue,
-  clearScaleOverride, getScaleOverrideSummary, hasScaleOverride, renderScaleSection, syncScaleControls, handleScaleField,
+  getScaleOverrideSummary, hasScaleOverride, renderScaleSection, syncScaleControls, handleScaleField,
 } from './sections/scale.js';
 import {
   getFormattingValue, formattingHint,
-  clearFormattingOverride, hasFormattingOverride, getFormattingSummary,
+  hasFormattingOverride, getFormattingSummary,
   renderFormattingSection, handleFormattingField,
 } from './sections/formatting.js';
 
 import {
-  getFillStyleValue, getEffectiveFillStyleValue,
-  getBarColorValue, getEffectiveBarColorValue, setBarFillStyle, setBarColor,
-  getBarSolidFillValue, getEffectiveBarSolidFillValue,
-  clearBarAppearanceOverride, hasBarAppearanceOverride, getBarAppearanceSummary, getBarAnimatedValue,
+  hasBarAppearanceOverride, getBarAppearanceSummary, getBarAnimatedValue,
   renderBarAppearanceSection, handleBarAppearanceField, getBarPaintEditorState,
   syncBarPaintEditor, clearBarPaintPropertyOverride,
 } from './sections/bar-appearance.js';
@@ -301,16 +297,16 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const migrated = migrateExtremaConfig(config ?? {});
     if (migrated) {
       this.setConfig(migrated);
-      const signature = this._serializeConfig(migrated);
+      const signature = serializeConfig(migrated);
       Promise.resolve().then(() => {
-        if (this._serializeConfig(this._draftConfig) === signature) this._emitConfigChanged(this._cloneDeep(this._draftConfig));
+        if (serializeConfig(this._draftConfig) === signature) this._emitConfigChanged(cloneDeep(this._draftConfig));
       });
       return;
     }
-    const nextConfig = this._cloneDeep(config ?? {});
-    const nextConfigJson = this._serializeConfig(nextConfig);
-    const currentConfigJson = this._serializeConfig(this._config);
-    const currentDraftJson = this._serializeConfig(this._draftConfig);
+    const nextConfig = cloneDeep(config ?? {});
+    const nextConfigJson = serializeConfig(nextConfig);
+    const currentConfigJson = serializeConfig(this._config);
+    const currentDraftJson = serializeConfig(this._draftConfig);
 
     // HA supplies payloads without an origin token. Keep older payloads in the
     // bounded sequence so repeated echoes are suppressed until its latest ack.
@@ -339,7 +335,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     this._mountedDraftConfig = null;
     if (!this._canPerformDomWork()) {
       this._config = nextConfig;
-      this._draftConfig = this._cloneDeep(nextConfig);
+      this._draftConfig = cloneDeep(nextConfig);
       this._lastEmittedConfigJson = null;
       this._lastRenderedConfigJson = null;
       this._segmentsSection.reset();
@@ -374,12 +370,12 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       else restoreViewport(viewport);
     };
     const sourceChanged = paletteSourceSignature(nextConfig) !== paletteSourceSignature(this._config);
-    const targetOnlyReplacement = mountedCurrentDraft && this._serializeConfig(withoutTarget(nextConfig))
-      === this._serializeConfig(withoutTarget(this._draftConfig));
+    const targetOnlyReplacement = mountedCurrentDraft && serializeConfig(withoutTarget(nextConfig))
+      === serializeConfig(withoutTarget(this._draftConfig));
     const repeatedSources = targetOnlyReplacement ? null : this._repeatedPaintSessionSources();
     const paletteOnlyReplacement = !sourceChanged && mountedCurrentDraft
-      && this._serializeConfig(paletteComparableConfig(nextConfig))
-        === this._serializeConfig(paletteComparableConfig(this._draftConfig));
+      && serializeConfig(paletteComparableConfig(nextConfig))
+        === serializeConfig(paletteComparableConfig(this._draftConfig));
     this._segmentsSection.prepareExternalSync();
     this._gradientStopsSection.prepareExternalSync();
     for (const destination of [...BASELINE_PAINTS, TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT]) {
@@ -394,7 +390,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       this._lastEmittedConfigJson = null;
       this._pendingEmissions.length = 0;
       this._config = nextConfig;
-      this._draftConfig = this._cloneDeep(nextConfig);
+      this._draftConfig = cloneDeep(nextConfig);
       this._barSession.ensure(this._rawEntityList(nextConfig), this._rawStackList(nextConfig));
       this._reconcileRepeatedPaintSessions(repeatedSources);
       this._cssColorDrafts.clear();
@@ -418,7 +414,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     this._stackCapacitySourceModes.clear();
     this._stackComponentSourceModes.clear();
     this._config = nextConfig;
-    this._draftConfig = this._cloneDeep(nextConfig);
+    this._draftConfig = cloneDeep(nextConfig);
     this._pendingEmissions.length = 0;
     this._syncBarSession();
     this._reconcileRepeatedPaintSessions(repeatedSources);
@@ -598,7 +594,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       this._syncPresetPaintEditor(colorOptions);
       if (!options.skipStackPaintSync) this._syncStackPaintEditors(colorOptions);
       this._rawStackList().forEach((stack, index) => {
-        if (!this._isObject(stack) || stack.mode !== 'actual') return;
+        if (!isObject(stack) || stack.mode !== 'actual') return;
         const key = this._barSession.keyAt('stack', index);
         if (key) syncStackMarkers({ type: 'stack', index, key });
       });
@@ -751,7 +747,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const presetInherited = ownPreset === undefined && !record.authored && presetReference === parentRecord?.presetReference;
     const registryPresets = this._paintPresetRegistry?.presets ?? {};
     const presetOptions = Object.keys(registryPresets)
-      .filter(name => name.trim() && isPaintPresetCompatible(this._cloneDeep(registryPresets[name]), anchorSpace))
+      .filter(name => name.trim() && isPaintPresetCompatible(cloneDeep(registryPresets[name]), anchorSpace))
       .map(name => ({ value: name, label: name }));
     const presetName = String(presetReference ?? '');
     const conflicts = this._paintPresetRegistry?.conflicts;
@@ -760,7 +756,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       && !presetOptions.some(option => option.value === presetName)) {
       const existsInRegistry = Object.hasOwn(registryPresets, presetName);
       const incompatible = existsInRegistry
-        && !isPaintPresetCompatible(this._cloneDeep(registryPresets[presetName]), anchorSpace);
+        && !isPaintPresetCompatible(cloneDeep(registryPresets[presetName]), anchorSpace);
       const statusLabel = conflictCount > 1
         ? 'conflict'
         : (incompatible ? 'incompatible' : 'unavailable');
@@ -886,7 +882,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
   _syncStateDependentEditorControls() {
     const scaleDependencies = this._getDynamicPaintScaleDependencies();
-    const scaleSignature = this._serializeConfig(scaleDependencies.map(({ scope, sources }) =>
+    const scaleSignature = serializeConfig(scaleDependencies.map(({ scope, sources }) =>
       [scope, dynamicScaleStateSignature(this._hass, sources)]));
     if (this._paintScaleStateSignature !== scaleSignature) {
       this._paintScaleStateSignature = scaleSignature;
@@ -905,7 +901,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
   _getThemeVariableSignature() {
     if (this._themeVariableSourceConfig !== this._draftConfig) {
-      const configText = this._serializeConfig(this._draftConfig);
+      const configText = serializeConfig(this._draftConfig);
       this._themeVariableNames = [...new Set([...configText.matchAll(/var\(\s*(--[\w-]+)/g)].map(match => match[1]))].sort();
       this._themeVariableSourceConfig = this._draftConfig;
     }
@@ -971,7 +967,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   _getPresetLibraryConflictWarnings() {
     const paint = this._getPaintPresetLibrary().paint;
     const conflicts = this._paintPresetRegistry?.conflicts;
-    if (!this._isObject(paint) || !this._isObject(conflicts)) return [];
+    if (!isObject(paint) || !isObject(conflicts)) return [];
     return Object.keys(paint)
       .filter(name => Object.hasOwn(conflicts, name) && Number.isInteger(conflicts[name]) && conflicts[name] > 1)
       .map(name => ({ name, ownerCount: conflicts[name] }));
@@ -1001,38 +997,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       if (node.textContent !== message) node.textContent = message;
     }
     container.hidden = warnings.length === 0;
-  }
-
-  _cloneDeep(value) {
-    return cloneDeep(value);
-  }
-
-  _serializeConfig(value) {
-    return serializeConfig(value);
-  }
-
-  _isObject(value) {
-    return isObject(value);
-  }
-
-  _setPathValue(target, path, value) {
-    return setPathValue(target, path, value);
-  }
-
-  _deletePathValue(target, path) {
-    return deletePathValue(target, path);
-  }
-
-  _getPathValue(target, path) {
-    return getPathValue(target, path);
-  }
-
-  _normalizeTextValue(value) {
-    return normalizeTextValue(value);
-  }
-
-  _normalizeNumberValue(value) {
-    return normalizeNumberValue(value);
   }
 
   _getEntitiesValue() {
@@ -1098,12 +1062,12 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
     const entries = entities.map((entry, index) => {
       const rawEntry = source[index];
-      if (this._isObject(rawEntry)) {
+      if (isObject(rawEntry)) {
         const mergedEntry = {
           ...rawEntry,
           entity: entry.entity,
         };
-        const normalizedName = this._normalizeTextValue(entry.name).trim();
+        const normalizedName = normalizeTextValue(entry.name).trim();
         if (normalizedName) {
           mergedEntry.name = normalizedName;
         } else {
@@ -1127,7 +1091,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       const nextEntry = {
         entity: entry.entity,
       };
-      const normalizedName = this._normalizeTextValue(entry.name).trim();
+      const normalizedName = normalizeTextValue(entry.name).trim();
       if (normalizedName) {
         nextEntry.name = normalizedName;
       }
@@ -1144,7 +1108,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
     if (!usesShorthand) {
       return entries.map((entry) => {
-        if (this._isObject(entry) && Object.keys(entry).length === 1 && entry.entity !== undefined) {
+        if (isObject(entry) && Object.keys(entry).length === 1 && entry.entity !== undefined) {
           return entry.entity;
         }
         return entry;
@@ -1155,7 +1119,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _updateConfig(nextConfig) {
-    this._draftConfig = this._cloneDeep(nextConfig);
+    this._draftConfig = cloneDeep(nextConfig);
   }
 
   _recordPendingEmission(json) {
@@ -1166,7 +1130,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _emitConfigChanged(emittedConfig) {
-    const nextConfigJson = this._serializeConfig(emittedConfig);
+    const nextConfigJson = serializeConfig(emittedConfig);
     if (nextConfigJson === this._lastEmittedConfigJson) {
       return false;
     }
@@ -1200,13 +1164,9 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     }, 0);
   }
 
-  _applyUserConfig(nextConfig, options = {}) {
-    return this._commitConfigChange(nextConfig, options);
-  }
-
   _commitConfigChange(nextConfig, options = {}) {
     const { rerender = false, structural = null } = options;
-    const changed = this._serializeConfig(nextConfig) !== this._serializeConfig(this._draftConfig);
+    const changed = serializeConfig(nextConfig) !== serializeConfig(this._draftConfig);
     const components = structural?.kind === 'components';
     if (!changed && !structural) return false;
     if (!changed && components) {
@@ -1214,7 +1174,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       if (structural.sessions.every((entry, index) => entry?.key === previous?.[index]?.key)) return false;
     }
 
-    const emittedConfig = this._cloneDeep(nextConfig);
+    const emittedConfig = cloneDeep(nextConfig);
     const mountedCurrentDraft = this._mountedDraftConfig === this._draftConfig;
     if (structural) {
       let blockedByFixedEntity = false;
@@ -1282,7 +1242,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     }
 
     const targetOnly = rerender && mountedCurrentDraft
-      && this._serializeConfig(withoutTarget(nextConfig)) === this._serializeConfig(withoutTarget(this._draftConfig));
+      && serializeConfig(withoutTarget(nextConfig)) === serializeConfig(withoutTarget(this._draftConfig));
     const interaction = options.preservePaintViewport
       ? { focus: this._captureControlFocus(), viewport: null }
       : null;
@@ -1492,9 +1452,9 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
   _setValueAtPath(path, value, options = {}) {
     const nextConfig = value === undefined
-      ? this._deletePathValue(this._draftConfig, path)
-      : this._setPathValue(this._draftConfig, path, value);
-    return this._applyUserConfig(nextConfig, options);
+      ? deletePathValue(this._draftConfig, path)
+      : setPathValue(this._draftConfig, path, value);
+    return this._commitConfigChange(nextConfig, options);
   }
 
   _setTitle(value) {
@@ -1502,7 +1462,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _setEntityField(index, key, value) {
-    const normalizedValue = this._normalizeTextValue(value);
+    const normalizedValue = normalizeTextValue(value);
     if (!Array.isArray(this._draftConfig.entities) && this._draftConfig.entity !== undefined && index === 0) {
       if (!normalizedValue.trim()) {
         return this._setValueAtPath([key], undefined);
@@ -1555,17 +1515,17 @@ export class SensorBarCardPlusEditor extends HTMLElement {
         ? this._draftConfig[slot]
         : fallback;
       const defaultAction = kind === 'entity-action' ? inheritedDefault : fallback;
-      const schema = { ui_action: { default_action: this._cloneDeep(defaultAction) } };
+      const schema = { ui_action: { default_action: cloneDeep(defaultAction) } };
       selector.hass = this._hass;
-      if (!selector._sbcpActionSelectorSchema || this._serializeConfig(selector._sbcpActionSelectorSchema) !== this._serializeConfig(schema)) {
+      if (!selector._sbcpActionSelectorSchema || serializeConfig(selector._sbcpActionSelectorSchema) !== serializeConfig(schema)) {
         selector._sbcpActionSelectorSchema = schema;
         selector.selector = schema;
       }
       selector.label = kind === 'entity-action'
         ? `${isStack ? 'Stack' : 'Entity'} ${index + 1} ${this._actionLabel(slot)}`
         : this._actionLabel(slot);
-      if (this._serializeConfig(selector.value) !== this._serializeConfig(explicit)) {
-        selector.value = explicit === undefined ? undefined : this._cloneDeep(explicit);
+      if (serializeConfig(selector.value) !== serializeConfig(explicit)) {
+        selector.value = explicit === undefined ? undefined : cloneDeep(explicit);
       }
     });
   }
@@ -1573,7 +1533,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   _setEntityAction(index, slot, value) {
     return this._applyScopedMutation({ type: 'entity', index }, (entry) => {
       if (value === undefined || value === null || value === '') delete entry[slot];
-      else entry[slot] = this._cloneDeep(value);
+      else entry[slot] = cloneDeep(value);
       return entry;
     });
   }
@@ -1614,18 +1574,10 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     this._syncEntityIconPickers(row);
   }
 
-  _getScopedPath(scope, keyPath) {
-    return getScopedPath(scope, keyPath);
-  }
-
-  _normalizePath(keyPath) {
-    return normalizePath(keyPath);
-  }
-
   _getEntityRawEntries() {
     if (Array.isArray(this._draftConfig.entities)) {
       return this._draftConfig.entities.map((entry) => (
-        this._isObject(entry) ? this._cloneDeep(entry) : { entity: entry }
+        isObject(entry) ? cloneDeep(entry) : { entity: entry }
       ));
     }
     if (this._draftConfig.entity !== undefined) {
@@ -1642,7 +1594,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   _getEntityRawEntry(index) {
     if (Array.isArray(this._draftConfig.entities)) {
       const entry = this._draftConfig.entities[index];
-      return this._isObject(entry) ? this._cloneDeep(entry) : entry === undefined ? undefined : { entity: entry };
+      return isObject(entry) ? cloneDeep(entry) : entry === undefined ? undefined : { entity: entry };
     }
     if (index !== 0 || this._draftConfig.entity === undefined) return undefined;
     return {
@@ -1655,37 +1607,37 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
   _withEntityScopeConfig(mutator) {
     const rawEntries = this._getEntityRawEntries();
-    const nextEntries = mutator(rawEntries.map((entry) => this._cloneDeep(entry)));
-    let nextConfig = this._setPathValue(this._draftConfig, ['entities'], nextEntries);
+    const nextEntries = mutator(rawEntries.map((entry) => cloneDeep(entry)));
+    let nextConfig = setPathValue(this._draftConfig, ['entities'], nextEntries);
     if (!Array.isArray(this._draftConfig.entities) && this._draftConfig.entity !== undefined) {
-      nextConfig = this._deletePathValue(nextConfig, ['entity']);
+      nextConfig = deletePathValue(nextConfig, ['entity']);
       if (this._draftConfig.name !== undefined) {
-        nextConfig = this._deletePathValue(nextConfig, ['name']);
+        nextConfig = deletePathValue(nextConfig, ['name']);
       }
       if (this._draftConfig.icon !== undefined) {
-        nextConfig = this._deletePathValue(nextConfig, ['icon']);
+        nextConfig = deletePathValue(nextConfig, ['icon']);
       }
       if (this._draftConfig.attribute !== undefined) {
-        nextConfig = this._deletePathValue(nextConfig, ['attribute']);
+        nextConfig = deletePathValue(nextConfig, ['attribute']);
       }
     }
     return nextConfig;
   }
 
   _structuralCandidate(entities, stacks) {
-    let nextConfig = this._cloneDeep(this._draftConfig);
+    let nextConfig = cloneDeep(this._draftConfig);
     const promotesEntity = !Array.isArray(this._draftConfig.entities) && this._draftConfig.entity !== undefined;
     if (promotesEntity) {
-      nextConfig = this._deletePathValue(nextConfig, ['entity']);
-      nextConfig = this._deletePathValue(nextConfig, ['name']);
-      nextConfig = this._deletePathValue(nextConfig, ['icon']);
-      nextConfig = this._deletePathValue(nextConfig, ['attribute']);
+      nextConfig = deletePathValue(nextConfig, ['entity']);
+      nextConfig = deletePathValue(nextConfig, ['name']);
+      nextConfig = deletePathValue(nextConfig, ['icon']);
+      nextConfig = deletePathValue(nextConfig, ['attribute']);
     }
     if (promotesEntity || Array.isArray(this._draftConfig.entities) || entities.length) {
-      nextConfig = this._setPathValue(nextConfig, ['entities'], this._cloneDeep(entities));
+      nextConfig = setPathValue(nextConfig, ['entities'], cloneDeep(entities));
     }
     if (Array.isArray(this._draftConfig.stacks) || (stacks ?? []).length) {
-      nextConfig = this._setPathValue(nextConfig, ['stacks'], this._cloneDeep(stacks));
+      nextConfig = setPathValue(nextConfig, ['stacks'], cloneDeep(stacks));
     }
     return nextConfig;
   }
@@ -1961,7 +1913,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       return row;
     });
     placeKeyedRows(list, rows);
-    this._lastRenderedConfigJson = this._serializeConfig(this._draftConfig);
+    this._lastRenderedConfigJson = serializeConfig(this._draftConfig);
     this._initializeMountedControls({ root: list, numericFocus: null, syncPaint: false });
     for (const paintScope of insertedScopes) {
       this._syncPaintEditors({ paintScope });
@@ -2003,7 +1955,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       if (input.validity.badInput || input === this.shadowRoot.activeElement) this._numericDrafts.transfer(input, next);
     }
     row.replaceWith(next);
-    this._lastRenderedConfigJson = this._serializeConfig(this._draftConfig);
+    this._lastRenderedConfigJson = serializeConfig(this._draftConfig);
     this._initializeMountedControls({
       root: next,
       numericFocus,
@@ -2030,11 +1982,11 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const entries = this._barEntries();
     const source = entries.find(entry => entry.kind === kind && entry.index === Number(index));
     if (!source) return false;
-    const sourceRow = this._cloneDeep(source.item);
+    const sourceRow = cloneDeep(source.item);
     const copy = kind === 'entity' && typeof sourceRow === 'string'
       ? { entity: sourceRow }
-      : this._cloneDeep(sourceRow);
-    if (this._isObject(copy) && typeof copy.name === 'string' && copy.name.trim()) {
+      : cloneDeep(sourceRow);
+    if (isObject(copy) && typeof copy.name === 'string' && copy.name.trim()) {
       copy.name = `${copy.name.trim()} copy`;
     }
     const counter = { next: this._barSession.next };
@@ -2239,9 +2191,9 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const sessions = this._barSession.components.get(stackKey) ?? [];
     const entries = [];
     rawComponents.forEach((item, rawIndex) => {
-      if (!this._isObject(item)) return;
+      if (!isObject(item)) return;
       entries.push({
-        item: this._cloneDeep(item),
+        item: cloneDeep(item),
         session: sessions[rawIndex] ?? null,
       });
     });
@@ -2259,8 +2211,8 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   } = {}) {
     const stackIndex = this._barSession.indexOf('stack', stackKey);
     if (stackIndex < 0) return false;
-    const stacks = this._cloneDeep(this._rawStackList());
-    if (!this._isObject(stacks[stackIndex])) return false;
+    const stacks = cloneDeep(this._rawStackList());
+    if (!isObject(stacks[stackIndex])) return false;
     const original = stacks[stackIndex].components;
     const removedComponentKey = removedComponentIndex === null
       ? null
@@ -2275,7 +2227,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     if (preserveRejectedSlots && (planned.duplicateAvailable.length !== fixedSlots.size
       || planned.duplicateAvailable.some(({ index }) => !fixedSlots.has(index)))) return false;
     stacks[stackIndex] = { ...stacks[stackIndex], components: written.components };
-    const nextConfig = this._setPathValue(this._draftConfig, ['stacks'], stacks);
+    const nextConfig = setPathValue(this._draftConfig, ['stacks'], stacks);
     const expectedKeys = buildBarSequence(this._rawEntityList(), stacks)
       .map(entry => `${entry.kind}:${entry.index}`);
     return this._commitConfigChange(nextConfig, {
@@ -2386,7 +2338,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const stackRow = this._barRowByKey(stackKey);
     const stackIndex = this._barSession.indexOf('stack', stackKey);
     const stack = this._rawStackList()[stackIndex];
-    if (!stackRow || stackIndex < 0 || !this._isObject(stack)) {
+    if (!stackRow || stackIndex < 0 || !isObject(stack)) {
       this._render();
       return;
     }
@@ -2394,7 +2346,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     if (subtitle) subtitle.textContent = getStackSubtitle(stack);
     const list = stackRow.querySelector('.stack-component-list');
     if (!list?.insertBefore || !list?.children) {
-      this._lastRenderedConfigJson = this._serializeConfig(this._draftConfig);
+      this._lastRenderedConfigJson = serializeConfig(this._draftConfig);
       return;
     }
 
@@ -2408,7 +2360,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const diagnostics = collectStackDiagnostics(this._getValidationDiagnostics(), stackIndex);
     const validComponents = rawComponents
       .map((component, componentIndex) => ({ component, componentIndex }))
-      .filter(({ component }) => this._isObject(component));
+      .filter(({ component }) => isObject(component));
 
     if (!validComponents.length) {
       for (const child of Array.from(list.children)) child.remove();
@@ -2417,7 +2369,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       empty.textContent = 'No components yet. Add a component to populate this stack.';
       list.append(empty);
       this._syncStackDiagnostics(stackKey, diagnostics);
-      this._lastRenderedConfigJson = this._serializeConfig(this._draftConfig);
+      this._lastRenderedConfigJson = serializeConfig(this._draftConfig);
       this._restoreBarFocus(focus);
       return;
     }
@@ -2469,7 +2421,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
     placeKeyedRows(list, rows, { keyAttribute: 'componentKey' });
     this._syncStackDiagnostics(stackKey, diagnostics);
-    this._lastRenderedConfigJson = this._serializeConfig(this._draftConfig);
+    this._lastRenderedConfigJson = serializeConfig(this._draftConfig);
     for (const insertedRow of insertedRows) {
       this._initializeMountedControls({ root: insertedRow, numericFocus: null, syncPaint: false });
     }
@@ -2488,7 +2440,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   _addStackComponent(stackKey, { available = false } = {}) {
     const stackIndex = this._barSession.indexOf('stack', stackKey);
     const stack = this._rawStackList()[stackIndex];
-    if (!this._isObject(stack)) return false;
+    if (!isObject(stack)) return false;
     const existingRaw = Array.isArray(stack.components) ? stack.components : [];
     const occupied = getOccupiedAvailableSides(existingRaw);
     let item;
@@ -2516,11 +2468,11 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   _duplicateStackComponent(stackKey, componentKey) {
     const stackIndex = this._barSession.indexOf('stack', stackKey);
     const stack = this._rawStackList()[stackIndex];
-    if (!this._isObject(stack) || !Array.isArray(stack.components)) return false;
+    if (!isObject(stack) || !Array.isArray(stack.components)) return false;
     const visible = this._visibleStackComponentEntries(stackKey, stack);
     const visibleIndex = visible.findIndex(entry => entry.session?.key === componentKey);
     if (visibleIndex < 0) return false;
-    const copy = this._cloneDeep(visible[visibleIndex].item);
+    const copy = cloneDeep(visible[visibleIndex].item);
     if (typeof copy.name === 'string' && copy.name.trim()) copy.name = `${copy.name.trim()} copy`;
     // Duplicating an Available component cannot produce a duplicate Available on the same side.
     if (copy.available === true) {
@@ -2548,7 +2500,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   _removeStackComponent(stackKey, componentKey) {
     const stackIndex = this._barSession.indexOf('stack', stackKey);
     const stack = this._rawStackList()[stackIndex];
-    if (!this._isObject(stack) || !Array.isArray(stack.components)) return false;
+    if (!isObject(stack) || !Array.isArray(stack.components)) return false;
     const visible = this._visibleStackComponentEntries(stackKey, stack);
     const visibleIndex = visible.findIndex(entry => entry.session?.key === componentKey);
     if (visibleIndex < 0) return false;
@@ -2561,7 +2513,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   _moveStackComponentStep(stackKey, componentKey, delta) {
     const stackIndex = this._barSession.indexOf('stack', stackKey);
     const stack = this._rawStackList()[stackIndex];
-    if (!this._isObject(stack)) return false;
+    if (!isObject(stack)) return false;
     const visible = this._visibleStackComponentEntries(stackKey, stack);
     const fromVisible = visible.findIndex(entry => entry.session?.key === componentKey);
     if (fromVisible < 0) return false;
@@ -2573,7 +2525,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     if (!stackKey) return false;
     const stackIndex = this._barSession.indexOf('stack', stackKey);
     const stack = this._rawStackList()[stackIndex];
-    if (!this._isObject(stack) || !Array.isArray(stack.components)) return false;
+    if (!isObject(stack) || !Array.isArray(stack.components)) return false;
     const visible = this._visibleStackComponentEntries(stackKey, stack);
     const fromVisible = visible.findIndex(entry => entry.session?.key === componentKey);
     if (fromVisible < 0) return false;
@@ -2624,23 +2576,23 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     if (scope?.type === 'component') {
       const stackIndex = scope.key ? this._barSession.indexOf('stack', scope.key) : Number(scope.stackIndex);
       const comp = this._rawStackList()[stackIndex]?.components?.[index] ?? {};
-      return this._getPathValue(comp, this._normalizePath(keyPath));
+      return getPathValue(comp, normalizePath(keyPath));
     }
     if (scope?.type === 'entity') {
       const entry = this._getEntityRawEntry(index);
-      return this._getPathValue(entry, this._normalizePath(keyPath));
+      return getPathValue(entry, normalizePath(keyPath));
     }
     if (scope?.type === 'stack') {
-      return this._getPathValue(this._rawStackList()[index] ?? {}, this._normalizePath(keyPath));
+      return getPathValue(this._rawStackList()[index] ?? {}, normalizePath(keyPath));
     }
-    return this._getPathValue(this._draftConfig, this._getScopedPath({ ...scope, index }, keyPath));
+    return getPathValue(this._draftConfig, getScopedPath({ ...scope, index }, keyPath));
   }
 
   _removeScopedValue(scope, keyPath, options = {}) {
     if (scope?.type === 'entity') {
-      return this._applyScopedMutation(scope, target => this._deletePathValue(target, this._normalizePath(keyPath)), options);
+      return this._applyScopedMutation(scope, target => deletePathValue(target, normalizePath(keyPath)), options);
     }
-    return this._setValueAtPath(this._getScopedPath(scope, keyPath), undefined, options);
+    return this._setValueAtPath(getScopedPath(scope, keyPath), undefined, options);
   }
 
   _applyScopedMutation(scope, mutator, options = {}) {
@@ -2656,78 +2608,70 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       const rawEntries = this._draftConfig.entities;
       const hasEntityList = Array.isArray(rawEntries);
       const rawEntry = hasEntityList ? rawEntries[index] : this._getEntityRawEntry(index);
-      const entry = this._isObject(rawEntry)
+      const entry = isObject(rawEntry)
         ? rawEntry
         : { entity: typeof rawEntry === 'string' ? rawEntry : rawEntry?.entity ?? '' };
-      const nextEntry = mutator(this._cloneDeep(entry));
+      const nextEntry = mutator(cloneDeep(entry));
       // Preparing a shorthand entry as an object does not itself edit YAML.
-      if (this._serializeConfig(nextEntry) === this._serializeConfig(entry)) return false;
+      if (serializeConfig(nextEntry) === serializeConfig(entry)) return false;
 
       if (hasEntityList) {
         // Retain every untouched raw collection slot.
         const entries = rawEntries.slice();
         entries[index] = nextEntry;
-        const nextConfig = this._setPathValue(this._draftConfig, ['entities'], entries);
-        return this._applyUserConfig(nextConfig, applyOptions);
+        const nextConfig = setPathValue(this._draftConfig, ['entities'], entries);
+        return this._commitConfigChange(nextConfig, applyOptions);
       }
       const nextConfig = this._withEntityScopeConfig((entries) => {
         entries[index] = nextEntry;
         return entries;
       });
-      return this._applyUserConfig(nextConfig, applyOptions);
+      return this._commitConfigChange(nextConfig, applyOptions);
     }
     if (scope?.type === 'component') {
       const stackIndex = scope.key ? this._barSession.indexOf('stack', scope.key) : Number(scope.stackIndex);
       const stackKey = scope.key ?? this._barSession.keyAt('stack', stackIndex);
       const compIndex = scope.componentKey ? this._barSession.componentIndexOf(stackKey, scope.componentKey) : Number(scope.index);
-      const stacks = this._cloneDeep(this._rawStackList());
-      if (!this._isObject(stacks[stackIndex]) || !Array.isArray(stacks[stackIndex].components) || !this._isObject(stacks[stackIndex].components[compIndex])) {
+      const stacks = cloneDeep(this._rawStackList());
+      if (!isObject(stacks[stackIndex]) || !Array.isArray(stacks[stackIndex].components) || !isObject(stacks[stackIndex].components[compIndex])) {
         return false;
       }
-      stacks[stackIndex].components[compIndex] = mutator(this._cloneDeep(stacks[stackIndex].components[compIndex]));
-      const nextConfig = this._setPathValue(this._draftConfig, ['stacks'], stacks);
-      return this._applyUserConfig(nextConfig, {
+      stacks[stackIndex].components[compIndex] = mutator(cloneDeep(stacks[stackIndex].components[compIndex]));
+      const nextConfig = setPathValue(this._draftConfig, ['stacks'], stacks);
+      return this._commitConfigChange(nextConfig, {
         ...applyOptions,
         ...(options.paletteEdit ? { paletteScope: scope } : { rerenderItemKey: stackKey }),
         paintScope: { type: 'component', stackIndex, index: compIndex, key: stackKey, componentKey: scope.componentKey },
       });
     }
     if (scope?.type === 'stack') {
-      const stacks = this._cloneDeep(this._rawStackList());
-      if (!this._isObject(stacks[index])) return false;
-      stacks[index] = mutator(this._cloneDeep(stacks[index]));
-      const nextConfig = this._setPathValue(this._draftConfig, ['stacks'], stacks);
-      return this._applyUserConfig(nextConfig, {
+      const stacks = cloneDeep(this._rawStackList());
+      if (!isObject(stacks[index])) return false;
+      stacks[index] = mutator(cloneDeep(stacks[index]));
+      const nextConfig = setPathValue(this._draftConfig, ['stacks'], stacks);
+      return this._commitConfigChange(nextConfig, {
         ...applyOptions, paintScope: { type: 'stack', index, key: scopeKey },
       });
     }
-    const nextConfig = mutator(this._cloneDeep(this._draftConfig));
-    return this._applyUserConfig(nextConfig, applyOptions);
+    const nextConfig = mutator(cloneDeep(this._draftConfig));
+    return this._commitConfigChange(nextConfig, applyOptions);
   }
 
   _setScopedValue(scope, keyPath, value, options = {}) {
     return this._applyScopedMutation(scope, (target) => (
-      this._setPathValue(target, this._normalizePath(keyPath), value)
+      setPathValue(target, normalizePath(keyPath), value)
     ), options);
-  }
-
-  _removePathsFromTarget(target, keyPaths = []) {
-    return removePathsFromTarget(target, keyPaths);
-  }
-
-  _pruneEmptyObjectsInTarget(target, keyPath) {
-    return pruneEmptyObjectsInTarget(target, keyPath);
   }
 
   _setCanonicalScopedValue(scope, canonicalPath, value, options = {}) {
     const { deprecatedKeys = [], prunePaths = [] } = options;
     return this._applyScopedMutation(scope, (target) => {
-      let nextTarget = this._setPathValue(target, this._normalizePath(canonicalPath), value);
-      nextTarget = this._removePathsFromTarget(nextTarget, deprecatedKeys);
-      const pathsToPrune = [this._normalizePath(canonicalPath).slice(0, -1), ...prunePaths.map((path) => this._normalizePath(path))];
+      let nextTarget = setPathValue(target, normalizePath(canonicalPath), value);
+      nextTarget = removePathsFromTarget(nextTarget, deprecatedKeys);
+      const pathsToPrune = [normalizePath(canonicalPath).slice(0, -1), ...prunePaths.map((path) => normalizePath(path))];
       pathsToPrune.forEach((path) => {
         if (path.length) {
-          nextTarget = this._pruneEmptyObjectsInTarget(nextTarget, path);
+          nextTarget = pruneEmptyObjectsInTarget(nextTarget, path);
         }
       });
       return nextTarget;
@@ -2737,12 +2681,12 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   _removeCanonicalScopedValue(scope, canonicalPath, options = {}) {
     const { deprecatedKeys = [], prunePaths = [] } = options;
     return this._applyScopedMutation(scope, (target) => {
-      let nextTarget = this._deletePathValue(target, this._normalizePath(canonicalPath));
-      nextTarget = this._removePathsFromTarget(nextTarget, deprecatedKeys);
-      const pathsToPrune = [this._normalizePath(canonicalPath).slice(0, -1), ...prunePaths.map((path) => this._normalizePath(path))];
+      let nextTarget = deletePathValue(target, normalizePath(canonicalPath));
+      nextTarget = removePathsFromTarget(nextTarget, deprecatedKeys);
+      const pathsToPrune = [normalizePath(canonicalPath).slice(0, -1), ...prunePaths.map((path) => normalizePath(path))];
       pathsToPrune.forEach((path) => {
         if (path.length) {
-          nextTarget = this._pruneEmptyObjectsInTarget(nextTarget, path);
+          nextTarget = pruneEmptyObjectsInTarget(nextTarget, path);
         }
       });
       return nextTarget;
@@ -2753,10 +2697,10 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const canonicalBasePath = options.canonicalBasePath ?? ['scale', field];
     const legacyFixedPath = options.legacyFixedPath ?? [field];
     const legacyEntityPath = options.legacyEntityPath ?? [`${field}_entity`];
-    const canonical = this._getPathValue(target, canonicalBasePath);
-    const legacyFixedValue = this._getPathValue(target, legacyFixedPath);
-    const legacyEntityValue = this._getPathValue(target, legacyEntityPath);
-    const scalarBaseline = canonicalBasePath[0] === 'baseline' && !this._isObject(legacyFixedValue);
+    const canonical = getPathValue(target, canonicalBasePath);
+    const legacyFixedValue = getPathValue(target, legacyFixedPath);
+    const legacyEntityValue = getPathValue(target, legacyEntityPath);
+    const scalarBaseline = canonicalBasePath[0] === 'baseline' && !isObject(legacyFixedValue);
     const structuredValue = canonical === undefined && scalarBaseline ? legacyFixedValue : canonical;
     if (structuredValue !== undefined) {
       // Scale keeps its established resolver display rules. Direct Value with
@@ -2776,7 +2720,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       };
     }
     return {
-      fixed: (!this._isObject(legacyFixedValue) && legacyFixedValue !== undefined) ? legacyFixedValue : '',
+      fixed: (!isObject(legacyFixedValue) && legacyFixedValue !== undefined) ? legacyFixedValue : '',
       entity: legacyEntityValue ?? '',
     };
   }
@@ -2801,10 +2745,10 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const legacyEntityPath = options.legacyEntityPath ?? [`${field}_entity`];
     const prunePaths = options.prunePaths ?? [canonicalBasePath, canonicalBasePath.slice(0, -1)];
     return this._applyScopedMutation(scope, (target) => {
-      const localFixed = this._getPathValue(target, legacyFixedPath);
-      const hasLocalSource = this._getPathValue(target, canonicalBasePath) !== undefined
-        || this._getPathValue(target, legacyEntityPath) !== undefined
-        || (localFixed !== undefined && localFixed !== null && !this._isObject(localFixed));
+      const localFixed = getPathValue(target, legacyFixedPath);
+      const hasLocalSource = getPathValue(target, canonicalBasePath) !== undefined
+        || getPathValue(target, legacyEntityPath) !== undefined
+        || (localFixed !== undefined && localFixed !== null && !isObject(localFixed));
       const currentParts = canonicalBasePath[0] !== 'scale' && scope?.type === 'entity' && !hasLocalSource
         ? this._getResolvableScopedValue({ type: 'card' }, field, { canonicalBasePath, legacyFixedPath, legacyEntityPath })
         : this._getResolvablePartsFromTarget(target ?? {}, field, {
@@ -2812,11 +2756,11 @@ export class SensorBarCardPlusEditor extends HTMLElement {
         legacyFixedPath,
         legacyEntityPath,
         });
-      const existingSource = this._getPathValue(target, canonicalBasePath);
+      const existingSource = getPathValue(target, canonicalBasePath);
       const nextParts = { ...currentParts,
         unknown: readResolvableSourceParts(existingSource).unknown,
       };
-      const fixedDraft = part === 'fixed' && this._normalizeNumberValue(rawValue) === null && rawValue !== '' && rawValue !== null && rawValue !== undefined
+      const fixedDraft = part === 'fixed' && normalizeNumberValue(rawValue) === null && rawValue !== '' && rawValue !== null && rawValue !== undefined
         ? '' : rawValue;
       if (part === 'attribute' && rawValue && !nextParts.entity && (scope.type === 'entity' || scope.type === 'stack')) {
         nextParts.entity = this._getResolvableScopedValue({ type: 'card' }, field, options).entity;
@@ -2824,22 +2768,22 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       const update = updateResolvableSourceParts(nextParts, part, fixedDraft);
       if (!update.valid) return target;
 
-      let nextTarget = this._cloneDeep(target);
-      nextTarget = this._deletePathValue(nextTarget, legacyEntityPath);
-      const legacyFixedValue = this._getPathValue(nextTarget, legacyFixedPath);
-      if (!this._isObject(legacyFixedValue)) {
-        nextTarget = this._deletePathValue(nextTarget, legacyFixedPath);
+      let nextTarget = cloneDeep(target);
+      nextTarget = deletePathValue(nextTarget, legacyEntityPath);
+      const legacyFixedValue = getPathValue(nextTarget, legacyFixedPath);
+      if (!isObject(legacyFixedValue)) {
+        nextTarget = deletePathValue(nextTarget, legacyFixedPath);
       }
-      nextTarget = this._deletePathValue(nextTarget, canonicalBasePath);
+      nextTarget = deletePathValue(nextTarget, canonicalBasePath);
 
       const nextValue = writeResolvableSourceParts(update.parts);
       if (Object.keys(nextValue).length) {
-        nextTarget = this._setPathValue(nextTarget, canonicalBasePath, nextValue);
+        nextTarget = setPathValue(nextTarget, canonicalBasePath, nextValue);
       }
 
       prunePaths.forEach((path) => {
         if (path.length) {
-          nextTarget = this._pruneEmptyObjectsInTarget(nextTarget, path);
+          nextTarget = pruneEmptyObjectsInTarget(nextTarget, path);
         }
       });
       return nextTarget;
@@ -2897,15 +2841,15 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     // shared Needle section and the Feature's mutation adapter.
     return this._applyScopedMutation(scope, target => {
       let nextTarget = mutation(target);
-      const baselineEnabled = this._getPathValue(nextTarget, ['baseline', 'enabled']);
+      const baselineEnabled = getPathValue(nextTarget, ['baseline', 'enabled']);
       const baselineParts = this._getResolvablePartsFromTarget(nextTarget ?? {}, 'baseline', {
         canonicalBasePath: ['baseline', 'at'],
         legacyFixedPath: ['baseline'],
         legacyEntityPath: ['baseline', 'at', 'entity'],
       });
-      const baselineActive = baselineEnabled === true || (baselineEnabled !== false && this._hasResolvableOverride(baselineParts));
+      const baselineActive = baselineEnabled === true || (baselineEnabled !== false && hasResolvableOverride(baselineParts));
       if (baselineActive) {
-        nextTarget = this._deletePathValue(nextTarget, ['baseline']);
+        nextTarget = deletePathValue(nextTarget, ['baseline']);
       }
       return nextTarget;
     }, options);
@@ -2970,10 +2914,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
   _renderFormattingSection(scope, options) {
     return renderFormattingSection(this._createSectionContext(), scope, options);
-  }
-
-  _clearFormattingOverride(scope) {
-    return clearFormattingOverride(this._createSectionContext(), scope);
   }
 
   _hasFormattingOverride(scope) {
@@ -3112,7 +3052,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _setScopedLayoutHeight(scope, value) {
-    const numericValue = this._normalizeNumberValue(value);
+    const numericValue = normalizeNumberValue(value);
     if (value === '' || value === null || value === undefined) {
       return this._removeCanonicalScopedValue(scope, ['layout', 'height'], {
         deprecatedKeys: [['height']],
@@ -3128,12 +3068,8 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     });
   }
 
-  _setLayoutHeight(value) {
-    return this._setScopedLayoutHeight({ type: 'card' }, value);
-  }
-
   _setScopedLayoutLabelWidth(scope, value) {
-    const numericValue = this._normalizeNumberValue(value);
+    const numericValue = normalizeNumberValue(value);
     if (value === '' || value === null || value === undefined) {
       return this._removeCanonicalScopedValue(scope, ['layout', 'label', 'width'], {
         deprecatedKeys: [['label_width']],
@@ -3151,26 +3087,26 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
   _clearLayoutOverride(scope) {
     return this._applyScopedMutation(scope, (target) => {
-      let nextTarget = this._deletePathValue(target, ['layout', 'height']);
-      nextTarget = this._deletePathValue(nextTarget, ['layout', 'label', 'position']);
-      nextTarget = this._deletePathValue(nextTarget, ['layout', 'label', 'hero_size']);
-      nextTarget = this._deletePathValue(nextTarget, ['layout', 'label', 'width']);
-      nextTarget = this._deletePathValue(nextTarget, ['layout', 'hero']);
-      nextTarget = this._deletePathValue(nextTarget, ['height']);
-      nextTarget = this._deletePathValue(nextTarget, ['label_position']);
-      nextTarget = this._deletePathValue(nextTarget, ['label_width']);
-      nextTarget = this._pruneEmptyObjectsInTarget(nextTarget, ['layout', 'label']);
-      nextTarget = this._pruneEmptyObjectsInTarget(nextTarget, ['layout']);
+      let nextTarget = deletePathValue(target, ['layout', 'height']);
+      nextTarget = deletePathValue(nextTarget, ['layout', 'label', 'position']);
+      nextTarget = deletePathValue(nextTarget, ['layout', 'label', 'hero_size']);
+      nextTarget = deletePathValue(nextTarget, ['layout', 'label', 'width']);
+      nextTarget = deletePathValue(nextTarget, ['layout', 'hero']);
+      nextTarget = deletePathValue(nextTarget, ['height']);
+      nextTarget = deletePathValue(nextTarget, ['label_position']);
+      nextTarget = deletePathValue(nextTarget, ['label_width']);
+      nextTarget = pruneEmptyObjectsInTarget(nextTarget, ['layout', 'label']);
+      nextTarget = pruneEmptyObjectsInTarget(nextTarget, ['layout']);
       return nextTarget;
     }, { rerender: true });
   }
 
   _hasLayoutOverride(scope) {
     const layoutValue = this._getScopedValue(scope, ['layout']) ?? {};
-    const labelValue = this._isObject(layoutValue) ? (layoutValue.label ?? {}) : {};
-    if (this._isObject(layoutValue) && (
+    const labelValue = isObject(layoutValue) ? (layoutValue.label ?? {}) : {};
+    if (isObject(layoutValue) && (
       Object.prototype.hasOwnProperty.call(layoutValue, 'height')
-      || (this._isObject(labelValue) && (
+      || (isObject(labelValue) && (
         Object.prototype.hasOwnProperty.call(labelValue, 'position')
         || Object.prototype.hasOwnProperty.call(labelValue, 'hero_size')
         || Object.prototype.hasOwnProperty.call(labelValue, 'width')
@@ -3178,7 +3114,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     )) {
       return true;
     }
-    if (this._isObject(layoutValue) && this._isObject(layoutValue.hero) && Object.keys(layoutValue.hero).length) {
+    if (isObject(layoutValue) && isObject(layoutValue.hero) && Object.keys(layoutValue.hero).length) {
       return true;
     }
     return this._getScopedValue(scope, ['height']) !== undefined
@@ -3186,24 +3122,20 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       || this._getScopedValue(scope, ['label_width']) !== undefined;
   }
 
-  _clearScaleOverride(scope) {
-    return clearScaleOverride(this._createSectionContext(), scope);
-  }
-
   _setScopedGradientStops(scope, stops, options = {}) {
     const sanitizedStops = this._gradientStopsSection._sanitizeGradientStopsForEmit(stops);
-    const previousUiRowsJson = this._serializeConfig(this._gradientStopsSection._getGradientStopsUiRows(scope) ?? []);
+    const previousUiRowsJson = serializeConfig(this._gradientStopsSection._getGradientStopsUiRows(scope) ?? []);
     this._gradientStopsSection._clearGradientStopScopeTextState(scope);
     this._gradientStopsSection._setGradientStopsUiRows(scope, options.sort === false ? stops : sanitizedStops);
     const applied = createDestinationBindings(this._createSectionContext(), scope).set('gradient_stops', sanitizedStops, options);
-    if (applied === false && options?.rerender && this._serializeConfig(sanitizedStops) !== previousUiRowsJson) {
+    if (applied === false && options?.rerender && serializeConfig(sanitizedStops) !== previousUiRowsJson) {
       this._render();
     }
     return applied;
   }
 
   _setScopedSegments(scope, segments, options = {}) {
-    const nextSegments = options?.sort === false ? this._cloneDeep(segments) : this._segmentsSection._sortSegmentsForEditor(segments);
+    const nextSegments = options?.sort === false ? cloneDeep(segments) : this._segmentsSection._sortSegmentsForEditor(segments);
     this._segmentsSection._setSegmentsUiRows(scope, nextSegments);
     return createDestinationBindings(this._createSectionContext(), scope).set('segments', nextSegments, options);
   }
@@ -3235,46 +3167,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
 
-  _getFillStyleValue() {
-    return getEffectiveFillStyleValue(this._createSectionContext(), { type: 'card' });
-  }
-
-  _getScopedFillStyleValue(scope) {
-    return getFillStyleValue(this._createSectionContext(), scope);
-  }
-
-  _getEffectiveScopedFillStyleValue(scope) {
-    return getEffectiveFillStyleValue(this._createSectionContext(), scope);
-  }
-
-  _setScopedBarFillStyle(scope, rawValue) {
-    return setBarFillStyle(this._createSectionContext(), scope, rawValue);
-  }
-
-  _getScopedBarColorValue(scope) {
-    return getBarColorValue(this._createSectionContext(), scope);
-  }
-
-  _getEffectiveScopedBarColorValue(scope) {
-    return getEffectiveBarColorValue(this._createSectionContext(), scope);
-  }
-
-  _setScopedBarColor(scope, rawValue) {
-    return setBarColor(this._createSectionContext(), scope, rawValue);
-  }
-
-  _getScopedBarSolidFillValue(scope) {
-    return getBarSolidFillValue(this._createSectionContext(), scope);
-  }
-
-  _getEffectiveScopedBarSolidFillValue(scope) {
-    return getEffectiveBarSolidFillValue(this._createSectionContext(), scope);
-  }
-
-  _clearEntityBarAppearance(scope) {
-    return clearBarAppearanceOverride(this._createSectionContext(), scope);
-  }
-
   _hasEntityBarAppearanceOverride(scope) {
     return hasBarAppearanceOverride(this._createSectionContext(), scope);
   }
@@ -3284,14 +3176,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return this._needleSection._hasNeedleOverride(...args);
   }
 
-
-  _getScaleFixedValue(key, fallbackKey) {
-    return getScaleFixedValue(this._createSectionContext(), key);
-  }
-
-  _getScaleEntityValue(key) {
-    return getScaleEntityValue(this._createSectionContext(), key);
-  }
 
   _getEffectiveMarkerDirection(...args) {
     return getEffectiveMarkerDirection(this._createSectionContext(), ...args);
@@ -3417,14 +3301,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     if (body) body.style.display = expanded ? 'grid' : 'none';
   }
 
-  _hasExplicitOverrideValue(...args) {
-    return hasExplicitOverrideValue(...args);
-  }
-
-  _hasResolvableOverride(...args) {
-    return hasResolvableOverride(...args);
-  }
-
   _getScaleOverrideSummary(scope) {
     return getScaleOverrideSummary(this._createSectionContext(), scope);
   }
@@ -3492,7 +3368,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
             data-action="toggle-override-group"
             data-index="${index}"${scopeAttr}
             data-group="${group}"
-          >${this._escapeAttribute(summary)}</span>
+          >${escapeAttribute(summary)}</span>
         </button>
         <div class="override-group-body" style="display:${expanded ? 'grid' : 'none'};">
           ${content}
@@ -3503,10 +3379,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
   _renderCardGroup(options) {
     return renderCardGroup(options, this._isCardGroupExpanded(options.group));
-  }
-
-  _renderEntityInput(entry, index) {
-    return renderEntityInput(entry, index);
   }
 
   _getGenericMarkers(...args) {
@@ -3525,10 +3397,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return this._referenceMarkersSection._renderGenericMarkersEditor(...args);
   }
 
-
-  _escapeAttribute(value) {
-    return escapeAttribute(value);
-  }
 
   _renderListRows(items, renderItem) {
     return items.map((item, index) => renderItem(item, index)).join('');
@@ -3570,7 +3438,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const canAddAvailable = !occupied.has('positive') || (!proportional && !occupied.has('negative'));
     const validComponents = rawComponents
       .map((component, componentIndex) => ({ component, componentIndex }))
-      .filter(({ component }) => this._isObject(component));
+      .filter(({ component }) => isObject(component));
 
     const componentsMarkup = validComponents.map(({ component, componentIndex }, visibleIndex) => (
       this._renderStackComponentRowMarkup(
@@ -3673,14 +3541,14 @@ export class SensorBarCardPlusEditor extends HTMLElement {
               <span class="bar-disclosure-chevron" aria-hidden="true">${expanded ? '▾' : '▸'}</span>
               <span class="bar-kind-badge is-stack">Stack</span>
               <div class="entity-header-main">
-                <div class="entity-title" data-bar-label>${this._escapeAttribute(name)}</div>
-                <div class="entity-subtitle">${this._escapeAttribute(subtitle)}</div>
+                <div class="entity-title" data-bar-label>${escapeAttribute(name)}</div>
+                <div class="entity-subtitle">${escapeAttribute(subtitle)}</div>
               </div>
             </button>
             <div class="entity-actions">
-              <button type="button" class="drag-handle" data-action="drag-bar" data-bar-key="${key}" aria-label="Reorder ${this._escapeAttribute(name)}" title="Drag to reorder">⋮⋮</button>
-              <button type="button" data-action="move-bar-up" data-bar-key="${key}"${barPosition === 0 ? ' disabled' : ''} aria-label="Move ${this._escapeAttribute(name)} up">↑</button>
-              <button type="button" data-action="move-bar-down" data-bar-key="${key}"${barPosition === totalBars - 1 ? ' disabled' : ''} aria-label="Move ${this._escapeAttribute(name)} down">↓</button>
+              <button type="button" class="drag-handle" data-action="drag-bar" data-bar-key="${key}" aria-label="Reorder ${escapeAttribute(name)}" title="Drag to reorder">⋮⋮</button>
+              <button type="button" data-action="move-bar-up" data-bar-key="${key}"${barPosition === 0 ? ' disabled' : ''} aria-label="Move ${escapeAttribute(name)} up">↑</button>
+              <button type="button" data-action="move-bar-down" data-bar-key="${key}"${barPosition === totalBars - 1 ? ' disabled' : ''} aria-label="Move ${escapeAttribute(name)} down">↓</button>
               <button type="button" data-action="duplicate-stack" data-stack-index="${index}">Duplicate</button>
               <button type="button" data-action="remove-stack" data-stack-index="${index}"${totalBars <= 1 ? ' disabled' : ''} aria-label="Remove" title="Remove">🗑</button>
             </div>
@@ -3703,12 +3571,12 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 	                          <span class="bar-disclosure-chevron" aria-hidden="true">${expanded ? '▾' : '▸'}</span>
 	                          <span class="bar-kind-badge is-entity">Entity</span>
 	                          <div class="entity-header-main">
-	                            <div class="entity-title" data-bar-label>${this._escapeAttribute(title)}</div>
-	                            <div class="entity-subtitle">${this._escapeAttribute(entry.entity || 'Configure entity')}</div>
+	                            <div class="entity-title" data-bar-label>${escapeAttribute(title)}</div>
+	                            <div class="entity-subtitle">${escapeAttribute(entry.entity || 'Configure entity')}</div>
 	                          </div>
 	                        </button>
 	                        <div class="entity-actions">
-	                          <button type="button" class="drag-handle" data-action="drag-bar" data-bar-key="${key}" aria-label="Reorder ${this._escapeAttribute(entry.name || entry.entity || 'entity bar')}" title="Drag to reorder">⋮⋮</button>
+	                          <button type="button" class="drag-handle" data-action="drag-bar" data-bar-key="${key}" aria-label="Reorder ${escapeAttribute(entry.name || entry.entity || 'entity bar')}" title="Drag to reorder">⋮⋮</button>
 	                          <button type="button" data-action="move-entity-up" data-index="${index}"${barPosition === 0 ? ' disabled' : ''} aria-label="Move entity ${index + 1} up">↑</button>
 	                          <button type="button" data-action="move-entity-down" data-index="${index}"${barPosition === totalBars - 1 ? ' disabled' : ''} aria-label="Move entity ${index + 1} down">↓</button>
 	                          <button type="button" data-action="duplicate-entity" data-index="${index}">Duplicate</button>
@@ -3718,8 +3586,8 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 	                    </div>
 	                    <div class="bar-body" style="display:${expanded ? 'grid' : 'none'};">
 	                      <div class="entity-fields">
-	                        ${this._renderEntityInput(entry, index)}
-	                        <input type="text" data-kind="entity-name" data-index="${index}" value="${this._escapeAttribute(entry.name ?? '')}" placeholder="Entity name">
+	                        ${renderEntityInput(entry, index)}
+	                        <input type="text" data-kind="entity-name" data-index="${index}" value="${escapeAttribute(entry.name ?? '')}" placeholder="Entity name">
                         <div class="field-row">
                           <label>Attribute</label>
                           ${renderEntityAttributeInput('entity-attribute', index, entry.attribute, entry.entity, this._hass)}
@@ -3727,8 +3595,8 @@ export class SensorBarCardPlusEditor extends HTMLElement {
                         ${(() => {
                           const iconMode = this._getEntityIconMode(entry, index);
                           const iconPicker = customElements.get?.('ha-icon-picker')
-                            ? `<ha-icon-picker data-kind="entity-icon-picker" data-index="${index}" data-entity="${this._escapeAttribute(entry.entity)}" label="Select an icon" placeholder="Search icons"${iconMode !== 'custom' ? ' disabled' : ''}></ha-icon-picker>`
-                            : `<input type="text" data-kind="entity-icon-value" data-index="${index}" value="${this._escapeAttribute(typeof entry.icon === 'string' ? entry.icon : '')}" placeholder="Select an icon"${iconMode !== 'custom' ? ' disabled' : ''} autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false">`;
+                            ? `<ha-icon-picker data-kind="entity-icon-picker" data-index="${index}" data-entity="${escapeAttribute(entry.entity)}" label="Select an icon" placeholder="Search icons"${iconMode !== 'custom' ? ' disabled' : ''}></ha-icon-picker>`
+                            : `<input type="text" data-kind="entity-icon-value" data-index="${index}" value="${escapeAttribute(typeof entry.icon === 'string' ? entry.icon : '')}" placeholder="Select an icon"${iconMode !== 'custom' ? ' disabled' : ''} autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false">`;
                           return `<div class="entity-icon-field">
                             <label>Icon</label>
                             <div class="entity-icon-modes" role="radiogroup" aria-label="Entity ${index + 1} icon mode">
@@ -3900,7 +3768,7 @@ ${this._renderDecorativeEffectsSection()}
 	          <div class="inline-row editor-grid">
             <div class="field-row">
               <label for="title">Title</label>
-              <input id="title" type="text" data-field="title" value="${this._escapeAttribute(this._draftConfig.title ?? '')}" placeholder="No title">
+              <input id="title" type="text" data-field="title" value="${escapeAttribute(this._draftConfig.title ?? '')}" placeholder="No title">
             </div>
 	          </div>
 	        </div>
@@ -3972,7 +3840,7 @@ ${this._renderFormattingSection({ type: 'card' })}
       this._bindShadowListeners();
       this._initializeMountedControls({ root: this.shadowRoot, numericFocus, syncPaint: true });
       this._syncDecorativeEffectsContext(true);
-      this._lastRenderedConfigJson = this._serializeConfig(this._draftConfig);
+      this._lastRenderedConfigJson = serializeConfig(this._draftConfig);
       this._mountedDraftConfig = this._draftConfig;
       this._applyPendingFocus();
     } finally {
@@ -4006,12 +3874,12 @@ ${this._renderFormattingSection({ type: 'card' })}
 
   _getPaintPresetLibrary() {
     const library = this._draftConfig?.preset_library;
-    return this._isObject(library) ? library : {};
+    return isObject(library) ? library : {};
   }
 
   _getPaintPresetEntries() {
     const presets = this._getPaintPresetLibrary().paint;
-    return this._isObject(presets) ? Object.entries(presets) : [];
+    return isObject(presets) ? Object.entries(presets) : [];
   }
 
   _getSelectedPaintPresetName() {
@@ -4025,13 +3893,13 @@ ${this._renderFormattingSection({ type: 'card' })}
     const selectedName = this._getSelectedPaintPresetName();
     const scale = { minValue: 0, maxValue: 100, scaleDirection: 'normal' };
     const rows = entries.map(([name, rawPaint]) => {
-      const paint = this._isObject(rawPaint) ? rawPaint : {};
+      const paint = isObject(rawPaint) ? rawPaint : {};
       const normalized = resolvePaintEditorPaint(normalizeBarConfig({ bar: { paint } }, null, { isCardScope: true }).paint);
       return `<button type="button" class="paint-preset-choice${name === selectedName ? ' is-selected' : ''}"
-        data-action="select-paint-preset" data-preset-name="${this._escapeAttribute(name)}" role="option" aria-selected="${name === selectedName}">
+        data-action="select-paint-preset" data-preset-name="${escapeAttribute(name)}" role="option" aria-selected="${name === selectedName}">
         ${renderPaintSwatch('paint-preset-swatch', normalized, scale)}
-        <span class="paint-preset-choice-copy"><span class="paint-preset-choice-name">${this._escapeAttribute(name)}</span>
-          <span class="paint-preset-choice-description">${this._escapeAttribute(describePaint(normalized))}</span></span>
+        <span class="paint-preset-choice-copy"><span class="paint-preset-choice-name">${escapeAttribute(name)}</span>
+          <span class="paint-preset-choice-description">${escapeAttribute(describePaint(normalized))}</span></span>
       </button>`;
     }).join('');
     let paintEditor = '';
@@ -4045,7 +3913,7 @@ ${this._renderFormattingSection({ type: 'card' })}
       const fields = Object.fromEntries(['fill_style', 'solid_fill', 'color', 'opacity'].map(property => [property, {
         id: `preset-paint-${property}`, field: `preset-paint-${property}`,
       }]));
-      paintEditor = `<div class="paint-preset-editor-heading">Editing <strong>${this._escapeAttribute(selectedName)}</strong></div>${renderPaintEditor({
+      paintEditor = `<div class="paint-preset-editor-heading">Editing <strong>${escapeAttribute(selectedName)}</strong></div>${renderPaintEditor({
         ...state, mode: 'manual', id: 'preset-paint-editor', root: this.shadowRoot, fields,
         paletteFields, showPropertyMeta: false, showPresetSelector: false, registryStatus: 'ready', diagnostics: [],
         bodyId: 'preset-paint-editor-body',
@@ -4058,7 +3926,7 @@ ${this._renderFormattingSection({ type: 'card' })}
         <input id="paint-preset-name" type="text" value="" placeholder="New preset name" aria-label="New paint preset name">
         <button type="button" data-action="add-paint-preset">Add preset</button>
       </div>
-      <div class="paint-preset-library-message" role="status" aria-live="polite"${this._paintPresetLibraryMessage ? '' : ' hidden'}>${this._escapeAttribute(this._paintPresetLibraryMessage)}</div>
+      <div class="paint-preset-library-message" role="status" aria-live="polite"${this._paintPresetLibraryMessage ? '' : ' hidden'}>${escapeAttribute(this._paintPresetLibraryMessage)}</div>
       ${entries.length ? `<div class="paint-preset-list" role="listbox" aria-label="Paint presets">${rows}</div>`
         : '<div class="section-note">No paint presets yet.</div>'}
       ${selectedName !== null ? `<div class="paint-preset-actions">
@@ -4070,20 +3938,20 @@ ${this._renderFormattingSection({ type: 'card' })}
 
   _createPresetPaintContext() {
     const editor = this;
-    const readConfig = () => ({ bar: { paint: editor._cloneDeep(
+    const readConfig = () => ({ bar: { paint: cloneDeep(
       editor._getPaintPresetEntries().find(([name]) => name === editor._getSelectedPaintPresetName())?.[1] ?? {},
     ) } });
     return {
-      read: (_scope, path = []) => editor._getPathValue(readConfig(), path),
+      read: (_scope, path = []) => getPathValue(readConfig(), path),
       mutate: (_scope, mutation, options = {}) => {
         const selectedName = editor._getSelectedPaintPresetName();
         if (selectedName === null) return false;
         const nextVirtual = mutation(readConfig());
-        const definition = editor._getPathValue(nextVirtual, ['bar', 'paint']) ?? {};
-        const library = editor._cloneDeep(editor._getPaintPresetLibrary());
-        library.paint = { ...(editor._isObject(library.paint) ? library.paint : {}), [selectedName]: definition };
-        const nextConfig = editor._setPathValue(editor._draftConfig, ['preset_library'], library);
-        return editor._applyUserConfig(nextConfig, options);
+        const definition = getPathValue(nextVirtual, ['bar', 'paint']) ?? {};
+        const library = cloneDeep(editor._getPaintPresetLibrary());
+        library.paint = { ...(isObject(library.paint) ? library.paint : {}), [selectedName]: definition };
+        const nextConfig = setPathValue(editor._draftConfig, ['preset_library'], library);
+        return this._commitConfigChange(nextConfig, options);
       },
       get hass() { return editor._hass; },
       get paintPresetRegistry() { return { status: 'empty', presets: {} }; },
@@ -4114,7 +3982,7 @@ ${this._renderFormattingSection({ type: 'card' })}
       .find(element => element.dataset.presetName === name);
     if (choice) {
       const paint = this._getPaintPresetEntries().find(([presetName]) => presetName === name)?.[1] ?? {};
-      const safePaint = this._isObject(paint) ? paint : {};
+      const safePaint = isObject(paint) ? paint : {};
       const normalized = resolvePaintEditorPaint(normalizeBarConfig({ bar: { paint: safePaint } }, null, { isCardScope: true }).paint);
       const swatch = choice.querySelector('.paint-preset-swatch');
       syncPaintSwatch(swatch, normalized, { minValue: 0, maxValue: 100, scaleDirection: 'normal' });
@@ -4137,8 +4005,8 @@ ${this._renderFormattingSection({ type: 'card' })}
   }
 
   _applyPaintPresetLibrary(library, options = {}) {
-    const nextConfig = this._setPathValue(this._draftConfig, ['preset_library'], library);
-    return this._applyUserConfig(nextConfig, options);
+    const nextConfig = setPathValue(this._draftConfig, ['preset_library'], library);
+    return this._commitConfigChange(nextConfig, options);
   }
 
   _handlePaintPresetAction(action, target) {
@@ -4159,12 +4027,12 @@ ${this._renderFormattingSection({ type: 'card' })}
       const name = input?.value?.trim() ?? '';
       const paint = this._getPaintPresetLibrary().paint;
       if (!name) return void this._setPaintPresetMessage('Enter a name for the new preset.');
-      if (this._isObject(paint) && Object.hasOwn(paint, name)) return void this._setPaintPresetMessage('A preset with this name already exists.');
+      if (isObject(paint) && Object.hasOwn(paint, name)) return void this._setPaintPresetMessage('A preset with this name already exists.');
       this._paintPresetLibraryMessage = '';
       this._selectedPaintPresetName = name;
       this._resetPresetPaintSections();
-      const library = this._cloneDeep(this._getPaintPresetLibrary());
-      library.paint = { ...(this._isObject(library.paint) ? library.paint : {}), [name]: {} };
+      const library = cloneDeep(this._getPaintPresetLibrary());
+      library.paint = { ...(isObject(library.paint) ? library.paint : {}), [name]: {} };
       this._queuePostRenderFocus('#paint-preset-name');
       this._applyPaintPresetLibrary(library, { rerender: true });
       return;
@@ -4181,7 +4049,7 @@ ${this._renderFormattingSection({ type: 'card' })}
       if (nextName !== selectedName && Object.hasOwn(paint, nextName)) return void this._setPaintPresetMessage('A preset with this name already exists.');
       if (nextName === selectedName) return;
       const nextPaint = Object.fromEntries(Object.entries(paint).map(([name, definition]) => [name === selectedName ? nextName : name, definition]));
-      const library = this._cloneDeep(this._getPaintPresetLibrary());
+      const library = cloneDeep(this._getPaintPresetLibrary());
       library.paint = nextPaint;
       this._selectedPaintPresetName = nextName;
       this._paintPresetLibraryMessage = '';
@@ -4193,8 +4061,8 @@ ${this._renderFormattingSection({ type: 'card' })}
       const confirm = this.ownerDocument?.defaultView?.confirm;
       if (typeof confirm !== 'function' || !confirm.call(this.ownerDocument.defaultView,
         `Delete “${selectedName}”? Cards that reference this preset may be affected; references will not be changed automatically. Continue?`)) return;
-      const library = this._cloneDeep(this._getPaintPresetLibrary());
-      const nextPaint = { ...(this._isObject(library.paint) ? library.paint : {}) };
+      const library = cloneDeep(this._getPaintPresetLibrary());
+      const nextPaint = { ...(isObject(library.paint) ? library.paint : {}) };
       delete nextPaint[selectedName];
       library.paint = nextPaint;
       this._selectedPaintPresetName = Object.keys(nextPaint)[0] ?? null;
@@ -4626,13 +4494,13 @@ ${this._renderFormattingSection({ type: 'card' })}
     if (kind === 'preset-master') {
       const isMaster = Object.hasOwn(this._draftConfig, 'preset_library');
       if (value && !isMaster) {
-        return void this._applyUserConfig(this._setPathValue(this._draftConfig, ['preset_library'], {}), { rerender: true });
+        return void this._commitConfigChange(setPathValue(this._draftConfig, ['preset_library'], {}), { rerender: true });
       }
       if (!value && isMaster) {
         const library = this._draftConfig.preset_library;
-        const hasContents = this._isObject(library)
+        const hasContents = isObject(library)
           ? Object.values(library).some(category => Array.isArray(category)
-            ? category.length > 0 : this._isObject(category) ? Object.keys(category).length > 0 : category != null)
+            ? category.length > 0 : isObject(category) ? Object.keys(category).length > 0 : category != null)
           : library != null;
         if (hasContents) {
           const confirm = this.ownerDocument?.defaultView?.confirm;
@@ -4642,7 +4510,7 @@ ${this._renderFormattingSection({ type: 'card' })}
             return;
           }
         }
-        return void this._applyUserConfig(this._deletePathValue(this._draftConfig, ['preset_library']), { rerender: true });
+        return void this._commitConfigChange(deletePathValue(this._draftConfig, ['preset_library']), { rerender: true });
       }
       return;
     }
@@ -4667,9 +4535,9 @@ ${this._renderFormattingSection({ type: 'card' })}
         return void this._applyScopedMutation(
           { type: 'stack', index: owned.index, key: owned.key },
           stack => {
-            const next = this._cloneDeep(stack);
+            const next = cloneDeep(stack);
             if (normalizedAction === undefined) delete next[slot];
-            else next[slot] = this._cloneDeep(normalizedAction);
+            else next[slot] = cloneDeep(normalizedAction);
             return next;
           },
         );
@@ -4764,7 +4632,7 @@ ${this._renderFormattingSection({ type: 'card' })}
     if (field === 'title') return void this._setTitle(value);
     if (handleFormattingField(this._createSectionContext(), { field, value })) return;
     if (field === 'layout-label-position') return void this._setLayoutLabelPosition(value);
-    if (field === 'layout-height') return void this._setLayoutHeight(value);
+    if (field === 'layout-height') return void this._setScopedLayoutHeight({ type: 'card' }, value);
     if (field === 'layout-label-width') return void this._setScopedLayoutLabelWidth({ type: 'card' }, value);
     if (handleScaleField(this._createSectionContext(), { field, value })) return;
     if (handlePaintPresetControl(this._createSectionContext(), target, value, { eventType: event.type })) return;
@@ -4775,7 +4643,7 @@ ${this._renderFormattingSection({ type: 'card' })}
     if (this._targetSection.handleField({ target, field, kind, index: controlIndex, value, scope: barScope })) return;
     if (this._extremaSection.handleField({ field, kind, index: controlIndex, value })) return;
     if (kind === 'entity-picker' || kind === 'entity-input') {
-      const selectedEntity = this._normalizeTextValue(value);
+      const selectedEntity = normalizeTextValue(value);
       if (Array.isArray(this._draftConfig.entities)) {
         this._applyScopedMutation({ type: 'entity', index: entityIndex }, entry => {
           entry.entity = selectedEntity;

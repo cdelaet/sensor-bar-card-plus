@@ -38,7 +38,7 @@ async function colors(page) {
       return { id: marker.id, color: getComputedStyle(node).color, glyph: root.querySelector(glyphSelector).style.getPropertyValue('--marker-color'),
         glyphPaint: getComputedStyle(root.querySelector(`${glyphSelector} svg`)).color,
         variable: node.style.getPropertyValue('--marker-color'), canonical: getComputedStyle(standalone.querySelector(labelSelector)).color,
-        expected: card._getEffectiveMarkerColor(marker), hidden: node.hidden, text: node.textContent };
+        expected: standalone.querySelector(labelSelector).style.getPropertyValue('--marker-color'), hidden: node.hidden, text: node.textContent };
     });
   });
 }

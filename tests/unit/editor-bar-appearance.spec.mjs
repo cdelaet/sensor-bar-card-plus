@@ -1,10 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createEditor } from '../support/load-card-class.cjs';
+import { BAR_PAINT } from '../../src/view-model/paint-destinations.js';
 import { getPathValue } from '../../src/editor/shared/editor-config.js';
-import { normalizeCardConfig } from '../../src/config/normalize.js';
+import { normalizeCardConfig, PAINT_PROPERTY_SOURCES } from '../../src/config/normalize.js';
 import {
-  getFillStyleValue, getEffectiveFillStyleValue, getBarColorValue,
-  getEffectiveBarSolidFillValue, getBarAppearanceSummary, hasBarAppearanceOverride,
+  getBarAppearanceSummary, hasBarAppearanceOverride,
   handleBarAppearanceField, renderBarAppearanceSection, clearBarAppearanceOverride,
   getBarPaintEditorState,
   hasLocalBarPaintConfiguration, resetBarPaintConfiguration,
@@ -39,8 +39,8 @@ for (const source of ['src', 'dist']) describe(`Bar Appearance characterization 
       [{ bar: { fill_style: 'gradient', color: 'red' } }, 'gradient'],
     ]) {
       const { editor, events } = await setup(source, config);
-      expect(editor._getFillStyleValue()).toBe(effective);
-      expect(editor._getScopedFillStyleValue(root)).toBe(config.bar?.fill_style ?? 'bands');
+      expect(getBarPaintEditorState(editor._createSectionContext(), root).paint.fill_style).toBe(effective);
+      expect(Boolean(BAR_PAINT.normalize(config).paint[PAINT_PROPERTY_SOURCES].fill_style)).toBe(Boolean(config.bar?.fill_style));
       expect(editor.shadowRoot.querySelector('#bar-fill-style').value).toBe(config.bar?.fill_style ?? 'inherit');
       expect(events).toHaveLength(0);
     }
@@ -48,7 +48,7 @@ for (const source of ['src', 'dist']) describe(`Bar Appearance characterization 
 
   it('keeps legacy color-only entity style inference when no preset applies', async () => {
     const { editor, events } = await setup(source, { entities: [{ entity: 'sensor.power', color: '#123456' }] });
-    expect(editor._getEffectiveScopedFillStyleValue(row)).toBe('solid');
+    expect(getBarPaintEditorState(editor._createSectionContext(), row).paint.fill_style).toBe('solid');
     expect(editor.shadowRoot.querySelector('#entity-0-bar-fill-style').value).toBe('inherit');
     expect(events).toHaveLength(0);
 
@@ -95,17 +95,17 @@ for (const source of ['src', 'dist']) describe(`Bar Appearance characterization 
   it('retains all legacy color modes, including nested read-only override behavior', async () => {
     for (const [color_mode, expected] of [['single', 'solid'], ['gradient', 'gradient'], ['severity', 'bands'], ['severity_gradient', 'band_gradient']]) {
       const { editor } = await setup(source, { color_mode, color: 'red', entities: [{ entity: 'sensor.power', color_mode, color: 'blue' }] });
-      expect(editor._getScopedFillStyleValue(root)).toBe(expected);
-      expect(editor._getScopedFillStyleValue(row)).toBe(expected);
+      expect(BAR_PAINT.normalize(editor._createSectionContext().read(root, [])).paint.fill_style).toBe(expected);
+      expect(BAR_PAINT.normalize(editor._createSectionContext().read(row, [])).paint.fill_style).toBe(expected);
       expect(editor._hasEntityBarAppearanceOverride(row)).toBe(true);
-      editor._setScopedBarFillStyle(row, 'soft_bands');
+      edit(editor, 'entity-0-bar-fill-style', 'soft_bands', 'change');
       expect(editor._draftConfig.entities[0].color_mode).toBeUndefined();
-      expect(editor._getEffectiveScopedFillStyleValue(row)).toBe('soft_bands');
+      expect(getBarPaintEditorState(editor._createSectionContext(), row).paint.fill_style).toBe('soft_bands');
     }
     const { editor } = await setup(source, { entities: [{ entity: 'sensor.power', bar: { color_mode: 'single' } }] });
-    expect(editor._getScopedFillStyleValue(row)).toBe('solid');
+    expect(BAR_PAINT.normalize(editor._createSectionContext().read(row, [])).paint.fill_style).toBe('solid');
     expect(editor._hasEntityBarAppearanceOverride(row)).toBe(true);
-    editor._clearEntityBarAppearance(row);
+    edit(editor, 'entity-0-bar-inherit', true, 'change');
     expect(editor._draftConfig.entities[0].bar).toBeUndefined();
   });
 
@@ -120,7 +120,7 @@ for (const source of ['src', 'dist']) describe(`Bar Appearance characterization 
       edit(editor, 'bar-fill-style', style, 'change');
       editor.setConfig(events.at(-1).detail.config);
       editor._render();
-      expect(editor._getFillStyleValue()).toBe(style);
+      expect(getBarPaintEditorState(editor._createSectionContext(), root).paint.fill_style).toBe(style);
       expect(editor._draftConfig.bar).toMatchObject({ paint: { fill_style: style }, color: 'red', solid_fill: true, segments, gradient_stops, future: true });
       expect(editor._draftConfig.extra).toEqual({ keep: true });
       const paint = editor.shadowRoot.querySelector('#card-paint-editor');
@@ -137,12 +137,12 @@ for (const source of ['src', 'dist']) describe(`Bar Appearance characterization 
       entities: [{ entity: 'sensor.power', bar: { fill_style: 'soft_bands', color: 'blue', solid_fill: false, needle: { show: true }, future: true }, extra: true }],
     });
     expect(editor._getBarAppearanceSummary(row)).toBe('soft bands • Custom color');
-    expect(editor._getEffectiveScopedBarSolidFillValue(row)).toBe(false);
+    expect(getBarPaintEditorState(editor._createSectionContext(), row).paint.solid_fill).toBe(false);
     edit(editor, 'entity-0-bar-inherit', true, 'change');
     expect(events.at(-1).detail.config.entities[0]).toEqual({ entity: 'sensor.power', extra: true });
-    expect(editor._getEffectiveScopedFillStyleValue(row)).toBe('gradient');
-    expect(editor._getEffectiveScopedBarColorValue(row)).toBe('red');
-    expect(editor._getEffectiveScopedBarSolidFillValue(row)).toBe(true);
+    expect(getBarPaintEditorState(editor._createSectionContext(), row).paint.fill_style).toBe('gradient');
+    expect(getBarPaintEditorState(editor._createSectionContext(), row).paint.color).toBe('red');
+    expect(getBarPaintEditorState(editor._createSectionContext(), row).paint.solid_fill).toBe(true);
     expect(editor._hasEntityBarAppearanceOverride(row)).toBe(false);
     expect(editor._getBarAppearanceSummary(row)).toBe('Inherited');
     editor._render();
@@ -164,17 +164,17 @@ for (const source of ['src', 'dist']) describe(`Bar Appearance characterization 
 
   it('retains CSS color fallback, aliases, mounted input echoes and picker edits', async () => {
     const { editor, events } = await setup(source, { color: 'red', entities: [{ entity: 'sensor.power' }] });
-    expect(editor._getScopedBarColorValue(row)).toBe('#4a9eff');
-    expect(editor._getEffectiveScopedBarColorValue(row)).toBe('red');
+    expect(BAR_PAINT.normalize(editor._createSectionContext().read(row, [])).paint.color).toBe('#4a9eff');
+    expect(getBarPaintEditorState(editor._createSectionContext(), row).paint.color).toBe('red');
     const control = editor.shadowRoot.querySelector('[data-field="bar-color-text-fallback"]');
     edit(editor, '[data-field="bar-color-text-fallback"]', ' var(--accent-color) ');
     editor.setConfig(events.at(-1).detail.config);
     expect(editor.shadowRoot.querySelector('[data-field="bar-color-text-fallback"]')).toBe(control);
     expect(editor._draftConfig.color).toBeUndefined();
     expect(editor._draftConfig.bar.paint.color).toBe(' var(--accent-color) ');
-    expect(editor._getFillStyleValue()).toBe('solid');
+    expect(getBarPaintEditorState(editor._createSectionContext(), root).paint.fill_style).toBe('solid');
     edit(editor, '[data-kind="entity-bar-color-text-fallback"]', 'blue');
-    expect(editor._getEffectiveScopedBarColorValue(row)).toBe('blue');
+    expect(getBarPaintEditorState(editor._createSectionContext(), row).paint.color).toBe('blue');
     edit(editor, 'entity-0-bar-color', '#abcdef');
     expect(editor._draftConfig.entities[0].bar.paint.color).toBe('#abcdef');
   });
@@ -184,15 +184,15 @@ for (const source of ['src', 'dist']) describe(`Bar Appearance characterization 
       bar: { fill_style: 'gradient', color: 'red', solid_fill: true },
       entities: [{ entity: 'sensor.power', color: 'blue', bar: { solid_fill: false } }],
     });
-    expect(editor._getEffectiveScopedBarSolidFillValue(row)).toBe(false);
+    expect(getBarPaintEditorState(editor._createSectionContext(), row).paint.solid_fill).toBe(false);
     edit(editor, 'entity-0-bar-solid-fill', false, 'change');
-    expect(editor._getScopedBarSolidFillValue(row)).toBe(false);
-    expect(editor._getEffectiveScopedBarSolidFillValue(row)).toBe(false);
-    editor._setScopedBarColor(row, '#4A9EFF');
-    expect(editor._getEffectiveScopedBarColorValue(row)).toBe('#4A9EFF');
+    expect(BAR_PAINT.normalize(editor._createSectionContext().read(row, [])).paint.solid_fill).toBe(false);
+    expect(getBarPaintEditorState(editor._createSectionContext(), row).paint.solid_fill).toBe(false);
+    edit(editor, '[data-kind="entity-bar-color-text-fallback"]', '#4A9EFF');
+    expect(getBarPaintEditorState(editor._createSectionContext(), row).paint.color).toBe('#4A9EFF');
     expect(events.at(-1).detail.config.entities[0]).toEqual({ entity: 'sensor.power', bar: { paint: { color: '#4A9EFF' }, solid_fill: false } });
     edit(editor, 'bar-solid-fill', false, 'change');
-    expect(editor._getEffectiveScopedBarSolidFillValue(root)).toBe(false);
+    expect(getBarPaintEditorState(editor._createSectionContext(), root).paint.solid_fill).toBe(false);
     edit(editor, 'bar-solid-fill', true, 'change');
     expect(editor._draftConfig.bar.paint.solid_fill).toBe(true);
   });
@@ -393,9 +393,7 @@ describe('Bar Appearance with a root-only host context', () => {
 
   it('renders/edits canonical appearance with only reads, mutations and optional host child content', async () => {
     const host = hostFor({ color_mode: 'single', color: 'red', extra: { keep: true }, bar: { future: true } });
-    expect(getFillStyleValue(host.context, root)).toBe('solid');
-    expect(getEffectiveFillStyleValue(host.context, root)).toBe('solid');
-    expect(getBarColorValue(host.context, root)).toBe('red');
+    expect(getBarPaintEditorState(host.context, root).paint).toMatchObject({ fill_style: 'solid', color: 'red' });
     let childCalls = 0;
     const html = renderBarAppearanceSection(host.context, root, () => {
       childCalls += 1;
@@ -410,7 +408,7 @@ describe('Bar Appearance with a root-only host context', () => {
     expect(handleBarAppearanceField(host.context, { field: 'bar-color', value: ' var(--accent-color) ' })).toBe(true);
     expect(handleBarAppearanceField(host.context, { field: 'bar-solid-fill', value: true })).toBe(true);
     expect(host.config()).toEqual({ extra: { keep: true }, bar: { future: true, paint: { fill_style: 'gradient', color: ' var(--accent-color) ', solid_fill: true } } });
-    expect(getEffectiveBarSolidFillValue(host.context, root)).toBe(true);
+    expect(getBarPaintEditorState(host.context, root).paint.solid_fill).toBe(true);
     expect(getBarAppearanceSummary(host.context, root)).toBe('gradient • Custom color');
     expect(hasBarAppearanceOverride(host.context, root)).toBe(true);
     expect(handleBarAppearanceField(host.context, { field: 'unrelated', value: 'ignored' })).toBe(false);
@@ -428,7 +426,7 @@ describe('Bar Appearance with a root-only host context', () => {
     expect(host.config().color).toBeUndefined();
     expect(host.config().bar.paint.color).toBe('#4A9EFF');
     handleBarAppearanceField(host.context, { field: 'bar-solid-fill', value: false });
-    expect(getEffectiveBarSolidFillValue(host.context, root)).toBe(false);
+    expect(getBarPaintEditorState(host.context, root).paint.solid_fill).toBe(false);
     // There is no top-level solid_fill alias in the existing appearance reader.
     expect(host.config().solid_fill).toBe(true);
     handleBarAppearanceField(host.context, { field: 'bar-fill-style', value: '' });
@@ -441,6 +439,6 @@ describe('Bar Appearance with a root-only host context', () => {
       bar: { needle: { show: true }, segments: [], future: true },
     });
     expect(hasBarAppearanceOverride(host.context, root)).toBe(true);
-    expect(getEffectiveFillStyleValue(host.context, root)).toBe('bands');
+    expect(getBarPaintEditorState(host.context, root).paint.fill_style).toBe('bands');
   });
 });

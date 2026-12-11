@@ -5,6 +5,7 @@ import { buildBarRenderModel, getColor, getSegmentsForRendering } from '../../sr
 import { renderBar } from '../../src/render/bar-renderer.js';
 import { validateNormalizedConfig } from '../../src/config/validate.js';
 import { loadCardClass } from '../support/load-card-class.cjs';
+import { getBarPaintEditorState } from '../../src/editor/sections/bar-appearance.js';
 import { BAR_PAINT, resolveConfiguredDestination } from '../../src/view-model/paint-destinations.js';
 
 const entity = 'sensor.power';
@@ -127,7 +128,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
 it('Card entity grouped overrides inherit per property and clear without copying parent paint', async () => {
   const parent = { color: 'red', fill_style: 'gradient', solid_fill: true, segments, gradient_stops };
   const s = await setup('src', 'Card', { bar: { paint: parent }, entities: [{ entity, bar: { paint: { color: null } }, future: true }] });
-  expect(s.editor._getEffectiveScopedBarColorValue({ type: 'entity', index: 0 })).toBe('red');
+  expect(getBarPaintEditorState(s.editor._createSectionContext(), { type: 'entity', index: 0 }).paint.color).toBe('red');
   await edit(s.editor, 'entity-0-bar-solid-fill', false, 'change');
   await edit(s.editor, 'entity-0-bar-color-text-fallback', '#4a9eff');
   expect(s.config().entities[0].bar.paint).toEqual({ color: '#4a9eff', solid_fill: false });

@@ -17,15 +17,7 @@ export function getSeparatorGlow(color) {
 
 export {
   inferSegmentEndValues,
-  hexToRgb,
   getBandsGradientCss,
-  getSoftBandBlendWidthPct,
-  pushGradientColorStop,
-  resolveSegmentBoundaryPct,
-  segmentsNeedBoundaryResolution,
-  buildFullScaleGradientStyle,
-  rgbToCss,
-  buildSolidGradientStyle,
 } from './paint-compiler.js';
 export { toScalePct } from './scale-projection.js';
 
@@ -72,14 +64,6 @@ export function getSeverityBandGradientCss(ecfg, minValue = 0, maxValue = 100, s
 
 export function getSoftBandGradientStops(ecfg, minValue = 0, maxValue = 100) {
   return paintCompiler.getSoftBandGradientStops(ordinaryPaint(ecfg), minValue, maxValue);
-}
-
-export function getSoftBandGradientCss(ecfg, minValue = 0, maxValue = 100, scaleDirection = 'normal') {
-  return paintCompiler.getSoftBandGradientCss(ordinaryPaint(ecfg), minValue, maxValue, scaleDirection);
-}
-
-export function getEffectiveFillStyle(ecfg) {
-  return paintCompiler.getEffectiveFillStyle(ordinaryPaint(ecfg));
 }
 
 export function getSegmentsForRendering(ecfg, minValue = 0, maxValue = 100) {
@@ -408,7 +392,7 @@ export function getFillRenderState(
   };
 }
 
-export function rgbToHsl({ r, g, b }) {
+function rgbToHsl({ r, g, b }) {
   const rn = r / 255;
   const gn = g / 255;
   const bn = b / 255;

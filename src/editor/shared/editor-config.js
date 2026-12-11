@@ -185,7 +185,7 @@ export function pruneEmptyObjectsInTarget(target, keyPath) {
   return nextTarget;
 }
 
-export function hasExplicitOverrideValue(value) {
+function hasExplicitOverrideValue(value) {
   return value !== '' && value !== undefined && value !== null;
 }
 

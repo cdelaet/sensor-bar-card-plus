@@ -45,7 +45,9 @@ for (const source of ['src', 'dist']) describe(`Scale/Formatting characterizatio
       entities: [{ entity: 'sensor.power', min_entity: 'sensor.local', scale: { max: { entity: 'sensor.maximum' }, future: true } }],
     });
     expect(editor._getEffectiveResolvableScopedValue(entity, 'max')).toEqual({ fixed: '', entity: 'sensor.maximum' });
-    editor._clearScaleOverride(entity);
+    const inherit = editor.shadowRoot.querySelector('#entity-0-scale-inherit');
+    inherit.checked = true;
+    inherit.dispatchEvent({ type: 'change' });
     expect(events.at(-1).detail.config.entities[0]).toEqual({ entity: 'sensor.power', scale: { future: true } });
     expect(editor._getEffectiveResolvableScopedValue(entity, 'min')).toEqual({ fixed: 10, entity: 'sensor.minimum' });
     expect(editor._getScaleOverrideSummary(entity)).toBe('Inherited');
@@ -74,7 +76,9 @@ for (const source of ['src', 'dist']) describe(`Scale/Formatting characterizatio
     expect(formattingHint(editor._createSectionContext(), entity, 'unit')).toBe('W');
     expect(getFormattingValue(editor._createSectionContext(), entity, 'decimal')).toBe(0);
     expect(editor._hasFormattingOverride(entity)).toBe(true);
-    editor._clearFormattingOverride(entity);
+    const inherit = editor.shadowRoot.querySelector('#entity-0-formatting-inherit');
+    inherit.checked = true;
+    inherit.dispatchEvent({ type: 'change' });
     expect(events.at(-1).detail.config.entities[0]).toEqual({ entity: 'sensor.power', formatting: { future: true }, extra: true });
     expect(formattingHint(editor._createSectionContext(), entity, 'decimal')).toBe('2');
     expect(editor._hasFormattingOverride(entity)).toBe(false);

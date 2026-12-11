@@ -2,7 +2,8 @@ import { cloneDeep, serializeConfig, isObject, normalizeTextValue, normalizeNumb
 import { escapeAttribute, renderColorInput, normalizeEditorColorValue, syncColorInput } from '../shared/editor-controls.js';
 import { getFiniteNumber, normalizeGaugeSegments, normalizeScaleConfig } from '../../config/normalize.js';
 import { getResolvedScale } from '../../config/resolve.js';
-import { getSegmentsForRendering, resolveSegmentBoundaryPct } from '../../view-model/bar-render-model.js';
+import { getSegmentsForRendering } from '../../view-model/bar-render-model.js';
+import { resolveSegmentBoundaryPct } from '../../view-model/paint-compiler.js';
 import { PaletteRowSession, PaletteSection } from '../shared/palette-section.js';
 import { getDefaultPaintSegments } from '../shared/paint-editor-paint.js';
 import { safeCssColor } from '../../utils/css-values.js';

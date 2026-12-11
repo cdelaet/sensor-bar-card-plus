@@ -24,7 +24,7 @@ for (const fillStyle of ['solid', 'gradient', 'bands', 'soft_bands', 'band_gradi
         const getModel = opacity => {
           const config = normalizeCardConfig(raw(opacity)).entities[0];
           const entityState = { state: '75', attributes: {} };
-          const row = buildRowViewModel({ entityConfig: config, entityState, extrema: { peak: { value: 90 }, floor: { value: 10 } } });
+          const row = buildRowViewModel({ entityConfig: config, entityState, historicalExtrema: { peak: { value: 90, status: 'available' }, floor: { value: 10, status: 'available' } } });
           return buildBarRenderModel(row, config, { height: 32 });
         };
         const host = document.createElement('div');

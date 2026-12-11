@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { getSegmentsForRendering } from '../../src/view-model/bar-render-model.js';
 import { createCard } from '../support/load-card-class.cjs';
 import { validateNormalizedConfig } from '../../src/config/validate.js';
 
@@ -710,7 +711,7 @@ describe('validateNormalizedConfig', () => {
       code: 'segments.invalid_percentage',
       path: 'card.bar.segments[0]',
     }));
-    expect(card._getSegmentsForRendering(normalized.entities[0], 0, 100)).toEqual([]);
+    expect(getSegmentsForRendering(normalized.entities[0], 0, 100)).toEqual([]);
   });
 
   it('warns and ignores unsupported entity-backed segment boundaries', () => {
@@ -732,7 +733,7 @@ describe('validateNormalizedConfig', () => {
       code: 'segments.unsupported_entity_boundary',
       path: 'card.bar.segments[1]',
     }));
-    expect(card._getSegmentsForRendering(normalized.entities[0], 0, 100)).toEqual([]);
+    expect(getSegmentsForRendering(normalized.entities[0], 0, 100)).toEqual([]);
   });
 
   it('warns when multiple gradient stops share the same position', () => {

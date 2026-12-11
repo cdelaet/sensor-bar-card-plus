@@ -1,6 +1,5 @@
 import { colorModeToFillStyle, getFiniteNumber, parsePercentLiteral } from '../config/normalize.js';
 import { concreteColorToRgba, hexToRgb, parseColorToRgba, rgbToCss, safeCssColor } from '../utils/css-values.js';
-export { hexToRgb, rgbToCss } from '../utils/css-values.js';
 import { toScalePct } from './scale-projection.js';
 
 function resolveCssGradientStops(stops) {
@@ -89,11 +88,7 @@ export function getSeverityBandGradientCss(paint, minValue = 0, maxValue = 100, 
   return getBandsGradientCss(getSegmentsForRendering(paint, minValue, maxValue), paint?.color ?? '#4a9eff', scaleDirection);
 }
 
-export function getSoftBandBlendWidthPct() {
-  return 1.5;
-}
-
-export function pushGradientColorStop(stops, pos, color) {
+function pushGradientColorStop(stops, pos, color) {
   if (!Array.isArray(stops) || !color) return;
   const safeColor = safeCssColor(color, '#4a9eff');
   const clampedPos = Math.min(100, Math.max(0, pos));
@@ -110,7 +105,7 @@ export function getSoftBandGradientStops(paint, minValue = 0, maxValue = 100) {
 
   if (!sorted.length) return [];
 
-  const blendWidth = getSoftBandBlendWidthPct();
+  const blendWidth = 1.5;
   const blendHalf = blendWidth / 2;
   const stops = [];
   pushGradientColorStop(stops, sorted[0].from, sorted[0].color);
@@ -134,10 +129,6 @@ export function getSoftBandGradientStops(paint, minValue = 0, maxValue = 100) {
 
   pushGradientColorStop(stops, sorted[sorted.length - 1].to, sorted[sorted.length - 1].color);
   return stops;
-}
-
-export function getSoftBandGradientCss(paint, minValue = 0, maxValue = 100, scaleDirection = 'normal') {
-  return gradientFromStops(getSoftBandGradientStops(paint, minValue, maxValue), scaleDirection, true);
 }
 
 export function resolveSegmentBoundaryPct(boundary, minValue, maxValue) {
@@ -190,7 +181,7 @@ export function getEffectiveFillStyle(paint) {
     ?? 'bands';
 }
 
-export function segmentsNeedBoundaryResolution(segments) {
+function segmentsNeedBoundaryResolution(segments) {
   return Array.isArray(segments) && segments.some((segment) => (
     (segment?.from && typeof segment.from === 'object' && !Array.isArray(segment.from))
     || (segment?.to && typeof segment.to === 'object' && !Array.isArray(segment.to))
@@ -257,11 +248,6 @@ function gradientFromStops(stops, scaleDirection, spaced = false) {
   return `linear-gradient(to right${separator}${cssStops.join(separator)})`;
 }
 
-export function buildFullScaleGradientStyle(stops, scaleDirection = 'normal') {
-  const gradient = Array.isArray(stops) ? gradientFromStops(stops, scaleDirection) : null;
-  return gradient ? `background:${gradient};background-repeat:no-repeat;` : null;
-}
-
 export function getGradientInterpolationStops(paint, minValue = 0, maxValue = 100,
   preserveCssColors = getEffectiveFillStyle(paint) === 'band_gradient') {
   const fillStyle = getEffectiveFillStyle(paint);
@@ -286,7 +272,7 @@ export function getGradientInterpolationStops(paint, minValue = 0, maxValue = 10
   ];
 }
 
-export function buildSolidGradientStyle(color) {
+function buildSolidGradientStyle(color) {
   const safeColor = safeCssColor(color, '#4a9eff');
   return `linear-gradient(to right,${safeColor} 0%,${safeColor} 100%)`;
 }

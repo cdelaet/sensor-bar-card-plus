@@ -6,21 +6,17 @@ import { initializeUniversalMessageArea, renderUniversalMessageArea, syncUnivers
 import { attachTooltips } from '../render/tooltip-controller.js';
 import {
   clampSupportedRowHeight,
-  colorModeToFillStyle,
   getFiniteNumber,
   looksLikeEntityId,
   normalizeBarConfig,
-  normalizeBarModeConfig,
   normalizeBaselineConfig,
   normalizeBaselineDirectionConfig,
   normalizeCardConfig,
   normalizeEntityConfig,
   normalizeFormattingConfig,
   normalizeGaugeSegments,
-  normalizeGradientStops,
   normalizeLayoutConfig,
   normalizeNeedleConfig,
-  normalizeOptionalEnabled,
   normalizePeakMarkerConfig,
   normalizeResolvableValue,
   normalizeScaleBound,
@@ -28,26 +24,14 @@ import {
   normalizeSeverityToSegments,
   normalizeStructuredResolvableValue,
   normalizeTargetMarkerConfig,
-  parsePercentLiteral,
-  resolveNormalizedBarMode,
-  fillStyleToColorMode,
 } from '../config/normalize.js';
-import {
-  getEntityNumericValue,
-  getNormalizedResolvableNumericValue,
-  getNumericValue,
-  resolvePercentValue,
-} from '../config/resolve.js';
+import { getNumericValue } from '../config/resolve.js';
 import { validateNormalizedConfig } from '../config/validate.js';
 import { buildRowViewModel, getDefaultEntityIcon, resolveRowGeometry } from '../view-model/row-view-model.js';
 import { buildStackRenderModel } from '../view-model/stack-render-model.js';
-import { escapeHtml, setStyleIfChanged, setStyleTextIfChanged, setDatasetIfChanged, setClassNameIfChanged } from '../utils/dom.js';
-import { parseColorToRgb, resolveConcreteColor, safeCssColor } from '../utils/css-values.js';
-import {
-  formatDisplayWithUnit,
-  formatNumericDisplay,
-  isTightUnit,
-} from '../utils/format.js';
+import { escapeHtml, setStyleIfChanged, setDatasetIfChanged } from '../utils/dom.js';
+import { resolveConcreteColor, safeCssColor } from '../utils/css-values.js';
+import { isTightUnit } from '../utils/format.js';
 import { HistoricalHostRuntime } from '../history/host-runtime.js';
 import { historicalMarkerConsumers, historicalMarkerResults } from '../history/marker-consumers.js';
 import { releasePaintPresetConsumer, syncPaintPresetConsumer } from '../dashboard/paint-preset-consumer.js';
@@ -497,18 +481,6 @@ export class SensorBarCard extends HTMLElement {
     return normalizeResolvableValue(value, entityValue, percentValue);
   }
 
-  _looksLikeEntityId(value) {
-    return looksLikeEntityId(value);
-  }
-
-  _parsePercentLiteral(value) {
-    return parsePercentLiteral(value);
-  }
-
-  _getFiniteNumber(value) {
-    return getFiniteNumber(value);
-  }
-
   normalizeStructuredResolvableValue(input, inheritedResolvable = null, defaultValue = null, options = {}) {
     return normalizeStructuredResolvableValue(input, inheritedResolvable, defaultValue, options);
   }
@@ -529,13 +501,6 @@ export class SensorBarCard extends HTMLElement {
     return normalizeSeverityToSegments(input);
   }
 
-  _hasResolvableMagnitude(resolvable) {
-    return !!resolvable && (
-      Number.isFinite(this._getFiniteNumber(resolvable.fixed))
-      || Number.isFinite(resolvable.percent)
-    );
-  }
-
   normalizeGaugeSegments(input) {
     return normalizeGaugeSegments(input);
   }
@@ -546,26 +511,6 @@ export class SensorBarCard extends HTMLElement {
 
   normalizeScaleConfig(entityConfig, cardConfig) {
     return normalizeScaleConfig(entityConfig, cardConfig);
-  }
-
-  _fillStyleToColorMode(fillStyle) {
-    return fillStyleToColorMode(fillStyle);
-  }
-
-  _colorModeToFillStyle(colorMode) {
-    return colorModeToFillStyle(colorMode);
-  }
-
-  _normalizeBarModeConfig(barConfig = null, flatColorMode = null) {
-    return normalizeBarModeConfig(barConfig, flatColorMode);
-  }
-
-  _resolveNormalizedBarMode(entityBar, entityConfig, cardBar, cardConfig) {
-    return resolveNormalizedBarMode(entityBar, entityConfig, cardBar, cardConfig);
-  }
-
-  _normalizeGradientStops(input) {
-    return normalizeGradientStops(input);
   }
 
   normalizeNeedleConfig(input, inheritedNeedle = null) {
@@ -580,10 +525,6 @@ export class SensorBarCard extends HTMLElement {
     return normalizeLayoutConfig(entityConfig, cardConfig);
   }
 
-  _clampSupportedRowHeight(height) {
-    return clampSupportedRowHeight(height);
-  }
-
   normalizeFormattingConfig(entityConfig, cardConfig) {
     return normalizeFormattingConfig(entityConfig, cardConfig);
   }
@@ -594,10 +535,6 @@ export class SensorBarCard extends HTMLElement {
 
   normalizePeakMarkerConfig(entityConfig, cardConfig) {
     return normalizePeakMarkerConfig(entityConfig, cardConfig);
-  }
-
-  _normalizeOptionalEnabled(value) {
-    return normalizeOptionalEnabled(value);
   }
 
   set hass(hass) {
@@ -783,14 +720,6 @@ export class SensorBarCard extends HTMLElement {
     return dependenciesChanged(this._dependencySet, oldHass, newHass);
   }
 
-  _setStyleIfChanged(el, prop, value) {
-    return setStyleIfChanged(el, prop, value);
-  }
-
-  _setStyleTextIfChanged(el, value) {
-    return setStyleTextIfChanged(el, value);
-  }
-
   _setTextIfChanged(el, value) {
     if (!el) return false;
     const nextValue = value == null ? '' : String(value);
@@ -799,14 +728,6 @@ export class SensorBarCard extends HTMLElement {
     return true;
   }
 
-  _setDatasetIfChanged(el, key, value) {
-    return setDatasetIfChanged(el, key, value);
-  }
-
-  _setClassNameIfChanged(el, value) {
-    return setClassNameIfChanged(el, value);
-  }
-  
   _repositionAllTargetLabels() {
     if (!this.shadowRoot) return;
     
@@ -899,24 +820,24 @@ export class SensorBarCard extends HTMLElement {
 
     if (!label) return;
     if (!track || !marker) {
-      this._setStyleIfChanged(label, 'visibility', 'hidden');
+      setStyleIfChanged(label, 'visibility', 'hidden');
       return;
     }
     
     if (marker.style.display === 'none' || !label.textContent.trim()) {
-      this._setStyleIfChanged(label, 'visibility', 'hidden');
+      setStyleIfChanged(label, 'visibility', 'hidden');
       return;
     }
     
     const trackRect = track.getBoundingClientRect();
     const maxLabelWidth = Math.max(0, Math.floor(trackRect.width - 4));
-    this._setStyleIfChanged(label, 'maxWidth', `${maxLabelWidth}px`);
+    setStyleIfChanged(label, 'maxWidth', `${maxLabelWidth}px`);
 
     const labelRect = label.getBoundingClientRect();
     
     const markerPercent = parseFloat(marker.style.left);
     if (!Number.isFinite(markerPercent) || trackRect.width <= 0 || labelRect.width <= 0 || maxLabelWidth <= 10) {
-      this._setStyleIfChanged(label, 'visibility', 'hidden');
+      setStyleIfChanged(label, 'visibility', 'hidden');
       return;
     }
     
@@ -925,149 +846,9 @@ export class SensorBarCard extends HTMLElement {
     
     const clampedX = Math.max(halfLabel, Math.min(trackRect.width - halfLabel, markerX));
     
-    this._setStyleIfChanged(label, 'left', `${clampedX}px`);
-    this._setStyleIfChanged(label, 'transform', 'translateX(-50%)');
-    this._setStyleIfChanged(label, 'visibility', 'visible');
-  }
-
-  _getEntityNumericValue(entityId) {
-    return getEntityNumericValue(this._hass, entityId);
-  }
-  
-  _getNumericValue(value, entityId = null) {
-    return getNumericValue(this._hass, value, entityId);
-  }
-
-  _resolvePercentValue(percent, minValue, maxValue) {
-    return resolvePercentValue(percent, minValue, maxValue);
-  }
-
-  _getNormalizedResolvableNumericValue(resolvable, minValue = null, maxValue = null) {
-    return getNormalizedResolvableNumericValue(this._hass, resolvable, minValue, maxValue);
-  }
-
-  _hexToRgb(color) {
-    return barRenderModel.hexToRgb(color);
-  }
-
-  _getSeverityInterpolationStops(ecfg, minValue = 0, maxValue = 100) {
-    return barRenderModel.getSeverityInterpolationStops(ecfg, minValue, maxValue);
-  }
-
-  _getSeverityBandGradientCss(ecfg, minValue = 0, maxValue = 100) {
-    return barRenderModel.getSeverityBandGradientCss(ecfg, minValue, maxValue);
-  }
-
-  _getSoftBandBlendWidthPct() {
-    return barRenderModel.getSoftBandBlendWidthPct();
-  }
-
-  _pushGradientColorStop(stops, pos, color) {
-    return barRenderModel.pushGradientColorStop(stops, pos, color);
-  }
-
-  _getSoftBandGradientStops(ecfg, minValue = 0, maxValue = 100) {
-    return barRenderModel.getSoftBandGradientStops(ecfg, minValue, maxValue);
-  }
-
-  _getSoftBandGradientCss(ecfg, minValue = 0, maxValue = 100) {
-    return barRenderModel.getSoftBandGradientCss(ecfg, minValue, maxValue);
-  }
-
-  _resolveSegmentBoundaryPct(boundary, minValue, maxValue) {
-    return barRenderModel.resolveSegmentBoundaryPct(boundary, minValue, maxValue);
-  }
-
-  _getEffectiveFillStyle(ecfg) {
-    return barRenderModel.getEffectiveFillStyle(ecfg);
-  }
-
-  _segmentsNeedBoundaryResolution(segments) {
-    return barRenderModel.segmentsNeedBoundaryResolution(segments);
-  }
-  
-  _getSegmentsForRendering(ecfg, minValue = 0, maxValue = 100) {
-    return barRenderModel.getSegmentsForRendering(ecfg, minValue, maxValue);
-  }
-
-  _getColor(pct, ecfg, minValue = 0, maxValue = 100) {
-    return barRenderModel.getColor(pct, ecfg, minValue, maxValue);
-  }
-
-  _buildFullScaleGradientStyle(stops) {
-    return barRenderModel.buildFullScaleGradientStyle(stops);
-  }
-
-  _getGradientInterpolationStops(ecfg, minValue = 0, maxValue = 100) {
-    return barRenderModel.getGradientInterpolationStops(ecfg, minValue, maxValue);
-  }
-
-  _rgbToCss(rgb) {
-    return barRenderModel.rgbToCss(rgb);
-  }
-
-  _buildSolidGradientStyle(color) {
-    return barRenderModel.buildSolidGradientStyle(color);
-  }
-
-  _getBasePaintGradient(color, ecfg, minValue = 0, maxValue = 100) {
-    return barRenderModel.getBasePaintGradient(color, ecfg, minValue, maxValue);
-  }
-
-  _getOverlayGradient(startPct, endPct, color) {
-    return barRenderModel.getOverlayGradient(startPct, endPct, color);
-  }
-
-  _toScalePct(value, minValue, maxValue) {
-    return barRenderModel.toScalePct(value, minValue, maxValue);
-  }
-
-  _getRevealTransitionDuration(previousGeometry, nextGeometry) {
-    return barRenderModel.getRevealTransitionDuration(previousGeometry, nextGeometry);
-  }
-
-  _formatNumericDisplay(rawVal, decimal = null) {
-    return formatNumericDisplay(rawVal, decimal, this._hass?.locale);
-  }
-
-  _getNormalizedPercent(valuePct, baselinePct = null) {
-    return barRenderModel.getNormalizedPercent(valuePct, baselinePct);
-  }
-
-  _getEndpointSemantics(geometry) {
-    return barRenderModel.getEndpointSemantics(geometry);
-  }
-
-  _getRevealCornerRadii(geometry) {
-    return barRenderModel.getRevealCornerRadii(geometry);
-  }
-
-  _getAboveTargetOverlayInterval(targetPct = null) {
-    return barRenderModel.getAboveTargetOverlayInterval(targetPct);
-  }
-
-  _getAboveTargetLayerGeometry(targetPct = null) {
-    return barRenderModel.getAboveTargetLayerGeometry(targetPct);
-  }
-
-  _getFullScalePaintStyle(ecfg, color, targetPct = null, baselinePct = null, minValue = 0, maxValue = 100) {
-    return barRenderModel.getFullScalePaintStyle(ecfg, color, targetPct, baselinePct, minValue, maxValue);
-  }
-
-  _getRevealShapeStyle(geometry, h) {
-    return barRenderModel.getRevealShapeStyle(geometry, h);
-  }
-
-  _getStaticLayerRevealStyle(geometry) {
-    return barRenderModel.getStaticLayerRevealStyle(geometry);
-  }
-
-  _getFillPaintLayers(geometry, h, ecfg, color, targetPct = null, baselinePct = null, minValue = 0, maxValue = 100) {
-    return barRenderModel.getFillPaintLayers(geometry, h, ecfg, color, targetPct, baselinePct, minValue, maxValue);
-  }
-
-  _getFillRenderState(pct, h, ecfg, color, targetPct = null, baselinePct = null, minValue = 0, maxValue = 100, needleActive = false) {
-    return barRenderModel.getFillRenderState(pct, h, ecfg, color, targetPct, baselinePct, minValue, maxValue, needleActive);
+    setStyleIfChanged(label, 'left', `${clampedX}px`);
+    setStyleIfChanged(label, 'transform', 'translateX(-50%)');
+    setStyleIfChanged(label, 'visibility', 'visible');
   }
 
   _ensureBaseDom() {
@@ -2335,7 +2116,7 @@ ${barMarkerStyles}
     wrapper.dataset.heroValueFit = valueFit;
     wrapper.dataset.hideHeroUnit = hideUnit ? 'true' : 'false';
     wrapper.style.display = 'inline-block';
-    this._setStyleIfChanged(
+    setStyleIfChanged(
       wrapper,
       '--sbcp-hero-base-size',
       heroLine.style?.getPropertyValue?.('--sbcp-hero-base-size') || null
@@ -3212,8 +2993,8 @@ ${barMarkerStyles}
   }
 
   _getEffectiveRowHeight(baseHeight, heightExplicit, mainLine) {
-    if (heightExplicit) return this._clampSupportedRowHeight(baseHeight);
-    return this._clampSupportedRowHeight(this._getAdaptiveDefaultHeightForDensity(this._getAdaptiveDensityForMainLine(mainLine)));
+    if (heightExplicit) return clampSupportedRowHeight(baseHeight);
+    return clampSupportedRowHeight(this._getAdaptiveDefaultHeightForDensity(this._getAdaptiveDensityForMainLine(mainLine)));
   }
 
   _applyAdaptiveRowHeight() {
@@ -3333,10 +3114,6 @@ ${barMarkerStyles}
     });
   }
 
-  _isTightUnit(unit) {
-    return isTightUnit(unit);
-  }
-
   _encodeDataAttr(value) {
     return encodeURIComponent(String(value ?? ''));
   }
@@ -3350,33 +3127,9 @@ ${barMarkerStyles}
     }
   }
 
-  _parseColorToRgb(color) {
-    return parseColorToRgb(color);
-  }
-
-  _rgbToHsl({ r, g, b }) {
-    return barRenderModel.rgbToHsl({ r, g, b });
-  }
-
-  _getMarkerContrastColor(color) {
-    return barRenderModel.getMarkerContrastColor(color);
-  }
-
-  _getEffectiveMarkerColor(marker) {
-    return barRenderModel.getEffectiveMarkerColor(marker);
-  }
-
   _getMarkerLabelColorStyle(marker) {
-    const color = safeCssColor(this._getEffectiveMarkerColor(marker), '#888888');
-    return `--marker-color:${color};--marker-contrast-color:${this._getMarkerContrastColor(color)};`;
-  }
-
-  _getNeedleBorderColor(color) {
-    return barRenderModel.getNeedleBorderColor(color);
-  }
-
-  _formatDisplayWithUnit(display, unit) {
-    return formatDisplayWithUnit(display, unit);
+    const color = safeCssColor(barRenderModel.getEffectiveMarkerColor(marker), '#888888');
+    return `--marker-color:${color};--marker-contrast-color:${barRenderModel.getMarkerContrastColor(color)};`;
   }
 
   _formatRightValueMarkup(display, unit, hideUnit = false) {
@@ -3386,7 +3139,7 @@ ${barMarkerStyles}
     }
     const cleanUnit = String(unit);
     const escapedUnit = escapeHtml(cleanUnit);
-    const tightUnit = this._isTightUnit(cleanUnit);
+    const tightUnit = isTightUnit(cleanUnit);
     const textClass = tightUnit ? 'value-right-text tight-unit' : 'value-right-text has-unit';
     return `<span class="${textClass}"><span class="value-right-number">${escapedDisplay}</span><span class="unit-group"><span class="unit">${escapedUnit}</span></span></span>`;
   }
@@ -3400,16 +3153,12 @@ ${barMarkerStyles}
     if (!unit || hideUnit) return `<span class="inside-value-text"><span class="inside-number">${escapedDisplay}</span></span>`;
     const cleanUnit = String(unit);
     const escapedUnit = escapeHtml(cleanUnit);
-    const unitModeClass = this._isTightUnit(cleanUnit) ? 'tight-unit' : 'has-unit';
+    const unitModeClass = isTightUnit(cleanUnit) ? 'tight-unit' : 'has-unit';
     return `<span class="inside-value-text ${unitModeClass}"><span class="inside-number">${escapedDisplay}</span><span class="inside-unit">${escapedUnit}</span></span>`;
   }
 
   _getMarkerModel(markers, type) {
     return markers.find((marker) => marker.id === type || marker.type === type) ?? null;
-  }
-
-  _renderMarker(marker) {
-    return barRenderer.renderMarker(marker);
   }
 
   _patchMarker(markerEl, marker) {
@@ -3433,16 +3182,16 @@ ${barMarkerStyles}
       }
       this._patchMarkerLabelAppearance(node, marker);
       this._setTextIfChanged(node, marker.visible ? marker.label?.text ?? '' : '');
-      this._setStyleIfChanged(node, 'left', `${marker.position ?? 0}%`);
-      if (!marker.visible) this._setStyleIfChanged(node, 'visibility', 'hidden');
+      setStyleIfChanged(node, 'left', `${marker.position ?? 0}%`);
+      if (!marker.visible) setStyleIfChanged(node, 'visibility', 'hidden');
     }
   }
 
   _patchMarkerLabelAppearance(labelEl, marker) {
     if (!labelEl || !marker) return;
-    const markerColor = safeCssColor(this._getEffectiveMarkerColor(marker), '#888888');
-    this._setStyleIfChanged(labelEl, '--marker-color', markerColor);
-    this._setStyleIfChanged(labelEl, '--marker-contrast-color', this._getMarkerContrastColor(markerColor));
+    const markerColor = safeCssColor(barRenderModel.getEffectiveMarkerColor(marker), '#888888');
+    setStyleIfChanged(labelEl, '--marker-color', markerColor);
+    setStyleIfChanged(labelEl, '--marker-contrast-color', barRenderModel.getMarkerContrastColor(markerColor));
   }
 
   _syncBarDescriptors(rawConfig) {
@@ -3965,13 +3714,13 @@ ${barMarkerStyles}
       if (!marker || !marker.visible) this._clearMarkerHover(hoveredMarker);
     }
     barRenderer.patchBar(row, view.barModel, { revealDuration: 600 });
-    this._setDatasetIfChanged(row, 'baseHeight', view.attributes.baseHeight);
-    this._setDatasetIfChanged(row, 'heightExplicit', view.attributes.heightExplicit ? 'true' : 'false');
-    this._setDatasetIfChanged(row, 'barAnimated', view.attributes.barAnimated ? 'true' : 'false');
-    this._setDatasetIfChanged(row, 'stackMode', view.model.mode);
-    this._setDatasetIfChanged(row, 'stackComposition', view.compositionState ?? 'none');
-    this._setDatasetIfChanged(row, 'stackOverflow', stackOverflowState(view.geometry.overflow ?? view.model.overflow));
-    this._setDatasetIfChanged(row, 'stackClipped', stackClippedState(view.geometry.clipped));
+    setDatasetIfChanged(row, 'baseHeight', view.attributes.baseHeight);
+    setDatasetIfChanged(row, 'heightExplicit', view.attributes.heightExplicit ? 'true' : 'false');
+    setDatasetIfChanged(row, 'barAnimated', view.attributes.barAnimated ? 'true' : 'false');
+    setDatasetIfChanged(row, 'stackMode', view.model.mode);
+    setDatasetIfChanged(row, 'stackComposition', view.compositionState ?? 'none');
+    setDatasetIfChanged(row, 'stackOverflow', stackOverflowState(view.geometry.overflow ?? view.model.overflow));
+    setDatasetIfChanged(row, 'stackClipped', stackClippedState(view.geometry.clipped));
 
     const valueEl = row.querySelector('.value-right');
     if (valueEl) {
@@ -4001,7 +3750,7 @@ ${barMarkerStyles}
     const heroHeader = row.querySelector('.hero-header');
     if (heroHeader) {
       const heroLine = row.querySelector('.hero-line');
-      this._setStyleIfChanged(
+      setStyleIfChanged(
         heroLine,
         '--sbcp-hero-base-size',
         Number.isFinite(view.layout?.hero?.value_size) ? `${view.layout.hero.value_size}px` : null
@@ -4019,13 +3768,13 @@ ${barMarkerStyles}
       const labelEl = [...(row.querySelectorAll?.('.generic-value-label[data-marker-id]') ?? [])]
         .find((label) => label.dataset.markerId === markerId);
       if (!labelEl) return;
-      this._setDatasetIfChanged(labelEl, 'showMarker', marker?.showMarker === false ? 'false' : 'true');
+      setDatasetIfChanged(labelEl, 'showMarker', marker?.showMarker === false ? 'false' : 'true');
       this._patchMarkerLabelAppearance(labelEl, marker);
       if (marker?.labelVisible && marker.visible && marker.label?.text) {
         this._setTextIfChanged(labelEl, marker.label?.text ?? null);
-        this._setStyleIfChanged(labelEl, 'left', `${Number.isFinite(marker.position) ? marker.position : 0}%`);
+        setStyleIfChanged(labelEl, 'left', `${Number.isFinite(marker.position) ? marker.position : 0}%`);
       } else {
-        this._setStyleIfChanged(labelEl, 'visibility', 'hidden');
+        setStyleIfChanged(labelEl, 'visibility', 'hidden');
       }
     });
     this._reconcileTargetLabels(row, view.markers);
@@ -4046,7 +3795,7 @@ ${barMarkerStyles}
     const previousState = getKnownState(previousHass?.states, entityCfg.entity);
     const previous = previousState && rowViewModel.numericValue !== null
       ? resolveRowGeometry(previousHass, ecfg, previousState, previousScale) : null;
-    const revealDuration = this._getRevealTransitionDuration(previous, {
+    const revealDuration = barRenderModel.getRevealTransitionDuration(previous, {
       valuePercent: rowViewModel.percent, baselinePercent: rowViewModel.baselinePercent,
     });
 
@@ -4059,9 +3808,9 @@ ${barMarkerStyles}
       if (!marker || !marker.visible) this._clearMarkerHover(hoveredMarker);
     }
     barRenderer.patchBar(row, barModel, { revealDuration });
-    this._setDatasetIfChanged(row, 'baseHeight', rowViewModel.attributes.baseHeight);
-    this._setDatasetIfChanged(row, 'heightExplicit', rowViewModel.attributes.heightExplicit ? 'true' : 'false');
-    this._setDatasetIfChanged(row, 'barAnimated', rowViewModel.attributes.barAnimated ? 'true' : 'false');
+    setDatasetIfChanged(row, 'baseHeight', rowViewModel.attributes.baseHeight);
+    setDatasetIfChanged(row, 'heightExplicit', rowViewModel.attributes.heightExplicit ? 'true' : 'false');
+    setDatasetIfChanged(row, 'barAnimated', rowViewModel.attributes.barAnimated ? 'true' : 'false');
 
     const valueEl = row.querySelector('.value-right');
     if (valueEl) {
@@ -4091,7 +3840,7 @@ ${barMarkerStyles}
     const heroHeader = row.querySelector('.hero-header');
     if (heroHeader) {
       const heroLine = row.querySelector('.hero-line');
-      this._setStyleIfChanged(
+      setStyleIfChanged(
         heroLine,
         '--sbcp-hero-base-size',
         Number.isFinite(ecfg.layout.hero.value_size) ? `${ecfg.layout.hero.value_size}px` : null
@@ -4112,13 +3861,13 @@ ${barMarkerStyles}
       const labelEl = [...(row.querySelectorAll?.('.generic-value-label[data-marker-id]') ?? [])]
         .find((label) => label.dataset.markerId === markerId);
       if (!labelEl) return;
-      this._setDatasetIfChanged(labelEl, 'showMarker', marker?.showMarker === false ? 'false' : 'true');
+      setDatasetIfChanged(labelEl, 'showMarker', marker?.showMarker === false ? 'false' : 'true');
       this._patchMarkerLabelAppearance(labelEl, marker);
       if (marker?.labelVisible && marker.visible && marker.label?.text) {
         this._setTextIfChanged(labelEl, marker.label?.text ?? null);
-        this._setStyleIfChanged(labelEl, 'left', `${Number.isFinite(marker.position) ? marker.position : 0}%`);
+        setStyleIfChanged(labelEl, 'left', `${Number.isFinite(marker.position) ? marker.position : 0}%`);
       } else {
-        this._setStyleIfChanged(labelEl, 'visibility', 'hidden');
+        setStyleIfChanged(labelEl, 'visibility', 'hidden');
       }
     });
     this._reconcileTargetLabels(row, markerModels);
@@ -4128,9 +3877,9 @@ ${barMarkerStyles}
       this._patchMarkerLabelAppearance(labelEl, marker);
       if (marker?.labelVisible && marker.visible && marker.label?.text) {
         this._setTextIfChanged(labelEl, marker.label?.text ?? null);
-        this._setStyleIfChanged(labelEl, 'left', `${Number.isFinite(marker.position) ? marker.position : 0}%`);
+        setStyleIfChanged(labelEl, 'left', `${Number.isFinite(marker.position) ? marker.position : 0}%`);
       } else {
-        this._setStyleIfChanged(labelEl, 'visibility', 'hidden');
+        setStyleIfChanged(labelEl, 'visibility', 'hidden');
       }
     };
     patchValueLabel(peakLabelEl, 'peak');

@@ -13,7 +13,7 @@ for (const source of ['src', 'dist']) describe(`marker label effective color (${
       peak: { enabled: true, ...paint, label }, floor: { enabled: true, ...paint, label },
       markers: [{ at: 80, lane: 'above', show_marker: false, ...paint, label }] }).entities[0];
     const row = buildRowViewModel({ entityConfig, entityState: { state: '50', attributes: { unit_of_measurement: 'W' } },
-      extrema: { peak: { value: 75 }, floor: { value: 25 } } });
+      historicalExtrema: { peak: { value: 75, status: 'available' }, floor: { value: 25, status: 'available' } } });
     const classes = loadCardClass({ source }), card = new classes.card(), feature = new classes.feature();
     feature._labels = { hidden: false };
     for (const marker of row.markers) feature._labelNodes.set(marker.id, { dataset: {}, style: {} });
@@ -32,6 +32,7 @@ for (const source of ['src', 'dist']) describe(`marker label effective color (${
     feature._labels = { hidden: false };
     feature._labelNodes.set(marker.id, { dataset: {}, style: {} });
     feature._syncLabels({ markers: [marker], markerLabelLaneOccupancy: { below: true } }, null);
-    expect(feature._labelNodes.get(marker.id).style['--marker-color']).toBe(card._getEffectiveMarkerColor(marker));
+    expect(feature._labelNodes.get(marker.id).style['--marker-color']).toBe(getEffectiveMarkerColor(marker));
+    expect(card._getMarkerLabelColorStyle(marker)).toContain('--marker-color:#888888;');
   });
 });

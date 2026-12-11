@@ -98,7 +98,7 @@ describe('Sensor Bar Card Plus public API smoke', () => {
       entities: [{ entity: 'sensor.one' }],
     }).entities[0];
 
-    expect(card._getColor(20, severityCfg, 0, 100)).toBeTruthy();
+    expect(renderEntityRow(card, severityCfg, { state: '20' })).toContain('linear-gradient');
     expect(renderEntityRow(card, gradientCfg, { state: '42' })).toContain('linear-gradient');
   });
 
@@ -209,10 +209,8 @@ describe('Sensor Bar Card Plus public API smoke', () => {
     }).entities[0];
     const resolved = card._resolve(cfg);
 
-    expect(card._getNormalizedResolvableNumericValue(resolved.scale.min)).toBe(-5);
-    expect(card._getNormalizedResolvableNumericValue(resolved.scale.max)).toBe(95);
-    expect(card._getNormalizedResolvableNumericValue(resolved.target_marker.source)).toBe(60);
-    expect(card._buildRowViewModel(cfg, resolved, card._hass.states['sensor.row']).baselinePercent).toBe(15);
+    const row = card._buildRowViewModel(cfg, resolved, card._hass.states['sensor.row']);
+    expect(row).toMatchObject({ min: -5, max: 95, target: 60, baselinePercent: 15 });
   });
 
   it('applies per-entity overrides over card defaults', () => {

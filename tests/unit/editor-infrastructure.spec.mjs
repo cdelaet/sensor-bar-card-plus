@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { hasPath } from '../../src/editor/shared/editor-config.js';
+import { deletePathValue, getPathValue, getScopedPath, setPathValue, hasPath } from '../../src/editor/shared/editor-config.js';
 import { createDomEditorFixture, dispatchDomEvent } from '../support/dom-editor-fixture.mjs';
 
 async function setup(source, config, options = {}) {
@@ -16,6 +16,19 @@ function dispatch(element, type, value, extra = {}) {
 }
 
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+
+it('sets nested paths immutably, prunes deleted objects, and leaves missing paths unchanged', () => {
+  const original = { entities: [{ entity: 'sensor.power', label: { text: 'Old' } }], extra: { keep: true } };
+  const changed = setPathValue(original, ['entities', 0, 'label', 'text'], 'New');
+  expect(changed.entities[0].label.text).toBe('New');
+  expect(original.entities[0].label.text).toBe('Old');
+  expect(changed.extra).toBe(original.extra);
+  const removed = deletePathValue({ label: { text: 'Only' }, extra: original.extra }, ['label', 'text']);
+  expect(removed).toEqual({ extra: { keep: true } });
+  expect(deletePathValue(original, ['absent', 'text'])).toBe(original);
+  expect(hasPath(changed, ['entities', 0, 'label', 'text'])).toBe(true);
+  expect(getPathValue(changed, ['entities', 0, 'label', 'text'])).toBe('New');
+});
 
 // Exercise both shipped and source editors through the existing private/DOM
 // entry points. These characterize the standalone policy, not a future host.
@@ -57,20 +70,6 @@ for (const source of ['src', 'dist']) {
       expect(events).toHaveLength(1);
     });
 
-    it('sets nested paths immutably, prunes deleted objects, and leaves missing paths unchanged', async () => {
-      const { editor } = await setup(source, { entity: 'sensor.power' });
-      const original = { entities: [{ entity: 'sensor.power', label: { text: 'Old' } }], extra: { keep: true } };
-      const changed = editor._setPathValue(original, ['entities', 0, 'label', 'text'], 'New');
-      expect(changed.entities[0].label.text).toBe('New');
-      expect(original.entities[0].label.text).toBe('Old');
-      expect(changed.extra).toBe(original.extra);
-      const removed = editor._deletePathValue({ label: { text: 'Only' }, extra: original.extra }, ['label', 'text']);
-      expect(removed).toEqual({ extra: { keep: true } });
-      expect(editor._deletePathValue(original, ['absent', 'text'])).toBe(original);
-      expect(hasPath(changed, ['entities', 0, 'label', 'text'])).toBe(true);
-      expect(editor._getPathValue(changed, ['entities', 0, 'label', 'text'])).toBe('New');
-    });
-
     it('routes root and entity scoped edits through standalone emission without altering sibling configuration', async () => {
       const config = { entity: 'sensor.power', name: 'Power', extra: { keep: [1, 2] } };
       const { editor, events } = await setup(source, config);
@@ -78,14 +77,14 @@ for (const source of ['src', 'dist']) {
       dispatchDomEvent(action, 'value-changed', { detail: { value: undefined } });
       expect(events).toHaveLength(0);
 
-      editor._applyScopedMutation({ type: 'card' }, target => editor._setPathValue(target, ['formatting', 'unit'], 'W'));
-      editor._applyScopedMutation({ type: 'entity', index: 0 }, target => editor._setPathValue(target, ['formatting', 'decimal'], 2));
+      editor._applyScopedMutation({ type: 'card' }, target => setPathValue(target, ['formatting', 'unit'], 'W'));
+      editor._applyScopedMutation({ type: 'entity', index: 0 }, target => setPathValue(target, ['formatting', 'decimal'], 2));
       expect(events.at(-1).detail.config).toEqual({
         entities: [{ entity: 'sensor.power', name: 'Power', formatting: { decimal: 2 } }],
         formatting: { unit: 'W' }, extra: { keep: [1, 2] },
       });
       expect(config).toEqual({ entity: 'sensor.power', name: 'Power', extra: { keep: [1, 2] } });
-      expect(editor._getScopedPath({ type: 'entity', index: 0 }, ['formatting', 'decimal'])).toEqual(['entities', 0, 'formatting', 'decimal']);
+      expect(getScopedPath({ type: 'entity', index: 0 }, ['formatting', 'decimal'])).toEqual(['entities', 0, 'formatting', 'decimal']);
     });
 
     it('does not emit when the mounted Entity picker repeats a shorthand selection', async () => {

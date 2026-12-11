@@ -94,7 +94,7 @@ for (const source of ['src', 'dist']) describe(`Entity attributes (${source})`, 
     expect(events.at(-1).scale.min).toEqual({ entity: 'sensor.p1_power' });
 
     picker.dispatchEvent({ type: 'value-changed', detail: { value: '' }, bubbles: false, composed: false });
-    expect(editor._getScaleEntityValue('min')).toBe('');
+    expect(editor.shadowRoot.querySelectorAll('ha-entity-picker[data-kind="scale-min-entity-source"]')[0].value).toBe('');
     expect(events.at(-1).scale?.min).toBeUndefined();
   });
 

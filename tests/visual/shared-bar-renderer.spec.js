@@ -68,7 +68,7 @@ for (const fillStyle of ['solid', 'bands', 'soft_bands', 'gradient', 'band_gradi
         entityConfig: config,
         entityState: { state: String(value), attributes: {} },
         hass: { states: { 'sensor.baseline': { state: baselineState, attributes: {} } } },
-        extrema: { peak: { value: 15 }, floor: { value: -15 } },
+        historicalExtrema: { peak: { value: 15, status: 'available' }, floor: { value: -15, status: 'available' } },
       }), config, { height: 'var(--sbcp-row-height)' });
       const hosts = [true, false].map((baseline, index) => {
         const host = document.createElement('div');

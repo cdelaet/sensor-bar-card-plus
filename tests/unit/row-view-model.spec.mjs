@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { getNeedleBorderColor } from '../../src/view-model/bar-render-model.js';
 import { createCard } from '../support/load-card-class.cjs';
 import { buildRowViewModel } from '../../src/view-model/row-view-model.js';
 import { formatNumericDisplay } from '../../src/utils/format.js';
@@ -1323,7 +1324,7 @@ describe('buildRowViewModel', () => {
     expect(row.needle.show).toBe(true);
     expect(row.needle.percent).toBe(25);
     expect(row.needle.pct).toBe(25);
-    expect(row.needle.borderColor).toBe(card._getNeedleBorderColor('#ffffff'));
+    expect(row.needle.borderColor).toBe(getNeedleBorderColor('#ffffff'));
     expect(row.needle.edge).toBe('middle');
   });
 
@@ -1435,11 +1436,11 @@ describe('buildRowViewModel', () => {
     expect(baselineRow.needle.show).toBe(false);
     expect(baselineRow.needle.pct).toBeNull();
     expect(baselineRow.needle.edge).toBe('middle');
-    expect(baselineRow.needle.borderColor).toBe(card._getNeedleBorderColor('#000000'));
+    expect(baselineRow.needle.borderColor).toBe(getNeedleBorderColor('#000000'));
     expect(hiddenRow.needle.show).toBe(false);
     expect(hiddenRow.needle.pct).toBeNull();
     expect(hiddenRow.needle.edge).toBe('middle');
-    expect(hiddenRow.needle.borderColor).toBe(card._getNeedleBorderColor('#ffffff'));
+    expect(hiddenRow.needle.borderColor).toBe(getNeedleBorderColor('#ffffff'));
   });
 
   it('does not mutate the provided inputs', () => {

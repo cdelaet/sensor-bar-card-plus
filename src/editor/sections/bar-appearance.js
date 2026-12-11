@@ -11,37 +11,12 @@ import { getDestinationEditorState, resetDestinationPaint, selectDestinationPres
 
 const LEGACY_BAR_PAINT_PATHS = Object.values(BAR_PAINT.aliases).flat().filter(path => path.length === 1);
 
-export function getFillStyleValue(context, scope) {
-  const { paint } = BAR_PAINT.normalize(context.read(scope, []) ?? {});
-  return paint[PAINT_PROPERTY_SOURCES].fill_style ? paint.fill_style : 'bands';
-}
-
-export function getEffectiveFillStyleValue(context, scope) {
-  return getBarPaintEditorState(context, scope).paint.fill_style;
-}
-
-export function getBarColorValue(context, scope) {
-  return BAR_PAINT.normalize(context.read(scope, []) ?? {}).paint.color;
-}
-
-export function getEffectiveBarColorValue(context, scope) {
-  return getBarPaintEditorState(context, scope).paint.color;
-}
-
 export function setBarFillStyle(context, scope, rawValue) {
   return setDestinationProperty(context, scope, BAR_PAINT, 'fill_style', rawValue);
 }
 
 export function setBarColor(context, scope, rawValue) {
   return setDestinationProperty(context, scope, BAR_PAINT, 'color', rawValue);
-}
-
-export function getBarSolidFillValue(context, scope) {
-  return !!BAR_PAINT.normalize(context.read(scope, []) ?? {}).paint.solid_fill;
-}
-
-export function getEffectiveBarSolidFillValue(context, scope) {
-  return !!getBarPaintEditorState(context, scope).paint.solid_fill;
 }
 
 export function setBarSolidFill(context, scope, value) {

@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { cloneDeep } from '../../src/editor/shared/editor-config.js';
 import { createEditor, loadElementClass } from '../support/load-card-class.cjs';
 import { createDomEditorFixture, dispatchDomEvent } from '../support/dom-editor-fixture.mjs';
 import { normalizeCardConfig } from '../../src/config/normalize.js';
@@ -642,11 +643,11 @@ describe('Sensor Bar Card Plus editor', () => {
     const editor = await createEditor();
     editor.setConfig(config);
 
-    const serialized = editor._cloneDeep(editor._cloneDeep(editor._draftConfig));
+    const serialized = cloneDeep(cloneDeep(editor._draftConfig));
     const reopenedEditor = await createEditor();
     reopenedEditor.setConfig(serialized);
-    const roundTripped = reopenedEditor._cloneDeep(
-      reopenedEditor._cloneDeep(reopenedEditor._draftConfig)
+    const roundTripped = cloneDeep(
+      cloneDeep(reopenedEditor._draftConfig)
     );
 
     expect(serialized.markers).toEqual(config.markers);
@@ -2861,7 +2862,7 @@ describe('Sensor Bar Card Plus editor', () => {
       entities: [{ entity: 'sensor.one', target: { at: { fixed: 70 } } }],
     });
     expect(absentEditor._targetSection._getEffectiveTargetShapeValue({ type: 'entity', index: 0 })).toBe('triangle');
-    expect(absentEditor._cloneDeep(absentEditor._draftConfig).entities[0].target.shape).toBeUndefined();
+    expect(cloneDeep(absentEditor._draftConfig).entities[0].target.shape).toBeUndefined();
 
     for (const shape of [null, '', 'hexagon']) {
       const editor = await createEditor();
@@ -2874,7 +2875,7 @@ describe('Sensor Bar Card Plus editor', () => {
       });
 
       expect(editor._targetSection._getEffectiveTargetShapeValue({ type: 'entity', index: 0 })).toBe('diamond');
-      expect(editor._cloneDeep(editor._draftConfig).entities[0].target).toEqual({
+      expect(cloneDeep(editor._draftConfig).entities[0].target).toEqual({
         at: { fixed: 70 },
         shape,
         custom: { keep: true },
@@ -4028,7 +4029,7 @@ describe('Sensor Bar Card Plus editor', () => {
     };
 
     editor.setConfig(config);
-    const expected = editor._cloneDeep(editor._cloneDeep(editor._draftConfig));
+    const expected = cloneDeep(cloneDeep(editor._draftConfig));
     delete expected.baseline;
     const removeButton = editor.shadowRoot.querySelectorAll('button[data-action="remove-baseline"]')
       .find((button) => button.dataset.scopeType === 'card');
@@ -4066,7 +4067,7 @@ describe('Sensor Bar Card Plus editor', () => {
       }],
     });
 
-    const expected = editor._cloneDeep(editor._cloneDeep(editor._draftConfig));
+    const expected = cloneDeep(cloneDeep(editor._draftConfig));
     delete expected.entities[0].baseline;
     dispatchClick(editor.shadowRoot.querySelectorAll('button[data-action="toggle-entity-overrides"]')[0]);
     dispatchClick(editor.shadowRoot.querySelector('#entity-0-group-baseline'));
@@ -9094,7 +9095,7 @@ describe('Sensor Bar Card Plus editor', () => {
     editor._referenceMarkersSection._setGenericMarkerField({ type: 'card' }, 0, 'generic-marker-label-entity', 'sensor.other_energy');
     editor._referenceMarkersSection._setGenericMarkerField({ type: 'card' }, 0, 'generic-marker-label-entity', '');
     editor._referenceMarkersSection._setGenericMarkerField({ type: 'card' }, 0, 'generic-marker-show-marker', true);
-    const emitted = editor._cloneDeep(editor._cloneDeep(editor._draftConfig));
+    const emitted = cloneDeep(cloneDeep(editor._draftConfig));
 
     expect(emitted.markers[0]).toEqual({
       at: { fixed: 50 },
@@ -9304,7 +9305,7 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor._draftConfig.entities[0].markers).toEqual(editor._draftConfig.markers);
     expect(editor._draftConfig.entities[0].markers).not.toBe(editor._draftConfig.markers);
     editor._referenceMarkersSection._setGenericMarkerList({ type: 'entity', index: 0 }, []);
-    const emitted = editor._cloneDeep(editor._cloneDeep(editor._draftConfig));
+    const emitted = cloneDeep(cloneDeep(editor._draftConfig));
     expect(emitted.entities[0].markers).toEqual([]);
   });
 
@@ -9320,7 +9321,7 @@ describe('Sensor Bar Card Plus editor', () => {
     });
     editor._referenceMarkersSection._setGenericMarkerField({ type: 'card' }, 0, 'generic-marker-label-precision', '0');
     editor._referenceMarkersSection._setGenericMarkerField({ type: 'card' }, 0, 'generic-marker-label-show-unit', false);
-    const emitted = editor._cloneDeep(editor._cloneDeep(editor._draftConfig));
+    const emitted = cloneDeep(cloneDeep(editor._draftConfig));
 
     expect(emitted.markers[0]).toEqual({
       at: { fixed: 10, source_extension: 'keep' },
@@ -9342,7 +9343,7 @@ describe('Sensor Bar Card Plus editor', () => {
 
     editor._referenceMarkersSection._setGenericMarkerField({ type: 'card' }, 0, 'generic-marker-label-show', true);
     const markup = editor._renderGenericMarkersEditor({ type: 'card' });
-    const emitted = editor._cloneDeep(editor._cloneDeep(editor._draftConfig));
+    const emitted = cloneDeep(cloneDeep(editor._draftConfig));
 
     expect((markup.match(/class="generic-marker-item"/g) ?? [])).toHaveLength(3);
     expect(emitted.markers).toHaveLength(3);

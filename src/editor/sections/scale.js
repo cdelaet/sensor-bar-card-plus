@@ -9,14 +9,6 @@ export function getScaleParts(context, scope, key, effective = false) {
   return context.source(scope, key, effective);
 }
 
-export function getScaleFixedValue(context, key) {
-  return getScaleParts(context, { type: 'card' }, key).fixed;
-}
-
-export function getScaleEntityValue(context, key) {
-  return getScaleParts(context, { type: 'card' }, key).entity;
-}
-
 export function setScalePart(context, scope, key, part, value) {
   return context.setSource(scope, key, part, value);
 }

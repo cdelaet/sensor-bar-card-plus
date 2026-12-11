@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createCard } from '../support/load-card-class.cjs';
 import { normalizeBarConfig, normalizeCardConfig } from '../../src/config/normalize.js';
 import { buildRowViewModel } from '../../src/view-model/row-view-model.js';
-import { getBandsGradientCss, getSegmentsForRendering, getSeverityBandGradientCss } from '../../src/view-model/bar-render-model.js';
+import { getBasePaintGradient, getSeverityInterpolationStops, getBandsGradientCss, getSegmentsForRendering, getSeverityBandGradientCss } from '../../src/view-model/bar-render-model.js';
 
 const entity = 'sensor.sbcp_playground_negative';
 const negativeSegments = [
@@ -11,7 +11,7 @@ const negativeSegments = [
   { from: 5, to: 20, color: '#0433ff' },
 ];
 const negativeRanges = [[0, 37.5], [37.5, 62.5], [62.5, 100]];
-const ranges = (card, row, min, max) => card._getSegmentsForRendering(row, min, max)
+const ranges = (card, row, min, max) => getSegmentsForRendering(row, min, max)
   .map(segment => [segment.from, segment.to]);
 const negativeConfig = (bar = {}) => ({
   type: 'custom:sensor-bar-card-plus',
@@ -33,7 +33,7 @@ describe('replacement Segment coordinate semantics (issue #29)', () => {
       label: null,
     })));
     expect(ranges(card, row, -20, 20)).toEqual(negativeRanges);
-    expect(card._getSeverityInterpolationStops(row, -20, 20)).toEqual([
+    expect(getSeverityInterpolationStops(row, -20, 20)).toEqual([
       { p: 0, r: 255, g: 38, b: 0 },
       { p: 50, r: 0, g: 0, b: 0 },
       { p: 100, r: 4, g: 51, b: 255 },
@@ -43,8 +43,8 @@ describe('replacement Segment coordinate semantics (issue #29)', () => {
     expect(model).toMatchObject({ min: -20, max: 20, percent: 2.5, needle: { show: true, pct: 2.5 } });
     const explicit = normalizeCardConfig(negativeConfig({ segment_space: 'scale' })).entities[0];
     expect(row.bar.segments).toEqual(explicit.bar.segments);
-    expect(card._getBasePaintGradient('#ffffff', row, -20, 20))
-      .toBe(card._getBasePaintGradient('#ffffff', explicit, -20, 20));
+    expect(getBasePaintGradient('#ffffff', row, -20, 20))
+      .toBe(getBasePaintGradient('#ffffff', explicit, -20, 20));
   });
 
   for (const [min, max, segments] of [
@@ -72,8 +72,8 @@ describe('replacement Segment coordinate semantics (issue #29)', () => {
           ...config,
           entities: [{ ...config.entities[0], bar: { ...config.entities[0].bar, segment_space: 'scale' } }],
         }).entities[0];
-        expect(card._getBasePaintGradient('#ffffff', row, min, max))
-          .toBe(card._getBasePaintGradient('#ffffff', explicit, min, max));
+        expect(getBasePaintGradient('#ffffff', row, min, max))
+          .toBe(getBasePaintGradient('#ffffff', explicit, min, max));
       });
     }
   }
