@@ -104,7 +104,11 @@ export function upgradePickersAfterBlur(event) {
   const host = root.host;
   if (!host?.isConnected) return;
   const upgrade = () => {
-    if (input.isConnected && input.getRootNode() === root && root.activeElement !== input) {
+    if (!input.isConnected || input.getRootNode() !== root) return;
+    if (root.activeElement === input) {
+      // Keyed placement can restore focus before this blur settles.
+      input.addEventListener('blur', upgradePickersAfterBlur, { once: true });
+    } else {
       host._upgradePickerFallbacks(input.dataset.pickerFallback);
     }
   };
