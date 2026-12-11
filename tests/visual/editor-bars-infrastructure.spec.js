@@ -421,17 +421,6 @@ test.describe('shared bar infrastructure', () => {
     expect.soft(await maximum.inputValue()).toBe('12');
     await expect(maximum).toBeFocused();
 
-    // Keep an explicitly Hero Entity eligible across a whole Card Layout render.
-    await row.locator('#entity-0-label-position').selectOption('hero');
-    await maximum.evaluate(node => node.select());
-    await maximum.press('-');
-    await editor.locator('#layout-label-position').selectOption('left');
-    await expect(editor.locator('#layout-hero-value-size')).toHaveCount(0);
-    await expect(maximum).toBeFocused();
-    expect(await maximum.evaluate(node => node.validity.badInput)).toBe(true);
-    await maximum.press('Tab');
-    await expect(maximum).toHaveValue('12');
-
     await editor.locator('#title').fill('Edited before reconnect');
     expect(await heightInput.evaluate(node => node.validity.badInput)).toBe(true);
     await editor.evaluate(el => {
@@ -443,6 +432,17 @@ test.describe('shared bar infrastructure', () => {
       sameNode: node === window.__heightDraftNode,
       badInput: node.validity.badInput,
     }))).toEqual({ sameNode: true, badInput: true });
+
+    // Keep an explicitly Hero Entity eligible across a whole Card Layout render.
+    await row.locator('#entity-0-label-position').selectOption('hero');
+    await maximum.evaluate(node => node.select());
+    await maximum.press('-');
+    await editor.locator('#layout-label-position').selectOption('left');
+    await expect(editor.locator('#layout-hero-value-size')).toHaveCount(0);
+    await expect(maximum).toBeFocused();
+    expect(await maximum.evaluate(node => node.validity.badInput)).toBe(true);
+    await maximum.press('Tab');
+    await expect(maximum).toHaveValue('12');
   });
 
 

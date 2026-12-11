@@ -1798,10 +1798,18 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     });
   }
 
-  _preserveNativeNumberBuffers(previousRow, nextRow) {
-    for (const replacement of nextRow.querySelectorAll('input[type="number"][id]')) {
-      const input = this.shadowRoot.getElementById(replacement.id);
-      if (previousRow.contains(input) && input.validity?.badInput) replacement.replaceWith(input);
+  _preserveNativeNumberBuffer(input, root) {
+    const key = draftKeyFor(input);
+    const replacement = root.querySelector(`#${input.id}`);
+    if (!replacement || draftKeyFor(replacement) !== key) {
+      if (isHeroMaximum(input)) this._numericDrafts.values.delete(key);
+      return;
+    }
+    // A native partial number cannot be reconstructed from .value. Also keep
+    // the digits of a focused maximum whose clamped value is already authored.
+    if (input.validity.badInput || normalizeHeroFontSize(input.valueAsNumber) === replacement.valueAsNumber) {
+      input.placeholder = replacement.placeholder;
+      replacement.replaceWith(input);
     }
   }
 
@@ -1974,7 +1982,11 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     template.innerHTML = html;
     const next = template.content.firstElementChild;
     if (!next) return;
-    this._preserveNativeNumberBuffers(row, next);
+    for (const input of row.querySelectorAll('input[type="number"][id]')) {
+      if (input.validity.badInput || input === this.shadowRoot.activeElement && isHeroMaximum(input)) {
+        this._preserveNativeNumberBuffer(input, next);
+      }
+    }
     row.replaceWith(next);
     this._lastRenderedConfigJson = this._serializeConfig(this._draftConfig);
     this._initializeMountedControls({
@@ -3988,6 +4000,8 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   _render() {
     if (!this.shadowRoot || this._isRendering || !this._canPerformDomWork()) return;
     const numericFocus = this._numericDrafts.captureFocus(this.shadowRoot);
+    const active = this.shadowRoot.activeElement;
+    const maximum = this._mountedDraftConfig && isHeroMaximum(active) ? active : null;
     this._isRendering = true;
     try {
       const entities = this._getEntitiesValue();
@@ -4078,6 +4092,7 @@ ${this._renderFormattingSection({ type: 'card' })}
       </div>
     `;
 
+      if (maximum) this._preserveNativeNumberBuffer(maximum, this.shadowRoot);
       this._syncPresetMasterControls();
       this._bindShadowListeners();
       this._initializeMountedControls({ root: this.shadowRoot, numericFocus, syncPaint: true });
