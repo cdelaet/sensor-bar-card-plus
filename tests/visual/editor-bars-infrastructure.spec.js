@@ -41,12 +41,16 @@ async function rowBox(editor, key) {
 test.describe('shared bar infrastructure', () => {
   for (const source of ['src', 'dist']) {
     test(`mouse drag reorders a mixed list once (${source})`, async ({ page }) => {
+      await page.addInitScript(() => customElements.define('ha-entity-picker', class extends HTMLElement {}));
       const editor = await mount(page, source, {
         entities: [{ entity: 'sensor.one', name: 'One' }, { entity: 'sensor.two', name: 'Two' }, { entity: 'sensor.three', name: 'Three' }],
         stacks: [{ name: 'Power stack', mode: 'actual', order: 150, components: [] }],
       }, { height: 800 });
       const current = await keys(editor);
       const entityKey = current.entities[0];
+      const movedRow = editor.locator(`.bar-shell[data-item-key="${entityKey}"]`);
+      const movedPicker = await movedRow.locator('[data-kind="entity-picker"]').elementHandle();
+      const selectEntity = (node, value) => node.dispatchEvent(new CustomEvent('value-changed', { detail: { value } }));
       const beforeEvents = await page.evaluate(() => window.__barEvents.length);
       const handle = editor.locator(`.bar-shell[data-item-key="${entityKey}"] [data-action="drag-bar"]`);
       await handle.scrollIntoViewIfNeeded();
@@ -70,6 +74,25 @@ test.describe('shared bar infrastructure', () => {
           { entity: 'sensor.one', name: 'One', order: 4 }],
         stacks: [{ name: 'Power stack', mode: 'actual', order: 1, components: [] }],
       });
+
+      expect(await movedPicker.evaluate(node => [node.isConnected, node.label])).toEqual([true, 'Entity 3']);
+      await movedPicker.evaluate(selectEntity, 'sensor.moved');
+      expect(await page.evaluate(() => window.__barEvents.at(-1).entities[2].entity)).toBe('sensor.moved');
+      await movedRow.locator('[data-action="duplicate-entity"]').click();
+      const copyRow = editor.locator('.bar-shell[data-expanded="true"]');
+      const copyPicker = await copyRow.locator('[data-kind="entity-picker"]').elementHandle();
+      expect(await copyPicker.evaluate(node => node.value)).toBe('sensor.moved');
+      await movedPicker.evaluate(selectEntity, 'sensor.hidden');
+      expect(await page.evaluate(() => window.__barEvents.length)).toBe(beforeEvents + 3);
+      await copyPicker.evaluate(selectEntity, 'sensor.copy');
+      expect(await page.evaluate(() => window.__barEvents.at(-1).entities[3].entity)).toBe('sensor.copy');
+      page.once('dialog', dialog => dialog.accept());
+      await copyRow.locator('[data-action="remove-entity"]').click();
+      expect(await copyPicker.evaluate(node => node.isConnected)).toBe(false);
+      await copyPicker.evaluate(selectEntity, 'sensor.obsolete');
+      expect(await page.evaluate(() => window.__barEvents.length)).toBe(beforeEvents + 5);
+      expect(await page.evaluate(() => window.__barEvents.at(-1).entities.map(entry => entry.entity)))
+        .toEqual(['sensor.two', 'sensor.three', 'sensor.moved']);
     });
 
     test(`keyboard reorder preserves disclosure, draft, focus and viewport (${source})`, async ({ page }) => {
