@@ -84,34 +84,52 @@ export function syncAttributeContext(control, entityId, hass) {
 }
 
 // A readiness notification belongs to the editor, never to a row or a HA update.
-export function onPickerDefinition(editor, upgrade) {
+export function onPickerDefinition(editor) {
+  // A dashboard can discard this editor before HA ever loads either tag.
+  const owner = new WeakRef(editor);
   for (const tag of ['ha-entity-picker', 'ha-entity-attribute-picker']) {
     if (customElements.get(tag)) continue;
     customElements.whenDefined(tag).then(() => {
-      if (!editor.isConnected) return;
-      const apply = () => { if (editor.isConnected) upgrade(tag); };
-      if (!deferPaletteSyncUntilClick(null, apply, editor.shadowRoot, editor)) apply();
+      const host = owner.deref();
+      if (!host?.isConnected) return;
+      const apply = () => { if (host.isConnected) host._upgradePickerFallbacks(tag); };
+      if (!deferPaletteSyncUntilClick(null, apply, host.shadowRoot, host)) apply();
     });
   }
+}
+
+export function upgradePickersAfterBlur(event) {
+  const input = event.currentTarget;
+  const root = input.getRootNode();
+  const host = root.host;
+  if (!host?.isConnected) return;
+  const upgrade = () => {
+    if (input.isConnected && input.getRootNode() === root && root.activeElement !== input) {
+      host._upgradePickerFallbacks(input.dataset.pickerFallback);
+    }
+  };
+  if (!deferPaletteSyncUntilClick(event, upgrade, root, host)) queueMicrotask(upgrade);
 }
 
 export function upgradePickerFallbacks(root, hass, tag) {
   const selector = tag ? `input[data-picker-fallback="${tag}"]` : 'input[data-picker-fallback]';
   for (const input of root.querySelectorAll(selector)) {
     const name = input.dataset.pickerFallback;
-    if (!customElements.get(name)) continue;
+    if (!customElements.get(name) || input.getRootNode() !== root) continue;
+    if (root.activeElement === input) {
+      input.addEventListener('blur', upgradePickersAfterBlur, { once: true });
+      continue;
+    }
     const picker = input.ownerDocument.createElement(name);
     for (const { name, value } of input.attributes) {
       if (name === 'id' || name === 'placeholder' || name.startsWith('aria-')
         || (name.startsWith('data-') && name !== 'data-picker-fallback')) picker.setAttribute(name, value);
     }
     if (picker.dataset.kind === 'entity-input') picker.dataset.kind = 'entity-picker';
-    const focused = root.activeElement === input;
     input.list?.remove();
     input.replaceWith(picker);
     syncPickerValue(picker, input.value, input.getAttribute('aria-label') || '', hass, true);
     if (name === 'ha-entity-attribute-picker') syncAttributeContext(picker, input.dataset.sourceEntity, hass);
-    if (focused) picker.focus({ preventScroll: true });
   }
 }
 

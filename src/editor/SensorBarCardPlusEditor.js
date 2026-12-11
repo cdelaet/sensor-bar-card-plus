@@ -281,9 +281,11 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     this._boundHandleInput = (event) => this._handleInput(event);
     this._onEntityPickerChange = event => this._handleValueChanged(event);
     this._boundHandleKeydown = (event) => this._handleKeydown(event);
-    onPickerDefinition(this, tag => {
-      if (this._mountedDraftConfig === this._draftConfig) upgradePickerFallbacks(this.shadowRoot, this._hass, tag);
-    });
+    onPickerDefinition(this);
+  }
+
+  _upgradePickerFallbacks(tag) {
+    if (this._mountedDraftConfig === this._draftConfig) upgradePickerFallbacks(this.shadowRoot, this._hass, tag);
   }
 
   _captureControlFocus() {
@@ -883,7 +885,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _syncStateDependentEditorControls() {
-    if (!this._canPerformDomWork() || !this.shadowRoot?.firstElementChild) return;
     const scaleDependencies = this._getDynamicPaintScaleDependencies();
     const scaleSignature = this._serializeConfig(scaleDependencies.map(({ scope, sources }) =>
       [scope, dynamicScaleStateSignature(this._hass, sources)]));
@@ -4573,6 +4574,8 @@ ${this._renderFormattingSection({ type: 'card' })}
   }
 
   _handleValueChanged(event) {
+    // An authoritative replacement can keep the old DOM through a held click.
+    if (!this._mountedDraftConfig) return;
     if (event.target?.tagName === 'HA-ENTITY-PICKER' && !Object.hasOwn(event.detail ?? {}, 'value')) return;
     if (['HA-ENTITY-PICKER', 'HA-ENTITY-ATTRIBUTE-PICKER', 'HA-SELECTOR'].includes(event.target?.tagName)) {
       this._handleFieldEvent(event);

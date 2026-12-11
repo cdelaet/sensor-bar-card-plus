@@ -1,4 +1,4 @@
-import { onPickerDefinition, syncAttributeContext, syncMountedPickerHass, syncPickerValue, upgradePickerFallbacks } from '../editor/shared/resolvable-source-controls.js';
+import { onPickerDefinition, syncAttributeContext, syncMountedPickerHass, syncPickerValue, upgradePickerFallbacks, upgradePickersAfterBlur } from '../editor/shared/resolvable-source-controls.js';
 import {
   cloneDeep, serializeConfig, isObject, getPathValue, setPathValue, deletePathValue,
 } from '../editor/shared/editor-config.js';
@@ -133,18 +133,21 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
         const synchronize = () => this._syncControls();
         if (!deferPaletteSyncUntilClick(event, synchronize, this.shadowRoot, this)) queueMicrotask(synchronize);
       } else {
-        const cssFallback = kind.endsWith('-text-fallback') || event.target.dataset.field?.endsWith('-text-fallback');
-        const synchronize = () => this._requestRender({ upgradePickers: cssFallback });
+        const synchronize = () => this._requestRender();
         if (!deferPaletteSyncUntilClick(event, synchronize, this.shadowRoot, this)) synchronize();
       }
     });
-    onPickerDefinition(this, tag => {
-      // The ordinary blur reconciliation completes an active CSS text edit.
-      const active = this.shadowRoot.activeElement?.dataset;
-      if (active?.kind?.endsWith('-text-fallback') || active?.field?.endsWith('-text-fallback')) return;
-      if (this._configReplaced) this._requestRender({ upgradePickers: true });
-      else upgradePickerFallbacks(this.shadowRoot, this._hass, tag);
-    });
+    onPickerDefinition(this);
+  }
+
+  _upgradePickerFallbacks(tag) {
+    const active = this.shadowRoot.activeElement;
+    if (active?.matches('input[data-kind$="-text-fallback"], input[data-field$="-text-fallback"]')) {
+      active.addEventListener('blur', upgradePickersAfterBlur, { once: true });
+      return;
+    }
+    if (this._configReplaced) this._requestRender({ upgradePickers: true });
+    else upgradePickerFallbacks(this.shadowRoot, this._hass, tag);
   }
 
   setConfig(config) {
@@ -600,8 +603,8 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
       this._syncControls(options);
       restoreFocusState(this.shadowRoot, focus);
     } else {
-      if (!defer && options.upgradePickers) upgradePickerFallbacks(this.shadowRoot, this._hass);
       this._syncControls(options);
+      if (!defer && options.upgradePickers) upgradePickerFallbacks(this.shadowRoot, this._hass);
     }
     if (!defer) this._referenceStructureSignature = markerSignature;
     this._applyPendingPaletteFocus();

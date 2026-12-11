@@ -488,12 +488,13 @@ describe('shared bar infrastructure', () => {
 
 describe('shared failures, echoes and lifecycle', () => {
   it('resolves a retained picker through its item key after a move', async () => {
-    const { editor } = await createDomEditorFixture({ source: 'src', withIconPicker: true });
+    const { editor } = await createDomEditorFixture({ source: 'src', withIconPicker: true, withEntityPicker: true });
     editor.setConfig({ entities: [{ entity: 'sensor.one', icon: 'mdi:home' }, { entity: 'sensor.two' }] });
     await editor.updateComplete;
     const events = emit(editor);
     const key = entityKey(editor, 0);
     const picker = row(editor, key).querySelector('ha-icon-picker[data-kind="entity-icon-picker"]');
+    const entityPicker = row(editor, key).querySelector('ha-entity-picker[data-kind="entity-picker"]');
     expect(picker).not.toBeNull();
     expect(editor._moveBarToIndex(key, 1)).toBe(true);
     await flush();
@@ -501,6 +502,21 @@ describe('shared failures, echoes and lifecycle', () => {
     expect(events).toHaveLength(2);
     expect(events.at(-1).entities[1]).toMatchObject({ entity: 'sensor.one', icon: 'mdi:flash' });
     expect(events.at(-1).entities[0]).toEqual({ entity: 'sensor.two' });
+    expect(row(editor, key).querySelector('ha-entity-picker[data-kind="entity-picker"]')).toBe(entityPicker);
+    expect(entityPicker.label).toBe('Entity 2');
+    dispatchDomEvent(entityPicker, 'value-changed', { bubbles: false, detail: { value: 'sensor.moved' } });
+    expect(events).toHaveLength(3);
+    expect(events.at(-1).entities[1].entity).toBe('sensor.moved');
+    editor._duplicateEntityRow(1);
+    const copy = row(editor, entityKey(editor, 2)).querySelector('ha-entity-picker[data-kind="entity-picker"]');
+    expect(copy.value).toBe('sensor.moved');
+    dispatchDomEvent(copy, 'value-changed', { detail: { value: 'sensor.copy' } });
+    expect(events).toHaveLength(5);
+    expect(events.at(-1).entities.map(entry => entry.entity)).toEqual(['sensor.two', 'sensor.moved', 'sensor.copy']);
+    editor._removeEntityRow(2);
+    dispatchDomEvent(copy, 'value-changed', { detail: { value: 'sensor.deleted' } });
+    expect(events).toHaveLength(6);
+    expect(events.at(-1).entities.map(entry => entry.entity)).toEqual(['sensor.two', 'sensor.moved']);
   });
 
   it('ignores an older local acknowledgement but still accepts a genuine external replacement', async () => {
