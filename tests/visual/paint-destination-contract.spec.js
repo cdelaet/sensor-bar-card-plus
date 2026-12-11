@@ -1021,16 +1021,22 @@ for (const source of ['src', 'dist']) test(`Entity Bar inheritance clears local 
     const editor = document.querySelector('sensor-bar-card-plus-editor');
     const runtime = document.querySelector('sensor-bar-card-plus');
     const paint = editor.shadowRoot.querySelector('#entity-0-paint-editor');
+    const fillStyle = paint.querySelector('[data-paint-property="fill_style"]');
+    const opacity = paint.querySelector('[data-paint-property="opacity"]');
+    const layer = getComputedStyle(runtime.shadowRoot.querySelector('.bar-paint-layer[data-layer="base"]'));
     return {
       config: structuredClone(window.__paintConfig.entities[0]),
       checked: editor.shadowRoot.querySelector('#entity-0-bar-inherit').checked,
       summary: editor.shadowRoot.querySelector('#entity-0-group-bar-summary').textContent,
       selectedPreset: paint.querySelector('[data-paint-preset="true"]').value,
-      fillStyle: paint.querySelector('[data-paint-property="fill_style"]').value,
-      opacity: paint.querySelector('[data-paint-property="opacity"]').value,
+      fillStyle: fillStyle.value,
+      fillHint: fillStyle.selectedOptions[0].textContent,
+      opacity: opacity.value,
+      opacityHint: opacity.placeholder,
       gradientStopsSource: paint.querySelector('[data-paint-source="gradient_stops"]').textContent,
       editorPaint: getComputedStyle(paint.querySelector('.paint-editor-swatch')).backgroundImage,
-      runtimePaint: getComputedStyle(runtime.shadowRoot.querySelector('.bar-paint-layer[data-layer="base"]')).backgroundImage,
+      runtimePaint: layer.backgroundImage,
+      runtimeOpacity: layer.opacity,
       unrelatedEntityData: [window.__paintConfig.entities[0].name, window.__paintConfig.entities[0].future],
     };
   });
@@ -1046,7 +1052,10 @@ for (const source of ['src', 'dist']) test(`Entity Bar inheritance clears local 
     inheritedSummary: after.summary,
     selectedPreset: after.selectedPreset,
     fillStyle: after.fillStyle,
+    fillHint: after.fillHint,
     opacity: after.opacity,
+    opacityHint: after.opacityHint,
+    runtimeOpacity: after.runtimeOpacity,
     gradientStopsSource: after.gradientStopsSource,
     editorShowsCardPreset: includesCardPreset(after.editorPaint),
     runtimeShowsCardPreset: includesCardPreset(after.runtimePaint),
@@ -1062,8 +1071,11 @@ for (const source of ['src', 'dist']) test(`Entity Bar inheritance clears local 
     inheritanceChecked: true,
     inheritedSummary: 'Inherited',
     selectedPreset: '__paint_preset_inherited__',
-    fillStyle: 'gradient',
-    opacity: '40',
+    fillStyle: 'inherit',
+    fillHint: 'Inherit (Gradient)',
+    opacity: '',
+    opacityHint: '40',
+    runtimeOpacity: '0.4',
     gradientStopsSource: 'Inherited',
     editorShowsCardPreset: true,
     runtimeShowsCardPreset: true,
