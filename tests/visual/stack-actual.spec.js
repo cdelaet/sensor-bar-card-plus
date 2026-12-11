@@ -1281,7 +1281,7 @@ scenario('dirty-row patches preserve unrelated runtime diagnostics', async ({ pa
   expect(result.afterRecovery.stackTargets).toEqual(['target.invalid_ordering']);
 });
 
-scenario('presence changes patch each needed row exactly once', async ({ page, source }) => {
+scenario('presence changes build each affected ordinary row once', async ({ page, source }) => {
   await mountCard(page, source, {
     entities: [{ entity: 'sensor.a' }, { entity: 'sensor.b' }],
     stacks: [{
@@ -1293,12 +1293,12 @@ scenario('presence changes patch each needed row exactly once', async ({ page, s
   const result = await page.evaluate(async () => {
     const card = window.__card;
     const counts = { entity: {}, stack: {} };
-    const patchRow = card._patchRow.bind(card);
+    const buildRow = card._buildRowViewModel.bind(card);
     const patchStack = card._patchStackRow.bind(card);
-    card._patchRow = (row, config, ...rest) => {
+    card._buildRowViewModel = (config, ...rest) => {
       const key = `entity:${card._config.entities.indexOf(config)}`;
       counts.entity[key] = (counts.entity[key] ?? 0) + 1;
-      return patchRow(row, config, ...rest);
+      return buildRow(config, ...rest);
     };
     card._patchStackRow = (row, bar, ...rest) => {
       counts.stack[bar.key] = (counts.stack[bar.key] ?? 0) + 1;
@@ -1308,6 +1308,8 @@ scenario('presence changes patch each needed row exactly once', async ({ page, s
     // sensor.b arrives while sensor.a is also dirty.
     card.hass = { states: { 'sensor.a': { state: '11', attributes: {} }, 'sensor.b': { state: '20', attributes: {} } } };
     await frame();
+    const readings = [...card.shadowRoot.querySelectorAll('.row[data-bar-kind="entity"] .value-right-number')]
+      .filter(node => node.closest('.value-right')).map(node => node.textContent);
     const arrival = { entity: { ...counts.entity }, stack: { ...counts.stack } };
     counts.entity = {};
     counts.stack = {};
@@ -1315,8 +1317,9 @@ scenario('presence changes patch each needed row exactly once', async ({ page, s
     card.hass = { states: { 'sensor.b': card._hass.states['sensor.b'] } };
     await frame();
     const removal = { entity: { ...counts.entity }, stack: { ...counts.stack } };
-    return { arrival, removal };
+    return { readings, arrival, removal };
   });
+  expect(result.readings).toEqual(['11', '20']);
   expect(result.arrival).toEqual({ entity: { 'entity:0': 1, 'entity:1': 1 }, stack: {} });
   expect(result.removal).toEqual({ entity: {}, stack: {} });
 });
