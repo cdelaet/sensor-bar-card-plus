@@ -59,6 +59,14 @@ export class NumericInputDrafts {
         && (input.step !== '1' || Number.isInteger(number))));
     if (!input.validity?.badInput && (value === '' || (sourceValue ? parseScaleValueInput(value) !== null : numericValid))) {
       this.values.delete(key);
+      if (value === '' && input.type === 'number' && input.defaultValue) {
+        // The browser may already display the authored value as blank (e.g. "future" or "0x25").
+        // Read its native representation without touching the live editing buffer.
+        const authored = input.ownerDocument.createElement('input');
+        authored.type = 'number';
+        authored.value = input.defaultValue;
+        return authored.value === '';
+      }
       return false;
     }
     this.values.set(key, value);
@@ -83,8 +91,7 @@ export class NumericInputDrafts {
     const finish = () => {
       if (!canAuthorControl(input, root)) return;
       const unfinished = this.values.delete(draftKeyFor(input));
-      if (!unfinished && !input.validity.badInput
-        && input.value !== input.defaultValue && (input.value || input.type !== 'number' || normalizeNumberValue(input.defaultValue) !== null)) {
+      if (!unfinished && !input.validity.badInput && input.value !== input.defaultValue) {
         write({ target: input, type: 'input' });
       }
       this.values.delete(draftKeyFor(input));

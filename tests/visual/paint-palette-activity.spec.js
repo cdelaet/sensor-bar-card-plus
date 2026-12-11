@@ -73,8 +73,13 @@ async function mount(page, source, destination, mode, style) {
   return { editor, root };
 }
 
-async function assertActivity(root, destination, style) {
-  await expect(root.locator(`#${fillId(destination)}`)).toHaveValue(style);
+async function assertActivity(root, destination, style, authored = false) {
+  const select = root.locator(`#${fillId(destination)}`);
+  await expect(select).toHaveValue(authored ? style : 'inherit');
+  if (!authored) {
+    const labels = { gradient: 'Gradient', solid: 'Solid', bands: 'Bands', soft_bands: 'Soft bands', band_gradient: 'Band gradient' };
+    await expect(select.locator('option:checked')).toHaveText(`Inherit (${labels[style]})`);
+  }
   const gradient = root.locator('.override-group[data-group="gradient-stops"]');
   const segments = root.locator('.override-group[data-group="segments"]');
   await expect(gradient.locator('.override-group-toggle')).toHaveAttribute('aria-expanded', 'true');
@@ -105,7 +110,7 @@ for (const source of ['src', 'dist']) for (const destination of ['Card', 'Entity
     for (const style of mode === 'default' ? ['bands'] : styles) {
       await page.evaluate(style => window.__updateActivityRegistry(style), mode === 'override' ? 'solid' : style);
       await editor.evaluate((editor, config) => editor.setConfig(config), configFor(destination, mode, style));
-      await assertActivity(root, destination, style);
+      await assertActivity(root, destination, style, mode === 'override');
     }
     expect(await page.evaluate(() => window.__activityEvents)).toEqual([]);
   });
