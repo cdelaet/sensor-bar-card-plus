@@ -384,7 +384,7 @@ test.describe('shared bar infrastructure', () => {
 
   test('row-local replacement preserves native number badInput buffer and visible drafts', async ({ page }) => {
     const editor = await mount(page, 'src', {
-      layout: { label: { position: 'hero' } },
+      layout: { label: { position: 'hero' }, hero: { value_size: 42 } },
       entities: [{ entity: 'sensor.one', name: 'One' }, { entity: 'sensor.two', name: 'Two' }],
     });
     const current = await keys(editor);

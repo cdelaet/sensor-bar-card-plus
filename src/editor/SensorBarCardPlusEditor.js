@@ -1808,7 +1808,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     // A native partial number cannot be reconstructed from .value. Also keep
     // the digits of a focused maximum whose clamped value is already authored.
     if (input.validity.badInput || normalizeHeroFontSize(input.valueAsNumber) === replacement.valueAsNumber) {
-      input.placeholder = replacement.placeholder;
       replacement.replaceWith(input);
     }
   }
@@ -4002,6 +4001,8 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const numericFocus = this._numericDrafts.captureFocus(this.shadowRoot);
     const active = this.shadowRoot.activeElement;
     const maximum = this._mountedDraftConfig && isHeroMaximum(active) ? active : null;
+    // WebKit can erase a native bad-input buffer if its hint changes while unfocused.
+    if (maximum?.dataset.kind) maximum.placeholder = heroMaximumHint(this._getEditorPaintConfig().normalized.layout.hero);
     this._isRendering = true;
     try {
       const entities = this._getEntitiesValue();
