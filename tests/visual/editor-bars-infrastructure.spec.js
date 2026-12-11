@@ -384,6 +384,7 @@ test.describe('shared bar infrastructure', () => {
 
   test('row-local replacement preserves native number badInput buffer and visible drafts', async ({ page }) => {
     const editor = await mount(page, 'src', {
+      layout: { label: { position: 'hero' } },
       entities: [{ entity: 'sensor.one', name: 'One' }, { entity: 'sensor.two', name: 'Two' }],
     });
     const current = await keys(editor);
@@ -409,6 +410,16 @@ test.describe('shared bar infrastructure', () => {
       sameNode: node === window.__heightDraftNode,
       badInput: node.validity.badInput,
     }))).toEqual({ sameNode: true, badInput: true });
+
+    const maximum = row.locator('#entity-0-hero-value-size');
+    await maximum.press('-');
+    await row.locator('#entity-0-label-position').selectOption('');
+    await expect(maximum).toBeFocused();
+    expect.soft(await maximum.evaluate(node => node.validity.badInput)).toBe(true);
+    await maximum.fill('3');
+    await maximum.press('Enter');
+    expect.soft(await maximum.inputValue()).toBe('12');
+    await expect(maximum).toBeFocused();
 
     await editor.locator('#title').fill('Edited before reconnect');
     expect(await heightInput.evaluate(node => node.validity.badInput)).toBe(true);
