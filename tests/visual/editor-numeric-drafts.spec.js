@@ -180,6 +180,17 @@ for (const source of ['src', 'dist']) for (const host of ['feature', 'standalone
 
 for (const source of ['src', 'dist']) test(`Standalone numeric drafts ${source}: Layout and entity overrides use the same rule`, async ({ page }) => {
   const editor = await mount(page, source, 'standalone', { ...initial, layout: { height: 32, label: { position: 'hero', width: 160 }, hero: { value_size: 80 } } });
+  const config = await saved(editor);
+  const height = editor.locator('#layout-height');
+  const malformed = { ...config, layout: { ...config.layout, height: '0x25' } };
+  await editor.evaluate(async (el, next) => { el.setConfig(next); await el.updateComplete; }, malformed);
+  expect(await height.evaluate(input => [input.defaultValue, input.value, input.validity.badInput])).toEqual(['0x25', '', false]);
+  await height.focus();
+  await height.blur();
+  await height.dispatchEvent('change');
+  expect(await saved(editor)).toEqual(malformed);
+  expect(await page.evaluate(() => window.__numericEvents)).toEqual([]);
+  await editor.evaluate(async (el, next) => { el.setConfig(next); await el.updateComplete; }, config);
   for (const [selector, value, read] of [
     ['#layout-height', '36', el => el._draftConfig.layout.height],
     ['#layout-label-width', '180', el => el._draftConfig.layout.label.width],

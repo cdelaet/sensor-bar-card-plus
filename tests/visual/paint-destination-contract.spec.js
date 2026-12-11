@@ -655,6 +655,13 @@ for (const source of ['src', 'dist']) for (const host of hosts) test(`${host} pr
     await openPaint(editor, host, 'bar');
     const base = layer(page, host, 'bar');
     const appearance = await base.evaluate(node => node.style.backgroundImage);
+    const opacity = section.locator('[data-paint-property="opacity"]');
+    if (!key) {
+      expect(await opacity.evaluate(input => [input.defaultValue, input.value, input.validity.badInput])).toEqual(['future', '', false]);
+      await opacity.focus();
+      await opacity.blur();
+      expect(await page.evaluate(() => window.__paintEvents)).toEqual([]);
+    }
     await section.evaluate((node, key) => {
       if (key) {
         const family = key === 'segments' ? 'segment' : 'gradient';
@@ -693,6 +700,31 @@ for (const source of ['src', 'dist']) for (const host of hosts) test(`${host} pr
       await fillStyle.selectOption('solid');
       expect(await savedPaint(page, host, 'bar')).toEqual({ fill_style: 'solid', opacity: 'future', preset: '' });
       await expect(fillStyle).toHaveValue('solid');
+
+      const before = await page.evaluate(() => structuredClone(window.__paintConfig));
+      const edited = structuredClone(before);
+      const paint = (host === 'Entity' ? edited.entities[0] : edited).bar.paint;
+      paint.opacity = 37;
+      const cleared = structuredClone(edited);
+      delete (host === 'Entity' ? cleared.entities[0] : cleared).bar.paint.opacity;
+      const start = await page.evaluate(() => window.__paintEvents.length);
+      await opacity.evaluate(input => {
+        input.value = '37';
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await expect(base).toHaveCSS('opacity', '0.37');
+      await opacity.fill('');
+      await opacity.blur();
+      await expect(base).toHaveCSS('opacity', '1');
+      expect(await page.evaluate(start => window.__paintEvents.slice(start), start)).toEqual([edited, cleared]);
+
+      // Restore the unsupported scalar from YAML. The explicit Clear button owns its deletion.
+      await editor.evaluate(async (el, config) => { el.setConfig(config); await el.updateComplete; }, before);
+      await expect(opacity).toHaveValue('');
+      await opacity.dispatchEvent('input');
+      expect(await page.evaluate(() => window.__paintEvents.length)).toBe(start + 2);
+      await section.locator('[data-action="clear-paint-property"][data-property="opacity"]').click();
+      expect(await page.evaluate(start => window.__paintEvents.slice(start + 2), start)).toEqual([cleared]);
     }
     const reset = section.locator('[data-action="reset-paint"]');
     await expect(reset).toBeEnabled();
