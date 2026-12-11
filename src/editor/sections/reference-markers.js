@@ -1,8 +1,8 @@
 import { normalizeMarkerDirection } from '../../config/normalize.js';
 import { placeKeyedRows } from '../shared/keyed-rows.js';
 import { cloneDeep, isObject, setPathValue, deletePathValue, normalizeTextValue } from '../shared/editor-config.js';
-import { formatScaleValueInput, escapeAttribute, getEntityAttributeSuggestions, isUnchangedColorControl, normalizeEditorColorValue, renderColorInput, renderEntityAttributeInput, renderEntitySourceInput, syncColorInput } from '../shared/editor-controls.js';
-import { renderResolvableSourceControls } from '../shared/resolvable-source-controls.js';
+import { formatScaleValueInput, escapeAttribute, isUnchangedColorControl, normalizeEditorColorValue, renderColorInput, syncColorInput } from '../shared/editor-controls.js';
+import { renderResolvableSourceControls, syncResolvableSourceControls } from '../shared/resolvable-source-controls.js';
 import { readResolvableSourceParts, updateResolvableSourceParts, writeResolvableSourceParts } from '../shared/resolvable-source.js';
 import { normalizeMarkerLabelField } from '../shared/editor-marker-controls.js';
 
@@ -153,28 +153,33 @@ export class ReferenceMarkersSection {
     return mode ? { ...source, mode } : source;
   }
 
+  _sourceControls(scope, index, marker, markerIndex, rowId, label = false) {
+    const prefix = label ? 'label-' : '';
+    const binding = part => ({
+      id: `${rowId}-${prefix}${part}`, kind: `generic-marker-${prefix}${part}`, index,
+      extraDataset: { 'scope-type': scope.type, 'marker-index': markerIndex },
+    });
+    return {
+      source: label ? getMarkerLabelSource(marker?.label) : this._getGenericMarkerSource(marker, scope, markerIndex),
+      value: label ? undefined : binding('fixed'),
+      entity: { ...binding('entity'), label: label ? 'Label content entity' : 'Reference marker entity' },
+      attribute: { ...binding('attribute'), label: label ? 'Label content attribute' : 'Reference marker attribute' },
+      labels: label ? { entity: 'Label content entity', attribute: 'Label content attribute' } : {},
+      placeholders: { entity: label ? 'sensor.information' : 'sensor.reference' }, hass: this.context.hass,
+    };
+  }
+
   _renderGenericMarkersEditor(scope) {
     const scopeType = scope.type;
-    const scopeIndex = scopeType === 'entity' ? scope.index : 'card';
+    const scopeIndex = scopeType === 'card' ? 'card' : scope.index;
     const markers = this._getGenericMarkers(scope);
     const markerUiIds = this._getGenericMarkerUiIds(scope, markers.length);
     const override = this._hasMarkersOverride(scope);
     const rows = markers.map((marker, markerIndex) => {
-      const source = this._getGenericMarkerSource(marker, scope, markerIndex);
-      const labelSource = getMarkerLabelSource(marker?.label);
       const markerUiId = markerUiIds[markerIndex];
       const rowId = `${scopeType}-${scopeIndex}-generic-${markerUiId}`;
       const expanded = this._expandedGenericMarkerUiIds.has(markerUiId);
-      const labelEntitySource = renderEntitySourceInput(
-        'generic-marker-label-entity', scopeIndex, labelSource.entity, 'sensor.information', {
-          'scope-type': scopeType,
-          'marker-index': markerIndex,
-        }
-      );
-      const labelAttribute = labelSource.entity ? renderEntityAttributeInput('generic-marker-label-attribute', scopeIndex, labelSource.attribute, labelSource.entity, this.context.hass, {
-        'scope-type': scopeType,
-        'marker-index': markerIndex,
-      }) : '';
+      const sourceControls = label => renderResolvableSourceControls(this._sourceControls(scope, scopeIndex, marker, markerIndex, rowId, label));
       return `
         <div class="generic-marker-item" data-marker-ui-id="${markerUiId}" data-expanded="${expanded ? 'true' : 'false'}">
           <div class="generic-marker-header">
@@ -189,15 +194,7 @@ export class ReferenceMarkersSection {
             </div>
           </div>
           <div class="generic-marker-body" style="display:${expanded ? 'grid' : 'none'};">
-            ${renderResolvableSourceControls({ source,
-              value: { id: `${rowId}-fixed`, kind: 'generic-marker-fixed', index: scopeIndex,
-                extraDataset: { 'scope-type': scopeType, 'marker-index': markerIndex } },
-              entity: { kind: 'generic-marker-entity', index: scopeIndex,
-                extraDataset: { 'scope-type': scopeType, 'marker-index': markerIndex } },
-              attribute: { kind: 'generic-marker-attribute', index: scopeIndex,
-                extraDataset: { 'scope-type': scopeType, 'marker-index': markerIndex } },
-              hass: this.context.hass, placeholders: { entity: 'sensor.reference' },
-            })}
+            ${sourceControls(false)}
           <div class="inline-row generic-marker-pair">
             <div class="field-row">
               <label for="${rowId}-lane">Lane</label>
@@ -243,14 +240,7 @@ export class ReferenceMarkersSection {
           <div class="field-row"><label for="${rowId}-label-text">Label text</label>
             <input id="${rowId}-label-text" type="text" data-kind="generic-marker-label-text" data-scope-type="${scopeType}" data-index="${scopeIndex}" data-marker-index="${markerIndex}" value="${escapeAttribute(marker?.label?.text ?? '')}" placeholder="optional semantic text">
           </div>
-          <div class="field-row">
-            <label>Label content entity</label>
-            ${labelEntitySource}
-          </div>
-          ${labelAttribute ? `<div class="field-row">
-            <label>Label content attribute</label>
-            ${labelAttribute}
-          </div>` : ''}
+          ${sourceControls(true)}
           <div class="inline-row generic-marker-options">
             <div class="field-row"><div class="toggle">
               <input id="${rowId}-label-show-value" type="checkbox" data-kind="generic-marker-label-show-value" data-scope-type="${scopeType}" data-index="${scopeIndex}" data-marker-index="${markerIndex}"${marker?.label?.show_value === false ? '' : ' checked'}>
@@ -550,16 +540,19 @@ export class ReferenceMarkersSection {
 
   // Hosts call this during their existing synchronization pass. It does not
   // replace nodes, observe DOM or persist display defaults.
-  syncControls(hass, replaced = false, scope = { type: 'card' }, options = {}) {
+  syncControls(replaced = false, scope = { type: 'card' }, options = {}) {
     const root = this.ui.root();
     const scopeIdx = scope.type === 'entity' || scope.type === 'stack' ? scope.index : 'card';
     const prefix = `${scope.type}-${scopeIdx}-generic-`;
     if (!root) return;
     const markers = this._getGenericMarkers(scope), ids = this._getGenericMarkerUiIds(scope, markers.length);
     markers.forEach((marker, index) => {
-      const source = this._getGenericMarkerSource(marker, scope, index), label = marker?.label ?? {};
+      const label = marker?.label ?? {};
+      const rowId = `${prefix}${ids[index]}`;
+      for (const labelSource of [false, true]) {
+        syncResolvableSourceControls(root, this._sourceControls(scope, scopeIdx, marker, index, rowId, labelSource), { ...options, replaced });
+      }
       const values = {
-        fixed: formatScaleValueInput(source),
         lane: marker?.lane ?? 'below', shape: marker?.shape ?? 'circle', direction: normalizeMarkerDirection(marker?.direction),
         'label-text': label.text ?? '', 'label-precision': label.precision ?? label.decimal ?? '',
       };
@@ -573,40 +566,6 @@ export class ReferenceMarkersSection {
         ['label-show-value', label.show_value !== false], ['label-show-unit', label.show_unit !== false]]) {
         const control = root.querySelector(`#${prefix}${ids[index]}-${field}`);
         if (control) control.checked = checked;
-      }
-      const labelSource = getMarkerLabelSource(label);
-      for (const [field, value, title] of [['entity', source.entity ?? '', 'Reference marker entity'], ['label-entity', labelSource.entity, 'Label content entity']]) {
-        for (const tag of ['input', 'ha-entity-picker']) for (const control of Array.from(root.querySelectorAll(`${tag}[data-kind="generic-marker-${field}"]`)).filter(control => Number(control.dataset.markerIndex) === index && control.dataset.scopeType === scope.type && String(control.dataset.index) === String(scopeIdx))) {
-          control.id = `${prefix}${ids[index]}-${field}`;
-          control.setAttribute('aria-label', title);
-          if (control !== root.activeElement || replaced) control.value = value;
-          if (tag === 'ha-entity-picker') { control.hass = hass; control.label = title; control.allowCustomEntity = true; }
-        }
-      }
-      for (const [field, entityId, value, title] of [
-        ['attribute', source.entity, source.attribute ?? '', 'Reference marker attribute'],
-        ['label-attribute', labelSource.entity, labelSource.attribute, 'Label content attribute'],
-      ]) {
-        const kind = `generic-marker-${field}`;
-        const controls = Array.from(root.querySelectorAll(`input[data-kind="${kind}"], ha-entity-attribute-picker[data-kind="${kind}"]`))
-          .filter(control => Number(control.dataset.markerIndex) === index && control.dataset.scopeType === scope.type && String(control.dataset.index) === String(scopeIdx));
-        for (const control of controls) {
-          if (control !== root.activeElement || replaced) control.value = value;
-          if (control.tagName === 'HA-ENTITY-ATTRIBUTE-PICKER') {
-            control.hass = hass;
-            control.entityId = entityId || undefined;
-            control.label = title;
-            control.allowCustomValue = true;
-            const attributes = hass?.states?.[entityId]?.attributes ?? {};
-            control.hideAttributes = Object.entries(attributes)
-              .filter(([, item]) => !['string', 'number', 'boolean'].includes(typeof item))
-              .map(([key]) => key);
-          } else {
-            const list = control.list;
-            if (list) list.innerHTML = getEntityAttributeSuggestions(hass, entityId)
-              .map(key => `<option value="${escapeAttribute(key)}"></option>`).join('');
-          }
-        }
       }
       this._refreshGenericMarkerSummary(scope, index);
     });

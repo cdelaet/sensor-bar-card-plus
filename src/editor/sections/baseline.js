@@ -1,7 +1,7 @@
 import { formatScaleValueInput } from '../shared/editor-controls.js';
 import { cloneDeep, isObject, getPathValue, setPathValue, deletePathValue,
   pruneEmptyObjectsInTarget } from '../shared/editor-config.js';
-import { renderResolvableSourceControls } from '../shared/resolvable-source-controls.js';
+import { renderResolvableSourceControls, syncResolvableSourceControls } from '../shared/resolvable-source-controls.js';
 import { renderPaintEditor, syncPaintEditor } from '../shared/paint-editor.js';
 import { BASELINE_PAINTS } from '../../view-model/paint-destinations.js';
 import { getDestinationEditorState } from '../shared/paint-destination.js';
@@ -170,11 +170,30 @@ export class BaselineSection {
     }
   }
 
+  _sourceControls(scope, entityIdPrefix = '') {
+    const bar = scope.type === 'entity';
+    const id = bar ? `entity-${scope.index}-baseline` : 'baseline';
+    const route = bar ? 'entity-baseline' : 'baseline';
+    const index = bar ? scope.index : 'card';
+    return {
+      source: this._getBaselineResolvableValue(scope),
+      fallback: bar ? this._getEffectiveBaselineResolvableValue(scope) : {},
+      value: { id: `${id}-value`, ...(bar ? { kind: 'entity-baseline-value', index } : { field: 'baseline-value' }) },
+      entity: { id: `${entityIdPrefix}${id}-entity`, kind: `${route}-entity-source`, index },
+      attribute: { id: `${id}-attribute`, kind: `${route}-attribute`, index },
+      labels: { entity: 'Baseline entity', attribute: 'Baseline attribute' }, hass: this.context.hass,
+    };
+  }
+
+  syncSourceControls(root, scope, options = {}) {
+    syncResolvableSourceControls(root, this._sourceControls(scope, options.entityIdPrefix), options);
+  }
+
   render(scope = { type: 'card' }, renderGroup = ({ content }) => content, renderOptions = {}) {
+    const sourceControls = renderResolvableSourceControls(this._sourceControls(scope, renderOptions.entityIdPrefix));
     if (scope?.type === 'entity') {
       const index = scope.index;
       const baselineInherited = !this._hasBaselineOverride(scope);
-      const baselineParts = this._getBaselineResolvableValue(scope);
       const baselineShow = this._getBaselineShow(scope);
       const baselinePaintEditors = ['above', 'below'].map(direction => renderBaselinePaintEditor(
         this.context, scope, direction, { ...this.options, ...renderOptions },
@@ -196,16 +215,9 @@ export class BaselineSection {
 	                        <label for="entity-${index}-baseline-show">Enable Baseline</label>
 	                      </div>
                       </div>
-                      ${renderResolvableSourceControls({ source: baselineParts, fallback: this._getBaselineResolvableValue({ type: 'card' }),
-                        value: { id: `entity-${index}-baseline-value`, kind: 'entity-baseline-value', index },
-                        entity: { kind: 'entity-baseline-entity-source', index },
-                        attribute: { kind: 'entity-baseline-attribute', index }, hass: this.context.hass,
-                        labels: { entity: 'Baseline entity', attribute: 'Baseline attribute' },
-                        placeholders: { entity: 'inherit card default' },
-                      })}
+                      ${sourceControls}
 `;
     }
-    const baseline = this._getBaselineResolvableValue(scope);
     const baselineShow = this._getBaselineShow(scope);
     const baselinePaintEditors = ['above', 'below'].map(direction => renderBaselinePaintEditor(
       this.context, scope, direction, { ...this.options, ...renderOptions },
@@ -226,12 +238,7 @@ export class BaselineSection {
 	                <label for="baseline-show">Enable Baseline</label>
 	              </div>
             </div>
-            ${renderResolvableSourceControls({ source: baseline,
-              value: { id: 'baseline-value', field: 'baseline-value' },
-              entity: { kind: 'baseline-entity-source', index: 'card' },
-              attribute: { kind: 'baseline-attribute', index: 'card' }, hass: this.context.hass,
-              labels: { entity: 'Baseline entity', attribute: 'Baseline attribute' },
-            })}
+            ${sourceControls}
             ${baselinePaintEditors}
           </div>`,
           })}

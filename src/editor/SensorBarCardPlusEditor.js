@@ -1,3 +1,4 @@
+import { syncAttributeContext, syncPickerValue } from './shared/resolvable-source-controls.js';
 import { normalizeBarConfig, normalizeCardConfig, normalizeHeroFontSize, normalizeHeroSize, normalizeLabelPosition, normalizeScaleConfig, normalizeRepeatedPaint, normalizeStructuredResolvableValue } from '../config/normalize.js';
 import { normalizeStackComponentList } from '../config/stack.js';
 import { validateEditorConfig } from './runtime-handoff.js';
@@ -12,7 +13,6 @@ import {
 import {
   renderEntityAttributeInput, renderEntityInput,
   renderWindowHelperOptions, escapeAttribute,
-  formatScaleValueInput, getEntityAttributeSuggestions,
   handleCssColorInput, syncColorInput, syncCssColorDrafts, cssColorDraftKeyFor,
   authoredInput, canAuthorControl, syncInheritedChoice,
 } from './shared/editor-controls.js';
@@ -31,7 +31,7 @@ import { releaseEditorPaintPresetConsumer, syncEditorPaintPresetConsumer } from 
 
 import {
   getScaleFixedValue, getScaleEntityValue,
-  clearScaleOverride, getScaleOverrideSummary, hasScaleOverride, renderScaleSection, handleScaleField,
+  clearScaleOverride, getScaleOverrideSummary, hasScaleOverride, renderScaleSection, syncScaleControls, handleScaleField,
 } from './sections/scale.js';
 import {
   getFormattingValue, formattingHint,
@@ -207,7 +207,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
         try { synced = this._referenceMarkersSection.syncStructure(scope); }
         finally { this._isRendering = false; }
         if (!synced) { this._render(); return; }
-        this._referenceMarkersSection.syncControls(this._hass, false, scope, { numericDrafts: this._numericDrafts });
+        this._referenceMarkersSection.syncControls(false, scope, { numericDrafts: this._numericDrafts });
         this._syncEntityPickers();
         this._numericDrafts.apply(this.shadowRoot);
       },
@@ -875,7 +875,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
         const marker = { ...this._extremaSection._getMarkerConfig(scope, key), ...this._extremaSection._getEffectiveMarkerExtras(scope, key) };
         syncColorInput(this.shadowRoot, `${prefix}${key}-color`, marker.color, key === 'peak' ? '#888' : '#888888', { ...colorOptions, authored: this._extremaSection.authoredColor(scope, key) });
       }
-      this._referenceMarkersSection.syncControls(this._hass, false, scope, { ...colorOptions, numericDrafts: this._numericDrafts });
+      this._referenceMarkersSection.syncControls(false, scope, { ...colorOptions, numericDrafts: this._numericDrafts });
     }
     syncCssColorDrafts(this.shadowRoot, this._cssColorDrafts);
   }
@@ -898,7 +898,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       this._syncPaintEditors();
     }
     this._themeVariableSignature = signature;
-    if (!themeChanged) this._syncReferenceMarkerPickerHass();
   }
 
   _getThemeVariableSignature() {
@@ -911,12 +910,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const style = view?.getComputedStyle?.(this);
     if (!style) return '';
     return this._themeVariableNames.map(name => `${name}:${style.getPropertyValue(name).trim()}`).join('|');
-  }
-
-  _syncReferenceMarkerPickerHass() {
-    for (const picker of this.shadowRoot.querySelectorAll('ha-entity-picker[data-kind="generic-marker-entity"], ha-entity-picker[data-kind="generic-marker-label-entity"]')) {
-      if (picker.hass !== this._hass) picker.hass = this._hass;
-    }
   }
 
   _getDynamicPaintScaleDependencies() {
@@ -1356,7 +1349,9 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     if (!this.shadowRoot || !this._canPerformDomWork()) {
       return;
     }
-    if (options.paintScope?.type !== 'stack') {
+    if (options.paintScope?.type === 'stack') {
+      this._syncScaleAndBaselineControls(this._createSectionContext(), options.paintScope);
+    } else {
       this._refreshCardDerivedUi();
       this._refreshEntityDerivedUi();
       this._syncActionSelectors();
@@ -1385,13 +1380,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
           if (control) syncDirectionControl(control, context, scope, [group, 'direction']);
         }
       }
-      for (const key of ['min', 'max', 'baseline']) {
-        const input = this._getShadowElementById(prefix + (key === 'baseline' ? 'baseline-value' : prefix ? key : `scale-${key}`));
-        if (!input) continue;
-        const value = formatScaleValueInput(context.source(scope, key));
-        const inherited = prefix && formatScaleValueInput(context.source({ type: 'card' }, key));
-        this._numericDrafts.sync(input, value, inherited || (key === 'min' ? '0' : key === 'max' ? '100' : '25 or 25%'));
-      }
+      this._syncScaleAndBaselineControls(context, scope);
       for (const key of ['peak', 'floor']) {
         this._extremaSection.syncControls(this.shadowRoot, scope, key, this._numericDrafts);
       }
@@ -1826,8 +1815,21 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     });
   }
 
+  _syncScaleAndBaselineControls(context, scope, root = this.shadowRoot) {
+    const options = { numericDrafts: this._numericDrafts };
+    syncScaleControls(context, root, scope, options);
+    if (scope.type !== 'stack') this._baselineSection.syncSourceControls(root, scope, options);
+  }
+
   _initializeMountedControls({ root = this.shadowRoot, numericFocus = null, paintScope = null, syncPaint = true } = {}) {
     if (!root) return;
+    const context = this._createSectionContext();
+    if (root === this.shadowRoot) this._syncScaleAndBaselineControls(context, { type: 'card' }, root);
+    const rows = root.matches?.('[data-item-key]') ? [root] : root.querySelectorAll('#bars-rows > [data-item-key]');
+    for (const row of rows) {
+      const scope = this._resolveControlScope(row);
+      if (scope) this._syncScaleAndBaselineControls(context, scope, row);
+    }
     this._syncEntityPickers(root);
     this._syncWindowHelperOptions();
     this._syncEntityAttributePickers(root);
@@ -2943,6 +2945,9 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       source: (scope, key, effective = false) => {
         if (key?.type === 'reference-marker') return getReferenceMarkerSource(key.marker);
         if (key?.type === 'reference-marker-label') return getMarkerLabelSource(this._getGenericMarkers(scope)[key.index]?.label);
+        if (effective && key === 'baseline' && scope.type === 'entity') {
+          return this._getEditorPaintConfig().normalized.entities[this._resolveScopeIndex(scope)]?.baseline?.at ?? {};
+        }
         const options = ['baseline', 'target'].includes(key) ? { canonicalBasePath: [key, 'at'], legacyFixedPath: [key], legacyEntityPath: key === 'target' ? ['target_entity'] : ['baseline', 'at', 'entity'] } : {};
         return effective ? this._getEffectiveResolvableScopedValue(scope, key, options) : this._getResolvableScopedValue(scope, key, options);
       },
@@ -4264,44 +4269,6 @@ ${this._renderFormattingSection({ type: 'card' })}
         return;
       }
 
-      if (kind === 'scale-min-entity-source') {
-        picker.value = this._getScaleEntityValue('min');
-        picker.label = 'Min entity';
-        return;
-      }
-
-      if (kind === 'scale-max-entity-source') {
-        picker.value = this._getScaleEntityValue('max');
-        picker.label = 'Max entity';
-        return;
-      }
-
-      if (kind === 'baseline-entity-source') {
-        picker.value = this._getBaselineResolvableValue({ type: 'card' }).entity;
-        picker.label = 'Baseline entity';
-        return;
-      }
-
-
-      if (kind === 'entity-override-min-entity-source') {
-        picker.value = this._getResolvableScopedValue(this._resolveControlScope(picker) ?? { type: 'entity', index }, 'min').entity;
-        picker.label = `Entity ${index + 1} min entity`;
-        return;
-      }
-
-      if (kind === 'entity-override-max-entity-source') {
-        picker.value = this._getResolvableScopedValue(this._resolveControlScope(picker) ?? { type: 'entity', index }, 'max').entity;
-        picker.label = `Entity ${index + 1} max entity`;
-        return;
-      }
-
-      if (kind === 'entity-baseline-entity-source') {
-        picker.value = this._getBaselineResolvableValue({ type: 'entity', index }).entity;
-        picker.label = `Entity ${index + 1} baseline entity`;
-        return;
-      }
-
-
       if (kind === 'stack-capacity-entity') {
         const stack = this._rawStackList()[owned?.kind === 'stack' ? owned.index : Number(picker.dataset.index)];
         const side = picker.dataset.capacitySide === 'negative' ? 'negative' : 'positive';
@@ -4318,56 +4285,12 @@ ${this._renderFormattingSection({ type: 'card' })}
         return;
       }
 
-      if (kind === 'generic-marker-entity') {
-        const scope = this._referenceMarkersSection._getGenericMarkerScope(picker);
-        const marker = this._getGenericMarkers(scope)[Number(picker.dataset.markerIndex)];
-        picker.value = this._getGenericMarkerSource(marker, scope, Number(picker.dataset.markerIndex)).entity ?? '';
-        picker.label = 'Reference marker entity';
-      }
-      if (kind === 'generic-marker-label-entity') {
-        const scope = this._referenceMarkersSection._getGenericMarkerScope(picker);
-        const marker = this._getGenericMarkers(scope)[Number(picker.dataset.markerIndex)];
-        picker.value = getMarkerLabelSource(marker?.label).entity;
-        picker.label = 'Label content entity';
-      }
     };
 
-    [
-      'ha-entity-picker[data-kind="entity-picker"]',
-      'ha-entity-picker[data-kind="scale-min-entity-source"]',
-      'ha-entity-picker[data-kind="scale-max-entity-source"]',
-      'ha-entity-picker[data-kind="baseline-entity-source"]',
-      'ha-entity-picker[data-kind="target-entity-source"]',
-      'ha-entity-picker[data-kind="entity-target-entity-source"]',
-      'ha-entity-picker[data-kind="entity-override-min-entity-source"]',
-      'ha-entity-picker[data-kind="entity-override-max-entity-source"]',
-      'ha-entity-picker[data-kind="entity-baseline-entity-source"]',
-      'ha-entity-picker[data-kind="generic-marker-entity"]',
-      'ha-entity-picker[data-kind="generic-marker-label-entity"]',
-      'ha-entity-picker[data-kind="stack-capacity-entity"]',
-      'ha-entity-picker[data-kind="stack-component-entity"]',
-    ].forEach((selector) => {
-      root.querySelectorAll(selector).forEach(syncPicker);
-    });
-    if (customElements.whenDefined) {
+    root.querySelectorAll('ha-entity-picker').forEach(syncPicker);
+    if (customElements.whenDefined && !customElements.get('ha-entity-picker')) {
       customElements.whenDefined('ha-entity-picker').then(() => {
-        [
-          'ha-entity-picker[data-kind="entity-picker"]',
-          'ha-entity-picker[data-kind="scale-min-entity-source"]',
-          'ha-entity-picker[data-kind="scale-max-entity-source"]',
-          'ha-entity-picker[data-kind="baseline-entity-source"]',
-          'ha-entity-picker[data-kind="target-entity-source"]',
-          'ha-entity-picker[data-kind="entity-target-entity-source"]',
-          'ha-entity-picker[data-kind="entity-override-min-entity-source"]',
-          'ha-entity-picker[data-kind="entity-override-max-entity-source"]',
-          'ha-entity-picker[data-kind="entity-baseline-entity-source"]',
-          'ha-entity-picker[data-kind="generic-marker-entity"]',
-          'ha-entity-picker[data-kind="generic-marker-label-entity"]',
-          'ha-entity-picker[data-kind="stack-capacity-entity"]',
-          'ha-entity-picker[data-kind="stack-component-entity"]',
-        ].forEach((selector) => {
-          (root.isConnected === false ? this.shadowRoot : root)?.querySelectorAll(selector).forEach(syncPicker);
-        });
+        (root.isConnected === false ? this.shadowRoot : root)?.querySelectorAll('ha-entity-picker').forEach(syncPicker);
       }).catch(() => {});
     }
   }
@@ -4441,6 +4364,10 @@ ${this._renderFormattingSection({ type: 'card' })}
         picker.dataset[name] = value;
       }
       if (input.id) picker.id = input.id;
+      for (const name of ['placeholder', 'aria-label']) {
+        if (input.hasAttribute(name)) picker.setAttribute(name, input.getAttribute(name));
+      }
+      picker.label = input.getAttribute('aria-label') || '';
       picker.value = input.value;
       picker.allowCustomValue = true;
       input.replaceWith(picker);
@@ -4453,30 +4380,12 @@ ${this._renderFormattingSection({ type: 'card' })}
   _syncEntityAttributePickers(root = this.shadowRoot) {
     if (!root) return;
     const entities = this._getEntitiesValue();
-    const cardSource = (key) => this._createSectionContext().source({ type: 'card' }, key);
-    const scopedSource = (index, key) => this._createSectionContext().source({ type: 'entity', index }, key);
     const resolve = (control) => {
       const { kind } = control.dataset;
       const owned = this._resolveOwnedBar(control);
       const index = owned?.kind === 'entity' ? owned.index : Number(control.dataset.index);
       if (kind === 'entity-attribute') {
         return { entity: entities[index]?.entity, attribute: entities[index]?.attribute, label: `Entity ${index + 1} attribute` };
-      }
-      const sourceKey = kind.includes('min-attribute') ? 'min' : kind.includes('max-attribute') ? 'max' : null;
-      if (sourceKey && kind.startsWith('entity-override-')) {
-        const barScope = owned?.kind === 'stack'
-          ? { type: 'stack', index: owned.index, key: owned.key }
-          : { type: 'entity', index };
-        const source = this._createSectionContext().source(barScope, sourceKey);
-        return { entity: source.entity || cardSource(sourceKey).entity, attribute: source.attribute, label: `${barScope.type === 'stack' ? 'Stack' : 'Entity'} ${barScope.index + 1} ${sourceKey} attribute` };
-      }
-      if (sourceKey && kind.startsWith('scale-')) {
-        const source = cardSource(sourceKey);
-        return { entity: source.entity, attribute: source.attribute, label: `${sourceKey} attribute` };
-      }
-      if (kind === 'baseline-attribute' || kind === 'entity-baseline-attribute') {
-        const source = kind.startsWith('entity-') ? scopedSource(index, 'baseline') : cardSource('baseline');
-        return { entity: source.entity || cardSource('baseline').entity, attribute: source.attribute, label: 'Baseline attribute' };
       }
       if (kind === 'stack-capacity-attribute') {
         const stackIndex = owned?.kind === 'stack' ? owned.index : Number(control.dataset.index);
@@ -4489,73 +4398,18 @@ ${this._renderFormattingSection({ type: 'card' })}
         const parts = comp ? readStackSourceParts(this._rawStackList()[comp.stackIndex]?.components?.[comp.index]?.value) : { entity: '', attribute: '' };
         return { entity: parts.entity, attribute: parts.attribute, label: 'Component attribute' };
       }
-      if (kind === 'generic-marker-attribute' || kind === 'generic-marker-label-attribute') {
-        const scope = control.dataset.scopeType === 'stack'
-          ? (owned?.kind === 'stack' ? { type: 'stack', index: owned.index, key: owned.key } : { type: 'stack', index: Number(control.dataset.index) })
-          : control.dataset.scopeType === 'entity' ? { type: 'entity', index } : { type: 'card' };
-        const marker = this._getGenericMarkers(scope)[Number(control.dataset.markerIndex)];
-        const source = this._getGenericMarkerSource(marker, scope, Number(control.dataset.markerIndex));
-        const isLabel = kind === 'generic-marker-label-attribute';
-        return {
-          entity: isLabel ? getMarkerLabelSource(marker?.label).entity : source.entity,
-          attribute: isLabel ? getMarkerLabelSource(marker?.label).attribute : source.attribute,
-          label: isLabel ? 'Label content attribute' : 'Reference marker attribute',
-        };
-      }
       return null;
     };
     root.querySelectorAll('[data-kind$="-attribute"]').forEach((control) => {
+      if (control.dataset.sourceEntity) {
+        syncAttributeContext(control, control.dataset.sourceEntity, this._hass);
+        return;
+      }
       const source = resolve(control);
       if (!source) return;
-      const attribute = source.attribute ?? '';
-      const suggestions = getEntityAttributeSuggestions(this._hass, source.entity);
-      if (control.tagName === 'HA-ENTITY-ATTRIBUTE-PICKER') {
-        control.hass = this._hass;
-        control.entityId = source.entity || undefined;
-        control.value = attribute;
-        control.label = source.label;
-        control.allowCustomValue = true;
-        const attributes = this._hass?.states?.[source.entity]?.attributes ?? {};
-        control.hideAttributes = Object.entries(attributes)
-          .filter(([, value]) => !['string', 'number', 'boolean'].includes(typeof value))
-          .map(([key]) => key);
-      } else if (control.tagName === 'INPUT') {
-        if (control !== this.shadowRoot?.activeElement) control.value = attribute;
-        const list = control.list;
-        if (list) list.innerHTML = suggestions.map(key => `<option value="${this._escapeAttribute(key)}"></option>`).join('');
-      }
+      syncPickerValue(control, source.attribute ?? '', source.label, this._hass);
+      syncAttributeContext(control, source.entity || undefined, this._hass);
     });
-  }
-
-  _syncEntityAttributeSource(control) {
-    const kind = control?.dataset?.kind;
-    const owned = this._resolveOwnedBar(control);
-    const scope = kind?.startsWith('entity-')
-      ? { type: 'entity', index: owned?.kind === 'entity' ? owned.index : Number(control.dataset.index) }
-      : { type: 'card' };
-    const key = kind?.includes('min') ? 'min'
-      : kind?.includes('max') ? 'max'
-        : kind?.includes('baseline') ? 'baseline' : 'target';
-    const source = this._createSectionContext().source(this._resolveControlScope(control) ?? scope, key);
-    const attributeKind = kind.replace(/-entity-source$/, '-attribute');
-    const attributeIndex = control.dataset.index;
-    const sourceRow = control.closest?.('.field-row');
-    if (!sourceRow) {
-      this._syncEntityAttributePickers();
-      return;
-    }
-    const existing = Array.from(this.shadowRoot.querySelectorAll(`[data-kind="${attributeKind}"]`))
-      .find(element => element.dataset.index === attributeIndex)?.closest('.field-row');
-    if (!source.entity) {
-      existing?.remove();
-    } else if (!existing) {
-      const label = key === 'min' ? 'Min attribute' : key === 'max' ? 'Max attribute'
-        : `${key === 'baseline' ? 'Baseline' : 'Target'} attribute`;
-      const template = this.ownerDocument.createElement('template');
-      template.innerHTML = `<div class="field-row"><label>${label}</label>${renderEntityAttributeInput(attributeKind, attributeIndex, source.attribute, source.entity, this._hass)}</div>`;
-      sourceRow.after(template.content.firstElementChild);
-    }
-    this._syncEntityAttributePickers();
   }
 
   _syncEntityIconPickers(root = this.shadowRoot) {
@@ -5012,10 +4866,7 @@ ${this._renderFormattingSection({ type: 'card' })}
     if (handlePaintPropertyControl(this._createSectionContext(), target, value)) return;
     if (handleBarAppearanceField(this._createSectionContext(), { field, value }, { animation: true })) return;
     if (this._needleSection.handleField({ field, kind, index: controlIndex, value })) return;
-    if (this._baselineSection.handleField({ field, kind, index: controlIndex, value })) {
-      if (kind?.endsWith('-entity-source')) this._syncEntityAttributeSource(target);
-      return;
-    }
+    if (this._baselineSection.handleField({ field, kind, index: controlIndex, value })) return;
     if (this._targetSection.handleField({ target, field, kind, index: controlIndex, value, scope: barScope })) return;
     if (this._extremaSection.handleField({ field, kind, index: controlIndex, value })) return;
     if (kind === 'entity-picker' || kind === 'entity-input') {
@@ -5092,15 +4943,7 @@ ${this._renderFormattingSection({ type: 'card' })}
 
     if (kind === 'entity-attribute') return void this._setEntityField(entityIndex, 'attribute', value);
 
-    if (handleScaleField(this._createSectionContext(), { kind: kind?.startsWith('scale-') ? kind : undefined, value })) {
-      if (kind?.endsWith('-entity-source')) this._syncEntityAttributeSource(target);
-      return;
-    }
-
-    if (handleScaleField(this._createSectionContext(), { kind, index: controlIndex, value, scope: barScope })) {
-      if (kind?.endsWith('-entity-source')) this._syncEntityAttributeSource(target);
-      return;
-    }
+    if (handleScaleField(this._createSectionContext(), { kind, index: controlIndex, value, scope: barScope })) return;
 
     const layoutScope = barScope ?? { type: 'entity', index: entityIndex };
     if (kind === 'entity-override-height') {

@@ -1,9 +1,10 @@
+import { syncAttributeContext, syncPickerValue } from '../editor/shared/resolvable-source-controls.js';
 import {
   cloneDeep, serializeConfig, isObject, getPathValue, setPathValue, deletePathValue,
 } from '../editor/shared/editor-config.js';
 import {
-  escapeAttribute, formatScaleValueInput, renderEntitySourceInput, renderEntityAttributeInput, canAuthorControl,
-  renderWindowHelperOptions, getEntityAttributeSuggestions,
+  escapeAttribute, renderEntitySourceInput, renderEntityAttributeInput, canAuthorControl,
+  renderWindowHelperOptions,
   handleCssColorInput, syncColorInput, syncCssColorDrafts,
 } from '../editor/shared/editor-controls.js';
 import { editorStyles } from '../editor/shared/editor-styles.js';
@@ -11,7 +12,7 @@ import { applyEnabledPaintDisclosureDefaults, handlePaintDisclosureClick, render
 import { NumericInputDrafts } from '../editor/shared/editor-numeric-drafts.js';
 import { indexedControlSuffix, captureFocusState, restoreFocusState } from '../editor/shared/interaction-state.js';
 import { cancelDeferredPaletteSyncs, deferPaletteSyncUntilClick, trackPalettePointerSync } from '../editor/shared/palette-section.js';
-import { renderScaleSection, handleScaleField } from '../editor/sections/scale.js';
+import { renderScaleSection, syncScaleControls, handleScaleField } from '../editor/sections/scale.js';
 import { getDirectionSelection } from '../editor/shared/direction-control.js';
 import {
   renderFormattingSection, handleFormattingField, getFormattingValue,
@@ -36,7 +37,7 @@ import { NeedleSection } from '../editor/sections/needle.js';
 import { BaselineSection } from '../editor/sections/baseline.js';
 import { TargetSection } from '../editor/sections/target.js';
 import { ExtremaSection, migrateExtremaConfig } from '../editor/sections/extrema.js';
-import { ReferenceMarkersSection, getMarkerLabelSource } from '../editor/sections/reference-markers.js';
+import { ReferenceMarkersSection } from '../editor/sections/reference-markers.js';
 import { getFeatureReferenceMarkerSource, patchFeatureReferenceMarkerSource, patchFeatureReferenceMarkerLabelSource, patchFeatureReferenceMarker } from './feature-editor-reference-markers.js';
 import { patchFeatureExtremumField } from './feature-editor-extrema.js';
 import { patchFeatureTargetField } from './feature-editor-target.js';
@@ -64,7 +65,6 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     this._themeVariableNames = [];
     this._paintScaleStateSignature = null;
     this._windowHelperInventorySignature = null;
-    this._attributeSuggestionSignatures = new WeakMap();
     this._paintPresetHandle = null;
     this._paintPresetRegistry = { status: 'loading', presets: {} };
     this._cssColorDrafts = new Map();
@@ -297,18 +297,6 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     return JSON.stringify(helpers);
   }
 
-  _getAttributeDependencySource(kind, markerIndex, markers = []) {
-    if (kind === 'feature-attribute') return { entity: this._effectiveEntity };
-    if (kind === 'scale-min-attribute') return getFeatureScaleSource(this._config, 'min');
-    if (kind === 'scale-max-attribute') return getFeatureScaleSource(this._config, 'max');
-    if (kind === 'baseline-attribute') return getFeatureBaselineSource(this._config);
-    if (kind === 'generic-marker-attribute') {
-      return this._referenceMarkersSection._getGenericMarkerSource(markers[markerIndex], root, markerIndex);
-    }
-    if (kind === 'generic-marker-label-attribute') return getMarkerLabelSource(markers[markerIndex]?.label);
-    return null;
-  }
-
   _primeStateDependentSignatures() {
     const sources = ['min', 'max'].map(key => getFeatureScaleSource(this._config, key))
       .filter(source => typeof source.entity === 'string' && source.entity.trim())
@@ -316,41 +304,12 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     this._paintScaleStateSignature = dynamicScaleStateSignature(this._hass, sources);
     this._themeVariableSignature = this._getThemeVariableSignature();
     this._windowHelperInventorySignature = this._getWindowHelperInventorySignature();
-    const controls = this.shadowRoot.querySelectorAll('input[data-kind$="-attribute"]');
-    const markers = [...controls].some(control => control.dataset.kind.startsWith('generic-marker-'))
-      ? this._referenceMarkersSection._getGenericMarkers(root) : [];
-    for (const control of controls) {
-      if (!control.list) continue;
-      const source = this._getAttributeDependencySource(control.dataset.kind, Number(control.dataset.markerIndex), markers);
-      this._attributeSuggestionSignatures.set(control.list,
-        JSON.stringify(getEntityAttributeSuggestions(this._hass, source?.entity)));
-    }
   }
 
   _syncAttributePickerDependencies() {
-    const controls = this.shadowRoot.querySelectorAll('[data-kind$="-attribute"]');
-    const markers = [...controls].some(control => control.dataset.kind.startsWith('generic-marker-'))
-      ? this._referenceMarkersSection._getGenericMarkers(root) : [];
-    for (const control of controls) {
-      const source = this._getAttributeDependencySource(control.dataset.kind, Number(control.dataset.markerIndex), markers);
-      if (!source) continue;
-      const entity = source.entity || '';
-      const suggestions = getEntityAttributeSuggestions(this._hass, entity);
-      const suggestionsSignature = JSON.stringify(suggestions);
-      if (control.tagName === 'HA-ENTITY-ATTRIBUTE-PICKER') {
-        if (control.hass !== this._hass) control.hass = this._hass;
-        if (control.entityId !== (entity || undefined)) control.entityId = entity || undefined;
-        const attributes = this._hass?.states?.[entity]?.attributes ?? {};
-        const hidden = Object.entries(attributes).filter(([, value]) => !['string', 'number', 'boolean'].includes(typeof value)).map(([name]) => name);
-        const hiddenSignature = JSON.stringify(hidden);
-        if (control.dataset.hiddenAttributesSignature !== hiddenSignature) {
-          control.dataset.hiddenAttributesSignature = hiddenSignature;
-          control.hideAttributes = hidden;
-        }
-      } else if (control.list && this._attributeSuggestionSignatures.get(control.list) !== suggestionsSignature) {
-        this._attributeSuggestionSignatures.set(control.list, suggestionsSignature);
-        control.list.innerHTML = suggestions.map(name => `<option value="${escapeAttribute(name)}"></option>`).join('');
-      }
+    for (const control of this.shadowRoot.querySelectorAll('[data-kind$="-attribute"]')) {
+      const entity = control.dataset.sourceEntity || (control.dataset.kind === 'feature-attribute' && this._effectiveEntity);
+      if (entity) syncAttributeContext(control, entity, this._hass);
     }
   }
 
@@ -490,11 +449,11 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
       </div>` : ''}
       ${this._showEntityPicker ? `<div class="field-row">
         <label for="feature-entity">Entity override</label>
-        ${renderEntitySourceInput('feature-entity-source', 'feature', this._explicitEntity)}
+        ${renderEntitySourceInput('feature-entity-source', 'feature', this._explicitEntity, 'sensor.example', {}, 'feature-entity')}
       </div>` : ''}
       ${this._effectiveEntity ? `<div class="field-row">
         <label>Attribute</label>
-        ${renderEntityAttributeInput('feature-attribute', null, this._config.attribute, this._effectiveEntity, this._hass).replace('data-kind="feature-attribute"', 'id="feature-attribute" data-kind="feature-attribute"')}
+        ${renderEntityAttributeInput('feature-attribute', null, this._config.attribute, this._effectiveEntity, this._hass, {}, 'attribute key', 'feature-attribute')}
       </div>` : ''}
       <div class="field-row">
         <label for="formatting-unit">Unit</label>
@@ -590,8 +549,6 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     const markerSignature = JSON.stringify(markers.map((marker, index) => [markerIds[index], this._referenceMarkersSection._getGenericMarkerSource(marker, root, index).mode]));
     const signature = JSON.stringify([
       !!(this._context.entity_id || this._explicitEntity), this._showEntityPicker,
-      !!getFeatureScaleSource(this._config, 'min').entity, !!getFeatureScaleSource(this._config, 'max').entity,
-      !!getFeatureBaselineSource(this._config).entity,
       !!customElements.get('ha-entity-picker'), !!customElements.get('ha-entity-attribute-picker'),
     ]);
     // Keep active controls mounted through their native input/change sequence.
@@ -628,7 +585,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
         ha-entity-picker { display: block; min-width: 0; max-width: 100%; }
       </style><div class="editor">
         ${this._renderEntitySection()}
-        ${renderScaleSection(context, root)}
+        ${renderScaleSection(context, root, 'feature-')}
         ${renderMarkersSection({
           renderGroup: options => this._renderCardGroup(options),
           target: { summary: this._targetSection._getCardTargetMarkerSummary(), content: this._targetSection.render(root, this._targetRenderOptions(root)) },
@@ -637,6 +594,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
           references: { summary: this._referenceMarkersSection._getGenericMarkersSummary(root), content: this._referenceMarkersSection.render(root) },
         })}
         ${renderBarAppearanceSection(context, root, () => `${this._baselineSection.render(root, options => this._renderCardGroup(options), {
+          entityIdPrefix: 'feature-',
           root: this.shadowRoot, registry: this._paintPresetRegistry,
           paletteValues: (paintScope, direction) => readPaintPalette(this._paintSections[`baseline-${direction}`], paintScope),
           paintChildren: directionalPaintChildren(this._paintSections, 'baseline', opts => this._renderCardGroup(opts)),
@@ -711,13 +669,13 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     syncDirectionalPaintRows(this._paintSections, 'target', root, rowOptions);
     this._segmentsSection.syncRows(root, rowOptions);
     this._gradientStopsSection.syncRows(root, rowOptions);
+    const sourceOptions = { numericDrafts: this._numericDrafts, replaced: this._configReplaced, entityIdPrefix: 'feature-' };
+    syncScaleControls(context, this.shadowRoot, root, sourceOptions);
+    this._baselineSection.syncSourceControls(this.shadowRoot, root, sourceOptions);
     const values = {
-      'scale-min': formatScaleValueInput(getFeatureScaleSource(this._config, 'min')),
-      'scale-max': formatScaleValueInput(getFeatureScaleSource(this._config, 'max')),
       'scale-direction': getDirectionSelection(context, root, ['scale', 'direction']),
       'bar-direction': getDirectionSelection(context, root, ['bar', 'direction']),
       'bar-needle-mode': this._needleSection._getScopedNeedleConfig(root).mode === 'enabled',
-      'baseline-value': formatScaleValueInput(getFeatureBaselineSource(this._config)),
       'formatting-unit': getFormattingValue(context, root, 'unit'),
       'formatting-decimal': getFormattingValue(context, root, 'decimal'),
     };
@@ -739,59 +697,23 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
       const control = this.shadowRoot.querySelector(`#${id}`);
       if (control) control.checked = checked;
     }
-    this._referenceMarkersSection.syncControls(this._hass, this._configReplaced, root, { numericDrafts: this._numericDrafts, cssColorDrafts: this._cssColorDrafts });
+    this._referenceMarkersSection.syncControls(this._configReplaced, root, { numericDrafts: this._numericDrafts, cssColorDrafts: this._cssColorDrafts });
     const animated = this.shadowRoot.querySelector('#bar-animated');
     if (animated) animated.checked = getBarAnimatedValue(context, root);
     const override = this.shadowRoot.querySelector('#feature-entity-override');
     if (override) override.checked = !!this._explicitEntity || this._chooseEntity;
     const status = this.shadowRoot.querySelector('#feature-entity-status');
     if (status) status.textContent = this._entityDescription();
-    for (const [kind, value, label, id] of [
-      ['feature-entity-source', this._explicitEntity, 'Entity override', 'feature-entity'],
-      ['scale-min-entity-source', getFeatureScaleSource(this._config, 'min').entity, 'Min entity', 'feature-scale-min-entity'],
-      ['baseline-entity-source', getFeatureBaselineSource(this._config).entity, 'Baseline entity', 'feature-baseline-entity'],
-      ['scale-max-entity-source', getFeatureScaleSource(this._config, 'max').entity, 'Max entity', 'feature-scale-max-entity'],
-    ]) {
-      for (const tag of ['input', 'ha-entity-picker']) {
-        for (const control of this.shadowRoot.querySelectorAll(`${tag}[data-kind="${kind}"]`)) {
-          control.id = id;
-          control.setAttribute('aria-label', label);
-          if (kind === 'feature-entity-source') {
-            control.setAttribute('aria-describedby', 'feature-entity-status');
-            control.setAttribute('aria-required', this._effectiveEntity ? 'false' : 'true');
-          }
-          if (control !== this.shadowRoot.activeElement || this._configReplaced) control.value = value;
-          if (tag === 'ha-entity-picker') {
-            control.hass = this._hass;
-            control.label = label;
-            control.allowCustomEntity = true;
-          }
-        }
-      }
+    const entity = this.shadowRoot.querySelector('#feature-entity');
+    if (entity) {
+      syncPickerValue(entity, this._explicitEntity, 'Entity override', this._hass, this._configReplaced);
+      entity.setAttribute('aria-describedby', 'feature-entity-status');
+      entity.setAttribute('aria-required', this._effectiveEntity ? 'false' : 'true');
     }
-    const sourceForKind = kind => {
-      if (kind === 'scale-min-attribute') return { entity: getFeatureScaleSource(this._config, 'min').entity, attribute: getFeatureScaleSource(this._config, 'min').attribute, label: 'Min attribute' };
-      if (kind === 'scale-max-attribute') return { entity: getFeatureScaleSource(this._config, 'max').entity, attribute: getFeatureScaleSource(this._config, 'max').attribute, label: 'Max attribute' };
-      if (kind === 'baseline-attribute') return { entity: getFeatureBaselineSource(this._config).entity, attribute: getFeatureBaselineSource(this._config).attribute, label: 'Baseline attribute' };
-      return null;
-    };
-    for (const control of this.shadowRoot.querySelectorAll('[data-kind$="-attribute"]')) {
-      let source = control.dataset.kind === 'feature-attribute'
-        ? { entity: this._effectiveEntity, attribute: this._config.attribute ?? '', label: 'Entity attribute' }
-        : sourceForKind(control.dataset.kind);
-      if (!source) continue;
-      if (control !== this.shadowRoot.activeElement || this._configReplaced) control.value = source.attribute ?? '';
-      if (control.tagName === 'HA-ENTITY-ATTRIBUTE-PICKER') {
-        control.hass = this._hass;
-        control.entityId = source.entity || undefined;
-        if (control !== this.shadowRoot.activeElement || this._configReplaced) control.value = source.attribute ?? '';
-        control.label = source.label;
-        control.allowCustomValue = true;
-        const attrs = this._hass?.states?.[source.entity]?.attributes ?? {};
-        control.hideAttributes = Object.entries(attrs).filter(([, item]) => !['string', 'number', 'boolean'].includes(typeof item)).map(([key]) => key);
-      } else if (control.list) {
-        control.list.innerHTML = getEntityAttributeSuggestions(this._hass, source.entity).map(key => `<option value="${escapeAttribute(key)}"></option>`).join('');
-      }
+    const attribute = this.shadowRoot.querySelector('#feature-attribute');
+    if (attribute) {
+      syncPickerValue(attribute, this._config.attribute ?? '', 'Entity attribute', this._hass, this._configReplaced);
+      syncAttributeContext(attribute, this._effectiveEntity, this._hass);
     }
     this._syncDisclosures();
     this._numericDrafts.apply(this.shadowRoot);

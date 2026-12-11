@@ -1,5 +1,6 @@
+import { renderResolvableSourceControls, syncResolvableSourceControls } from '../shared/resolvable-source-controls.js';
 import { deletePathValue, pruneEmptyObjectsInTarget } from '../shared/editor-config.js';
-import { authoredInput, formatScaleValueInput, renderEntityAttributeInput, renderEntitySourceInput } from '../shared/editor-controls.js';
+import { formatScaleValueInput } from '../shared/editor-controls.js';
 import { renderDirectionControl, setDirectionValue } from '../shared/direction-control.js';
 
 // The host supplies source reading/canonicalization and a scoped mutation sink.
@@ -90,91 +91,47 @@ export function handleScaleField(context, { field, kind, index, value, scope: re
   return false;
 }
 
-export function renderScaleSection(context, scope) {
-  if (scope?.type === 'entity' || scope?.type === 'stack') {
-    const index = scope.index;
-    const prefix = scope.type === 'stack' ? `stack-${scope.key}` : `entity-${index}`;
-    const minParts = getScaleParts(context, scope, 'min');
-    const maxParts = getScaleParts(context, scope, 'max');
-    const parentMin = getScaleParts(context, { type: 'card' }, 'min');
-    const parentMax = getScaleParts(context, { type: 'card' }, 'max');
-    const scaleInherited = !hasScaleOverride(context, scope);
-    return `
-	                      <div class="field-row">
-	                        <div class="toggle">
-	                          <input id="${prefix}-scale-inherit" type="checkbox" data-kind="entity-scale-inherit" data-index="${index}"${scaleInherited ? ' checked' : ''}>
-	                          <label for="${prefix}-scale-inherit">Inherit card settings</label>
-                        </div>
-                      </div>
-	                      <div class="section-note">Fixed values are used as fallback when entity values are unavailable.</div>
-                      <div class="field-row">
-                        <label for="${prefix}-min">Min fallback</label>
-                        <input id="${prefix}-min" type="number" step="any" data-kind="entity-override-min" data-index="${index}" ${authoredInput(formatScaleValueInput(minParts), formatScaleValueInput(parentMin) || '0')}>
-                      </div>
-                      <div class="field-row">
-                        <label>Min entity</label>
-                        ${renderEntitySourceInput('entity-override-min-entity-source', index, minParts.entity, parentMin.entity || 'sensor.example')}
-                      </div>
-                      ${minParts.entity || parentMin.entity ? `<div class="field-row">
-                        <label>Min attribute</label>
-                        ${renderEntityAttributeInput('entity-override-min-attribute', index, minParts.attribute, minParts.entity || parentMin.entity, context.hass, {}, parentMin.attribute)}
-                      </div>` : ''}
-                      <div class="field-row">
-                        <label for="${prefix}-max">Max fallback</label>
-                        <input id="${prefix}-max" type="number" step="any" data-kind="entity-override-max" data-index="${index}" ${authoredInput(formatScaleValueInput(maxParts), formatScaleValueInput(parentMax) || '100')}>
-                      </div>
-                      <div class="field-row">
-                        <label>Max entity</label>
-                        ${renderEntitySourceInput('entity-override-max-entity-source', index, maxParts.entity, parentMax.entity || 'sensor.example')}
-                      </div>
-                      ${maxParts.entity || parentMax.entity ? `<div class="field-row">
-                        <label>Max attribute</label>
-                        ${renderEntityAttributeInput('entity-override-max-attribute', index, maxParts.attribute, maxParts.entity || parentMax.entity, context.hass, {}, parentMax.attribute)}
-                      </div>` : ''}
-                      ${renderDirectionControl(context, scope, {
-                        path: ['scale', 'direction'], id: `${prefix}-scale-direction`,
-                        kind: 'entity-scale-direction', label: 'Scale Direction',
-                      })}
-                          `;
+function scaleControls(context, scope, key, entityIdPrefix = '') {
+  const bar = scope.type === 'entity' || scope.type === 'stack';
+  const prefix = scope.type === 'stack' ? `stack-${scope.key}` : `entity-${scope.index}`;
+  const id = bar ? `${prefix}-${key}` : `scale-${key}`;
+  const index = bar ? scope.index : 'card';
+  const kind = bar ? `entity-override-${key}` : id;
+  const title = key === 'min' ? 'Min' : 'Max';
+  return {
+    source: getScaleParts(context, scope, key),
+    fallback: bar ? getScaleParts(context, scope, key, true) : {},
+    value: { id, type: 'number', ...(bar ? { kind, index } : { field: id }) },
+    entity: { id: `${entityIdPrefix}${id}-entity`, kind: `${kind}-entity-source`, index },
+    attribute: { id: `${id}-attribute`, kind: `${kind}-attribute`, index },
+    labels: { value: `${title} fallback`, entity: `${title} entity`, attribute: `${title} attribute` },
+    placeholders: { value: key === 'min' ? '0' : '100' }, hass: context.hass,
+  };
+}
+
+export function syncScaleControls(context, root, scope, options = {}) {
+  for (const key of ['min', 'max']) {
+    syncResolvableSourceControls(root, scaleControls(context, scope, key, options.entityIdPrefix), options);
   }
-  const scaleMin = formatScaleValueInput(getScaleParts(context, { type: 'card' }, 'min'));
-  const scaleMax = formatScaleValueInput(getScaleParts(context, { type: 'card' }, 'max'));
-  const scaleMinEntity = getScaleEntityValue(context, 'min');
-  const scaleMaxEntity = getScaleEntityValue(context, 'max');
-  return `	        <div class="section">
-	          <div class="section-head">
-	            <h3>Scale</h3>
-	            <div class="section-note">Entity values take precedence; fixed values are fallback. Direction reverses minimum and maximum positions.</div>
-	          </div>
-	          <div class="inline-row editor-grid">
-            <div class="field-row">
-              <label for="scale-min">Min fallback</label>
-              <input id="scale-min" type="number" step="any" data-field="scale-min" ${authoredInput(scaleMin, '0')}>
-            </div>
-            <div class="field-row">
-              <label>Min entity</label>
-              ${renderEntitySourceInput('scale-min-entity-source', 'card', scaleMinEntity)}
-            </div>
-            ${scaleMinEntity ? `<div class="field-row">
-              <label>Min attribute</label>
-              ${renderEntityAttributeInput('scale-min-attribute', 'card', getScaleParts(context, { type: 'card' }, 'min').attribute, scaleMinEntity, context.hass)}
-            </div>` : ''}
-            <div class="field-row">
-              <label for="scale-max">Max fallback</label>
-              <input id="scale-max" type="number" step="any" data-field="scale-max" ${authoredInput(scaleMax, '100')}>
-            </div>
-            <div class="field-row">
-              <label>Max entity</label>
-              ${renderEntitySourceInput('scale-max-entity-source', 'card', scaleMaxEntity)}
-            </div>
-            ${scaleMaxEntity ? `<div class="field-row">
-              <label>Max attribute</label>
-              ${renderEntityAttributeInput('scale-max-attribute', 'card', getScaleParts(context, { type: 'card' }, 'max').attribute, scaleMaxEntity, context.hass)}
-            </div>` : ''}
-            ${renderDirectionControl(context, scope, {
-              path: ['scale', 'direction'], id: 'scale-direction',
-              field: 'scale-direction', label: 'Scale Direction',
-            })}
-          </div>
-	        </div>`;
+}
+
+export function renderScaleSection(context, scope, entityIdPrefix = '') {
+  const sources = ['min', 'max'].map(key => renderResolvableSourceControls(scaleControls(context, scope, key, entityIdPrefix))).join('');
+  if (scope.type === 'entity' || scope.type === 'stack') {
+    const prefix = scope.type === 'stack' ? `stack-${scope.key}` : `entity-${scope.index}`;
+    return `<div class="field-row"><div class="toggle">
+      <input id="${prefix}-scale-inherit" type="checkbox" data-kind="entity-scale-inherit" data-index="${scope.index}"${hasScaleOverride(context, scope) ? '' : ' checked'}>
+      <label for="${prefix}-scale-inherit">Inherit card settings</label>
+    </div></div>
+    <div class="section-note">Fixed values are used as fallback when entity values are unavailable.</div>
+    ${sources}
+    ${renderDirectionControl(context, scope, { path: ['scale', 'direction'], id: `${prefix}-scale-direction`,
+      kind: 'entity-scale-direction', label: 'Scale Direction' })}`;
+  }
+  return `<div class="section"><div class="section-head">
+    <h3>Scale</h3><div class="section-note">Entity values take precedence; fixed values are fallback. Direction reverses minimum and maximum positions.</div>
+    </div><div class="inline-row editor-grid">${sources}
+    ${renderDirectionControl(context, scope, { path: ['scale', 'direction'], id: 'scale-direction',
+      field: 'scale-direction', label: 'Scale Direction' })}
+  </div></div>`;
 }

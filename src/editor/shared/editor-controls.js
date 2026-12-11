@@ -41,14 +41,15 @@ export function renderEntityInput(entry, index) {
   return `<input type="text" data-kind="entity-input" data-index="${index}" value="${escapeAttribute(entry.entity)}" placeholder="sensor.example" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false">`;
 }
 
-export function renderEntitySourceInput(kind, index, value, placeholder = 'sensor.example', extraDataset = {}) {
+export function renderEntitySourceInput(kind, index, value, placeholder = 'sensor.example', extraDataset = {}, id = '') {
   const extraAttrs = Object.entries(extraDataset)
     .map(([key, entry]) => `data-${key}="${escapeAttribute(entry)}"`)
     .join(' ');
+  const idAttr = id ? ` id="${escapeAttribute(id)}"` : '';
   if (globalThis.customElements?.get?.('ha-entity-picker')) {
-    return `<ha-entity-picker placeholder="${escapeAttribute(placeholder)}" data-kind="${kind}" data-index="${index}"${extraAttrs ? ` ${extraAttrs}` : ''}></ha-entity-picker>`;
+    return `<ha-entity-picker${idAttr} placeholder="${escapeAttribute(placeholder)}" data-kind="${kind}" data-index="${index}"${extraAttrs ? ` ${extraAttrs}` : ''}></ha-entity-picker>`;
   }
-  return `<input type="text" data-kind="${kind}" data-index="${index}"${extraAttrs ? ` ${extraAttrs}` : ''} value="${escapeAttribute(value)}" placeholder="${escapeAttribute(placeholder)}" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false">`;
+  return `<input${idAttr} type="text" data-kind="${kind}" data-index="${index}"${extraAttrs ? ` ${extraAttrs}` : ''} value="${escapeAttribute(value)}" placeholder="${escapeAttribute(placeholder)}" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false">`;
 }
 
 export function getEntityAttributeSuggestions(hass, entityId) {
@@ -59,12 +60,13 @@ export function getEntityAttributeSuggestions(hass, entityId) {
     .map(([key]) => key);
 }
 
-export function renderEntityAttributeInput(kind, index, value, entityId, hass, extraDataset = {}, placeholder = 'attribute key') {
+export function renderEntityAttributeInput(kind, index, value, entityId, hass, extraDataset = {}, placeholder = 'attribute key', id = '') {
   const extraAttrs = Object.entries(extraDataset)
     .map(([key, entry]) => `data-${key}="${escapeAttribute(entry)}"`)
     .join(' ');
   const indexAttr = index === null || index === undefined ? '' : ` data-index="${escapeAttribute(index)}"`;
-  const dataset = `data-kind="${escapeAttribute(kind)}"${indexAttr}${extraAttrs ? ` ${extraAttrs}` : ''}`;
+  const idAttr = id ? `id="${escapeAttribute(id)}" ` : '';
+  const dataset = `${idAttr}data-kind="${escapeAttribute(kind)}"${indexAttr}${extraAttrs ? ` ${extraAttrs}` : ''}`;
   if (globalThis.customElements?.get?.('ha-entity-attribute-picker')) {
     return `<ha-entity-attribute-picker ${dataset} placeholder="${escapeAttribute(placeholder || 'attribute key')}"></ha-entity-attribute-picker>`;
   }
