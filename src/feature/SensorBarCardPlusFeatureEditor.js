@@ -1,4 +1,4 @@
-import { syncAttributeContext, syncPickerValue } from '../editor/shared/resolvable-source-controls.js';
+import { onPickerDefinition, syncAttributeContext, syncMountedPickerHass, syncPickerValue, upgradePickerFallbacks } from '../editor/shared/resolvable-source-controls.js';
 import {
   cloneDeep, serializeConfig, isObject, getPathValue, setPathValue, deletePathValue,
 } from '../editor/shared/editor-config.js';
@@ -86,9 +86,6 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
       hass: () => this._hass,
     };
     this._referenceMarkersSection = new ReferenceMarkersSection(context, { root: ui.root, render: () => this._requestRender() });
-    customElements.whenDefined('ha-entity-attribute-picker').then(() => {
-      if (this.isConnected && this.shadowRoot.querySelector('input[data-kind$="-attribute"]')) this._requestRender();
-    });
     this._paintSections = Object.fromEntries(PAINT_DESTINATIONS.map(destination => {
       const rootOnly = destination === BAR_PAINT || destination === TARGET_ABOVE_PAINT;
       const paletteUi = scopePaintSectionUi(this.shadowRoot, ui, scope => paintSectionSelector(destination, rootOnly ? root : scope));
@@ -119,11 +116,9 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
       }
       handlePaintSectionEvent(this._paintSections, event);
     });
-    const handleField = event => {
-      if (event._sbcpEntityPickerHandled || event.target?.tagName === 'HA-ENTITY-PICKER') return;
-      this._handleField(event);
-    };
-    for (const type of ['input', 'change', 'value-changed']) this.shadowRoot.addEventListener(type, handleField);
+    for (const type of ['input', 'change', 'value-changed']) {
+      this.shadowRoot.addEventListener(type, event => this._handleField(event), type === 'value-changed');
+    }
     this.shadowRoot.addEventListener('focusout', event => {
       if (!this._isRendering && !this._configReplaced) this._numericDrafts.complete(event, this.shadowRoot, edit => this._handleField(edit));
       // Only editable controls can defer reconciliation until blur. Refreshing
@@ -135,13 +130,17 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
         const synchronize = () => this._syncControls();
         if (!deferPaletteSyncUntilClick(event, synchronize, this.shadowRoot, this)) queueMicrotask(synchronize);
       } else {
-        const synchronize = () => this._requestRender();
+        const cssFallback = kind.endsWith('-text-fallback') || event.target.dataset.field?.endsWith('-text-fallback');
+        const synchronize = () => this._requestRender({ upgradePickers: cssFallback });
         if (!deferPaletteSyncUntilClick(event, synchronize, this.shadowRoot, this)) synchronize();
       }
     });
-    // HA may load its picker after the editor. No polling or global observers.
-    customElements.whenDefined('ha-entity-picker').then(() => {
-      if (this.isConnected) this._requestRender();
+    onPickerDefinition(this, tag => {
+      // The ordinary blur reconciliation completes an active CSS text edit.
+      const active = this.shadowRoot.activeElement?.dataset;
+      if (active?.kind?.endsWith('-text-fallback') || active?.field?.endsWith('-text-fallback')) return;
+      if (this._configReplaced) this._requestRender({ upgradePickers: true });
+      else upgradePickerFallbacks(this.shadowRoot, this._hass, tag);
     });
   }
 
@@ -178,14 +177,14 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
       this._configReplaced = true;
     }
     this._syncPaintPresetRegistry();
-    if (changed || !this.shadowRoot?.innerHTML) this._requestRender();
+    if (changed || !this.shadowRoot?.firstElementChild) this._requestRender();
   }
 
   set hass(value) {
     this._hass = value;
     if (!this._canPerformDomWork()) { this._syncPaintPresetRegistry(); return; }
     this._syncPaintPresetRegistry();
-    if (!this.shadowRoot?.innerHTML) { this._requestRender(); return; }
+    if (!this.shadowRoot?.firstElementChild) { this._requestRender(); return; }
     this._syncStateDependentControls();
   }
   get hass() { return this._hass; }
@@ -200,7 +199,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     this._lifecycleManaged = true;
     this._editorConnected = true;
     this._syncPaintPresetRegistry();
-    this._requestRender();
+    this._requestRender({ upgradePickers: true });
   }
   disconnectedCallback() {
     this._lifecycleManaged = true;
@@ -224,7 +223,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     syncEditorPaintPresetConsumer(this, handle => {
       const synchronize = () => {
         if (!this.isConnected || this._paintPresetHandle !== handle) return;
-        if (this.shadowRoot?.innerHTML) this._syncControls();
+        if (this.shadowRoot?.firstElementChild) this._syncControls();
         else this._requestRender({ deferActivePointerSync: true });
       };
       // Preset feedback can move pressed controls outside the Paint editors.
@@ -233,7 +232,6 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
   }
 
   _syncStateDependentControls() {
-    if (!this._canPerformDomWork() || !this.shadowRoot?.innerHTML) return;
     const sources = ['min', 'max'].map(key => getFeatureScaleSource(this._config, key))
       .filter(source => typeof source.entity === 'string' && source.entity.trim())
       .map(source => ({ entity: source.entity.trim(), attribute: source.attribute ?? '' }));
@@ -243,8 +241,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
       syncDynamicPaintSwatches(this.shadowRoot, this._createSectionContext(), root, this._paintSections, this._paintPresetRegistry);
     }
     this._syncWindowHelperOptions();
-    this._syncPickerHass();
-    this._syncAttributePickerDependencies();
+    syncMountedPickerHass(this.shadowRoot, this._hass);
 
     const themeSignature = this._getThemeVariableSignature();
     const themeChanged = this._themeVariableSignature !== null && themeSignature !== this._themeVariableSignature;
@@ -261,15 +258,6 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     const style = this.ownerDocument?.defaultView?.getComputedStyle?.(this);
     if (!style) return '';
     return this._themeVariableNames.map(name => `${name}:${style.getPropertyValue(name).trim()}`).join('|');
-  }
-
-  _syncPickerHass() {
-    for (const picker of this.shadowRoot.querySelectorAll('ha-entity-picker, ha-selector')) {
-      if (picker.hass !== this._hass) picker.hass = this._hass;
-    }
-    for (const picker of this.shadowRoot.querySelectorAll('ha-entity-attribute-picker')) {
-      if (picker.hass !== this._hass) picker.hass = this._hass;
-    }
   }
 
   _syncWindowHelperOptions() {
@@ -304,13 +292,6 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     this._paintScaleStateSignature = dynamicScaleStateSignature(this._hass, sources);
     this._themeVariableSignature = this._getThemeVariableSignature();
     this._windowHelperInventorySignature = this._getWindowHelperInventorySignature();
-  }
-
-  _syncAttributePickerDependencies() {
-    for (const control of this.shadowRoot.querySelectorAll('[data-kind$="-attribute"]')) {
-      const entity = control.dataset.sourceEntity || (control.dataset.kind === 'feature-attribute' && this._effectiveEntity);
-      if (entity) syncAttributeContext(control, entity, this._hass);
-    }
   }
 
   _requestRender(options = {}) {
@@ -388,6 +369,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     if (event.type === 'input' && target?.type === 'checkbox' && (target.dataset.paintProperty || target.dataset.paintEnabled)) return;
     // Picker input/change events are internal; HA's value-changed is authoritative.
     if (['HA-ENTITY-PICKER', 'HA-ENTITY-ATTRIBUTE-PICKER'].includes(target?.tagName) && event.type !== 'value-changed') return;
+    if (target?.tagName === 'HA-ENTITY-PICKER' && !Object.hasOwn(event.detail ?? {}, 'value')) return;
     if (this._numericDrafts.handle(event, this._isRendering)) return;
     const field = target?.dataset?.field?.replace(/-text-fallback$/, '');
     const kind = target?.dataset?.kind?.replace(/-text-fallback$/, '');
@@ -550,7 +532,6 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     const markerSignature = JSON.stringify(markerIds);
     const signature = JSON.stringify([
       !!(this._context.entity_id || this._explicitEntity), this._showEntityPicker,
-      !!customElements.get('ha-entity-picker'), !!customElements.get('ha-entity-attribute-picker'),
     ]);
     // Keep active controls mounted through their native input/change sequence.
     const activeField = this.shadowRoot.activeElement?.dataset?.field;
@@ -616,6 +597,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
       this._syncControls(options);
       restoreFocusState(this.shadowRoot, focus);
     } else {
+      if (!defer && options.upgradePickers) upgradePickerFallbacks(this.shadowRoot, this._hass);
       this._syncControls(options);
     }
     if (!defer) this._referenceStructureSignature = markerSignature;
@@ -631,21 +613,11 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
   }
 
   _syncControls(options = {}) {
-    if (!this._canPerformDomWork() || !this.shadowRoot?.innerHTML) return;
+    if (!this._canPerformDomWork() || !this.shadowRoot?.firstElementChild) return;
     const activePaintControl = options.deferActivePointerSync
       ? this.shadowRoot.querySelector('.paint-editor :active') : null;
     if (activePaintControl
       && deferPaletteSyncUntilClick(activePaintControl, () => this._syncControls(options), this.shadowRoot, this)) return;
-    for (const picker of this.shadowRoot.querySelectorAll('ha-entity-picker')) {
-      if (!picker._sbcpEntityChangeHandler && typeof picker.addEventListener === 'function') {
-        picker._sbcpEntityChangeHandler = event => {
-          if (!event.detail || !Object.prototype.hasOwnProperty.call(event.detail, 'value')) return;
-          event._sbcpEntityPickerHandled = true;
-          this._handleField(event);
-        };
-        picker.addEventListener('value-changed', picker._sbcpEntityChangeHandler);
-      }
-    }
     const context = this._createSectionContext();
     const colorOptions = { cssColorDrafts: this._cssColorDrafts, replaced: this._configReplaced };
     syncBarPaintEditor(this.shadowRoot, context, root, readPaintPalette(this._paintSections.bar, root),
@@ -713,6 +685,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     const attribute = this.shadowRoot.querySelector('#feature-attribute');
     if (attribute) {
       syncPickerValue(attribute, this._config.attribute ?? '', 'Entity attribute', this._hass, this._configReplaced);
+      attribute.dataset.sourceEntity = this._effectiveEntity;
       syncAttributeContext(attribute, this._effectiveEntity, this._hass);
     }
     this._syncDisclosures();

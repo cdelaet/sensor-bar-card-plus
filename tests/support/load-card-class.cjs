@@ -71,8 +71,9 @@ function createShadowRoot() {
       dispatchEvent(event) {
         event.target = this;
         event.currentTarget = this;
+        shadowRoot.dispatchEvent(event, true);
         (this._listeners.get(event.type) ?? []).forEach((listener) => listener.call(this, event));
-        return event.bubbles === false ? true : shadowRoot.dispatchEvent(event);
+        return event.bubbles === false ? true : shadowRoot.dispatchEvent(event, false);
       },
     };
   }
@@ -99,18 +100,23 @@ function createShadowRoot() {
   }
 
   const shadowRoot = {
-    addEventListener(type, listener) {
+    get firstElementChild() {
+      return state._elements[0] ?? null;
+    },
+    addEventListener(type, listener, capture = false) {
       const bucket = listeners.get(type) ?? [];
-      bucket.push(listener);
+      bucket.push({ listener, capture });
       listeners.set(type, bucket);
     },
     removeEventListener(type, listener) {
       const bucket = listeners.get(type) ?? [];
-      listeners.set(type, bucket.filter((entry) => entry !== listener));
+      listeners.set(type, bucket.filter(entry => entry.listener !== listener));
     },
-    dispatchEvent(event) {
+    dispatchEvent(event, capture) {
       const bucket = listeners.get(event.type) ?? [];
-      bucket.forEach((listener) => listener.call(shadowRoot, event));
+      for (const entry of bucket) {
+        if (capture === undefined || entry.capture === capture) entry.listener.call(shadowRoot, event);
+      }
       return true;
     },
     querySelector(selector) {
@@ -130,6 +136,9 @@ function createShadowRoot() {
       if (selector.includes(',')) {
         return [...new Set(selector.split(',').flatMap(part => shadowRoot.querySelectorAll(part.trim())))];
       }
+      const kind = selector.match(/^\[data-kind="([^"]+)"\]$/);
+      if (kind) return state._elements.filter(element => element.dataset.kind === kind[1]);
+      if (selector === 'ha-selector') return state._elements.filter(element => element.tagName === 'HA-SELECTOR');
       if (selector === 'ha-entity-picker') {
         return state._elements.filter(element => element.tagName === 'HA-ENTITY-PICKER');
       }

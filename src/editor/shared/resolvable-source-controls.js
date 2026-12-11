@@ -1,5 +1,7 @@
 import { authoredInput, escapeAttribute, formatScaleValueInput, getEntityAttributeSuggestions, renderEntityAttributeInput, renderEntitySourceInput } from './editor-controls.js';
 
+import { deferPaletteSyncUntilClick } from './palette-section.js';
+
 function extraAttributes(dataset = {}) {
   return Object.entries(dataset)
     .map(([key, value]) => `data-${key}="${escapeAttribute(value)}"`)
@@ -75,6 +77,47 @@ export function syncAttributeContext(control, entityId, hass) {
     if (keys.length !== options.length || keys.some((key, index) => options[index].value !== key)) {
       control.list.innerHTML = keys.map(key => `<option value="${escapeAttribute(key)}"></option>`).join('');
     }
+  }
+}
+
+// A readiness notification belongs to the editor, never to a row or a HA update.
+export function onPickerDefinition(editor, upgrade) {
+  for (const tag of ['ha-entity-picker', 'ha-entity-attribute-picker']) {
+    if (customElements.get(tag)) continue;
+    customElements.whenDefined(tag).then(() => {
+      if (!editor.isConnected) return;
+      const apply = () => { if (editor.isConnected) upgrade(tag); };
+      if (!deferPaletteSyncUntilClick(null, apply, editor.shadowRoot, editor)) apply();
+    });
+  }
+}
+
+export function upgradePickerFallbacks(root, hass, tag) {
+  const selector = tag ? `input[data-picker-fallback="${tag}"]` : 'input[data-picker-fallback]';
+  for (const input of root.querySelectorAll(selector)) {
+    const name = input.dataset.pickerFallback;
+    if (!customElements.get(name)) continue;
+    const picker = input.ownerDocument.createElement(name);
+    for (const { name, value } of input.attributes) {
+      if (name === 'id' || name === 'placeholder' || name.startsWith('aria-')
+        || (name.startsWith('data-') && name !== 'data-picker-fallback')) picker.setAttribute(name, value);
+    }
+    if (picker.dataset.kind === 'entity-input') picker.dataset.kind = 'entity-picker';
+    syncPickerValue(picker, input.value, input.getAttribute('aria-label') || '', hass, true);
+    if (name === 'ha-entity-attribute-picker') syncAttributeContext(picker, input.dataset.sourceEntity, hass);
+    const focused = root.activeElement === input;
+    input.list?.remove();
+    input.replaceWith(picker);
+    if (focused) picker.focus({ preventScroll: true });
+  }
+}
+
+// Configuration sync installs the effective attribute source on the control.
+// A HA update delivers state without replaying field values or action schemas.
+export function syncMountedPickerHass(root, hass) {
+  for (const control of root.querySelectorAll('ha-entity-picker, ha-selector, [data-kind$="-attribute"]')) {
+    if (control.dataset.kind?.endsWith('-attribute')) syncAttributeContext(control, control.dataset.sourceEntity, hass);
+    else if (control.hass !== hass) control.hass = hass;
   }
 }
 

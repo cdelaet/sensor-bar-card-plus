@@ -38,7 +38,7 @@ export function renderEntityInput(entry, index) {
   if (globalThis.customElements?.get?.('ha-entity-picker')) {
     return `<ha-entity-picker data-kind="entity-picker" data-index="${index}"></ha-entity-picker>`;
   }
-  return `<input type="text" data-kind="entity-input" data-index="${index}" value="${escapeAttribute(entry.entity)}" placeholder="sensor.example" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false">`;
+  return `<input type="text" data-picker-fallback="ha-entity-picker" data-kind="entity-input" data-index="${index}" value="${escapeAttribute(entry.entity)}" placeholder="sensor.example" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false">`;
 }
 
 export function renderEntitySourceInput(kind, index, value, placeholder = 'sensor.example', extraDataset = {}, id = '') {
@@ -49,7 +49,7 @@ export function renderEntitySourceInput(kind, index, value, placeholder = 'senso
   if (globalThis.customElements?.get?.('ha-entity-picker')) {
     return `<ha-entity-picker${idAttr} placeholder="${escapeAttribute(placeholder)}" data-kind="${kind}" data-index="${index}"${extraAttrs ? ` ${extraAttrs}` : ''}></ha-entity-picker>`;
   }
-  return `<input${idAttr} type="text" data-kind="${kind}" data-index="${index}"${extraAttrs ? ` ${extraAttrs}` : ''} value="${escapeAttribute(value)}" placeholder="${escapeAttribute(placeholder)}" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false">`;
+  return `<input${idAttr} type="text" data-picker-fallback="ha-entity-picker" data-kind="${kind}" data-index="${index}"${extraAttrs ? ` ${extraAttrs}` : ''} value="${escapeAttribute(value)}" placeholder="${escapeAttribute(placeholder)}" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false">`;
 }
 
 export function getEntityAttributeSuggestions(hass, entityId) {
@@ -75,7 +75,7 @@ export function renderEntityAttributeInput(kind, index, value, entityId, hass, e
   const options = getEntityAttributeSuggestions(hass, entityId)
     .map(attribute => `<option value="${escapeAttribute(attribute)}"></option>`)
     .join('');
-  return `<input type="text" ${dataset} list="${listId}" value="${escapeAttribute(value ?? '')}" placeholder="${escapeAttribute(placeholder || 'attribute key')}" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false"><datalist id="${listId}">${options}</datalist>`;
+  return `<input type="text" data-picker-fallback="ha-entity-attribute-picker" ${dataset} list="${listId}" value="${escapeAttribute(value ?? '')}" placeholder="${escapeAttribute(placeholder || 'attribute key')}" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false"><datalist id="${listId}">${options}</datalist>`;
 }
 
 export function renderBuiltinMarkerLabelControls(scope, key, title, options) {
