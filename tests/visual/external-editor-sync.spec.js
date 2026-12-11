@@ -370,7 +370,7 @@ for (const source of ['src', 'dist']) {
   }
 
   test(`foreign Card title update preserves a pending disclosure click (${source})`, async ({ page }) => {
-    const editor = await mount(page, 'standalone', source, { openSegments: false });
+    const editor = await mount(page, 'standalone', source, { openSegments: false, picker: true });
     await d.openSection(editor, { section: 'Bar Appearance' });
     const disclosure = editor.locator('#card-group-segments');
     if (await disclosure.getAttribute('aria-expanded') === 'true') await disclosure.click();
@@ -384,6 +384,11 @@ for (const source of ['src', 'dist']) {
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
     await d.foreign(editor, config);
+    // A native control can finish a selection while pointer ownership keeps
+    // the old row mounted through the disclosure click.
+    await editor.locator('ha-entity-picker[data-kind="entity-picker"]').first().evaluate(node => {
+      node.dispatchEvent(new CustomEvent('value-changed', { detail: { value: 'sensor.obsolete' } }));
+    });
     const retained = await disclosure.evaluate((node, old) => node === old, original);
     await page.mouse.up();
 

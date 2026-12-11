@@ -74,7 +74,7 @@ test.describe('shared bar infrastructure', () => {
 
     test(`keyboard reorder preserves disclosure, draft, focus and viewport (${source})`, async ({ page }) => {
       const editor = await mount(page, source, {
-        entities: [{ entity: 'sensor.one', order: 50 }, { entity: 'sensor.two' }, { entity: 'sensor.three', order: 'invalid' }],
+        entities: [{ entity: 'sensor.one', order: 50, target: { at: 23 } }, { entity: 'sensor.two' }, { entity: 'sensor.three', order: 'invalid' }],
       });
       const before = await keys(editor);
       const key = before.entities[0];
@@ -83,6 +83,8 @@ test.describe('shared bar infrastructure', () => {
       const draft = editor.locator(`.bar-shell[data-item-key="${key}"] #entity-0-target-value`);
       await draft.fill('-');
       await draft.focus();
+      await editor.evaluate(el => { el.hass = { states: { 'sensor.unrelated': { state: '1' } } }; });
+      await expect(draft).toHaveValue('-');
       const beforeEvents = await page.evaluate(() => window.__barEvents.length);
       const handle = editor.locator(`.bar-shell[data-item-key="${key}"] [data-action="drag-bar"]`);
       await handle.focus();
@@ -94,7 +96,7 @@ test.describe('shared bar infrastructure', () => {
       await page.keyboard.press('Escape');
       await expect(editor.locator('.bar-drop-indicator')).toHaveCount(0);
       await expect(handle).toBeFocused();
-      await expect(draft).toHaveValue('-');
+      await expect(draft).toHaveValue('23');
       expect(await page.evaluate(() => window.__mount.scrollTop)).toBe(beforeScroll);
       expect(await page.evaluate(() => window.__barEvents.length)).toBe(beforeEvents);
 
@@ -128,11 +130,11 @@ test.describe('shared bar infrastructure', () => {
       expect(after.keys[0]).toBe(before.entities[1]);
       expect(after.keys[1]).toBe(key);
       expect(after.expanded).toBe('true');
-      expect(after.draft).toBe('-');
+      expect(after.draft).toBe('23');
       expect(after.focused).toBe('drag-bar');
       expect(after.scroll).toBe(beforeScroll);
       expect(await page.evaluate(() => window.__barEvents.at(-1).entities)).toEqual([
-        { entity: 'sensor.two', order: 1 }, { entity: 'sensor.one', order: 2 }, { entity: 'sensor.three', order: 3 },
+        { entity: 'sensor.two', order: 1 }, { entity: 'sensor.one', order: 2, target: { at: 23 } }, { entity: 'sensor.three', order: 3 },
       ]);
 
       if (source === 'src') {
