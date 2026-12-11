@@ -30,6 +30,17 @@ for (const source of ['src', 'dist']) describe(`standalone palette characterizat
     expect(editor._draftConfig.bar.paint.gradient_stops).toEqual([
       { pos: 10, color: '#abcdef' }, { pos: 80, color: ' red ', extra: { keep: true } },
     ]);
+
+    // The Card writer sorts the payload, while the mounted stop stays at its editing index.
+    const gradient = editor._gradientStopsSection;
+    gradient._commitGradientStopPosEdit(root, 0, '95');
+    gradient._setGradientStopsDraftField(root, 'pos', '72');
+    expect(gradient.readRows(root).map(stop => stop.pos)).toEqual([95, 80]);
+    const unrelated = { ...structuredClone(editor._draftConfig), title: 'Updated elsewhere' };
+    editor.setConfig(unrelated);
+    expect(gradient.readRows(root).map(stop => stop.pos)).toEqual([95, 80]);
+    expect(gradient._getPendingAdd(root).pos).toBe('72');
+    expect(editor._draftConfig).toEqual(unrelated);
   });
 
   it('reconciles only changed palettes on external config replacement', async () => {
