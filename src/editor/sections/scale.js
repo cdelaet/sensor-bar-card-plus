@@ -91,7 +91,7 @@ export function handleScaleField(context, { field, kind, index, value, scope: re
   return false;
 }
 
-function scaleControls(context, scope, key, entityIdPrefix = '') {
+function scaleControls(context, scope, key) {
   const bar = scope.type === 'entity' || scope.type === 'stack';
   const prefix = scope.type === 'stack' ? `stack-${scope.key}` : `entity-${scope.index}`;
   const id = bar ? `${prefix}-${key}` : `scale-${key}`;
@@ -102,7 +102,7 @@ function scaleControls(context, scope, key, entityIdPrefix = '') {
     source: getScaleParts(context, scope, key),
     fallback: bar ? getScaleParts(context, scope, key, true) : {},
     value: { id, type: 'number', ...(bar ? { kind, index } : { field: id }) },
-    entity: { id: `${entityIdPrefix}${id}-entity`, kind: `${kind}-entity-source`, index },
+    entity: { id: `${context.entityIdPrefix ?? ''}${id}-entity`, kind: `${kind}-entity-source`, index },
     attribute: { id: `${id}-attribute`, kind: `${kind}-attribute`, index },
     labels: { value: `${title} fallback`, entity: `${title} entity`, attribute: `${title} attribute` },
     placeholders: { value: key === 'min' ? '0' : '100' }, hass: context.hass,
@@ -111,12 +111,12 @@ function scaleControls(context, scope, key, entityIdPrefix = '') {
 
 export function syncScaleControls(context, root, scope, options = {}) {
   for (const key of ['min', 'max']) {
-    syncResolvableSourceControls(root, scaleControls(context, scope, key, options.entityIdPrefix), options);
+    syncResolvableSourceControls(root, scaleControls(context, scope, key), options);
   }
 }
 
-export function renderScaleSection(context, scope, entityIdPrefix = '') {
-  const sources = ['min', 'max'].map(key => renderResolvableSourceControls(scaleControls(context, scope, key, entityIdPrefix))).join('');
+export function renderScaleSection(context, scope) {
+  const sources = ['min', 'max'].map(key => renderResolvableSourceControls(scaleControls(context, scope, key))).join('');
   if (scope.type === 'entity' || scope.type === 'stack') {
     const prefix = scope.type === 'stack' ? `stack-${scope.key}` : `entity-${scope.index}`;
     return `<div class="field-row"><div class="toggle">

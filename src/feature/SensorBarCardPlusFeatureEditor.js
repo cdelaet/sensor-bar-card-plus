@@ -331,6 +331,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
   _createSectionContext() {
     const editor = this;
     const context = {
+      entityIdPrefix: 'feature-',
       read: (_scope, path) => getPathValue(this._config, path),
       mutate: (_scope, mutation, options) => this._mutate(config => options?.referenceMarkerEdit ? patchFeatureReferenceMarker(config, options.referenceMarkerEdit) : options?.needleEdit
         ? patchFeatureNeedle(config, options.needleEdit)
@@ -546,7 +547,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     const paletteValues = readPaintPalette(this._paintSections.bar, root);
     const markers = this._referenceMarkersSection._getGenericMarkers(root);
     const markerIds = this._referenceMarkersSection._getGenericMarkerUiIds(root, markers.length);
-    const markerSignature = JSON.stringify(markers.map((marker, index) => [markerIds[index], this._referenceMarkersSection._getGenericMarkerSource(marker, root, index).mode]));
+    const markerSignature = JSON.stringify(markerIds);
     const signature = JSON.stringify([
       !!(this._context.entity_id || this._explicitEntity), this._showEntityPicker,
       !!customElements.get('ha-entity-picker'), !!customElements.get('ha-entity-attribute-picker'),
@@ -585,7 +586,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
         ha-entity-picker { display: block; min-width: 0; max-width: 100%; }
       </style><div class="editor">
         ${this._renderEntitySection()}
-        ${renderScaleSection(context, root, 'feature-')}
+        ${renderScaleSection(context, root)}
         ${renderMarkersSection({
           renderGroup: options => this._renderCardGroup(options),
           target: { summary: this._targetSection._getCardTargetMarkerSummary(), content: this._targetSection.render(root, this._targetRenderOptions(root)) },
@@ -594,7 +595,6 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
           references: { summary: this._referenceMarkersSection._getGenericMarkersSummary(root), content: this._referenceMarkersSection.render(root) },
         })}
         ${renderBarAppearanceSection(context, root, () => `${this._baselineSection.render(root, options => this._renderCardGroup(options), {
-          entityIdPrefix: 'feature-',
           root: this.shadowRoot, registry: this._paintPresetRegistry,
           paletteValues: (paintScope, direction) => readPaintPalette(this._paintSections[`baseline-${direction}`], paintScope),
           paintChildren: directionalPaintChildren(this._paintSections, 'baseline', opts => this._renderCardGroup(opts)),
@@ -669,7 +669,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     syncDirectionalPaintRows(this._paintSections, 'target', root, rowOptions);
     this._segmentsSection.syncRows(root, rowOptions);
     this._gradientStopsSection.syncRows(root, rowOptions);
-    const sourceOptions = { numericDrafts: this._numericDrafts, replaced: this._configReplaced, entityIdPrefix: 'feature-' };
+    const sourceOptions = { numericDrafts: this._numericDrafts, replaced: this._configReplaced };
     syncScaleControls(context, this.shadowRoot, root, sourceOptions);
     this._baselineSection.syncSourceControls(this.shadowRoot, root, sourceOptions);
     const values = {
@@ -697,7 +697,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
       const control = this.shadowRoot.querySelector(`#${id}`);
       if (control) control.checked = checked;
     }
-    this._referenceMarkersSection.syncControls(this._configReplaced, root, { numericDrafts: this._numericDrafts, cssColorDrafts: this._cssColorDrafts });
+    this._referenceMarkersSection.syncControls(root, { replaced: this._configReplaced, numericDrafts: this._numericDrafts, cssColorDrafts: this._cssColorDrafts });
     const animated = this.shadowRoot.querySelector('#bar-animated');
     if (animated) animated.checked = getBarAnimatedValue(context, root);
     const override = this.shadowRoot.querySelector('#feature-entity-override');
@@ -730,7 +730,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
   }
 
   _targetRenderOptions(scope) {
-    return { root: this.shadowRoot, registry: this._paintPresetRegistry, entityInputId: 'feature-target-entity',
+    return { root: this.shadowRoot, registry: this._paintPresetRegistry,
       paletteValues: readDirectionalPaintPalettes(this._paintSections, 'target', scope),
       paintChildren: directionalPaintChildren(this._paintSections, 'target', opts => this._renderCardGroup(opts)) };
   }

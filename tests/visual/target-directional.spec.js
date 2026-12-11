@@ -438,6 +438,7 @@ for (const source of ['src', 'dist']) {
     expect((await saved(page)).entities[0].target).toBeUndefined();
     await expect(shared).toHaveValue(''); await expect(shared).toHaveAttribute('placeholder', '60');
     await expect(above).toHaveValue(''); await expect(above).toHaveAttribute('placeholder', '60');
+    await setStates(page, { 'sensor.goal': { state: '60', attributes: { limit: 33 } } });
     await openTarget(editor, 'Card', ['shared']);
     const count = await page.evaluate(() => window.__targetEvents.length);
     await editor.locator('[data-kind="target-attribute"]').fill('limit');
@@ -450,6 +451,6 @@ for (const source of ['src', 'dist']) {
     expect(writes).toHaveLength(1);
     expect(writes[0].target.at.entity).toEqual({ id: 'sensor.goal', attribute: 'limit' });
     expect(writes[0].entities[0].target).toBeUndefined();
-    expect(await position(runtime, 'above')).toBe('60%');
+    expect(await position(runtime, 'above')).toBe('33%');
   });
 }

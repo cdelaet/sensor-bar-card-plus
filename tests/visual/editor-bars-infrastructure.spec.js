@@ -1099,6 +1099,26 @@ test.describe('shared bar infrastructure', () => {
       }))).toEqual({ emissions: [false, true, false, true], capacities: [100, 100, 100, 100],
         sameToggle: true, sameName: true, sameDraft: true, scrollTop });
 
+      const markerGroup = stack.locator('.override-group[data-group="markers"]');
+      await markerGroup.locator('button[data-action="toggle-override-group"]').click();
+      const firstMarker = markerGroup.locator('.generic-marker-item').first();
+      await firstMarker.locator('.generic-marker-toggle').click();
+      await editor.evaluate(el => {
+        window.__echoBarConfig = true;
+        const hass = { states: { 'sensor.anchor': { state: '25', attributes: { threshold: 35 } } } };
+        el.hass = hass;
+        document.querySelector('sensor-bar-card-plus').hass = hass;
+      });
+      const count = await page.evaluate(() => window.__barEvents.length);
+      await firstMarker.locator('[data-kind="generic-marker-entity"]').fill('sensor.anchor');
+      const attribute = firstMarker.locator('[data-kind="generic-marker-attribute"]');
+      expect(await attribute.count()).toBe(1);
+      await attribute.fill('threshold');
+      const writes = await page.evaluate(count => window.__barEvents.slice(count), count);
+      expect(writes).toHaveLength(2);
+      expect(writes[1].stacks[0].markers[0].at).toEqual({ fixed: 10, entity: { id: 'sensor.anchor', attribute: 'threshold' } });
+      expect(await preview.locator('[data-marker-id="generic-0"]').evaluate(node => node.style.left)).toBe('35%');
+
       await editor.evaluate((el, raw) => {
         const { markers, ...stack } = raw.stacks[0];
         el.setConfig({ ...raw, floor: { enabled: true }, markers, stacks: [stack] });

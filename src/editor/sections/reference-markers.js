@@ -177,7 +177,7 @@ export class ReferenceMarkersSection {
     const override = this._hasMarkersOverride(scope);
     const rows = markers.map((marker, markerIndex) => {
       const markerUiId = markerUiIds[markerIndex];
-      const rowId = `${scopeType}-${scopeIndex}-generic-${markerUiId}`;
+      const rowId = `${scopeType}-${scope.key && scopeType === 'stack' ? scope.key : scopeIndex}-generic-${markerUiId}`;
       const expanded = this._expandedGenericMarkerUiIds.has(markerUiId);
       const sourceControls = label => renderResolvableSourceControls(this._sourceControls(scope, scopeIndex, marker, markerIndex, rowId, label));
       return `
@@ -540,23 +540,24 @@ export class ReferenceMarkersSection {
 
   // Hosts call this during their existing synchronization pass. It does not
   // replace nodes, observe DOM or persist display defaults.
-  syncControls(replaced = false, scope = { type: 'card' }, options = {}) {
+  syncControls(scope = { type: 'card' }, options = {}) {
     const root = this.ui.root();
     const scopeIdx = scope.type === 'entity' || scope.type === 'stack' ? scope.index : 'card';
-    const prefix = `${scope.type}-${scopeIdx}-generic-`;
-    if (!root) return;
+    const prefix = `${scope.type}-${scope.type === 'stack' ? scope.key ?? scopeIdx : scopeIdx}-generic-`;
+    const replaced = options.replaced;
+    if (!root || scope.type !== 'card' && !this._hasMarkersOverride(scope)) return;
     const markers = this._getGenericMarkers(scope), ids = this._getGenericMarkerUiIds(scope, markers.length);
     markers.forEach((marker, index) => {
       const label = marker?.label ?? {};
       const rowId = `${prefix}${ids[index]}`;
       for (const labelSource of [false, true]) {
-        syncResolvableSourceControls(root, this._sourceControls(scope, scopeIdx, marker, index, rowId, labelSource), { ...options, replaced });
+        syncResolvableSourceControls(root, this._sourceControls(scope, scopeIdx, marker, index, rowId, labelSource), options);
       }
       const values = {
         lane: marker?.lane ?? 'below', shape: marker?.shape ?? 'circle', direction: normalizeMarkerDirection(marker?.direction),
         'label-text': label.text ?? '', 'label-precision': label.precision ?? label.decimal ?? '',
       };
-      syncColorInput(root, `${prefix}${ids[index]}-color`, marker?.color ?? '#888888', '#888888', { authored: marker?.color ?? '', cssColorDrafts: options.cssColorDrafts, replaced: replaced || options.replaced });
+      syncColorInput(root, `${prefix}${ids[index]}-color`, marker?.color ?? '#888888', '#888888', { authored: marker?.color ?? '', cssColorDrafts: options.cssColorDrafts, replaced });
       for (const [field, value] of Object.entries(values)) {
         const control = root.querySelector(`#${prefix}${ids[index]}-${field}`);
         if (control?.dataset.liveClear === 'true' && options.numericDrafts) options.numericDrafts.sync(control, value, undefined, replaced);

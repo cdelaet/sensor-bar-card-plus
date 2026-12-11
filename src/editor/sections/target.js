@@ -369,7 +369,7 @@ export class TargetSection {
     }).join('');
   }
 
-  _sourceControls(scope, side, effective, entityInputId) {
+  _sourceControls(scope, side, effective) {
     const bar = isBarScope(scope);
     const name = side ? `target-${side}` : 'target';
     const id = scopePrefix(scope) + name;
@@ -380,7 +380,7 @@ export class TargetSection {
       source: side ? readResolvableSourceParts(this.context.read(scope, ['target', `when_${side}`, 'at'])) : this._getTargetResolvableValue(scope),
       fallback: side ? effective : this._inheritedSource(scope),
       value: { id: `${id}-value`, ...(bar ? { kind: `${route}-value`, index } : { field: `${name}-value` }) },
-      entity: { id: entityInputId || `${id}-entity`, kind: `${route}-entity-source`, index, label: `${title} entity` },
+      entity: { id: `${side ? '' : this.context.entityIdPrefix ?? ''}${id}-entity`, kind: `${route}-entity-source`, index, label: `${title} entity` },
       attribute: { id: `${id}-attribute`, kind: `${route}-attribute`, index, label: `${title} attribute` },
       labels: side ? {} : { entity: 'Target entity', attribute: 'Target attribute' }, hass: this.context.hass,
     };
@@ -592,7 +592,7 @@ export class TargetSection {
     const section = root?.querySelector(`#${prefix}target-controls`);
     if (!section) return;
     const includePaint = options.includePaint !== false && scope.type !== 'stack';
-    syncResolvableSourceControls(root, this._sourceControls(scope, null, null, options.entityInputId), options);
+    syncResolvableSourceControls(root, this._sourceControls(scope), options);
     const labels = this._getBuiltinMarkerLabelOptions(scope, 'target');
     const color = this._getEffectiveTargetColorValue(scope) || '#888';
     this._syncLabelInputs(root, `${prefix}target`, options, labels.text, labels.textHint, labels.precision, labels.precisionHint);
@@ -641,7 +641,7 @@ export class TargetSection {
     const shared = `<div class="target-shared-controls">
       ${bar ? `<div class="field-row"><div class="toggle"><input id="${prefix}target-inherit" type="checkbox" ${field('inherit')}${this._hasTargetOverride(scope) ? '' : ' checked'}><label for="${prefix}target-inherit">Inherit card settings</label></div></div>` : ''}
       <div class="field-row"><div class="toggle"><input id="${prefix}target-show" type="checkbox" ${field('show')}${this._getTargetShow(scope) ? ' checked' : ''}><label for="${prefix}target-show">Show marker</label></div></div>
-      ${renderResolvableSourceControls(this._sourceControls(scope, null, null, options.entityInputId))}
+      ${renderResolvableSourceControls(this._sourceControls(scope))}
       ${this._renderGroup(scope, 'appearance', 'Marker appearance', appearance)}
       ${this._renderGroup(scope, 'labels', 'Marker labels', this._renderBuiltinMarkerLabelControls(scope, 'target', 'Target'))}
     </div>`;

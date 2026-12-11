@@ -170,7 +170,7 @@ export class BaselineSection {
     }
   }
 
-  _sourceControls(scope, entityIdPrefix = '') {
+  _sourceControls(scope) {
     const bar = scope.type === 'entity';
     const id = bar ? `entity-${scope.index}-baseline` : 'baseline';
     const route = bar ? 'entity-baseline' : 'baseline';
@@ -179,18 +179,18 @@ export class BaselineSection {
       source: this._getBaselineResolvableValue(scope),
       fallback: bar ? this._getEffectiveBaselineResolvableValue(scope) : {},
       value: { id: `${id}-value`, ...(bar ? { kind: 'entity-baseline-value', index } : { field: 'baseline-value' }) },
-      entity: { id: `${entityIdPrefix}${id}-entity`, kind: `${route}-entity-source`, index },
+      entity: { id: `${this.context.entityIdPrefix ?? ''}${id}-entity`, kind: `${route}-entity-source`, index },
       attribute: { id: `${id}-attribute`, kind: `${route}-attribute`, index },
       labels: { entity: 'Baseline entity', attribute: 'Baseline attribute' }, hass: this.context.hass,
     };
   }
 
   syncSourceControls(root, scope, options = {}) {
-    syncResolvableSourceControls(root, this._sourceControls(scope, options.entityIdPrefix), options);
+    syncResolvableSourceControls(root, this._sourceControls(scope), options);
   }
 
   render(scope = { type: 'card' }, renderGroup = ({ content }) => content, renderOptions = {}) {
-    const sourceControls = renderResolvableSourceControls(this._sourceControls(scope, renderOptions.entityIdPrefix));
+    const sourceControls = renderResolvableSourceControls(this._sourceControls(scope));
     if (scope?.type === 'entity') {
       const index = scope.index;
       const baselineInherited = !this._hasBaselineOverride(scope);

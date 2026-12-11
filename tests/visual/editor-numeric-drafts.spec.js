@@ -181,6 +181,17 @@ for (const source of ['src', 'dist']) test(`Standalone numeric drafts ${source}:
 
 for (const source of ['src', 'dist']) test(`Built-in direct Values ${source}: percentage drafts, explicit clear and foreign replacement`, async ({ page }) => {
   const editor = await mount(page, source, 'feature', initial);
+  const scaleEntity = editor.locator('[data-kind="scale-min-entity-source"]');
+  await scaleEntity.evaluate(node => { window.__tileScaleEntity = node; });
+  await scaleEntity.fill('sensor.first');
+  const scaleAttribute = editor.locator('[data-kind="scale-min-attribute"]');
+  await expect(scaleAttribute).toBeVisible();
+  expect(await scaleEntity.evaluate(node => node === window.__tileScaleEntity)).toBe(true);
+  await scaleAttribute.fill('low');
+  expect((await page.evaluate(() => window.__numericEvents.at(-1))).scale.min.entity).toEqual({ id: 'sensor.first', attribute: 'low' });
+  await scaleEntity.fill('');
+  await expect(scaleAttribute).toHaveCount(0);
+  await expect(scaleEntity).toBeFocused();
   for (const [key, group] of [['target', 'marker-target'], ['baseline', 'baseline']]) {
     await ensureDisclosureOpen(editor.locator(`#card-group-${group}`));
     if (key === 'target') await ensureDisclosureOpen(editor.locator('#card-group-target-shared'));

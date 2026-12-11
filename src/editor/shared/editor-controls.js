@@ -70,7 +70,7 @@ export function renderEntityAttributeInput(kind, index, value, entityId, hass, e
   if (globalThis.customElements?.get?.('ha-entity-attribute-picker')) {
     return `<ha-entity-attribute-picker ${dataset} placeholder="${escapeAttribute(placeholder || 'attribute key')}"></ha-entity-attribute-picker>`;
   }
-  const listId = `attribute-suggestions-${kind}-${index ?? 'card'}-${extraDataset['scope-type'] ?? ''}-${extraDataset['marker-index'] ?? ''}`
+  const listId = id ? `${escapeAttribute(id)}-suggestions` : `attribute-suggestions-${kind}-${index ?? 'card'}-${extraDataset['scope-type'] ?? ''}-${extraDataset['marker-index'] ?? ''}`
     .replace(/[^a-zA-Z0-9_-]/g, '-');
   const options = getEntityAttributeSuggestions(hass, entityId)
     .map(attribute => `<option value="${escapeAttribute(attribute)}"></option>`)

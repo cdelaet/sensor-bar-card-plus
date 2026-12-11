@@ -90,6 +90,18 @@ for (const source of ['src', 'dist']) for (const scenario of scenarios) {
       await expect(attribute).toHaveCount(0);
     }
 
+    if (scenario.name === 'Baseline value') {
+      const parent = editor.locator('[data-kind="baseline-entity-source"]');
+      const parentAttr = editor.locator('[data-kind="baseline-attribute"]');
+      const childAttr = editor.locator('[data-kind="entity-baseline-attribute"]');
+      await parent.fill('sensor.baseline');
+      await parentAttr.fill('origin');
+      expect(await childAttr.count()).toBe(1);
+      await expectInherited(childAttr, 'origin');
+      await parent.fill('');
+      await expect(childAttr).toHaveCount(0);
+    }
+
     if (scenario.name === 'Label width') {
       await entityControl.fill(scenario.value);
       expect(await editor.evaluate(el => el._draftConfig.entities[0].layout.label.width)).toBe(Number(scenario.value));
@@ -347,7 +359,32 @@ for (const source of ['src', 'dist']) {
     expect(await child.evaluate(node => node === window.__mountedScaleEntity)).toBe(true);
     expect((await captures()).length).toBe(eventCount + 5);
     expect((await captures()).at(-1).entities[0]).toEqual({ entity: 'sensor.power' });
+    await childAttr.fill('limit');
+    const localSource = { entity: { id: 'sensor.goal', attribute: 'limit' } };
+    expect((await captures()).at(-1).entities[0].scale.min).toEqual(localSource);
+    await parent.fill('sensor.power');
+    await parentAttr.fill('missing');
+    await expect(childAttr).toHaveValue('limit');
+    await expect(child).toHaveValue('sensor.goal');
+    await expect(runtime.locator('.row .bar-fill-reveal')).toBeHidden();
+    await childAttr.fill('');
+    expect((await captures()).at(-1).entities[0].scale.min).toEqual({ entity: 'sensor.goal' });
+    await expect(childAttr).toHaveAttribute('placeholder', 'attribute key');
+    await child.fill('');
+    expect((await captures()).at(-1).entities[0]).toEqual({ entity: 'sensor.power' });
+    await expectInherited(childAttr, 'missing');
+    await expect(runtime.locator('.row .bar-fill-reveal')).toBeVisible();
+    await childAttr.evaluate(node => { window.__detachingAttribute = node; });
     await parent.fill('');
+    const afterRemoval = await captures();
+    const connected = await page.evaluate(() => {
+      const field = window.__detachingAttribute;
+      field.value = 'obsolete';
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      return field.isConnected;
+    });
+    expect(connected).toBe(false);
+    expect(await captures()).toEqual(afterRemoval);
     await childValue.fill('22');
     const reopened = await reopenEditor(page, editor);
     await reopened.locator('[data-action="toggle-entity-overrides"][data-index="0"]').click();

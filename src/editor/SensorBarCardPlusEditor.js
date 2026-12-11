@@ -207,7 +207,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
         try { synced = this._referenceMarkersSection.syncStructure(scope); }
         finally { this._isRendering = false; }
         if (!synced) { this._render(); return; }
-        this._referenceMarkersSection.syncControls(false, scope, { numericDrafts: this._numericDrafts });
+        this._referenceMarkersSection.syncControls(scope, { numericDrafts: this._numericDrafts });
         this._syncEntityPickers();
         this._numericDrafts.apply(this.shadowRoot);
       },
@@ -556,6 +556,10 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const rowOptions = { deferActivePointerSync: options.deferActivePointerSync };
     const colorOptions = { cssColorDrafts: this._cssColorDrafts, replaced: options.replaced };
     const targetScope = options.paintScope ?? options.paletteScope ?? null;
+    const syncStackMarkers = scope => {
+      this._syncTargetControls(scope, options);
+      this._referenceMarkersSection.syncControls(scope, { ...colorOptions, numericDrafts: this._numericDrafts });
+    };
     if (targetScope?.type === 'component') {
       const stackKey = targetScope.key ?? this._barSession.keyAt('stack', Number(targetScope.stackIndex));
       if (stackKey && targetScope.componentKey) {
@@ -569,7 +573,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
         this._syncStackPaintEditors(colorOptions, stackKey);
         const stackIndex = this._barSession.indexOf('stack', stackKey);
         if (stackIndex >= 0 && this._rawStackList()[stackIndex]?.mode === 'actual') {
-          this._syncTargetControls({ type: 'stack', index: stackIndex, key: stackKey }, options);
+          syncStackMarkers({ type: 'stack', index: stackIndex, key: stackKey });
         }
       }
       return;
@@ -596,7 +600,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       this._rawStackList().forEach((stack, index) => {
         if (!this._isObject(stack) || stack.mode !== 'actual') return;
         const key = this._barSession.keyAt('stack', index);
-        if (key) this._syncTargetControls({ type: 'stack', index, key }, options);
+        if (key) syncStackMarkers({ type: 'stack', index, key });
       });
     }
     this._syncStandaloneColorControls(colorOptions, scopes);
@@ -875,7 +879,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
         const marker = { ...this._extremaSection._getMarkerConfig(scope, key), ...this._extremaSection._getEffectiveMarkerExtras(scope, key) };
         syncColorInput(this.shadowRoot, `${prefix}${key}-color`, marker.color, key === 'peak' ? '#888' : '#888888', { ...colorOptions, authored: this._extremaSection.authoredColor(scope, key) });
       }
-      this._referenceMarkersSection.syncControls(false, scope, { ...colorOptions, numericDrafts: this._numericDrafts });
+      this._referenceMarkersSection.syncControls(scope, { ...colorOptions, numericDrafts: this._numericDrafts });
     }
     syncCssColorDrafts(this.shadowRoot, this._cssColorDrafts);
   }
@@ -1843,7 +1847,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     if (oldIndex === nextIndex) return;
     const replace = value => String(value).replace(new RegExp(`entity-${oldIndex}(?=\\b|$)`, 'g'), `entity-${nextIndex}`);
     for (const node of [row, ...row.querySelectorAll('*')]) {
-      for (const attribute of ['id', 'for', 'name', 'aria-label']) {
+      for (const attribute of ['id', 'for', 'list', 'name', 'aria-label']) {
         const value = node.getAttribute?.(attribute);
         if (value) node.setAttribute(attribute, replace(value));
       }
@@ -2758,18 +2762,17 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       // Scale keeps its established resolver display rules. Direct Value with
       // percentage fallbacks is shared by Target and Baseline only.
       if (canonicalBasePath[0] === 'scale') {
-        const source = normalizeStructuredResolvableValue(structuredValue, options.inheritedSource ?? null, null, { allowPercent: false });
+        const source = normalizeStructuredResolvableValue(structuredValue, null, null, { allowPercent: false });
         return {
           fixed: source.fixed ?? '', entity: source.entity ?? '',
           ...(source.attribute ? { attribute: source.attribute } : {}),
         };
       }
       const source = readResolvableSourceParts(structuredValue);
-      const inherited = options.inheritedSource ?? {};
       return {
-        fixed: source.fixed ?? inherited.fixed ?? '', entity: source.entity ?? inherited.entity ?? '',
-        ...((source.attribute ?? inherited.attribute) ? { attribute: source.attribute ?? inherited.attribute } : {}),
-        ...(Number.isFinite(source.percent) ? { percent: source.percent } : Number.isFinite(inherited.percent) ? { percent: inherited.percent } : {}),
+        fixed: source.fixed ?? '', entity: source.entity ?? '',
+        ...(source.attribute ? { attribute: source.attribute } : {}),
+        ...(Number.isFinite(source.percent) ? { percent: source.percent } : {}),
       };
     }
     return {
@@ -2783,26 +2786,13 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return this._getResolvablePartsFromTarget(target ?? {}, field, options);
   }
 
-  _getEffectiveResolvableScopedValue(scope, field, options = {}) {
-    const localValue = this._getResolvableScopedValue(scope, field, options);
-    if (scope?.type !== 'entity' && scope?.type !== 'stack') {
-      return localValue;
-    }
-    const inheritedValue = this._getResolvableScopedValue({ type: 'card' }, field, options);
-    const target = this._getScopedValue(scope, []);
-    if (this._getPathValue(target, options.canonicalBasePath ?? ['scale', field]) !== undefined) {
-      return this._getResolvablePartsFromTarget(target, field, { ...options,
-        inheritedSource: { fixed: inheritedValue.fixed === '' ? null : inheritedValue.fixed, entity: inheritedValue.entity || null, ...(inheritedValue.attribute ? { attribute: inheritedValue.attribute } : {}), percent: inheritedValue.percent ?? null },
-      });
-    }
-    return {
-      fixed: this._hasExplicitOverrideValue(localValue.fixed) ? localValue.fixed : inheritedValue.fixed,
-      entity: this._hasExplicitOverrideValue(localValue.entity) ? localValue.entity : inheritedValue.entity,
-      ...((this._hasExplicitOverrideValue(localValue.attribute) ? localValue.attribute : inheritedValue.attribute)
-        ? { attribute: this._hasExplicitOverrideValue(localValue.attribute) ? localValue.attribute : inheritedValue.attribute } : {}),
-      ...(Number.isFinite(this._hasExplicitOverrideValue(localValue.percent) ? localValue.percent : inheritedValue.percent)
-        ? { percent: this._hasExplicitOverrideValue(localValue.percent) ? localValue.percent : inheritedValue.percent } : {}),
-    };
+  _getEffectiveResolvableScopedValue(scope, field) {
+    const row = this._getNormalizedScope(scope);
+    const source = field === 'baseline' ? row?.baseline?.at
+      : field === 'target' ? row?.target_marker?.source : row?.scale?.[field];
+    return { fixed: source?.fixed ?? '', entity: source?.entity ?? '',
+      ...(source?.attribute ? { attribute: source.attribute } : {}),
+      ...(Number.isFinite(source?.percent) ? { percent: source.percent } : {}) };
   }
 
   _persistResolvableSourcePart(scope, field, part, rawValue, options = {}) {
@@ -2945,11 +2935,9 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       source: (scope, key, effective = false) => {
         if (key?.type === 'reference-marker') return getReferenceMarkerSource(key.marker);
         if (key?.type === 'reference-marker-label') return getMarkerLabelSource(this._getGenericMarkers(scope)[key.index]?.label);
-        if (effective && key === 'baseline' && scope.type === 'entity') {
-          return this._getEditorPaintConfig().normalized.entities[this._resolveScopeIndex(scope)]?.baseline?.at ?? {};
-        }
+        if (effective) return this._getEffectiveResolvableScopedValue(scope, key);
         const options = ['baseline', 'target'].includes(key) ? { canonicalBasePath: [key, 'at'], legacyFixedPath: [key], legacyEntityPath: key === 'target' ? ['target_entity'] : ['baseline', 'at', 'entity'] } : {};
-        return effective ? this._getEffectiveResolvableScopedValue(scope, key, options) : this._getResolvableScopedValue(scope, key, options);
+        return this._getResolvableScopedValue(scope, key, options);
       },
       setSource: (scope, key, part, value) => key?.type === 'reference-marker'
         ? this._referenceMarkersSection._setGenericMarkerSourcePart(scope, key.index, part, value)
@@ -3006,11 +2994,15 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return '';
   }
 
-  _getLayoutControlState(scope) {
+  _getNormalizedScope(scope) {
     const { normalized } = this._getEditorPaintConfig();
     const index = this._resolveScopeIndex(scope);
-    const row = scope.type === 'stack' ? normalized.stacks.find(stack => stack.stack_index === index)
+    return scope.type === 'stack' ? normalized.stacks.find(stack => stack.stack_index === index)
       : scope.type === 'entity' ? normalized.entities[index] : normalized;
+  }
+
+  _getLayoutControlState(scope) {
+    const row = this._getNormalizedScope(scope);
     const effectivePosition = row?.layout.label.position ?? '';
     const canonical = this._getScopedValue(scope, ['layout', 'label', 'position']);
     const legacy = this._getScopedValue(scope, ['label_position']);
@@ -4849,12 +4841,7 @@ ${this._renderFormattingSection({ type: 'card' })}
       if (!rerender) this._syncStackDiagnostics(owned.key);
       return;
     }
-    if (this._referenceMarkersSection.handleField({ target, kind, value })) {
-      if (['generic-marker-entity', 'generic-marker-label-entity'].includes(kind)) {
-        this._referenceMarkersSection.ui.render(this._referenceMarkersSection._getGenericMarkerScope(target));
-      }
-      return;
-    }
+    if (this._referenceMarkersSection.handleField({ target, kind, value })) return;
 
     if (field === 'title') return void this._setTitle(value);
     if (handleFormattingField(this._createSectionContext(), { field, value })) return;
