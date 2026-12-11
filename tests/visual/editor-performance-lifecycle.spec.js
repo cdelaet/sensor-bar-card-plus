@@ -62,6 +62,24 @@ async function mountFeature(page, source, config, hass) {
   return page.locator('sensor-bar-card-plus-feature-editor');
 }
 
+async function observeUpdateWork(editor) {
+  await editor.evaluate(el => {
+    const root = el.shadowRoot;
+    const html = Object.getOwnPropertyDescriptor(ShadowRoot.prototype, 'innerHTML');
+    const counts = { serializations: 0, registrations: 0 };
+    Object.defineProperty(root, 'innerHTML', {
+      get() { counts.serializations++; return html.get.call(this); },
+      set(value) { html.set.call(this, value); },
+    });
+    const whenDefined = customElements.whenDefined.bind(customElements);
+    customElements.whenDefined = tag => {
+      if (tag === 'ha-entity-picker') counts.registrations++;
+      return whenDefined(tag);
+    };
+    el.updateWork = counts;
+  });
+}
+
 for (const source of ['src', 'dist']) {
   test(`Feature unrelated hass updates skip configuration rendering (${source})`, async ({ page }) => {
     const config = { type: 'custom:sensor-bar-card-plus-feature', scale: {
@@ -71,6 +89,7 @@ for (const source of ['src', 'dist']) {
     })) } };
     const hass = { states: { 'sensor.feature_min': { state: '0' }, 'sensor.feature_max': { state: '100' } } };
     const editor = await mountFeature(page, source, config, hass);
+    await observeUpdateWork(editor);
     const profile = await editor.evaluate(async el => {
       let renders = 0, controlSyncs = 0, paletteRenders = 0;
       const render = el._render.bind(el), sync = el._syncControls.bind(el);
@@ -112,6 +131,7 @@ for (const source of ['src', 'dist']) {
         renders, controlSyncs, paletteRenders, queuedUpdates, scrollBefore, scrollAfter: window.scrollY };
     });
     console.log(`Feature ${source} unrelated hass profile: ${JSON.stringify(profile)}`);
+    expect(await editor.evaluate(el => el.updateWork)).toEqual({ serializations: 0, registrations: 0 });
     expect(profile.renders).toBe(0);
     expect(profile.controlSyncs).toBe(0);
     expect(profile.paletteRenders).toBe(0);
@@ -307,6 +327,7 @@ for (const source of ['src', 'dist']) {
     // when it first reads the effective rows. Template lookups reuse the pass.
     const directionalPalettePasses = 4 * 2 * (1 + issue36.entities.length);
     expect(setup.sessionPaintStates).toBeLessThanOrEqual(directionalPalettePasses);
+    await observeUpdateWork(editor);
     const metrics = await editor.evaluate(async el => {
       const counts = { renders: 0, paintSyncs: 0, paletteTemplates: 0, wholeEntityReads: 0 };
       const renderEditor = el._render.bind(el);
@@ -382,6 +403,7 @@ for (const source of ['src', 'dist']) {
       return profile;
     });
     console.log(`Issue #36 ${source} warmed unrelated hass profile: ${JSON.stringify(metrics)}`);
+    expect(await editor.evaluate(el => el.updateWork)).toEqual({ serializations: 0, registrations: 0 });
     expect(metrics.renders).toBe(0);
     expect(metrics.paintSyncs).toBe(0);
     expect(metrics.paletteTemplates).toBe(0);
@@ -438,8 +460,20 @@ for (const source of ['src', 'dist']) {
       document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0, pointerId: 991, isPrimary: true }));
       document.querySelector('#mount').append(el);
       document.dispatchEvent(new PointerEvent('click', { bubbles: true, button: 0, pointerId: 991, isPrimary: true }));
+      const pickerQueries = el.shadowRoot.querySelectorAll.bind(el.shadowRoot);
+      let detachedQueries = 0;
+      el.shadowRoot.querySelectorAll = selector => {
+        if (!el.isConnected) detachedQueries++;
+        return pickerQueries(selector);
+      };
+      el.remove();
+      customElements.define('ha-entity-picker', class extends HTMLElement {});
+      customElements.define('ha-entity-attribute-picker', class extends HTMLElement {});
+      await Promise.resolve();
+      document.querySelector('#mount').append(el);
+      const primary = el.shadowRoot.querySelector('ha-entity-picker[data-kind="entity-picker"]');
       const restoredConfig = structuredClone(el._draftConfig);
-      return { detached, restoredTitle: el.shadowRoot.querySelector('#title')?.value,
+      return { detached, detachedQueries, primary: primary?.value, restoredTitle: el.shadowRoot.querySelector('#title')?.value,
         restoredEntity: el._draftConfig.entities[0].entity,
         restoredSegmentCount: el._draftConfig.entities.reduce((sum, entity) => sum + (entity.bar?.segments?.length ?? 0), 0),
         restoredPaint: el._draftConfig.bar.paint.color, restoredConfig,
@@ -448,6 +482,8 @@ for (const source of ['src', 'dist']) {
     });
     expect(result.detached).toMatchObject({ renders: 0, paintSyncs: 0, unchangedDom: true,
       connected: false, lifecycleManaged: true, editorConnected: false, hasLifecycleGuard: true });
+    expect(result.detachedQueries).toBe(0);
+    expect(result.primary).toBe('sensor.issue36_0');
     expect(result.restoredTitle).toBe('Updated while detached 2');
     expect(result.restoredEntity).toBe('sensor.issue36_0');
     expect(result.restoredSegmentCount).toBe(47);
