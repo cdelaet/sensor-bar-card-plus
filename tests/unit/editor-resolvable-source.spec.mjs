@@ -88,6 +88,36 @@ describe('shared resolvable source operations', () => {
 });
 
 describe('shared source preservation through editor adapters', () => {
+
+  it.each([['target', patchFeatureTargetSource], ['baseline', patchFeatureBaselineSource]])(
+    '%s Tile source edits preserve the other authored members', (key, edit) => {
+      const config = at => ({ [key]: { at, color: 'red' }, future: true });
+      const entity = 'sensor.goal';
+      const source = { entity: { id: entity }, future: { keep: true } };
+      const bothAliases = config({ ...source, fixed: 0, value: 7, percent: 25 });
+      expect.soft(edit(bothAliases, 'value', '')).toEqual(config(source));
+      expect.soft(edit(bothAliases, 'value', '0%')).toEqual(config({ ...source, percent: 0 }));
+      expect.soft(edit(config({ value: 2, entity }), 'value', '0')).toEqual(config({ value: 0, entity }));
+      expect.soft(edit(config(entity), 'value', '')).toEqual(config(entity));
+      expect.soft(edit(config(entity), 'value', '0')).toEqual(config({ entity, fixed: 0 }));
+      expect.soft(edit(config('12.5'), 'entity', '')).toEqual(config('12.5'));
+      expect.soft(edit(config('12.5'), 'entity', entity)).toEqual(config({ fixed: 12.5, entity }));
+      expect.soft(edit(config({ percent: 0, entity }), 'entity', '')).toEqual(config({ percent: 0 }));
+    });
+
+  it('clears a legacy Target fallback independently of its alias and preserves a legacy Baseline Entity', () => {
+    const alias = { target_entity: 'sensor.unknown', future: true };
+    for (const target of [0, 12.5, '0', '12.5']) {
+      const original = { ...alias, target };
+      expect.soft(patchFeatureTargetSource(original, 'value', '')).toEqual(alias);
+      expect.soft(patchFeatureTargetSource(original, 'entity', '')).toEqual({ target, future: true });
+    }
+    const original = { baseline: 'sensor.origin', future: true };
+    expect.soft(patchFeatureBaselineSource(original, 'value', '')).toEqual(original);
+    expect.soft(patchFeatureBaselineSource({ baseline: '12.5' }, 'entity', 'sensor.origin'))
+      .toEqual({ baseline: { at: { fixed: 12.5, entity: 'sensor.origin' } } });
+  });
+
   const cases = [
     { name: 'Target', rawConfig: raw => ({ target: { at: raw } }), get: config => config.target.at,
       cardValue: (editor, scope) => editor._targetSection._setTargetResolvablePart(scope, 'value', '25%'),
