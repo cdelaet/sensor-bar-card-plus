@@ -127,6 +127,22 @@ for (const source of ['src', 'dist']) for (const host of ['feature', 'standalone
   expect((await saved(editor)).target.at).toEqual(malformed);
   expect((await saved(editor)).baseline.at).toEqual(malformed);
   expect((await saved(editor)).markers[0].at).toEqual(malformed);
+  // Legacy scalar Baseline entity IDs are accepted by the runtime. Editing
+  // a fallback must retain that primary source, including across a clear.
+  await editor.evaluate(async el => {
+    el.setConfig({ ...(el._draftConfig ?? el._config), baseline: 'sensor.origin' });
+    await el.updateComplete;
+  });
+  await ensureDisclosureOpen(editor.locator('#card-group-baseline'));
+  const baselineEntity = editor.locator('[data-kind="baseline-entity-source"]');
+  const baselineValue = editor.locator('#baseline-value');
+  await expect(baselineValue).toHaveValue('', { timeout: 1000 });
+  await expect(baselineEntity).toHaveValue('sensor.origin', { timeout: 1000 });
+  await baselineValue.fill('0');
+  expect((await page.evaluate(() => window.__numericEvents.at(-1))).baseline.at).toEqual({ fixed: 0, entity: 'sensor.origin' });
+  await baselineValue.fill('');
+  expect((await page.evaluate(() => window.__numericEvents.at(-1))).baseline.at).toEqual({ entity: 'sensor.origin' });
+  await expect(baselineEntity).toHaveValue('sensor.origin');
   await editor.evaluate(async (el, config) => {
     el.setConfig({ ...(el._draftConfig ?? el._config), ...config });
     await el.updateComplete;

@@ -118,11 +118,7 @@ export function patchFeatureScaleSource(config, key, part, rawValue) {
 
 export function getFeatureBaselineSource(config) {
   const raw = config.baseline;
-  if (!isObject(raw)) {
-    const source = readResolvableSourceParts(raw);
-    return { fixed: source.fixed ?? '', entity: '', ...(source.attribute ? { attribute: source.attribute } : {}), ...(Number.isFinite(source.percent) ? { percent: source.percent } : {}) };
-  }
-  const source = readResolvableSourceParts(raw.at);
+  const source = readResolvableSourceParts(isObject(raw) ? raw.at : raw);
   return { fixed: source.fixed ?? '', entity: source.entity ?? '', ...(source.attribute ? { attribute: source.attribute } : {}), ...(Number.isFinite(source.percent) ? { percent: source.percent } : {}) };
 }
 
@@ -134,9 +130,10 @@ export function patchFeatureBaselineSource(config, part, rawValue) {
   const empty = part === 'fixed' ? value === null : !value;
   const raw = config.baseline;
   if (!isObject(raw) && raw !== undefined && raw !== null) {
-    // A legacy numeric baseline stays scalar for edits of that scalar. Adding
-    // another part requires baseline.at, while retaining the original source.
-    if (part === 'fixed') return empty ? deletePathValue(config, ['baseline']) : setPathValue(config, ['baseline'], value);
+    // Keep an edit to the scalar's own member scalar. Adding a sibling
+    // promotes the original source into baseline.at.
+    if (looksLikeEntityId(raw) && part === 'entity') return patchSource(config, ['baseline'], raw, part, value, empty, true);
+    if (!looksLikeEntityId(raw) && part === 'fixed') return empty ? deletePathValue(config, ['baseline']) : setPathValue(config, ['baseline'], value);
     if (empty) return config;
     config = setPathValue(config, ['baseline'], { at: raw });
   }
@@ -194,8 +191,7 @@ function patchFeatureResolvableValue(config, key, rawValue) {
   const hasAt = isObject(raw) && Object.prototype.hasOwnProperty.call(raw, 'at');
   const rawAt = hasAt ? raw.at : !isObject(raw) ? raw : undefined;
   const source = getSource(config);
-  const existingAt = hasAt ? rawAt : key === 'baseline' && !isObject(raw) ? raw : rawAt;
-  const currentParts = { ...readResolvableSourceParts(existingAt),
+  const currentParts = { ...readResolvableSourceParts(rawAt),
     ...(source.entity ? { entity: source.entity } : {}),
     ...(source.attribute ? { attribute: source.attribute } : {}),
   };
@@ -206,6 +202,7 @@ function patchFeatureResolvableValue(config, key, rawValue) {
     : { part: 'fixed', value: update.parts.fixed }) : null;
 
   if (!text) {
+    if (looksLikeEntityId(rawAt) && source.entity) return config;
     if (hasAt && isObject(rawAt)) {
       const nextAt = writeResolvableSourceParts(update.parts);
       const fixedAlias = rawAt.fixed === undefined && rawAt.value !== undefined;
@@ -225,6 +222,7 @@ function patchFeatureResolvableValue(config, key, rawValue) {
     return setPathValue(config, [key, 'at'], parsedValue.part === 'percent' ? `${parsedValue.value}%` : parsedValue.value);
   }
   if (key === 'baseline' && !isObject(raw) && raw !== null && raw !== undefined) {
+    if (source.entity) return setPathValue(config, [key, 'at'], writeResolvableSourceParts(update.parts));
     return setPathValue(config, [key], parsedValue.part === 'percent' ? `${parsedValue.value}%` : parsedValue.value);
   }
 

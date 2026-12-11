@@ -2755,9 +2755,11 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const canonicalBasePath = options.canonicalBasePath ?? ['scale', field];
     const legacyFixedPath = options.legacyFixedPath ?? [field];
     const legacyEntityPath = options.legacyEntityPath ?? [`${field}_entity`];
-    const structuredValue = this._getPathValue(target, canonicalBasePath);
+    const canonical = this._getPathValue(target, canonicalBasePath);
     const legacyFixedValue = this._getPathValue(target, legacyFixedPath);
     const legacyEntityValue = this._getPathValue(target, legacyEntityPath);
+    const scalarBaseline = canonicalBasePath[0] === 'baseline' && !this._isObject(legacyFixedValue);
+    const structuredValue = canonical === undefined && scalarBaseline ? legacyFixedValue : canonical;
     if (structuredValue !== undefined) {
       // Scale keeps its established resolver display rules. Direct Value with
       // percentage fallbacks is shared by Target and Baseline only.

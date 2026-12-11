@@ -538,8 +538,8 @@ export class ReferenceMarkersSection {
     return true;
   }
 
-  // Hosts call this during their existing synchronization pass. It does not
-  // replace nodes, observe DOM or persist display defaults.
+  // The host schedules this pass. The source presenter reconciles dependent
+  // Attribute rows while the marker's stable controls stay mounted.
   syncControls(scope = { type: 'card' }, options = {}) {
     const root = this.ui.root();
     const scopeIdx = scope.type === 'entity' || scope.type === 'stack' ? scope.index : 'card';

@@ -384,6 +384,14 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Entity', 'Fea
     expect(scope.target.when_below.at.entity).toEqual({ id: 'sensor.goal', attribute: 'limit' });
     expect(await picker.evaluate(node => node === window.__directionPicker && node.allowCustomEntity && !!node.hass)).toBe(true);
     expect(await attr.evaluate(node => node.entityId)).toBe('sensor.goal');
+    const count = await page.evaluate(() => window.__targetEvents.length);
+    await editor.evaluate(el => {
+      const hass = { states: { 'sensor.goal': { state: '60', attributes: { limit: 33, nested: { unsupported: true } } } } };
+      el.hass = hass;
+    });
+    expect(await attr.evaluate(node => node.hideAttributes)).toEqual(['nested']);
+    expect(await attr.evaluate(node => node.value)).toBe('limit');
+    expect(await page.evaluate(() => window.__targetEvents.length)).toBe(count);
     await picker.evaluate(node => node.dispatchEvent(new CustomEvent('value-changed', { bubbles: true, composed: true, detail: { value: '' } })));
     await expect(attr).toBeHidden();
     await picker.evaluate(node => node.dispatchEvent(new CustomEvent('value-changed', { bubbles: true, composed: true, detail: { value: 'sensor.goal' } })));

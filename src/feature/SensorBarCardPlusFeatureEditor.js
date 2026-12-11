@@ -331,7 +331,6 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
   _createSectionContext() {
     const editor = this;
     const context = {
-      entityIdPrefix: 'feature-',
       read: (_scope, path) => getPathValue(this._config, path),
       mutate: (_scope, mutation, options) => this._mutate(config => options?.referenceMarkerEdit ? patchFeatureReferenceMarker(config, options.referenceMarkerEdit) : options?.needleEdit
         ? patchFeatureNeedle(config, options.needleEdit)
@@ -349,6 +348,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     Object.defineProperty(context, 'invalidatePresetPaletteDrafts', {
       value: (scope, destination) => invalidatePresetPaletteDrafts(this._paintSections[destination.id], scope),
     });
+    Object.defineProperty(context, 'entityIdPrefix', { value: 'feature-' });
     Object.defineProperty(context, 'hass', { get: () => editor._hass });
     Object.defineProperty(context, 'paintPresetRegistry', { get: () => editor._paintPresetRegistry });
     return context;
