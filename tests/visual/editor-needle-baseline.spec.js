@@ -53,7 +53,9 @@ for (const source of ['src', 'dist']) for (const section of ['needle', 'baseline
   }
   if (section === 'baseline') {
     const entityValue = editor.locator('#entity-0-baseline-value');
-    await expect(entityValue).toHaveAttribute('type', 'text'); await expect(entityValue).toHaveValue('0');
+    await expect(entityValue).toHaveAttribute('type', 'text');
+    await expect(entityValue).toHaveValue('');
+    await expect(entityValue).toHaveAttribute('placeholder', '0');
     await entityValue.fill('35%');
     expect((await editor.evaluate(el => el._draftConfig)).entities[0].baseline.at).toEqual({ entity: { id: 'sensor.b', attribute: 'reading' }, percent: 35 });
     await expect(entityValue).toBeFocused();

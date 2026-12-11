@@ -163,6 +163,10 @@ for (const source of ['src', 'dist']) describe(`Feature Needle/Baseline (${sourc
     await edit(editor, '#baseline-show', false, 'change'); expect(editor._config.baseline).toEqual({ at: 30, enabled: false });
     await edit(editor, '#baseline-above-paint-color', '#123456'); expect(editor._config.baseline).toEqual({ at: 30, enabled: false, above: { paint: { color: '#123456' } } });
     expect(editor._config.bar.needle).toEqual(config.bar.needle);
+
+    editor.setConfig({ ...config, baseline: '12.5' }); await editor.updateComplete;
+    await edit(editor, '#baseline-value', '0');
+    expect(editor._config).toEqual({ ...config, baseline: 0 });
   });
   it('switches the direct Value between fixed and percent with Entity/Attribute retained', async () => {
     const config = raw(); config.baseline.at = { entity: { id: 'sensor.b', attribute: 'temperature' }, fixed: 20, future: true };
