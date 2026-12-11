@@ -52,9 +52,9 @@ export function getDefaultEntityIcon(stateObj, entityId = '') {
   return domainIcons[domain] ?? null;
 }
 
-function getNeedleState(entityConfig, numericValue, minValue, maxValue, baselinePercent, scaleDirection) {
+function getNeedleState(entityConfig, scalePercent, positionPercent, baselinePercent) {
   const needle = entityConfig?.bar?.needle;
-  if (!needle?.show || Number.isFinite(baselinePercent) || !Number.isFinite(numericValue)) {
+  if (!needle?.show || Number.isFinite(baselinePercent) || !Number.isFinite(scalePercent)) {
     const color = needle?.color ?? '#ffffff';
     return {
       show: false,
@@ -67,8 +67,6 @@ function getNeedleState(entityConfig, numericValue, minValue, maxValue, baseline
   }
 
   const color = needle.color ?? '#ffffff';
-  const scalePercent = toScalePct(numericValue, minValue, maxValue);
-  const positionPercent = projectScalePercent(scalePercent, scaleDirection);
   return {
     show: true,
     percent: scalePercent,
@@ -99,29 +97,27 @@ export function resolveRowGeometry(hass, entityConfig, entityState, previousScal
     ? getFiniteNumber(primarySource.value)
     : null;
   const { min: safeMin, max: safeMax } = getResolvedScale(hass, entityConfig?.scale, previousScale);
-  const percent = numericValue !== null ? toScalePct(numericValue, safeMin, safeMax) : 0;
+  const valuePercent = toScalePct(numericValue, safeMin, safeMax);
   const baselineValue = entityConfig?.baseline?.enabled === false
     ? null
     : getNormalizedResolvableNumericValue(hass, entityConfig?.baseline?.at, safeMin, safeMax);
   const baselinePercent = Number.isFinite(baselineValue) ? toScalePct(baselineValue, safeMin, safeMax) : null;
-  return { primarySource, numericValue, min: safeMin, max: safeMax, percent, baselineValue, baselinePercent };
+  return { primarySource, numericValue, min: safeMin, max: safeMax, valuePercent, baselineValue, baselinePercent };
 }
 
 export function buildRowViewModel(options) {
   const {
     hass,
-    cardConfig,
     entityConfig,
     entityState,
     historicalExtrema,
     previousScale,
   } = options;
 
-  void cardConfig;
-
   const entityId = entityConfig?.entity ?? null;
-  const { primarySource, numericValue, min: safeMin, max: safeMax, percent, baselineValue, baselinePercent }
-    = resolveRowGeometry(hass, entityConfig, entityState, previousScale);
+  const {
+    primarySource, numericValue, min: safeMin, max: safeMax, valuePercent, baselineValue, baselinePercent,
+  } = resolveRowGeometry(hass, entityConfig, entityState, previousScale);
   const unavailableText = primarySource.found && !primarySource.available
     ? primarySource.stateObj?.state
     : null;
@@ -135,7 +131,7 @@ export function buildRowViewModel(options) {
   const configuredUnit = entityConfig?.formatting?.unit;
   const targetUnit = configuredUnit ?? rawUnit ?? '';
   const scaleDirection = entityConfig?.scale?.direction ?? 'normal';
-  const positionPercent = numericValue !== null ? projectScalePercent(percent, scaleDirection) : null;
+  const positionPercent = projectScalePercent(valuePercent, scaleDirection);
   const decimal = entityConfig?.formatting?.decimal ?? null;
   const numberLocale = hass?.locale ?? null;
   const primaryPresentation = numericValue === null && unavailableText === null
@@ -226,7 +222,7 @@ export function buildRowViewModel(options) {
     rawUnit,
     min: safeMin,
     max: safeMax,
-    percent,
+    percent: valuePercent ?? 0,
     positionPercent,
     displayValue: primaryPresentation.number,
     displayUnit: primaryPresentation.unit,
@@ -269,7 +265,7 @@ export function buildRowViewModel(options) {
     markerLabelLaneOccupancy: getMarkerLabelLaneOccupancy(entityConfig),
     segments: entityConfig?.bar?.segments ?? null,
     gradientStops: entityConfig?.bar?.gradient_stops ?? null,
-    needle: getNeedleState(entityConfig, numericValue, safeMin, safeMax, baselinePercent, scaleDirection),
+    needle: getNeedleState(entityConfig, valuePercent, positionPercent, baselinePercent),
     classes: {
       labelPosition: entityConfig?.layout?.label?.position ?? 'left',
       animated: entityConfig?.bar?.animated !== false,

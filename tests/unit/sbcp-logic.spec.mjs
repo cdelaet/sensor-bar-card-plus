@@ -2,8 +2,13 @@ import { describe, it, expect } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { createCard, renderEntityRow } from '../support/load-card-class.cjs';
+import { buildRowViewModel } from '../../src/view-model/row-view-model.js';
 import { historicalMarkerId } from '../../src/history/marker-consumers.js';
 import { createPaintLayerContainer } from '../support/paint-layer-dom.mjs';
+
+function rowModel(entityConfig, state) {
+  return buildRowViewModel({ entityConfig, entityState: { state: String(state) } });
+}
 
 function seedPeak(card, cfg, value) {
   card._historicalRuntime.results.set(historicalMarkerId(cfg, 'peak'), { value, status: 'available' });
@@ -404,7 +409,7 @@ describe('Sensor Bar Card Plus logic', () => {
     }).entities[0];
 
     expect(row.bar.fill_style).toBe('solid');
-    expect(card._getNeedleRenderState(50, row, 0, 100, null)).toMatchObject({
+    expect(rowModel(row, 50).needle).toMatchObject({
       show: true,
       color: '#00ffcc',
     });
@@ -2286,8 +2291,8 @@ describe('Sensor Bar Card Plus logic', () => {
     });
     const ecfg = cfg.entities[0];
 
-    expect(card._getNeedleRenderState(-10, ecfg, 0, 100, null)).toMatchObject({ show: true, pct: 0, edge: 'left' });
-    expect(card._getNeedleRenderState(110, ecfg, 0, 100, null)).toMatchObject({ show: true, pct: 100, edge: 'right' });
+    expect(rowModel(ecfg, -10).needle).toMatchObject({ show: true, pct: 0, edge: 'left' });
+    expect(rowModel(ecfg, 110).needle).toMatchObject({ show: true, pct: 100, edge: 'right' });
   });
 
   it('hides the needle for unknown or unavailable values', () => {
@@ -2298,7 +2303,7 @@ describe('Sensor Bar Card Plus logic', () => {
     });
     const ecfg = cfg.entities[0];
 
-    expect(card._getNeedleRenderState(NaN, ecfg, 0, 100, null)).toMatchObject({ show: false, pct: null });
+    expect(rowModel(ecfg, NaN).needle).toMatchObject({ show: false, pct: null });
 
     const html = renderEntityRow(card, ecfg, { state: 'unknown' });
 
@@ -2314,9 +2319,8 @@ describe('Sensor Bar Card Plus logic', () => {
       entities: [{ entity: 'sensor.row', name: 'Sensor' }],
     });
     const ecfg = cfg.entities[0];
-    const baselinePct = card._resolveBaselinePct(ecfg, 0, 100);
 
-    expect(card._getNeedleRenderState(50, ecfg, 0, 100, baselinePct)).toMatchObject({ show: false, pct: null });
+    expect(rowModel(ecfg, 50).needle).toMatchObject({ show: false, pct: null });
 
     const html = renderEntityRow(card, ecfg, { state: '50' });
 
@@ -2332,7 +2336,7 @@ describe('Sensor Bar Card Plus logic', () => {
     const row = cfg.entities[0];
 
     expect(row.baseline.enabled).toBe(false);
-    expect(card._resolveBaselinePct(row, 0, 100)).toBeNull();
+    expect(rowModel(row, 50).baselinePercent).toBeNull();
   });
 
   it('entity-level baseline.enabled false suppresses inherited baseline', () => {
@@ -2344,7 +2348,7 @@ describe('Sensor Bar Card Plus logic', () => {
     const row = cfg.entities[0];
 
     expect(row.baseline.enabled).toBe(false);
-    expect(card._resolveBaselinePct(row, 0, 100)).toBeNull();
+    expect(rowModel(row, 50).baselinePercent).toBeNull();
   });
 
   it('disabled baseline does not suppress needle', () => {
@@ -2355,9 +2359,8 @@ describe('Sensor Bar Card Plus logic', () => {
       entities: [{ entity: 'sensor.row' }],
     });
     const row = cfg.entities[0];
-    const baselinePct = card._resolveBaselinePct(row, 0, 100);
 
-    expect(card._getNeedleRenderState(50, row, 0, 100, baselinePct)).toMatchObject({ show: true });
+    expect(rowModel(row, 50).needle).toMatchObject({ show: true });
   });
 
   it('keeps the needle visible when no baseline is active', () => {
@@ -2368,7 +2371,7 @@ describe('Sensor Bar Card Plus logic', () => {
     });
     const ecfg = cfg.entities[0];
 
-    expect(card._getNeedleRenderState(50, ecfg, 0, 100, null)).toMatchObject({ show: true, pct: 50, edge: 'middle' });
+    expect(rowModel(ecfg, 50).needle).toMatchObject({ show: true, pct: 50, edge: 'middle' });
   });
 
   it('renders left and right edge needle states for clamped positions', () => {
@@ -3024,7 +3027,7 @@ describe('Sensor Bar Card Plus logic', () => {
       percent: 50,
     });
     expect(card._getNormalizedResolvableNumericValue(row.baseline.at, -100, 100)).toBe(0);
-    expect(card._resolveBaselinePct(row, -100, 100)).toBe(50);
+    expect(rowModel(row, 50).baselinePercent).toBe(50);
   });
 
   it('triggers an update when a watched baseline entity appears after first render', () => {

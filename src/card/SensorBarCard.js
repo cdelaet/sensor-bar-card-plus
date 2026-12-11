@@ -1026,13 +1026,6 @@ export class SensorBarCard extends HTMLElement {
     return barRenderModel.getRevealTransitionDuration(previousGeometry, nextGeometry);
   }
 
-  _resolveBaselinePct(ecfg, safeMin, safeMax) {
-    if (ecfg.baseline?.enabled === false) return null;
-    const baselineValue = this._getNormalizedResolvableNumericValue(ecfg.baseline?.at, safeMin, safeMax);
-    if (!Number.isFinite(baselineValue)) return null;
-    return this._toScalePct(baselineValue, safeMin, safeMax);
-  }
-
   _formatNumericDisplay(rawVal, decimal = null) {
     return formatNumericDisplay(rawVal, decimal, this._hass?.locale);
   }
@@ -1075,10 +1068,6 @@ export class SensorBarCard extends HTMLElement {
 
   _getFillRenderState(pct, h, ecfg, color, targetPct = null, baselinePct = null, minValue = 0, maxValue = 100, needleActive = false) {
     return barRenderModel.getFillRenderState(pct, h, ecfg, color, targetPct, baselinePct, minValue, maxValue, needleActive);
-  }
-
-  _getNeedleRenderState(rawValue, ecfg, minValue = 0, maxValue = 100, baselinePct = null) {
-    return barRenderModel.getNeedleRenderState(rawValue, ecfg, minValue, maxValue, baselinePct);
   }
 
   _ensureBaseDom() {
@@ -3681,7 +3670,6 @@ ${barMarkerStyles}
   _buildRowViewModel(entityCfg, ecfg, stateObj) {
     const rowViewModel = buildRowViewModel({
       hass: this._hass,
-      cardConfig: this._config,
       entityConfig: ecfg,
       entityState: stateObj,
       historicalExtrema: historicalMarkerResults(this._historicalRuntime, ecfg, this._hass),
@@ -3767,19 +3755,13 @@ ${barMarkerStyles}
     const targetValueLabel = markerModels.filter(marker => marker.type === 'target' && marker.labelVisible)
       .map(marker => this._renderTargetLabel(marker)).join('');
     const peakValueLabel = peakMarkerModel?.labelVisible ? `
-      <div class="peak-value-label" style="left:${Number.isFinite(peakMarkerModel.position) ? peakMarkerModel.position : 0}%;visibility:hidden;${this._getMarkerLabelColorStyle(peakMarkerModel)}">
-        ${peakMarkerModel.visible && peakMarkerModel.label?.text ? escapeHtml(peakMarkerModel.label.text) : ''}
-      </div>` : '';
+      <div class="peak-value-label" style="left:${Number.isFinite(peakMarkerModel.position) ? peakMarkerModel.position : 0}%;visibility:hidden;${this._getMarkerLabelColorStyle(peakMarkerModel)}">${peakMarkerModel.visible && peakMarkerModel.label?.text ? escapeHtml(peakMarkerModel.label.text) : ''}</div>` : '';
     const floorValueLabel = floorMarkerModel?.labelVisible ? `
-      <div class="floor-value-label" style="left:${Number.isFinite(floorMarkerModel.position) ? floorMarkerModel.position : 0}%;visibility:hidden;${this._getMarkerLabelColorStyle(floorMarkerModel)}">
-        ${floorMarkerModel.visible && floorMarkerModel.label?.text ? escapeHtml(floorMarkerModel.label.text) : ''}
-      </div>` : '';
+      <div class="floor-value-label" style="left:${Number.isFinite(floorMarkerModel.position) ? floorMarkerModel.position : 0}%;visibility:hidden;${this._getMarkerLabelColorStyle(floorMarkerModel)}">${floorMarkerModel.visible && floorMarkerModel.label?.text ? escapeHtml(floorMarkerModel.label.text) : ''}</div>` : '';
     const genericValueLabels = genericMarkerModels
       .filter((marker) => marker.labelVisible)
       .map((marker) => `
-      <div class="generic-value-label" data-marker-id="${escapeHtml(marker.id)}" data-lane="${marker.lane}" data-show-marker="${marker.showMarker === false ? 'false' : 'true'}" style="left:${Number.isFinite(marker.position) ? marker.position : 0}%;visibility:hidden;${this._getMarkerLabelColorStyle(marker)}">
-        ${marker.visible && marker.label?.text ? escapeHtml(marker.label.text) : ''}
-      </div>`)
+      <div class="generic-value-label" data-marker-id="${escapeHtml(marker.id)}" data-lane="${marker.lane}" data-show-marker="${marker.showMarker === false ? 'false' : 'true'}" style="left:${Number.isFinite(marker.position) ? marker.position : 0}%;visibility:hidden;${this._getMarkerLabelColorStyle(marker)}">${marker.visible && marker.label?.text ? escapeHtml(marker.label.text) : ''}</div>`)
       .join('');
     const aboveLabel = lp === 'above' ? `
       <div class="above-line">
@@ -3832,7 +3814,7 @@ ${barMarkerStyles}
             ${mainIcon}${iconGutter}
             ${leftLabel}
             <div class="bar-wrap">
-              ${barRenderer.renderBar(barModel, { insideContent: innerLabel })}
+              ${barRenderer.renderBar(barModel, { insideContent: innerLabel, revealDuration: 600 })}
               ${peakValueLabel}
               ${targetValueLabel}
               ${floorValueLabel}
@@ -4064,11 +4046,9 @@ ${barMarkerStyles}
     const previousState = getKnownState(previousHass?.states, entityCfg.entity);
     const previous = previousState && rowViewModel.numericValue !== null
       ? resolveRowGeometry(previousHass, ecfg, previousState, previousScale) : null;
-    const revealDuration = this._getRevealTransitionDuration(
-      previous && previous.numericValue !== null
-        ? { valuePercent: previous.percent, baselinePercent: previous.baselinePercent } : null,
-      { valuePercent: rowViewModel.percent, baselinePercent: rowViewModel.baselinePercent },
-    );
+    const revealDuration = this._getRevealTransitionDuration(previous, {
+      valuePercent: rowViewModel.percent, baselinePercent: rowViewModel.baselinePercent,
+    });
 
     // Hover belongs to the card's external labels, never to the shared renderer.
     const hoveredMarker = this._markerHover?.marker;

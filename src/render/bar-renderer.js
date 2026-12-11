@@ -188,8 +188,9 @@ export function patchBar(root, model, { revealDuration = 600 } = {}) {
 }
 
 /** The optional inside content is rendered and owned by the card adapter. */
-export function renderBar(model, { insideContent = '' } = {}) {
+export function renderBar(model, { insideContent = '', revealDuration } = {}) {
   const fillState = model.fill;
+  const timing = Number.isFinite(revealDuration) ? `;--sbcp-reveal-duration:${revealDuration}ms` : '';
   const needleState = model.needle;
   const baselineIndicator = renderSeparator(model.baseline);
   const getMarker = (type) => model.markers.find(marker => marker.id === type || marker.type === type) ?? null;
@@ -204,7 +205,7 @@ export function renderBar(model, { insideContent = '' } = {}) {
                   <div class="bar-paint-layer" data-layer="${layer.id}" style="${style}"></div>`;
   }).join('');
   return `<div class="bar-track">
-                <div class="bar-fill-reveal${fillState.needleMode ? ' needle-mode' : ''}${model.animated ? '' : ' no-anim'}" style="${escapeHtml(fillState.revealStyle)};--sbcp-reveal-duration:600ms">
+                <div class="bar-fill-reveal${fillState.needleMode ? ' needle-mode' : ''}${model.animated ? '' : ' no-anim'}" style="${escapeHtml(fillState.revealStyle)}${timing}">
 ${paintLayers}
                 </div>
                 ${baselineIndicator}

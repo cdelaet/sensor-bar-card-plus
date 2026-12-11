@@ -212,7 +212,7 @@ describe('Sensor Bar Card Plus public API smoke', () => {
     expect(card._getNormalizedResolvableNumericValue(resolved.scale.min)).toBe(-5);
     expect(card._getNormalizedResolvableNumericValue(resolved.scale.max)).toBe(95);
     expect(card._getNormalizedResolvableNumericValue(resolved.target_marker.source)).toBe(60);
-    expect(card._resolveBaselinePct(resolved, -5, 95)).toBeGreaterThan(0);
+    expect(card._buildRowViewModel(cfg, resolved, card._hass.states['sensor.row']).baselinePercent).toBe(15);
   });
 
   it('applies per-entity overrides over card defaults', () => {

@@ -1,6 +1,6 @@
 import * as paintCompiler from './paint-compiler.js';
 import { parseColorToRgb, safeCssColor } from '../utils/css-values.js';
-import { projectScaleInterval, projectScalePercent, toScalePct } from './scale-projection.js';
+import { projectScaleInterval, projectScalePercent } from './scale-projection.js';
 
 // The track radius is shared by ordinary fills and assembled stack composition
 // ends so both bar kinds expose the same outer radius.
@@ -405,47 +405,6 @@ export function getFillRenderState(
     paintLayers,
     paintStyle: paintLayers[0]?.paintStyle ?? 'display:none;',
     revealStyle: getRevealShapeStyle(geometry, h),
-  };
-}
-
-export function getNeedleRenderState(rawValue, ecfg, minValue = 0, maxValue = 100, baselinePct = null, scaleDirection = ecfg?.scale?.direction ?? 'normal') {
-  const needle = ecfg?.bar?.needle;
-  if (!needle?.show) {
-    return {
-      show: false,
-      pct: null,
-      color: needle?.color ?? '#ffffff',
-      borderColor: getNeedleBorderColor(needle?.color ?? '#ffffff'),
-      edge: 'middle',
-    };
-  }
-  if (Number.isFinite(baselinePct)) {
-    return {
-      show: false,
-      pct: null,
-      color: needle.color ?? '#ffffff',
-      borderColor: getNeedleBorderColor(needle.color ?? '#ffffff'),
-      edge: 'middle',
-    };
-  }
-  if (!Number.isFinite(rawValue)) {
-    return {
-      show: false,
-      pct: null,
-      color: needle.color ?? '#ffffff',
-      borderColor: getNeedleBorderColor(needle.color ?? '#ffffff'),
-      edge: 'middle',
-    };
-  }
-
-  const scalePercent = Math.min(100, Math.max(0, toScalePct(rawValue, minValue, maxValue)));
-  const pct = projectScalePercent(scalePercent, scaleDirection);
-  return {
-    show: true,
-    pct,
-    color: needle.color ?? '#ffffff',
-    borderColor: getNeedleBorderColor(needle.color ?? '#ffffff'),
-    edge: pct <= 0 ? 'left' : (pct >= 100 ? 'right' : 'middle'),
   };
 }
 
