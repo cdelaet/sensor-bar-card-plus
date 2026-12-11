@@ -519,6 +519,55 @@ test.describe('shared bar infrastructure', () => {
       const renderedSizing = () => inheritedHero.evaluate(node => [
         node.dataset.heroSize, node.style.getPropertyValue('--sbcp-hero-base-size'),
       ]);
+      const automatic = structuredClone(localHero);
+      delete automatic.layout.hero.value_size;
+      await install(automatic);
+      await showStackLayout(1);
+      const recordNative = () => maximum.evaluate(node => {
+        window.__maximumEvents = [];
+        for (const type of ['input', 'change', 'blur']) {
+          node.addEventListener(type, () => window.__maximumEvents.push([type, node.value, node.validity.badInput]));
+        }
+      });
+      await recordNative();
+      await maximum.fill('31');
+      const entered = structuredClone(automatic);
+      entered.stacks[1].layout.hero = { value_size: 31 };
+      expect(await emissions()).toEqual([entered]);
+      await expect.poll(renderedSizing).toEqual(['large', '31px']);
+      await maximum.evaluate(node => node.select());
+      await maximum.press('Delete');
+      await expect(maximum).toBeFocused();
+      const beforeBlur = await emissions();
+      expect.soft(beforeBlur, 'deletion clears the authored maximum during input').toEqual([entered, automatic]);
+      await expect.soft.poll(renderedSizing, { timeout: 800 }).toEqual(['large', '']);
+      await maximum.press('Tab');
+      const afterBlur = await emissions();
+      expect.soft(afterBlur).toEqual([entered, automatic]);
+      const firstTrace = await page.evaluate(() => window.__maximumEvents);
+
+      const abandoned = { ...automatic, title: 'Erase an incomplete number' };
+      await install(abandoned);
+      await showStackLayout(1);
+      await recordNative();
+      await maximum.press('-');
+      expect(await maximum.evaluate(node => node.validity.badInput)).toBe(true);
+      await maximum.press('Backspace');
+      expect(await maximum.evaluate(node => node.validity.badInput)).toBe(false);
+      await maximum.press('Tab');
+      expect(await emissions()).toEqual([]);
+      const abandonedDrafts = await editor.evaluate(el => [...el._numericDrafts.values]);
+      expect.soft(abandonedDrafts, 'a completed empty edit leaves no draft').toEqual([]);
+      await cardMaximum.fill('55');
+      await expect.poll(renderedSizing).toEqual(['large', '55px']);
+      await expect(maximum).toHaveValue('');
+      expect.soft(await maximum.getAttribute('placeholder')).toBe('55 px');
+      await testInfo.attach('Native maximum input lifecycle', { contentType: 'application/json',
+        body: JSON.stringify({ firstTrace, beforeBlur, afterBlur, abandonedDrafts,
+          secondTrace: await page.evaluate(() => window.__maximumEvents), parentEdits: await emissions(),
+          mounted: await maximum.inputValue(), placeholder: await maximum.getAttribute('placeholder'),
+          preview: await renderedSizing() }) });
+
       await install(localHero);
       await showStackLayout(1);
       expect(await sizing()).toEqual(['large', '42']);
