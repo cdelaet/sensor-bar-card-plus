@@ -102,7 +102,9 @@ describe('shared source preservation through editor adapters', () => {
       expect.soft(edit(config(entity), 'value', '0')).toEqual(config({ entity, fixed: 0 }));
       expect.soft(edit(config('12.5'), 'entity', '')).toEqual(config('12.5'));
       expect.soft(edit(config('12.5'), 'entity', entity)).toEqual(config({ fixed: 12.5, entity }));
-      expect.soft(edit(config({ percent: 0, entity }), 'entity', '')).toEqual(config({ percent: 0 }));
+      expect.soft(edit(config({ percent: '0%', entity }), 'entity', '')).toEqual(config({ percent: '0%' }));
+      expect.soft(edit(bothAliases, 'fixed', '')).toEqual(config({ ...source, percent: 25 }));
+      for (const empty of [null, {}]) expect.soft(edit(config(empty), 'value', '')).toEqual(config(empty));
     });
 
   it('clears a legacy Target fallback independently of its alias and preserves a legacy Baseline Entity', () => {

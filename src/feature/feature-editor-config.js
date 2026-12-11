@@ -1,6 +1,6 @@
 import { looksLikeEntityId, normalizeStructuredResolvableValue, parsePercentLiteral } from '../config/normalize.js';
 import {
-  isObject, normalizeNumberValue, normalizeTextValue, setPathValue, deletePathValue,
+  isObject, normalizeNumberValue, normalizeTextValue, setPathValue, deletePathValue, removePathsFromTarget,
 } from '../editor/shared/editor-config.js';
 import { normalizeScalePercentageInput } from '../editor/shared/editor-controls.js';
 import { readResolvableSourceParts, updateResolvableSourceParts, writeResolvableSourceParts } from '../editor/shared/resolvable-source.js';
@@ -59,6 +59,10 @@ export function patchSource(config, base, bound, part, value, empty, allowPercen
     if (empty) return config;
     if (part === 'fixed') return setPathValue(config, [...base, 'fixed'], value);
     return setPathValue(config, base, { entity: part === 'attribute' ? { id: '', attribute: value } : value });
+  }
+  if (isObject(bound) && empty && (part === 'entity' || part === 'fixed')) {
+    const fields = part === 'entity' ? ['entity', 'attribute'] : ['fixed', 'value'];
+    return removePathsFromTarget(config, fields.map(field => [...base, field]));
   }
   const parts = readResolvableSourceParts(bound);
   if (!isObject(bound)) {
@@ -166,14 +170,20 @@ export function patchFeatureTargetSource(config, part, rawValue) {
 }
 
 function patchFeatureResolvableValue(config, key, rawValue) {
-  const text = normalizeTextValue(rawValue).trim();
   const raw = config[key];
   const hasAt = isObject(raw) && Object.prototype.hasOwnProperty.call(raw, 'at');
   const rawAt = hasAt ? raw.at : !isObject(raw) ? raw : undefined;
   const parts = readResolvableSourceParts(rawAt);
-  const update = updateResolvableSourceParts(parts, 'value', text);
+  const update = updateResolvableSourceParts(parts, 'value', rawValue);
   if (!update.valid) return config;
 
+  const { fixed, percent } = update.parts;
+  const isPercent = Number.isFinite(percent);
+  if (fixed === undefined && !isPercent) {
+    if (isObject(rawAt)) return removePathsFromTarget(config, ['fixed', 'value', 'percent'].map(field => [key, 'at', field]));
+    if (parts.fixed === undefined && parts.percent === undefined) return config;
+    return deletePathValue(config, hasAt ? [key, 'at'] : [key]);
+  }
   if (isObject(rawAt)) {
     // Value owns both fixed aliases. Preserve the authored Entity form on a Value edit.
     delete update.parts.unknown.value;
@@ -183,17 +193,9 @@ function patchFeatureResolvableValue(config, key, rawValue) {
       nextAt.value = nextAt.fixed;
       delete nextAt.fixed;
     }
-    return Object.keys(nextAt).length ? setPathValue(config, [key, 'at'], nextAt) : deletePathValue(config, [key, 'at']);
+    return setPathValue(config, [key, 'at'], nextAt);
   }
 
-  if (!text) {
-    if (parts.entity) return config;
-    if (hasAt) return deletePathValue(config, [key, 'at']);
-    return raw != null && !isObject(raw) ? deletePathValue(config, [key]) : config;
-  }
-
-  const { fixed, percent } = update.parts;
-  const isPercent = Number.isFinite(percent);
   // A legacy Target stores the fixed fallback and its primary Entity separately.
   const legacyTarget = key === 'target' && (!hasAt || rawAt === undefined);
   const entity = legacyTarget ? config.target_entity : parts.entity;
