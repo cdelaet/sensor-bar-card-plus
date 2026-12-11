@@ -1,4 +1,4 @@
-import { normalizeBarConfig, normalizeCardConfig, normalizeScaleConfig, normalizeStructuredResolvableValue } from '../config/normalize.js';
+import { normalizeBarConfig, normalizeCardConfig, normalizeLabelPosition, normalizeScaleConfig, normalizeStructuredResolvableValue } from '../config/normalize.js';
 import { normalizeStackComponentList } from '../config/stack.js';
 import { validateEditorConfig } from './runtime-handoff.js';
 import { getResolvedScale } from '../config/resolve.js';
@@ -2972,9 +2972,9 @@ export class SensorBarCardPlusEditor extends HTMLElement {
         ?? '';
     }
     if (key === 'position') {
-      return this._getScopedValue(scope, ['layout', 'label', 'position'])
-        ?? this._getScopedValue(scope, ['label_position'])
-        ?? '';
+      const position = this._getScopedValue(scope, ['layout', 'label', 'position'])
+        ?? this._getScopedValue(scope, ['label_position']);
+      return position == null ? '' : normalizeLabelPosition(position, scope?.type === 'stack' ? 'above' : 'left');
     }
     if (key === 'width') {
       return this._getScopedValue(scope, ['layout', 'label', 'width'])
@@ -2993,14 +2993,13 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return '';
   }
 
+  _getInheritedLayoutLabelPosition(scope) {
+    return this._getScopedLayoutValue({ type: 'card' }, 'position') || (scope?.type === 'stack' ? 'above' : 'left');
+  }
+
   _getEffectiveScopedLayoutValue(scope, key) {
     if (key === 'height') {
       return this._getEffectiveScopedDisplayValue(scope, ['layout', 'height'], [['height']]);
-    }
-    if (key === 'position') {
-      const resolved = this._getEffectiveScopedDisplayValue(scope, ['layout', 'label', 'position'], [['label_position']]);
-      if (resolved !== '' && resolved !== undefined && resolved !== null) return resolved;
-      return scope?.type === 'stack' ? 'above' : '';
     }
     if (key === 'width') {
       return this._getEffectiveScopedDisplayValue(scope, ['layout', 'label', 'width'], [['label_width']]);
@@ -3015,32 +3014,24 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _setScopedLayoutLabelPosition(scope, value) {
-    if (!value) {
-      return this._removeCanonicalScopedValue(scope, ['layout', 'label', 'position'], {
-        deprecatedKeys: [['label_position']],
-        prunePaths: [['layout', 'label'], ['layout']],
-        rerender: true,
-      });
-    }
-    const didSet = this._setCanonicalScopedValue(scope, ['layout', 'label', 'position'], value, {
+    const position = this._getScopedLayoutValue(scope, 'position');
+    if (value === (scope.type === 'card' ? position || 'left' : position)) return false;
+    const path = ['layout', 'label', 'position'];
+    const options = {
       deprecatedKeys: [['label_position']],
       prunePaths: [['layout', 'label'], ['layout']],
       rerender: true,
-    });
-    if (!didSet || value === 'hero') return didSet;
-    this._removeCanonicalScopedValue(scope, ['layout', 'label', 'hero_size'], {
-      prunePaths: [['layout', 'label'], ['layout']],
-      rerender: true,
-    });
-    this._removeCanonicalScopedValue(scope, ['layout', 'hero'], {
-      prunePaths: [['layout']],
-      rerender: true,
-    });
-    return true;
+    };
+    return value
+      ? this._setCanonicalScopedValue(scope, path, value, options)
+      : this._removeCanonicalScopedValue(scope, path, options);
   }
 
   _setLayoutLabelPosition(value) {
-    return this._setScopedLayoutLabelPosition({ type: 'card' }, value);
+    const preserveFocus = this.shadowRoot?.activeElement?.id === 'layout-label-position';
+    const changed = this._setScopedLayoutLabelPosition({ type: 'card' }, value);
+    if (changed && preserveFocus) this._queuePostRenderFocus('#layout-label-position');
+    return changed;
   }
 
   _setScopedLayoutHeroSize(scope, value) {
@@ -3642,7 +3633,8 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     )).join('');
 
     const layoutInherited = !this._hasLayoutOverride(scope);
-    const effectivePosition = this._getEffectiveScopedLayoutValue(scope, 'position') || 'above';
+    const labelPosition = this._getScopedLayoutValue(scope, 'position');
+    const inheritedPosition = this._getInheritedLayoutLabelPosition(scope);
     const layoutGroup = this._renderOverrideGroup({
       index,
       scopeKey: key,
@@ -3662,16 +3654,16 @@ export class SensorBarCardPlusEditor extends HTMLElement {
         </div>
         <div class="field-row">
           <label for="stack-${key}-label-position">Label position</label>
-          <select id="stack-${key}-label-position" data-kind="entity-layout-label-position" data-index="${index}" value="${this._escapeAttribute(this._getScopedLayoutValue(scope, 'position'))}">
-            <option value=""${this._getScopedLayoutValue(scope, 'position') === '' ? ' selected' : ''}>inherit (${this._escapeAttribute(effectivePosition)})</option>
-            <option value="above"${this._getScopedLayoutValue(scope, 'position') === 'above' ? ' selected' : ''}>above</option>
-            <option value="left"${this._getScopedLayoutValue(scope, 'position') === 'left' ? ' selected' : ''}>left</option>
-            <option value="inside"${this._getScopedLayoutValue(scope, 'position') === 'inside' ? ' selected' : ''}>inside</option>
-            <option value="hero"${this._getScopedLayoutValue(scope, 'position') === 'hero' ? ' selected' : ''}>hero</option>
-            <option value="off"${this._getScopedLayoutValue(scope, 'position') === 'off' ? ' selected' : ''}>off</option>
+          <select id="stack-${key}-label-position" data-kind="entity-layout-label-position" data-index="${index}" value="${labelPosition}">
+            <option value=""${labelPosition === '' ? ' selected' : ''}>inherit (${inheritedPosition})</option>
+            <option value="above"${labelPosition === 'above' ? ' selected' : ''}>above</option>
+            <option value="left"${labelPosition === 'left' ? ' selected' : ''}>left</option>
+            <option value="inside"${labelPosition === 'inside' ? ' selected' : ''}>inside</option>
+            <option value="hero"${labelPosition === 'hero' ? ' selected' : ''}>hero</option>
+            <option value="off"${labelPosition === 'off' ? ' selected' : ''}>off</option>
           </select>
         </div>
-        ${effectivePosition === 'hero' ? `
+        ${(labelPosition || inheritedPosition) === 'hero' ? `
         <div class="field-row">
           <label for="stack-${key}-label-hero-size">Hero size</label>
           <select id="stack-${key}-label-hero-size" data-kind="entity-layout-label-hero-size" data-index="${index}" value="${this._escapeAttribute(this._getEffectiveScopedLayoutValue(scope, 'hero_size') || 'medium')}">
@@ -3846,6 +3838,8 @@ export class SensorBarCardPlusEditor extends HTMLElement {
                         const scope = { type: 'entity', index };
 	                        const targetInherited = !this._hasTargetOverride(scope);
 	                        const layoutInherited = !this._hasLayoutOverride(scope);
+	                        const labelPosition = this._getScopedLayoutValue(scope, 'position');
+	                        const inheritedPosition = this._getInheritedLayoutLabelPosition(scope);
 	                        const peakInherited = !this._hasPeakOverride(scope);
                         const floorInherited = !this._hasExtremumOverride(scope, 'floor');
 	                        const scaleGroup = this._renderOverrideGroup({
@@ -3873,16 +3867,16 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 	                      </div>
 	                      <div class="field-row">
 	                        <label for="entity-${index}-label-position">Label position</label>
-	                        <select id="entity-${index}-label-position" data-kind="entity-layout-label-position" data-index="${index}" value="${this._escapeAttribute(this._getEffectiveScopedLayoutValue(scope, 'position'))}">
-                          <option value=""${this._getEffectiveScopedLayoutValue(scope, 'position') === '' ? ' selected' : ''}>inherit card default</option>
-                          <option value="left"${this._getEffectiveScopedLayoutValue(scope, 'position') === 'left' ? ' selected' : ''}>left</option>
-                          <option value="above"${this._getEffectiveScopedLayoutValue(scope, 'position') === 'above' ? ' selected' : ''}>above</option>
-                          <option value="inside"${this._getEffectiveScopedLayoutValue(scope, 'position') === 'inside' ? ' selected' : ''}>inside</option>
-                          <option value="hero"${this._getEffectiveScopedLayoutValue(scope, 'position') === 'hero' ? ' selected' : ''}>hero</option>
-                          <option value="off"${this._getEffectiveScopedLayoutValue(scope, 'position') === 'off' ? ' selected' : ''}>off</option>
+	                        <select id="entity-${index}-label-position" data-kind="entity-layout-label-position" data-index="${index}" value="${labelPosition}">
+                          <option value=""${labelPosition === '' ? ' selected' : ''}>inherit (${inheritedPosition})</option>
+                          <option value="left"${labelPosition === 'left' ? ' selected' : ''}>left</option>
+                          <option value="above"${labelPosition === 'above' ? ' selected' : ''}>above</option>
+                          <option value="inside"${labelPosition === 'inside' ? ' selected' : ''}>inside</option>
+                          <option value="hero"${labelPosition === 'hero' ? ' selected' : ''}>hero</option>
+                          <option value="off"${labelPosition === 'off' ? ' selected' : ''}>off</option>
                         </select>
                       </div>
-                      ${(this._getEffectiveScopedLayoutValue(scope, 'position') || '') === 'hero' ? `
+                      ${(labelPosition || inheritedPosition) === 'hero' ? `
                       <div class="field-row">
                         <label for="entity-${index}-label-hero-size">Hero size</label>
                         <select id="entity-${index}-label-hero-size" data-kind="entity-layout-label-hero-size" data-index="${index}" value="${this._escapeAttribute(this._getEffectiveScopedLayoutValue(scope, 'hero_size') || 'medium')}">

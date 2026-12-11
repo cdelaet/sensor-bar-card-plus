@@ -1107,7 +1107,9 @@ describe('Sensor Bar Card Plus editor', () => {
 
     expect(editor.shadowRoot.querySelector('#entity-0-layout-inherit').checked).toBe(true);
     expect(editor.shadowRoot.querySelector('#entity-0-height').value).toBe('40');
-    expect(editor.shadowRoot.querySelector('#entity-0-label-position').value).toBe('inside');
+    const position = editor.shadowRoot.querySelector('#entity-0-label-position');
+    expect(position.value).toBe('');
+    expect(position.querySelector('option[value=""]').textContent).toBe('inherit (inside)');
     expect(editor.shadowRoot.querySelector('#entity-0-label-width').value).toBe('120');
   });
 
@@ -6421,6 +6423,8 @@ describe('Sensor Bar Card Plus editor', () => {
       entity: 'sensor.one',
     });
 
+    dispatchChange(editor.shadowRoot.querySelector('#layout-label-position'), 'left');
+    expect(events).toHaveLength(0);
     dispatchInput(editor.shadowRoot.querySelector('#layout-height'), '38');
     dispatchChange(editor.shadowRoot.querySelector('#layout-label-position'), 'above');
     dispatchInput(editor.shadowRoot.querySelector('#layout-label-width'), '120');

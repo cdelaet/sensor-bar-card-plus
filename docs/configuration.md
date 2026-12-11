@@ -633,7 +633,7 @@ layout:
     value_size: 72
 ```
 
-Both settings apply only to Hero. The legacy `layout.label.hero_size` alias remains accepted; `layout.hero.size` takes precedence when both are supplied.
+Both settings apply only to Hero. The Visual Editor keeps them when you change the label position, so they take effect again when you return to Hero. The legacy `layout.label.hero_size` alias remains accepted, with `layout.hero.size` taking precedence when both are supplied.
 
 ### Rail height
 
