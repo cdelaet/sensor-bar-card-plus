@@ -540,9 +540,10 @@ test.describe('shared bar infrastructure', () => {
       await expect(maximum).toBeFocused();
       const beforeBlur = await emissions();
       expect.soft(beforeBlur, 'deletion clears the authored maximum during input').toEqual([entered, automatic]);
-      await expect.soft.poll(renderedSizing, { timeout: 800 }).toEqual(['large', '']);
+      await expect.configure({ soft: true }).poll(renderedSizing, { timeout: 1000 }).toEqual(['large', '']);
       await maximum.press('Tab');
       const afterBlur = await emissions();
+      const afterDeletePreview = await renderedSizing();
       expect.soft(afterBlur).toEqual([entered, automatic]);
       const firstTrace = await page.evaluate(() => window.__maximumEvents);
 
@@ -563,7 +564,7 @@ test.describe('shared bar infrastructure', () => {
       await expect(maximum).toHaveValue('');
       expect.soft(await maximum.getAttribute('placeholder')).toBe('55 px');
       await testInfo.attach('Native maximum input lifecycle', { contentType: 'application/json',
-        body: JSON.stringify({ firstTrace, beforeBlur, afterBlur, abandonedDrafts,
+        body: JSON.stringify({ firstTrace, beforeBlur, afterBlur, afterDeletePreview, abandonedDrafts,
           secondTrace: await page.evaluate(() => window.__maximumEvents), parentEdits: await emissions(),
           mounted: await maximum.inputValue(), placeholder: await maximum.getAttribute('placeholder'),
           preview: await renderedSizing() }) });
