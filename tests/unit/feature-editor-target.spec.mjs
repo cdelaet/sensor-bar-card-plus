@@ -113,6 +113,11 @@ for (const source of ['src', 'dist']) describe(`Feature Target (${source})`, () 
     await edit(editor, '#target-label-text', 'Goal');
     expect(editor._config.target).toEqual({ at: { fixed: 75, entity: 'sensor.changed' }, label: { text: 'Goal' } });
     expect(editor._config.target_entity).toBe('sensor.changed');
+
+    const legacy = { ...config, target: { label: { text: 'Goal' } } };
+    editor.setConfig(legacy); await editor.updateComplete;
+    await edit(editor, '#target-value', '25%');
+    expect(editor._config).toEqual({ ...legacy, target: { ...legacy.target, at: { entity: 'sensor.t', percent: 25 } } });
   });
   it('migrates only the edited legacy fill property into Above Paint', async () => {
     const config = raw(), { editor, events } = await setup(source, config);

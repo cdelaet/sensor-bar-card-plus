@@ -53,6 +53,11 @@ for(const source of ['src','dist']) describe(`Feature capability closure (${sour
    expect(editor._config[key].at).toEqual({entity:{id:'sensor.reference',attribute:'temperature'},percent:50,...metadata()});
    await edit(editor,`#${key}-value`,'0');
    expect(editor._config[key].at).toEqual({entity:{id:'sensor.reference',attribute:'temperature'},fixed:0,...metadata()});
+
+   const empty = { ...config, [key]: { ...config[key], at: null } };
+   editor.setConfig(empty); await editor.updateComplete;
+   await edit(editor, `#${key}-value`, '25%');
+   expect(editor._config).toEqual(expectedAt(empty, [key, 'at'], '25%'));
   });
   it(`${key} invalid/incomplete Value stays local through echo/context; blank clears fallback only`,async()=>{
    const config=raw(),{editor,events}=await setup(source,config);
