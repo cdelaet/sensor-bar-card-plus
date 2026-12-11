@@ -552,6 +552,8 @@ These Layout options apply only to the standalone card. Card Feature height and 
 
 Choose the layout with `layout.label.position`. All layouts adapt to the available width and try to preserve the best achievable complete reading (value + unit), while keeping the numeric value ahead of competing name/icon content. They use different spaces, so their fallback behavior differs too. Very narrow cards can still lose units or useful numeric text.
 
+The Visual Editor shows the effective position next to **Inherit** when a row has no local position. A null or unrecognized position with no valid alias is shown as **configured** with its effective position. In an Entity or Stack, choosing **Inherit** removes the local position fields.
+
 | Position | Arrangement | Useful for | Card Feature |
 |---|---|---|---|
 | `left` | Icon/name, rail, then reading; reading can move above | Familiar labeled rows and multi-metric cards | — |
@@ -634,6 +636,8 @@ layout:
 ```
 
 Both settings apply only to Hero. The Visual Editor keeps them when you change the label position, so they take effect again when you return to Hero. The legacy `layout.label.hero_size` alias remains accepted, with `layout.hero.size` taking precedence when both are supplied.
+
+For a Stack, the Visual Editor offers Hero size controls when Hero is selected in that Stack's Layout. A Stack that inherits its position can render in Hero using the effective sizing from its authored settings and the Card.
 
 ### Rail height
 

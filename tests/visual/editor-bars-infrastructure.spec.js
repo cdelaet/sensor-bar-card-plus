@@ -719,10 +719,11 @@ test.describe('shared bar infrastructure', () => {
       delete expected.stacks[0].layout.label;
       await expectEdit();
       await expectHero(stackRow, 'small', 30);
-      await expect(stack.locator('[id$="-hero-value-size"]')).toHaveValue('30');
+      await expect(stack.locator('[id$="-hero-value-size"], [id$="-label-hero-size"]')).toHaveCount(0);
       await stackPosition.selectOption('hero');
       expected.stacks[0].layout.label = { position: 'hero' };
       await expectEdit();
+      await expect(stack.locator('[id$="-hero-value-size"]')).toHaveValue('30');
       await unchanged(stackPosition);
       expect(await events()).toEqual(payloads);
     });
