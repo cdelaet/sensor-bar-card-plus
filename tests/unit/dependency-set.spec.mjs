@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { normalizeCardConfig } from '../../src/config/normalize.js';
 import { buildBarDescriptors } from '../../src/view-model/bar-descriptor.js';
 import { compileBarDependencies, dependenciesChanged, dirtyBarKeys } from '../../src/view-model/dependency-set.js';
@@ -321,16 +321,18 @@ describe('Card update gating', () => {
       }],
     });
     const helper = (value) => ({ state: value, attributes: {} });
+    const setHass = vi.spyOn(card._historicalRuntime, 'setHass');
     card.hass = { states: { 'sensor.a': state(10), 'input_select.window': helper('today') } };
-    const first = card._historyConsumers;
-    expect(first).toHaveLength(1);
+    expect(setHass.mock.lastCall[1]).toEqual([expect.objectContaining({
+      spec: expect.objectContaining({ window: { kind: 'calendar', period: 'day' } }),
+    })]);
 
     card.hass = { states: { 'sensor.a': state(11), 'input_select.window': helper('today') } };
-    expect(card._historyConsumers).toBe(first);
+    expect(setHass.mock.lastCall[1]).toBeNull();
 
     card.hass = { states: { 'sensor.a': state(11), 'input_select.window': helper('this_week') } };
-    const second = card._historyConsumers;
-    expect(second).not.toBe(first);
-    expect(JSON.stringify(second[0].spec.window)).not.toBe(JSON.stringify(first[0].spec.window));
+    expect(setHass.mock.lastCall[1]).toEqual([expect.objectContaining({
+      spec: expect.objectContaining({ window: { kind: 'calendar', period: 'week' } }),
+    })]);
   });
 });

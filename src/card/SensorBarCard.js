@@ -574,8 +574,7 @@ export class SensorBarCard extends HTMLElement {
       return;
     }
     this._historySignature = signature;
-    this._historyConsumers = historicalMarkerConsumers(rows, hass);
-    this._historicalRuntime.setHass(hass, this._historyConsumers, this._historicalUpdate);
+    this._historicalRuntime.setHass(hass, historicalMarkerConsumers(rows, hass), this._historicalUpdate);
   }
 
   // Merge global config with per-entity overrides. Paint is read from the
@@ -3161,11 +3160,6 @@ ${barMarkerStyles}
     return markers.find((marker) => marker.id === type || marker.type === type) ?? null;
   }
 
-  _patchMarker(markerEl, marker) {
-    if (markerEl && marker && !marker.visible) this._clearMarkerHover(markerEl);
-    return barRenderer.patchMarker(markerEl, marker);
-  }
-
   _renderTargetLabel(marker) {
     return `<div class="target-value-label" data-marker-id="${escapeHtml(marker.id)}" style="left:${marker.position ?? 0}%;visibility:hidden;${this._getMarkerLabelColorStyle(marker)}">${marker.visible && marker.label?.text ? escapeHtml(marker.label.text) : ''}</div>`;
   }
@@ -3212,7 +3206,6 @@ ${barMarkerStyles}
     const history = compileHistoryDependencies(this._config.entities ?? []);
     this._historyRows = history.rows;
     this._historyHelperIds = history.helperIds;
-    this._historyConsumers = null;
     this._historySignature = null;
     this._hasEntityCollection = Array.isArray(this._config?.entities);
     this._barsConfig = this._config;

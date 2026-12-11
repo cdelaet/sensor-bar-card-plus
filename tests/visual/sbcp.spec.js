@@ -2294,12 +2294,13 @@ test('shared marker renderer reuses the marker node for all six shapes', async (
     },
   });
 
-  const result = await page.evaluate(() => {
+  const result = await page.evaluate(async () => {
+    const { patchMarker } = await import('/src/render/bar-renderer.js');
     const card = document.querySelector('sensor-bar-card-plus');
     const marker = card.shadowRoot.querySelector('.target-marker');
     const shapes = ['circle', 'diamond', 'triangle', 'chevron', 'arrow', 'pin'];
     const sameMarker = shapes.map((shape) => {
-      card._patchMarker(marker, {
+      patchMarker(marker, {
         type: 'target',
         lane: 'below',
         shape,
@@ -2344,7 +2345,8 @@ test('marker shapes preserve inward direction, numeric anchoring, and lane fit',
     },
   });
 
-  const geometry = await page.evaluate(() => {
+  const geometry = await page.evaluate(async () => {
+    const { patchMarker } = await import('/src/render/bar-renderer.js');
     const card = document.querySelector('sensor-bar-card-plus');
     const target = card.shadowRoot.querySelector('.target-marker');
     const peak = card.shadowRoot.querySelector('.peak-marker');
@@ -2355,7 +2357,7 @@ test('marker shapes preserve inward direction, numeric anchoring, and lane fit',
       return values?.[3] ?? 1;
     };
     const read = (marker, type, lane, shape, direction = 'inward') => {
-      card._patchMarker(marker, {
+      patchMarker(marker, {
         type,
         lane,
         shape,
