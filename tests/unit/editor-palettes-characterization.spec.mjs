@@ -85,6 +85,11 @@ for (const source of ['src', 'dist']) describe(`standalone palette characterizat
     expect(segments._getSegmentBoundaryText(scopes[0], 0, 'from', 0)).toBe('draft-0');
     expect(segments._getSegmentBoundaryText(scopes[1], 0, 'from', 0)).toBe('0');
     expect(segments._getSegmentBoundaryText(scopes[2], 0, 'from', 0)).toBe('draft-2');
+    // A source change for the first Entity also leaves sibling edits alone.
+    const changedSource = structuredClone(editor._draftConfig);
+    changedSource.entities[0].bar.paint = { preset: 'other' };
+    editor.setConfig(changedSource);
+    expect(segments._getSegmentBoundaryText(scopes[2], 0, 'from', 0)).toBe('draft-2');
     expect(emissions).toBe(0);
   });
 });
