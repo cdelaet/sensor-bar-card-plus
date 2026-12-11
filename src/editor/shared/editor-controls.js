@@ -4,6 +4,10 @@ import { canonicalizeHistoricalWindow, isEligibleHistoricalWindow } from '../../
 
 // Templates preserve the existing IDs/data routing. The host supplies resolved
 // values and owns picker synchronization, event handling and persistence.
+export function authoredInput(value, hint) {
+  return `value="${escapeAttribute(value ?? '')}" placeholder="${escapeAttribute(hint)}" data-live-clear="true"`;
+}
+
 export function renderEntityInput(entry, index) {
   if (globalThis.customElements?.get?.('ha-entity-picker')) {
     return `<ha-entity-picker data-kind="entity-picker" data-index="${index}"></ha-entity-picker>`;

@@ -14,6 +14,7 @@ import {
   renderWindowOptions, renderWindowHelperOptions, escapeAttribute,
   formatScaleValueInput, getEntityAttributeSuggestions,
   handleCssColorInput, syncColorInput, syncCssColorDrafts, cssColorDraftKeyFor,
+  authoredInput,
 } from './shared/editor-controls.js';
 import { editorStyles } from './shared/editor-styles.js';
 import { applyEnabledPaintDisclosureDefaults, handlePaintDisclosureClick, renderCardGroup, renderMarkersSection, setDisclosureExpanded } from './shared/editor-disclosures.js';
@@ -32,7 +33,7 @@ import {
   clearScaleOverride, getScaleOverrideSummary, hasScaleOverride, renderScaleSection, handleScaleField,
 } from './sections/scale.js';
 import {
-  getFormattingValue, getEffectiveFormattingValue,
+  getFormattingValue, formattingHint,
   clearFormattingOverride, hasFormattingOverride, getFormattingSummary,
   renderFormattingSection, handleFormattingField,
 } from './sections/formatting.js';
@@ -1366,6 +1367,22 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _refreshCardDerivedUi() {
+    const context = this._createSectionContext();
+    const update = (scope, prefix) => {
+      for (const [key, suffix] of [['height', 'height'], ['width', 'label-width']]) {
+        const input = this._getShadowElementById(`${prefix || 'layout-'}${suffix}`);
+        if (input) this._numericDrafts.sync(input, this._getScopedLayoutValue(scope, key), this._dimensionHint(scope, key));
+      }
+      for (const key of ['unit', 'decimal']) {
+        const input = this._getShadowElementById(`${prefix}formatting-${key}`);
+        if (input) this._numericDrafts.sync(input, getFormattingValue(context, scope, key), formattingHint(context, scope, key));
+      }
+    };
+    update({ type: 'card' }, '');
+    for (const row of this.shadowRoot.querySelectorAll?.('#bars-rows > [data-item-key]') ?? []) {
+      const scope = this._resolveControlScope(row);
+      if (scope) update(scope, scope.type === 'stack' ? `stack-${scope.key}-` : `entity-${scope.index}-`);
+    }
     this._syncDecorativeEffectsControls();
     this._setElementChecked('bar-animated', getBarAnimatedValue(this._createSectionContext(), { type: 'card' }));
     this._setElementText('card-group-marker-target-summary', this._getCardTargetMarkerSummary());
@@ -1383,13 +1400,9 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const count = this._getEntitiesValue().length;
     for (let index = 0; index < count; index += 1) {
       const scope = { type: 'entity', index };
-      const formattingContext = this._createSectionContext();
       this._setElementValue(`entity-${index}-min`, this._getEffectiveResolvableScopedValue(scope, 'min').fixed);
       this._setElementValue(`entity-${index}-max`, this._getEffectiveResolvableScopedValue(scope, 'max').fixed);
-      this._setElementValue(`entity-${index}-label-width`, this._getEffectiveScopedLayoutValue(scope, 'width'));
       this._setElementValue(`entity-${index}-baseline-value`, formatScaleValueInput(this._getEffectiveBaselineResolvableValue(scope)));
-      this._setElementValue(`entity-${index}-formatting-unit`, getEffectiveFormattingValue(formattingContext, scope, 'unit'));
-      this._setElementValue(`entity-${index}-formatting-decimal`, getEffectiveFormattingValue(formattingContext, scope, 'decimal'));
       this._setElementChecked(`entity-${index}-scale-inherit`, !hasScaleOverride(this._createSectionContext(), scope));
       this._setElementChecked(`entity-${index}-baseline-inherit`, !this._hasBaselineOverride(scope));
       this._setElementChecked(`entity-${index}-needle-inherit`, !this._hasNeedleOverride(scope));
@@ -2950,14 +2963,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return renderFormattingSection(this._createSectionContext(), scope, options);
   }
 
-  _getScopedFormattingValue(scope, key) {
-    return getFormattingValue(this._createSectionContext(), scope, key);
-  }
-
-  _getEffectiveScopedFormattingValue(scope, key) {
-    return getEffectiveFormattingValue(this._createSectionContext(), scope, key);
-  }
-
   _clearFormattingOverride(scope) {
     return clearFormattingOverride(this._createSectionContext(), scope);
   }
@@ -3032,14 +3037,20 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       </div>` : ''}`;
   }
 
-  _getEffectiveScopedLayoutValue(scope, key) {
-    if (key === 'height') {
-      return this._getEffectiveScopedDisplayValue(scope, ['layout', 'height'], [['height']]);
-    }
-    if (key === 'width') {
-      return this._getEffectiveScopedDisplayValue(scope, ['layout', 'label', 'width'], [['label_width']]);
-    }
-    return '';
+  _dimensionHint(scope, key) {
+    const layout = scope.type !== 'card' && this._getEditorPaintConfig().normalized.layout;
+    return String(key === 'height' ? layout?.height ?? 38 : layout?.label?.width ?? 100);
+  }
+
+  _renderLayoutFields(scope, prefix) {
+    const number = (key, suffix, label) => {
+      const field = scope.type === 'card' ? `data-field="layout-${suffix}"`
+        : `data-kind="entity-${key === 'height' ? 'override-height' : 'layout-label-width'}" data-index="${scope.index}"`;
+      return `<div class="field-row"><label for="${prefix}-${suffix}">${label}</label>
+        <input id="${prefix}-${suffix}" type="number" ${key === 'height' ? 'min="24"' : ''} step="1" ${field} ${authoredInput(this._getScopedLayoutValue(scope, key), this._dimensionHint(scope, key))}></div>`;
+    };
+    return number('height', 'height', 'Row height') + this._renderLayoutPositionControls(scope, prefix)
+      + number('width', 'label-width', 'Label width');
   }
 
   _setScopedLayoutLabelPosition(scope, value) {
@@ -3659,15 +3670,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
             <label for="stack-${key}-layout-inherit">Inherit card settings</label>
           </div>
         </div>
-        <div class="field-row">
-          <label for="stack-${key}-height">Row height</label>
-          <input id="stack-${key}-height" type="number" min="24" step="1" data-kind="entity-override-height" data-index="${index}" value="${this._escapeAttribute(this._getEffectiveScopedLayoutValue(scope, 'height'))}" placeholder="inherit card default">
-        </div>
-        ${this._renderLayoutPositionControls(scope, `stack-${key}`)}
-        <div class="field-row">
-          <label for="stack-${key}-label-width">Label width</label>
-          <input id="stack-${key}-label-width" type="number" step="1" data-kind="entity-layout-label-width" data-index="${index}" value="${this._escapeAttribute(this._getEffectiveScopedLayoutValue(scope, 'width'))}" placeholder="inherit card default">
-        </div>
+        ${this._renderLayoutFields(scope, `stack-${key}`)}
       `,
     });
     const scaleGroup = this._renderOverrideGroup({
@@ -3845,15 +3848,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
                           <label for="entity-${index}-layout-inherit">Inherit card settings</label>
                         </div>
                       </div>
-	                      <div class="field-row">
-	                        <label for="entity-${index}-height">Row height</label>
-	                        <input id="entity-${index}-height" type="number" min="24" step="1" data-kind="entity-override-height" data-index="${index}" value="${this._escapeAttribute(this._getEffectiveScopedLayoutValue(scope, 'height'))}" placeholder="inherit card default">
-	                      </div>
-	                      ${this._renderLayoutPositionControls(scope, `entity-${index}`)}
-	                      <div class="field-row">
-	                        <label for="entity-${index}-label-width">Label width</label>
-	                        <input id="entity-${index}-label-width" type="number" step="1" data-kind="entity-layout-label-width" data-index="${index}" value="${this._escapeAttribute(this._getEffectiveScopedLayoutValue(scope, 'width'))}" placeholder="inherit card default">
-	                      </div>
+	                      ${this._renderLayoutFields(scope, `entity-${index}`)}
 	                          `,
 	                        });
 	                        const needleGroup = this._renderOverrideGroup({
@@ -3968,8 +3963,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     this._isRendering = true;
     try {
       const entities = this._getEntitiesValue();
-      const layoutHeight = this._getScopedLayoutValue({ type: 'card' }, 'height');
-      const layoutLabelWidth = this._getScopedLayoutValue({ type: 'card' }, 'width');
       this._syncBarSession();
       this._syncExpandedEntityOverrides();
 
@@ -4016,15 +4009,7 @@ ${this._renderDecorativeEffectsSection()}
         <div class="section">
           <div class="section-head"><h3>Layout</h3></div>
           <div class="inline-row editor-grid">
-            <div class="field-row">
-              <label for="layout-height">Row height</label>
-              <input id="layout-height" type="number" min="24" step="1" data-field="layout-height" value="${this._escapeAttribute(layoutHeight)}">
-            </div>
-            ${this._renderLayoutPositionControls({ type: 'card' }, 'layout')}
-            <div class="field-row">
-              <label for="layout-label-width">Label width</label>
-              <input id="layout-label-width" type="number" step="1" data-field="layout-label-width" value="${this._escapeAttribute(layoutLabelWidth)}">
-            </div>
+            ${this._renderLayoutFields({ type: 'card' }, `layout`)}
           </div>
         </div>
 ${this._renderScaleSection({ type: 'card' })}

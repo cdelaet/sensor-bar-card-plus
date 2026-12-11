@@ -3,7 +3,7 @@ import { createEditor } from '../support/load-card-class.cjs';
 import { getPathValue, setPathValue } from '../../src/editor/shared/editor-config.js';
 import { renderScaleSection, handleScaleField } from '../../src/editor/sections/scale.js';
 import {
-  renderFormattingSection, getFormattingValue, getEffectiveFormattingValue,
+  renderFormattingSection, getFormattingValue, formattingHint,
   handleFormattingField,
 } from '../../src/editor/sections/formatting.js';
 
@@ -70,13 +70,13 @@ for (const source of ['src', 'dist']) describe(`Scale/Formatting characterizatio
       unit: 'W', decimal: 2,
       entities: [{ entity: 'sensor.power', formatting: { unit: '', decimal: 0, future: true }, extra: true }],
     });
-    expect(editor._getScopedFormattingValue(entity, 'unit')).toBe('');
-    expect(editor._getEffectiveScopedFormattingValue(entity, 'unit')).toBe('W');
-    expect(editor._getEffectiveScopedFormattingValue(entity, 'decimal')).toBe(0);
+    expect(getFormattingValue(editor._createSectionContext(), entity, 'unit')).toBe('');
+    expect(formattingHint(editor._createSectionContext(), entity, 'unit')).toBe('W');
+    expect(getFormattingValue(editor._createSectionContext(), entity, 'decimal')).toBe(0);
     expect(editor._hasFormattingOverride(entity)).toBe(true);
     editor._clearFormattingOverride(entity);
     expect(events.at(-1).detail.config.entities[0]).toEqual({ entity: 'sensor.power', formatting: { future: true }, extra: true });
-    expect(editor._getEffectiveScopedFormattingValue(entity, 'decimal')).toBe(2);
+    expect(formattingHint(editor._createSectionContext(), entity, 'decimal')).toBe('2');
     expect(editor._hasFormattingOverride(entity)).toBe(false);
   });
 });
@@ -109,7 +109,7 @@ describe('shared sections with a root-only host context', () => {
     const context = { read: host.context.read, mutate: host.context.mutate };
     expect(renderFormattingSection(context, root)).toContain('data-field="formatting-decimal" value="0"');
     expect(getFormattingValue(context, root, 'unit')).toBe('W');
-    expect(getEffectiveFormattingValue(context, root, 'decimal')).toBe(0);
+    expect(formattingHint(context, root, 'decimal')).toBe('Automatic precision');
     expect(handleFormattingField(context, { field: 'formatting-unit', value: ' kW ' })).toBe(true);
     expect(handleFormattingField(context, { field: 'formatting-decimal', value: '-1' })).toBe(true);
     expect(host.edits).toHaveLength(1);

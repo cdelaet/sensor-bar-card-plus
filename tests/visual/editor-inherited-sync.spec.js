@@ -42,6 +42,11 @@ async function openGroup(editor, selector) {
   await expect(button).toHaveAttribute('aria-expanded', 'true');
 }
 
+async function expectInherited(control, hint) {
+  await expect(control).toHaveValue('');
+  await expect(control).toHaveAttribute('placeholder', hint);
+}
+
 const scenarios = [
   { name: 'Scale minimum', card: '#scale-min', entity: '#entity-0-min', value: '14', cardValue: el => el._getScaleFixedValue('min'), cardGroups: [], groups: ['#entity-0-group-scale'], provenance: '#entity-0-scale-inherit' },
   { name: 'Scale maximum', card: '#scale-max', entity: '#entity-0-max', value: '140', cardValue: el => el._getScaleFixedValue('max'), cardGroups: [], groups: ['#entity-0-group-scale'], provenance: '#entity-0-scale-inherit' },
@@ -66,7 +71,7 @@ for (const source of ['src', 'dist']) for (const scenario of scenarios) {
     await editor.locator('[data-action="toggle-entity-overrides"][data-index="0"]').click();
     for (const group of scenario.groups) await openGroup(editor, group);
     const entityControl = editor.locator(scenario.entity);
-    await expect(entityControl).toHaveValue(scenario.value);
+    await expectInherited(entityControl, scenario.value);
     await expect(editor.locator(scenario.provenance)).toBeChecked();
     if (scenario.source) await expect(entityControl.locator('xpath=..').locator(scenario.source)).toHaveText('Inherited');
     expect(await editor.evaluate(el => el._draftConfig.entities[0])).toEqual({ entity: 'sensor.a' });
@@ -74,7 +79,7 @@ for (const source of ['src', 'dist']) for (const scenario of scenarios) {
     editor = await reopenEditor(page, editor);
     await editor.locator('[data-action="toggle-entity-overrides"][data-index="0"]').click();
     for (const group of scenario.groups) await openGroup(editor, group);
-    await expect(editor.locator(scenario.entity)).toHaveValue(scenario.value);
+    await expectInherited(editor.locator(scenario.entity), scenario.value);
     await expect(editor.locator(scenario.provenance)).toBeChecked();
     expect(await editor.evaluate(el => el._draftConfig.entities[0])).toEqual({ entity: 'sensor.a' });
   });
@@ -216,16 +221,16 @@ for (const source of ['src', 'dist']) {
     });
 
     await editor.locator('#entity-0-formatting-inherit').check();
-    await expect(editor.locator('#entity-0-formatting-unit')).toHaveValue('kW');
-    await expect(editor.locator('#entity-0-formatting-decimal')).toHaveValue('3');
+    await expectInherited(editor.locator('#entity-0-formatting-unit'), 'kW');
+    await expectInherited(editor.locator('#entity-0-formatting-decimal'), '3');
     await expect(editor.locator('#entity-0-formatting-inherit')).toBeChecked();
     expect(await editor.evaluate(el => el._draftConfig.entities[0])).toEqual({ entity: 'sensor.a' });
 
     const reopened = await reopenEditor(page, editor);
     await reopened.locator('[data-action="toggle-entity-overrides"][data-index="0"]').click();
     await openGroup(reopened, '#entity-0-group-formatting');
-    await expect(reopened.locator('#entity-0-formatting-unit')).toHaveValue('kW');
-    await expect(reopened.locator('#entity-0-formatting-decimal')).toHaveValue('3');
+    await expectInherited(reopened.locator('#entity-0-formatting-unit'), 'kW');
+    await expectInherited(reopened.locator('#entity-0-formatting-decimal'), '3');
     await expect(reopened.locator('#entity-0-formatting-inherit')).toBeChecked();
     expect(await reopened.evaluate(el => el._draftConfig.entities[0])).toEqual({ entity: 'sensor.a' });
   });
@@ -236,7 +241,7 @@ for (const source of ['src', 'dist']) {
     await openGroup(editor, '#entity-0-group-formatting');
 
     const entityDecimal = editor.locator('#entity-0-formatting-decimal');
-    await entityDecimal.fill('');
+    await entityDecimal.press('-');
     await expect(entityDecimal).toBeFocused();
     await expect.poll(() => editor.evaluate(el => [...el._numericDrafts.values].find(([key]) => key.endsWith('::formatting-decimal'))?.[1])).toBe('');
 

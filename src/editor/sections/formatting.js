@@ -2,26 +2,16 @@ import {
   isObject, normalizeTextValue, normalizeDecimalValue,
   setPathValue, deletePathValue, removePathsFromTarget, pruneEmptyObjectsInTarget,
 } from '../shared/editor-config.js';
-import { escapeAttribute } from '../shared/editor-controls.js';
+import { authoredInput } from '../shared/editor-controls.js';
 
 // Only raw scoped reads and a host-owned mutation sink are needed here.
 export function getFormattingValue(context, scope, key) {
   return context.read(scope, ['formatting', key]) ?? context.read(scope, [key]) ?? '';
 }
 
-export function getEffectiveFormattingValue(context, scope, key) {
-  const paths = [['formatting', key], [key]];
-  for (const path of paths) {
-    const value = context.read(scope, path);
-    if (value !== undefined && value !== null && value !== '') return value;
-  }
-  if (scope?.type === 'entity' || scope?.type === 'stack') {
-    for (const path of paths) {
-      const value = context.read({ type: 'card' }, path);
-      if (value !== undefined && value !== null && value !== '') return value;
-    }
-  }
-  return '';
+export function formattingHint(context, scope, key) {
+  const parent = scope.type === 'card' ? '' : getFormattingValue(context, { type: 'card' }, key);
+  return parent === '' ? (key === 'unit' ? 'Entity unit' : 'Automatic precision') : String(parent);
 }
 
 export function setFormattingUnit(context, scope, rawValue) {
@@ -90,42 +80,19 @@ export function handleFormattingField(context, { field, kind, index, value, scop
 }
 
 export function renderFormattingSection(context, scope, { includeUnit = true } = {}) {
-  if (scope?.type === 'entity' || scope?.type === 'stack') {
-    const index = scope.index;
-    const prefix = scope.type === 'stack' ? `stack-${scope.key}` : `entity-${index}`;
-    const formattingInherited = !hasFormattingOverride(context, scope);
-    return `
-	                      <div class="field-row">
-	                        <div class="toggle">
-	                          <input id="${prefix}-formatting-inherit" type="checkbox" data-kind="entity-formatting-inherit" data-index="${index}"${formattingInherited ? ' checked' : ''}>
-                          <label for="${prefix}-formatting-inherit">Inherit card settings</label>
-                        </div>
-                      </div>
-                      ${includeUnit ? `<div class="field-row">
-                        <label for="${prefix}-formatting-unit">Unit</label>
-                        <input id="${prefix}-formatting-unit" type="text" data-kind="entity-formatting-unit" data-index="${index}" value="${escapeAttribute(getEffectiveFormattingValue(context, scope, 'unit'))}" placeholder="inherit card default">
-                      </div>` : ''}
-                      <div class="field-row">
-                        <label for="${prefix}-formatting-decimal">Decimals</label>
-                        <input id="${prefix}-formatting-decimal" type="number" min="0" step="1" data-kind="entity-formatting-decimal" data-index="${index}" value="${escapeAttribute(getEffectiveFormattingValue(context, scope, 'decimal'))}" placeholder="inherit card default">
-                      </div>
-	                          `;
-  }
-  const formattingUnit = getFormattingValue(context, { type: 'card' }, 'unit');
-  const formattingDecimal = getFormattingValue(context, { type: 'card' }, 'decimal');
-  return `	        <div class="section">
-	          <div class="section-head">
-	            <h3>Formatting</h3>
-	          </div>
-	          <div class="inline-row editor-grid">
-            ${includeUnit ? `<div class="field-row">
-              <label for="formatting-unit">Unit</label>
-              <input id="formatting-unit" type="text" data-field="formatting-unit" value="${escapeAttribute(formattingUnit)}">
-            </div>` : ''}
-            <div class="field-row">
-              <label for="formatting-decimal">Decimals</label>
-              <input id="formatting-decimal" type="number" min="0" step="1" data-field="formatting-decimal" value="${escapeAttribute(formattingDecimal)}">
-            </div>
-          </div>
-	        </div>`;
+  const bar = scope.type !== 'card';
+  const prefix = scope.type === 'stack' ? `stack-${scope.key}-` : bar ? `entity-${scope.index}-` : '';
+  const fields = (includeUnit ? ['unit', 'decimal'] : ['decimal']).map(key => {
+    const name = `formatting-${key}`;
+    const route = bar ? `data-kind="entity-${name}" data-index="${scope.index}"` : `data-field="${name}"`;
+    const type = key === 'unit' ? 'type="text"' : 'type="number" min="0" step="1"';
+    return `<div class="field-row"><label for="${prefix}${name}">${key === 'unit' ? 'Unit' : 'Decimals'}</label>
+      <input id="${prefix}${name}" ${type} ${route} ${authoredInput(getFormattingValue(context, scope, key), formattingHint(context, scope, key))}></div>`;
+  }).join('');
+  if (bar) return `<div class="field-row"><div class="toggle">
+    <input id="${prefix}formatting-inherit" type="checkbox" data-kind="entity-formatting-inherit" data-index="${scope.index}"${hasFormattingOverride(context, scope) ? '' : ' checked'}>
+    <label for="${prefix}formatting-inherit">Inherit card settings</label>
+    </div></div>${fields}`;
+  return `<div class="section"><div class="section-head"><h3>Formatting</h3></div>
+    <div class="inline-row editor-grid">${fields}</div></div>`;
 }

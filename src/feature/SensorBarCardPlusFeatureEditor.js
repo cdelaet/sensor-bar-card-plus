@@ -98,6 +98,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     this._segmentsSection = this._paintSections.bar.segments;
     this._gradientStopsSection = this._paintSections.bar.gradientStops;
     for (const type of ['click', 'keydown']) this.shadowRoot.addEventListener(type, event => {
+      if (type === 'keydown' && this._numericDrafts.complete(event, this.shadowRoot, edit => this._handleField(edit))) return;
       if (type === 'click') {
         const target = event.target?.closest?.('[data-action]') ?? event.target;
         if (handlePaintAction(this._createSectionContext(), target)) return;
@@ -123,6 +124,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     };
     for (const type of ['input', 'change', 'value-changed']) this.shadowRoot.addEventListener(type, handleField);
     this.shadowRoot.addEventListener('focusout', event => {
+      if (!this._isRendering) this._numericDrafts.complete(event, this.shadowRoot, edit => this._handleField(edit));
       // Only editable controls can defer reconciliation until blur. Refreshing
       // after a button loses focus can move WebKit's pending click target.
       const kind = event.target?.dataset?.kind ?? '';
@@ -495,7 +497,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
       </div>` : ''}
       <div class="field-row">
         <label for="formatting-unit">Unit</label>
-        <input id="formatting-unit" type="text" data-field="formatting-unit" value="${escapeAttribute(getFormattingValue(this._createSectionContext(), root, 'unit'))}">
+        <input id="formatting-unit" type="text" data-field="formatting-unit" value="${escapeAttribute(getFormattingValue(this._createSectionContext(), root, 'unit'))}" placeholder="Entity unit" data-live-clear="true">
       </div>
     </div>`;
   }
@@ -735,6 +737,10 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
       const control = controlRoot?.querySelector(`[data-field="${field}"]`);
       if (control && /^(peak|floor)-window$/.test(field) && control.options
         && ![...control.options].some(option => option.value === String(value))) control.innerHTML = renderWindowOptions(value);
+      if (control?.dataset?.liveClear === 'true') {
+        this._numericDrafts.sync(control, value, undefined, this._configReplaced);
+        continue;
+      }
       if (control && (control !== this.shadowRoot.activeElement || this._configReplaced)) {
         if (control.type === 'checkbox') control.checked = !!value;
         else control.value = String(value);
