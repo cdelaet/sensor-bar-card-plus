@@ -95,6 +95,34 @@ test.describe('shared bar infrastructure', () => {
         .toEqual(['sensor.two', 'sensor.three', 'sensor.moved']);
     });
 
+    test(`a focused Attribute upgrades after dragging the expanded second bar above the first (${source})`, async ({ page }) => {
+      const editor = await mount(page, source, {
+        entities: [{ entity: 'sensor.one', attribute: 'one' }, { entity: 'sensor.two', attribute: 'two' }],
+      }, { height: 800 });
+      const [first, second] = (await keys(editor)).entities;
+      const row = editor.locator(`.bar-shell[data-item-key="${second}"]`);
+      await row.locator('[data-action="toggle-bar"]').click();
+      const fallback = row.locator('input[data-kind="entity-attribute"]');
+      await fallback.focus();
+      const original = await fallback.elementHandle();
+      await page.evaluate(() => customElements.define('ha-entity-attribute-picker', class extends HTMLElement {}));
+      await row.locator('[data-action="drag-bar"]').hover();
+      const target = await rowBox(editor, first);
+      await page.mouse.down();
+      await page.mouse.move(target.x + 20, target.y + 6, { steps: 8 });
+      await page.mouse.up();
+
+      expect(await editor.locator('.bar-shell').first().getAttribute('data-item-key')).toBe(second);
+      expect(await original.evaluate(node => node.getRootNode().activeElement === node)).toBe(true);
+      await fallback.fill('two_complete');
+      await fallback.press('Tab');
+      const attribute = row.locator('[data-kind="entity-attribute"]');
+      expect(await attribute.evaluate(node => [node.localName, node.value, node.entityId]))
+        .toEqual(['ha-entity-attribute-picker', 'two_complete', 'sensor.two']);
+      expect(await page.evaluate(() => window.__barEvents.map(config => config.entities[0].attribute)))
+        .toEqual(['two', 'two_complete']);
+    });
+
     test(`keyboard reorder preserves disclosure, draft, focus and viewport (${source})`, async ({ page }) => {
       const editor = await mount(page, source, {
         entities: [{ entity: 'sensor.one', order: 50, target: { at: 23 } }, { entity: 'sensor.two' }, { entity: 'sensor.three', order: 'invalid' }],

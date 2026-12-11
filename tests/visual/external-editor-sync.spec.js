@@ -601,6 +601,12 @@ for (const source of ['src', 'dist']) {
     });
     expect(pending).toEqual({ sameNode: true, focused: true, value: 'var(', invalid: 'true', pickerCount: 0 });
     expect(await page.evaluate(() => document.querySelector('#mount').scrollTop)).toBe(before);
+    await color.evaluate(input => {
+      input.blur();
+      input.focus({ preventScroll: true });
+    });
+    await expect(color).toBeFocused();
+    expect(await editor.locator('ha-entity-picker').count()).toBe(0);
     await editor.evaluate(el => el.shadowRoot.querySelector('#bar-opacity')?.focus({ preventScroll: true }));
     await expect.poll(() => editor.locator('ha-entity-picker').count()).toBeGreaterThan(0);
     await expect(editor.locator('#bar-color-text-fallback')).toHaveValue('var(');
