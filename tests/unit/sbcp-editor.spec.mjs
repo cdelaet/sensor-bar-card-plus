@@ -1109,7 +1109,7 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(editor.shadowRoot.querySelector('#entity-0-height').value).toBe('40');
     const position = editor.shadowRoot.querySelector('#entity-0-label-position');
     expect(position.value).toBe('');
-    expect(position.querySelector('option[value=""]').textContent).toBe('inherit (inside)');
+    expect(editor.shadowRoot.innerHTML).toContain('<option value="" selected>inherit (inside)</option>');
     expect(editor.shadowRoot.querySelector('#entity-0-label-width').value).toBe('120');
   });
 
@@ -6759,8 +6759,10 @@ describe('Sensor Bar Card Plus editor', () => {
             label: {
               position: 'inside',
               width: 100,
+              hero_size: 'small',
               custom_label_key: 'keep',
             },
+            hero: { value_size: 42, vendor_metadata: 'reset with Hero' },
             custom_layout_key: 'keep',
           },
           custom_entity_key: 'keep',
