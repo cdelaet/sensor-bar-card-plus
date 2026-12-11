@@ -510,6 +510,52 @@ test.describe('shared bar infrastructure', () => {
       expect.soft((await emissions()).length).toBe(count + 1);
       await stale.dispose();
 
+      // Exercise sizing without rebuilding the mounted controls via a position edit.
+      const localHero = structuredClone(config);
+      localHero.stacks[1].layout = { label: { position: 'hero' } };
+      const maximum = inheriting.locator('[id$="-hero-value-size"]');
+      const cardMaximum = editor.locator('#layout-hero-value-size');
+      const sizing = () => inheriting.locator(heroFields).evaluateAll(nodes => nodes.map(node => node.value));
+      const renderedSizing = () => inheritedHero.evaluate(node => [
+        node.dataset.heroSize, node.style.getPropertyValue('--sbcp-hero-base-size'),
+      ]);
+      await install(localHero);
+      await showStackLayout(1);
+      expect(await sizing()).toEqual(['large', '42']);
+      await editor.locator('#layout-label-hero-size').selectOption('small');
+      await cardMaximum.fill('55');
+      await cardMaximum.press('Tab');
+      const parentEdits = await emissions();
+      const small = { ...localHero, layout: { ...localHero.layout, hero: { size: 'small', value_size: 42 } } };
+      const resized = { ...small, layout: { ...small.layout, hero: { size: 'small', value_size: 55 } } };
+      expect(parentEdits).toEqual([small, resized]);
+      await expect.poll(renderedSizing).toEqual(['small', '55px']);
+      const afterParent = await sizing();
+      expect.soft(afterParent, 'open Stack follows Card sizing').toEqual(['small', '55']);
+      const disclosure = inheriting.locator('button[data-action="toggle-override-group"][data-group="layout"]');
+      await disclosure.click();
+      await disclosure.click();
+      expect.soft(await sizing(), 'reopened Stack follows Card sizing').toEqual(['small', '55']);
+
+      // An authoritative replacement starts an independent clear under the original 42 px parent.
+      const overridden = structuredClone(localHero);
+      overridden.stacks[1].layout.hero = { value_size: 31, vendor_metadata: 'keep' };
+      await install(overridden);
+      await showStackLayout(1);
+      await expect(maximum).toHaveValue('31');
+      await maximum.fill('');
+      await maximum.press('Tab');
+      const cleared = structuredClone(overridden);
+      delete cleared.stacks[1].layout.hero.value_size;
+      const clearEdits = await emissions();
+      expect(clearEdits).toEqual([cleared]);
+      await expect.poll(renderedSizing).toEqual(['large', '42px']);
+      const afterClear = await sizing();
+      expect.soft(afterClear, 'cleared Stack maximum displays inherited pixels').toEqual(['large', '42']);
+      await testInfo.attach('Mounted Hero sizing', { contentType: 'application/json',
+        body: JSON.stringify({ parentEdits, afterParent, parentPreview: ['small', '55px'],
+          clearEdits, afterClear, clearPreview: await renderedSizing(), placeholder: await maximum.getAttribute('placeholder') }) });
+
       // Canonical null at Card scope is explicit in the runtime and passes Left to the Stack.
       const malformed = structuredClone(config);
       malformed.layout.label.position = null;
