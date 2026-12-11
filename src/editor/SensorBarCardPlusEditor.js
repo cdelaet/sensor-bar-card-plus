@@ -3722,7 +3722,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 	                    <div class="bar-body" style="display:${expanded ? 'grid' : 'none'};">
 	                      <div class="entity-fields">
 	                        ${this._renderEntityInput(entry, index)}
-	                        <input type="text" data-kind="entity-name" data-index="${index}" value="${this._escapeAttribute(entry.name ?? '')}" placeholder="Name">
+	                        <input type="text" data-kind="entity-name" data-index="${index}" value="${this._escapeAttribute(entry.name ?? '')}" placeholder="Entity name">
                         <div class="field-row">
                           <label>Attribute</label>
                           ${renderEntityAttributeInput('entity-attribute', index, entry.attribute, entry.entity, this._hass)}
@@ -3903,7 +3903,7 @@ ${this._renderDecorativeEffectsSection()}
 	          <div class="inline-row editor-grid">
             <div class="field-row">
               <label for="title">Title</label>
-              <input id="title" type="text" data-field="title" value="${this._escapeAttribute(this._draftConfig.title ?? '')}">
+              <input id="title" type="text" data-field="title" value="${this._escapeAttribute(this._draftConfig.title ?? '')}" placeholder="No title">
             </div>
 	          </div>
 	        </div>

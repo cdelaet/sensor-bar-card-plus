@@ -709,12 +709,11 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
       replaced: this._configReplaced || this._forceTargetSync });
     this._forceTargetSync = false;
     syncDirectionalPaintRows(this._paintSections, 'target', root, rowOptions);
-    const segmentsRebuilt = this._segmentsSection.syncRows(root, rowOptions);
-    const gradientStopsRebuilt = this._gradientStopsSection.syncRows(root, rowOptions);
-    const paletteRoot = this._segmentsSection._getPaletteRoot(root);
+    this._segmentsSection.syncRows(root, rowOptions);
+    this._gradientStopsSection.syncRows(root, rowOptions);
     const values = {
-      'scale-min': getFeatureScaleSource(this._config, 'min').fixed,
-      'scale-max': getFeatureScaleSource(this._config, 'max').fixed,
+      'scale-min': formatScaleValueInput(getFeatureScaleSource(this._config, 'min')),
+      'scale-max': formatScaleValueInput(getFeatureScaleSource(this._config, 'max')),
       'scale-direction': getDirectionSelection(context, root, ['scale', 'direction']),
       'bar-direction': getDirectionSelection(context, root, ['bar', 'direction']),
       'bar-needle-mode': this._needleSection._getScopedNeedleConfig(root).mode === 'enabled',
@@ -739,19 +738,6 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     for (const [id, checked] of [['baseline-show', this._baselineSection._getBaselineShow(root)]]) {
       const control = this.shadowRoot.querySelector(`#${id}`);
       if (control) control.checked = checked;
-    }
-    for (const [section, rebuilt] of [[this._segmentsSection, segmentsRebuilt], [this._gradientStopsSection, gradientStopsRebuilt]]) {
-      const segment = section === this._segmentsSection;
-      const rows = segment ? section._getScopedSegmentsValue(root) : section._getScopedGradientStopsValue(root);
-      for (const field of segment ? ['from', 'to'] : ['pos']) {
-        for (const control of paletteRoot?.querySelectorAll(`input[data-kind="${segment ? 'segment' : 'gradient'}-${field}"]`) ?? []) {
-          const index = Number(control.dataset.index), row = rows[index];
-          if (!row) continue;
-          const value = segment ? section._getSegmentBoundaryText(root, index, field, row[field])
-            : section._getGradientStopPosText(root, index, row.pos ?? '');
-          if (rebuilt) control.value = value ?? '';
-        }
-      }
     }
     this._referenceMarkersSection.syncControls(this._hass, this._configReplaced, root, { numericDrafts: this._numericDrafts, cssColorDrafts: this._cssColorDrafts });
     const animated = this.shadowRoot.querySelector('#bar-animated');

@@ -41,6 +41,8 @@ for (const source of ['src', 'dist']) {
       const preview = root.locator('.segment-preview-interval[data-preview-kind="segment"]');
       await expect(rows).toHaveCount(3);
       await expect(preview).toHaveCount(3);
+      await expect(rows.first()).toHaveValue('');
+      await expect(rows.first()).toHaveAttribute('placeholder', '0%');
       await expect(root.locator(`button[data-group$="segments"] .override-group-summary`)).toHaveText('Default bands');
       await expect(root.locator('input[data-kind$="gradient-pos"]')).toHaveCount(3);
       await expect.poll(() => preview.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).backgroundColor))).toEqual([
@@ -95,7 +97,17 @@ for (const source of ['src', 'dist']) {
     await expect(root.locator('input[data-kind$="segment-from"]')).toHaveCount(2);
     await expect(root.locator('.segment-preview-interval[data-preview-kind="segment"]')).toHaveCount(2);
     await expect(root.locator('button[data-group$="segments"] .override-group-summary')).toHaveText('Inherited · 2 segments');
-    await expect(root.locator('#entity-0-segment-color-0-text-fallback')).toHaveValue('#123456');
+    const color = root.locator('#entity-0-segment-color-0-text-fallback');
+    const start = root.locator('input[data-kind$="segment-from"]').first();
+    await expect(color).toHaveValue('');
+    await expect(color).toHaveAttribute('placeholder', '#123456');
+    await expect(start).toHaveValue('');
+    await expect(start).toHaveAttribute('placeholder', '0%');
     expect(await page.evaluate(() => window.__paletteEvents)).toEqual([]);
+    await start.fill('0%');
+    const events = await page.evaluate(() => window.__paletteEvents);
+    expect(events).toHaveLength(1);
+    expect(events[0].entities[0].bar.paint.segments).toEqual(inherited);
+    await expect(color).toHaveValue('#123456');
   });
 }

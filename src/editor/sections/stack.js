@@ -250,13 +250,13 @@ export function renderCapacitySideEditor({
     sourceControl = `
       <div class="field-row">
         <label for="${idPrefix}-fixed">Value</label>
-        <input id="${idPrefix}-fixed" type="number" data-live-clear="true" min="0" step="any" data-kind="stack-capacity-fixed" data-index="${stackIndex}" data-capacity-side="${side}" value="${escapeAttribute(parts.fixed)}" placeholder="e.g. 100">
+        <input id="${idPrefix}-fixed" type="number" data-live-clear="true" min="0" step="any" data-kind="stack-capacity-fixed" data-index="${stackIndex}" data-capacity-side="${side}" value="${escapeAttribute(parts.fixed)}" placeholder="Scale-derived capacity">
       </div>`;
   } else if (mode === 'percent') {
     sourceControl = `
       <div class="field-row">
         <label for="${idPrefix}-percent">Percent of Scale</label>
-        <input id="${idPrefix}-percent" type="number" data-live-clear="true" min="0" step="any" data-kind="stack-capacity-percent" data-index="${stackIndex}" data-capacity-side="${side}" value="${escapeAttribute(parts.percent)}" placeholder="e.g. 100">
+        <input id="${idPrefix}-percent" type="number" data-live-clear="true" min="0" step="any" data-kind="stack-capacity-percent" data-index="${stackIndex}" data-capacity-side="${side}" value="${escapeAttribute(parts.percent)}" placeholder="Scale-derived capacity">
       </div>`;
   } else if (mode === 'entity') {
     sourceControl = `
@@ -460,7 +460,7 @@ export function renderStackBody({
       <div class="entity-fields stack-core-fields">
         <div class="field-row">
           <label for="stack-${stackKey}-name">Name</label>
-          <input id="stack-${stackKey}-name" type="text" data-kind="stack-name" data-index="${stackIndex}" value="${escapeAttribute(stack?.name ?? '')}" placeholder="Stack name">
+          <input id="stack-${stackKey}-name" type="text" data-kind="stack-name" data-index="${stackIndex}" value="${escapeAttribute(stack?.name ?? '')}" placeholder="Stack">
         </div>
         <div class="field-row">
           <label for="stack-${stackKey}-mode">Mode</label>

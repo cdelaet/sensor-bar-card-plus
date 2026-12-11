@@ -1,7 +1,7 @@
 import { BAR_PAINT } from '../../view-model/paint-destinations.js';
 import { getDestinationEditorState, ownsDestinationProperty, clearDestinationProperty, readBarPalette } from './paint-destination.js';
 import { serializeConfig, cloneDeep } from './editor-config.js';
-import { isUnchangedColorControl } from './editor-controls.js';
+import { inputValueAttributes, isUnchangedColorControl } from './editor-controls.js';
 
 let paletteGeneration = 0;
 const trackedPointerDocuments = new WeakSet();
@@ -327,6 +327,37 @@ export class PaletteSection {
     return this.resolvedPaintState(scope).paint[property];
   }
   ownsPaintProperty(scope, property) { return ownsDestinationProperty(this.context, scope, this.destination, property); }
+  coordinateValue(scope, index, field, effective, local) {
+    return this._getPaletteSession(scope).getDraft(index, field) ?? (local ? effective : '');
+  }
+
+  coordinateHint(field, effective, local) {
+    if (!local && effective !== '') return effective;
+    if (field === 'pos') return '0';
+    if (field === 'from') return '0%';
+    return this.array.autoEnds ? 'Auto' : '100%';
+  }
+
+  coordinateAttributes(scope, index, field, effective, local) {
+    const value = this.coordinateValue(scope, index, field, effective, local);
+    return `data-palette-coordinate="${field}" ${inputValueAttributes(value, this.coordinateHint(field, effective, local))}`;
+  }
+
+  syncCoordinates(scope, rows, local, fields, format) {
+    const root = this._getPaletteRoot(scope);
+    for (const field of fields) {
+      for (const control of root?.querySelectorAll?.(`[data-palette-coordinate="${field}"]`) ?? []) {
+        const index = Number(control.closest('[data-palette-index]').dataset.paletteIndex);
+        if (!rows[index]) continue;
+        const effective = format(rows[index][field]);
+        const value = this.coordinateValue(scope, index, field, effective, local);
+        const hint = this.coordinateHint(field, effective, local);
+        if (control.placeholder !== hint) control.placeholder = hint;
+        if (control !== control.getRootNode().activeElement && control.value !== value) control.value = value;
+      }
+    }
+  }
+
   clearPaintProperty(scope, property) { return clearDestinationProperty(this.context, scope, this.destination, property); }
   paletteId(id, scope = null) {
     if (scope?.type === 'component') return `stack-${scope.key}-component-${scope.componentKey}-${this.destination.id}-${id}`;
@@ -532,7 +563,8 @@ export class PaletteSection {
     }
     const current = rows();
     const fallback = segment ? '#4a9eff' : '#4CAF50';
-    if (isUnchangedColorControl(target, value, current[index]?.color ?? fallback, fallback)) return true;
+    const localPalette = this.ownsPaintProperty(scope, segment ? 'segments' : 'gradient_stops');
+    if ((target.type === 'color' || localPalette) && isUnchangedColorControl(target, value, current[index]?.color ?? fallback, fallback)) return true;
     const next = current.map((row, i) => i !== index ? row : segment ? { ...row, color: value }
       : { ...row, pos: this._normalizeGradientStopPosValue(row?.pos) ?? 0, color: field === 'color' ? value : row?.color ?? '#4a9eff' });
     const row = target.closest?.(segment ? '.segment-editor-row' : '.gradient-stop-row');

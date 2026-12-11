@@ -791,7 +791,8 @@ export class SegmentsSection extends PaletteSection {
     const currentSegments = this._getScopedSegmentsValue(scope);
     const previous = this._parseSegmentBoundaryText(this._formatSegmentBoundaryValue(currentSegments[segmentIndex]?.[field]));
     const parsed = this._parseSegmentBoundaryText(rawValue);
-    if (parsed.state !== 'invalid' && parsed.state === previous.state && parsed.value === previous.value) {
+    if (parsed.state !== 'invalid' && parsed.state === previous.state && parsed.value === previous.value
+      && (parsed.state === 'empty' || this._hasSegmentsOverride(scope))) {
       this._clearSegmentBoundaryText(scope, segmentIndex, field);
       inputEl?.setCustomValidity?.('');
       return false;
@@ -910,8 +911,10 @@ export class SegmentsSection extends PaletteSection {
   _syncSegmentColorInputs(scope, rows = this._getScopedSegmentsValue(scope) ?? []) {
     const prefix = scope?.type === 'entity' ? `entity-${scope.index}-` : '';
     const root = this._getPaletteRoot(scope);
+    const local = this._hasSegmentsOverride(scope);
+    this.syncCoordinates(scope, rows, local, ['from', 'to'], value => this._formatSegmentBoundaryValue(value));
     rows.forEach((segment, index) => syncColorInput(root, this.paletteId(`${prefix}segment-color-${index}`, scope),
-      segment?.color ?? '#4a9eff', '#4a9eff'));
+      segment?.color ?? '#4a9eff', '#4a9eff', { authored: local ? segment?.color ?? '' : '' }));
   }
 
   render(scope = { type: 'card' }, renderGroup = ({ content }) => content, { section = true, paintState = undefined } = {}) {
@@ -920,12 +923,13 @@ export class SegmentsSection extends PaletteSection {
 
   _renderPalette(scope, renderGroup, { section }) {
     const generation = this._getPaletteSession(scope).generation;
+    const local = this._hasSegmentsOverride(scope);
     if (scope?.type === 'entity') {
       const index = scope.index;
       const entitySegments = this._getScopedSegmentsValue(scope) ?? [];
       const validationMessages = this._getSegmentRowValidationMessages(scope);
       const draftValidation = this._getSegmentDraftValidationState(scope);
-      const segmentsInherited = !this._hasSegmentsOverride(scope);
+      const segmentsInherited = !local;
       return `
 	                      <div class="field-row">
 	                        <div class="toggle">
@@ -943,11 +947,11 @@ export class SegmentsSection extends PaletteSection {
                             return `
                             <div class="segment-editor-row" data-palette-index="${segmentIndex}" data-palette-generation="${generation}">
                             <div class="list-row segment-row">
-                              <input type="text" data-kind="entity-segment-from" data-index="${index}" data-segment-index="${segmentIndex}" data-palette-generation="${generation}" value="${escapeAttribute(this._getSegmentBoundaryText(scope, segmentIndex, 'from', segment?.from))}" placeholder="0%">
-                              <input type="text" data-kind="entity-segment-to" data-index="${index}" data-segment-index="${segmentIndex}" data-palette-generation="${generation}" value="${escapeAttribute(this._getSegmentBoundaryText(scope, segmentIndex, 'to', segment?.to))}" placeholder="100%">
+                              <input type="text" data-kind="entity-segment-from" data-index="${index}" data-segment-index="${segmentIndex}" data-palette-generation="${generation}" ${this.coordinateAttributes(scope, segmentIndex, 'from', this._formatSegmentBoundaryValue(segment?.from), local)}>
+                              <input type="text" data-kind="entity-segment-to" data-index="${index}" data-segment-index="${segmentIndex}" data-palette-generation="${generation}" ${this.coordinateAttributes(scope, segmentIndex, 'to', this._formatSegmentBoundaryValue(segment?.to), local)}>
                               <div class="palette-row-actions">
                                 ${renderColorInput({ palette: true, id: `entity-${index}-segment-color-${segmentIndex}`, kind: 'entity-segment-color', index,
-                                  value: segment?.color ?? '#4a9eff', fallbackHex: '#4a9eff', label: `Segment ${segmentIndex + 1} color`,
+                                  value: segment?.color ?? '#4a9eff', authored: local ? segment?.color ?? '' : '', fallbackHex: '#4a9eff', label: `Segment ${segmentIndex + 1} color`,
                                   extraDataset: { 'segment-index': segmentIndex, 'palette-generation': this._getPaletteSession(scope).generation } })}
                                 <button type="button" data-action="remove-entity-segment" data-index="${index}" data-segment-index="${segmentIndex}" data-palette-generation="${generation}" aria-label="Remove" title="Remove">🗑</button>
                               </div>
@@ -993,10 +997,10 @@ export class SegmentsSection extends PaletteSection {
                     return `
                     <div class="segment-editor-row" data-palette-index="${index}" data-palette-generation="${generation}">
                     <div class="list-row segment-row">
-                      <input type="text"${this.array.autoEnds ? ` aria-label="Segment ${index + 1} start"` : ''} data-kind="segment-from" data-index="${index}" data-palette-generation="${generation}" value="${escapeAttribute(this._getSegmentBoundaryText(scope, index, 'from', segment?.from))}" placeholder="0%">
-                      <input type="text"${this.array.autoEnds ? ` aria-label="Segment ${index + 1} end (blank = Auto)"` : ''} data-kind="segment-to" data-index="${index}" data-palette-generation="${generation}" value="${escapeAttribute(this._getSegmentBoundaryText(scope, index, 'to', segment?.to))}" placeholder="${this.array.autoEnds ? 'Auto' : '100%'}">
+                      <input type="text"${this.array.autoEnds ? ` aria-label="Segment ${index + 1} start"` : ''} data-kind="segment-from" data-index="${index}" data-palette-generation="${generation}" ${this.coordinateAttributes(scope, index, 'from', this._formatSegmentBoundaryValue(segment?.from), local)}>
+                      <input type="text"${this.array.autoEnds ? ` aria-label="Segment ${index + 1} end (blank = Auto)"` : ''} data-kind="segment-to" data-index="${index}" data-palette-generation="${generation}" ${this.coordinateAttributes(scope, index, 'to', this._formatSegmentBoundaryValue(segment?.to), local)}>
                         <div class="palette-row-actions">
-                          ${renderColorInput({ palette: true, id: `segment-color-${index}`, kind: 'segment-color', index, value: segment?.color ?? '#4a9eff', fallbackHex: '#4a9eff', label: `Segment ${index + 1} color`, extraDataset: { 'palette-generation': this._getPaletteSession(scope).generation } })}
+                          ${renderColorInput({ palette: true, id: `segment-color-${index}`, kind: 'segment-color', index, value: segment?.color ?? '#4a9eff', authored: local ? segment?.color ?? '' : '', fallbackHex: '#4a9eff', label: `Segment ${index + 1} color`, extraDataset: { 'palette-generation': this._getPaletteSession(scope).generation } })}
                         <button type="button" data-action="remove-segment" data-index="${index}" data-palette-generation="${generation}" aria-label="Remove" title="Remove">🗑</button>
                         </div>
                     </div>

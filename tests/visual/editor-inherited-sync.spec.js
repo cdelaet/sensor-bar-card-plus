@@ -139,10 +139,9 @@ for (const source of ['src', 'dist']) {
       window.__baselineSyncEvents = [];
       el.addEventListener('config-changed', event => window.__baselineSyncEvents.push(structuredClone(event.detail.config)));
     });
-    await editor.locator('[data-action="toggle-entity-overrides"][data-index="0"]').click();
-    await editor.locator('[data-action="toggle-entity-overrides"][data-index="1"]').click();
-    await editor.locator('[data-action="toggle-entity-overrides"][data-index="2"]').click();
-    for (const index of [0, 1, 2]) {
+    for (const index of [1, 2, 0]) {
+      await openGroup(editor, `[data-entity-shell-index="${index}"] [data-action="toggle-bar"]`);
+      await openGroup(editor, `[data-action="toggle-entity-overrides"][data-index="${index}"]`);
       await openGroup(editor, `#entity-${index}-group-bar`);
       await openGroup(editor, `#entity-${index}-group-baseline`);
     }
@@ -198,6 +197,7 @@ for (const source of ['src', 'dist']) {
     ]);
     await expect.poll(() => page.evaluate(() => window.__baselineSyncEvents.length)).toBe(2);
 
+    await openGroup(editor, '[data-entity-shell-index="1"] [data-action="toggle-bar"]');
     await editor.locator('#entity-1-baseline-inherit').check();
     await expectInherited(localPercent, '25%');
     expect(await editor.evaluate(el => el._draftConfig.entities[1])).toEqual({ entity: 'sensor.percent' });

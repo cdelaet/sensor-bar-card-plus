@@ -426,7 +426,7 @@ export class GradientStopsSection extends PaletteSection {
     }
 
     const currentStops = this._getScopedGradientStopsValue(scope);
-    if (nextPos === this._normalizeGradientStopPosValue(currentStops[stopIndex]?.pos)) {
+    if (nextPos === this._normalizeGradientStopPosValue(currentStops[stopIndex]?.pos) && this.ownsPaintProperty(scope, 'gradient_stops')) {
       this._clearGradientStopPosText(scope, stopIndex);
       return false;
     }
@@ -575,8 +575,10 @@ export class GradientStopsSection extends PaletteSection {
   _syncGradientColorInputs(scope, rows = this._getScopedGradientStopsValue(scope) ?? []) {
     const prefix = scope?.type === 'entity' ? `entity-${scope.index}-` : '';
     const root = this._getPaletteRoot(scope);
+    const local = this.ownsPaintProperty(scope, 'gradient_stops');
+    this.syncCoordinates(scope, rows, local, ['pos'], value => String(value ?? ''));
     rows.forEach((stop, index) => syncColorInput(root, this.paletteId(`${prefix}gradient-color-${index}`, scope),
-      stop?.color ?? '#4a9eff', '#4CAF50'));
+      stop?.color ?? '#4a9eff', '#4CAF50', { authored: local ? stop?.color ?? '' : '' }));
     syncColorInput(root, this.paletteId(`${prefix}gradient-draft-color`, scope), this._getGradientStopsDraftState(scope).color, '#4CAF50');
   }
 
@@ -595,6 +597,7 @@ export class GradientStopsSection extends PaletteSection {
 
   _renderPalette(scope, renderGroup, { section }) {
     const generation = this._getPaletteSession(scope).generation;
+    const local = this.ownsPaintProperty(scope, 'gradient_stops');
     if (scope?.type === 'entity') {
       const index = scope.index;
       const entityGradientStops = this._getScopedGradientStopsValue(scope);
@@ -618,13 +621,13 @@ export class GradientStopsSection extends PaletteSection {
                         <div class="list gradient-stop-list">
                           ${this._renderListRows(entityGradientStops, (stop, stopIndex) => `
                             <div class="list-row gradient-stop-row authored-gradient-stop-row" data-palette-index="${stopIndex}" data-palette-generation="${generation}">
-                              <input type="number" min="0" max="100" step="any" data-kind="entity-gradient-pos" data-index="${index}" data-stop-index="${stopIndex}" data-palette-generation="${generation}" value="${escapeAttribute(this._getGradientStopPosText(scope, stopIndex, stop?.pos ?? ''))}" placeholder="0">
+                              <input type="number" min="0" max="100" step="any" data-kind="entity-gradient-pos" data-index="${index}" data-stop-index="${stopIndex}" data-palette-generation="${generation}" ${this.coordinateAttributes(scope, stopIndex, 'pos', String(stop?.pos ?? ''), local)}>
                               <div class="palette-row-actions">
                                 ${renderColorInput({ palette: true,
                                   id: `entity-${index}-gradient-color-${stopIndex}`,
                                   kind: 'entity-gradient-color',
                                   index,
-                                  value: stop?.color ?? '#4a9eff',
+                                  value: stop?.color ?? '#4a9eff', authored: local ? stop?.color ?? '' : '',
                                   fallbackHex: '#4CAF50',
                                   placeholder: 'CSS color value',
                                   extraDataset: { 'stop-index': stopIndex, 'palette-generation': this._getPaletteSession(scope).generation },
@@ -679,13 +682,13 @@ export class GradientStopsSection extends PaletteSection {
 	                <div class="list gradient-stop-list">
 	                  ${this._renderListRows(gradientStops, (stop, index) => `
 	                    <div class="list-row gradient-stop-row authored-gradient-stop-row" data-palette-index="${index}" data-palette-generation="${generation}">
-	                      <input type="number" min="0" max="100" step="any" data-kind="gradient-pos" data-index="${index}" data-palette-generation="${generation}" value="${escapeAttribute(this._getGradientStopPosText(scope, index, stop?.pos ?? ''))}" placeholder="0">
+	                      <input type="number" min="0" max="100" step="any" data-kind="gradient-pos" data-index="${index}" data-palette-generation="${generation}" ${this.coordinateAttributes(scope, index, 'pos', String(stop?.pos ?? ''), local)}>
 	                      <div class="palette-row-actions">
 	                        ${renderColorInput({ palette: true,
 	                          id: `gradient-color-${index}`,
 	                          kind: 'gradient-color',
 	                          index,
-	                          value: stop?.color ?? '#4a9eff',
+	                          value: stop?.color ?? '#4a9eff', authored: local ? stop?.color ?? '' : '',
 	                          fallbackHex: '#4CAF50',
 	                          placeholder: 'CSS color value',
                             extraDataset: { 'palette-generation': this._getPaletteSession(scope).generation },

@@ -82,7 +82,12 @@ for (const source of ['src', 'dist']) for (const host of ['standalone', 'feature
       const helper = persisted.locator(`#entity-0-${key}-window-entity`);
       const summary = persisted.locator(`#entity-0-group-${key}-summary`);
       const inherit = persisted.locator(`#entity-0-${key}-inherit`);
-      await expect(helper).toHaveValue(inheritedHelper);
+      await expect(helper).toHaveValue('inherit');
+      await expect(helper.locator('option:checked')).toContainText(inheritedHelper);
+      await helper.selectOption(inheritedHelper);
+      expect(await persisted.evaluate((el, marker) => el._config.entities[0][marker].window_entity, key)).toBe(inheritedHelper);
+      await helper.selectOption('inherit');
+      expect(await persisted.evaluate((el, marker) => el._config.entities[0][marker]?.window_entity, key)).toBeUndefined();
       await helper.selectOption(localHelper);
       saved = await page.evaluate(() => structuredClone(window.__windowHelperEvents.at(-1)));
       expect(saved.entities[0][key].window_entity).toBe(localHelper);

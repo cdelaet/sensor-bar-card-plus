@@ -4,8 +4,12 @@ import { canonicalizeHistoricalWindow, isEligibleHistoricalWindow } from '../../
 
 // Templates preserve the existing IDs/data routing. The host supplies resolved
 // values and owns picker synchronization, event handling and persistence.
+export function inputValueAttributes(value, hint) {
+  return `value="${escapeAttribute(value ?? '')}" placeholder="${escapeAttribute(hint)}"`;
+}
+
 export function authoredInput(value, hint) {
-  return `value="${escapeAttribute(value ?? '')}" placeholder="${escapeAttribute(hint)}" data-live-clear="true"`;
+  return `${inputValueAttributes(value, hint)} data-live-clear="true"`;
 }
 
 export function inheritedOption(value, fallback, token = 'inherit') {
@@ -42,7 +46,7 @@ export function renderEntitySourceInput(kind, index, value, placeholder = 'senso
     .map(([key, entry]) => `data-${key}="${escapeAttribute(entry)}"`)
     .join(' ');
   if (globalThis.customElements?.get?.('ha-entity-picker')) {
-    return `<ha-entity-picker data-kind="${kind}" data-index="${index}"${extraAttrs ? ` ${extraAttrs}` : ''}></ha-entity-picker>`;
+    return `<ha-entity-picker placeholder="${escapeAttribute(placeholder)}" data-kind="${kind}" data-index="${index}"${extraAttrs ? ` ${extraAttrs}` : ''}></ha-entity-picker>`;
   }
   return `<input type="text" data-kind="${kind}" data-index="${index}"${extraAttrs ? ` ${extraAttrs}` : ''} value="${escapeAttribute(value)}" placeholder="${escapeAttribute(placeholder)}" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false">`;
 }
@@ -62,7 +66,7 @@ export function renderEntityAttributeInput(kind, index, value, entityId, hass, e
   const indexAttr = index === null || index === undefined ? '' : ` data-index="${escapeAttribute(index)}"`;
   const dataset = `data-kind="${escapeAttribute(kind)}"${indexAttr}${extraAttrs ? ` ${extraAttrs}` : ''}`;
   if (globalThis.customElements?.get?.('ha-entity-attribute-picker')) {
-    return `<ha-entity-attribute-picker ${dataset}></ha-entity-attribute-picker>`;
+    return `<ha-entity-attribute-picker ${dataset} placeholder="${escapeAttribute(placeholder || 'attribute key')}"></ha-entity-attribute-picker>`;
   }
   const listId = `attribute-suggestions-${kind}-${index ?? 'card'}-${extraDataset['scope-type'] ?? ''}-${extraDataset['marker-index'] ?? ''}`
     .replace(/[^a-zA-Z0-9_-]/g, '-');
