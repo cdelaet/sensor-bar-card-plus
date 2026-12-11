@@ -19,15 +19,11 @@ export function getFeatureScaleSource(config, key) {
 // never becomes the persisted object; untouched source parts/metadata stay raw.
 export function patchSource(config, base, bound, part, value, empty, allowPercent = false) {
   const patch = (target, path) => empty ? deletePathValue(target, path) : setPathValue(target, path, value);
-  if (typeof bound === 'string' && looksLikeEntityId(bound) && part === 'entity') {
-    const update = updateResolvableSourceParts(readResolvableSourceParts(bound), part, empty ? '' : value);
-    if (!update.valid) return config;
-    return empty ? deletePathValue(config, base) : setPathValue(config, base, update.parts.entity);
-  }
   // Scale retains its established source ownership and alias behavior. The
   // shared marker-source operations are used for Target and Baseline, where
   // direct fixed/percentage Value editing is supported.
   if (!allowPercent) {
+    if (part === 'entity' && looksLikeEntityId(bound)) return patch(config, base);
     if (part === 'entity' || part === 'attribute') {
       const source = normalizeStructuredResolvableValue(bound, null, null, { allowPercent: false });
       const entity = part === 'entity' ? (empty ? '' : value) : source.entity ?? '';
@@ -64,34 +60,20 @@ export function patchSource(config, base, bound, part, value, empty, allowPercen
     if (part === 'fixed') return setPathValue(config, [...base, 'fixed'], value);
     return setPathValue(config, base, { entity: part === 'attribute' ? { id: '', attribute: value } : value });
   }
-  if (isObject(bound)) {
-    const update = updateResolvableSourceParts(readResolvableSourceParts(bound), part, empty ? '' : value);
-    if (!update.valid) return config;
-    const nextBound = writeResolvableSourceParts(update.parts);
-    if (bound.fixed === undefined && bound.value !== undefined && nextBound.fixed !== undefined) {
-      nextBound.value = nextBound.fixed;
-      delete nextBound.fixed;
-    }
-    let next = deletePathValue(config, base);
-    return Object.keys(nextBound).length ? setPathValue(next, base, nextBound) : next;
+  const parts = readResolvableSourceParts(bound);
+  if (!isObject(bound)) {
+    // A scalar holds one member. Clearing a different member leaves it intact.
+    if (empty) return parts[part] !== undefined ? deletePathValue(config, base) : config;
+    if (parts[part] !== undefined) return setPathValue(config, base, part === 'percent' ? `${value}%` : value);
   }
-  if (part === 'entity' || part === 'attribute') {
-    const update = updateResolvableSourceParts(readResolvableSourceParts(bound), part, empty ? '' : value);
-    if (!update.valid) return config;
-    const nextBound = writeResolvableSourceParts(update.parts);
-    if (!Object.keys(nextBound).length) return deletePathValue(config, base);
-    return setPathValue(config, base, nextBound);
+  const update = updateResolvableSourceParts(parts, part, empty ? '' : value);
+  if (!update.valid) return config;
+  const nextBound = writeResolvableSourceParts(update.parts);
+  if (isObject(bound) && bound.fixed === undefined && bound.value !== undefined && nextBound.fixed !== undefined) {
+    nextBound.value = nextBound.fixed;
+    delete nextBound.fixed;
   }
-  if (bound !== undefined && bound !== null) {
-    const percent = allowPercent ? parsePercentLiteral(bound) : null;
-    const storedPart = looksLikeEntityId(bound) ? 'entity' : Number.isFinite(percent) ? 'percent' : 'fixed';
-    if (part === storedPart) return patch(config, base);
-    if (empty) return config;
-    return setPathValue(config, base, { [storedPart]: storedPart === 'percent' ? percent : bound, [part]: value });
-  }
-  if (empty) return config;
-  if (part === 'fixed') return setPathValue(config, [...base, 'fixed'], value);
-  return setPathValue(config, base, { entity: part === 'attribute' ? { id: '', attribute: value } : value });
+  return Object.keys(nextBound).length ? setPathValue(config, base, nextBound) : deletePathValue(config, base);
 }
 
 export function patchFeatureScaleSource(config, key, part, rawValue) {
@@ -132,8 +114,8 @@ export function patchFeatureBaselineSource(config, part, rawValue) {
   if (!isObject(raw) && raw !== undefined && raw !== null) {
     // Keep an edit to the scalar's own member scalar. Adding a sibling
     // promotes the original source into baseline.at.
-    if (looksLikeEntityId(raw) && part === 'entity') return patchSource(config, ['baseline'], raw, part, value, empty, true);
-    if (!looksLikeEntityId(raw) && part === 'fixed') return empty ? deletePathValue(config, ['baseline']) : setPathValue(config, ['baseline'], value);
+    const ownPart = readResolvableSourceParts(raw).entity ? 'entity' : 'fixed';
+    if (part === ownPart) return empty ? deletePathValue(config, ['baseline']) : setPathValue(config, ['baseline'], value);
     if (empty) return config;
     config = setPathValue(config, ['baseline'], { at: raw });
   }
@@ -188,17 +170,15 @@ function patchFeatureResolvableValue(config, key, rawValue) {
   const raw = config[key];
   const hasAt = isObject(raw) && Object.prototype.hasOwnProperty.call(raw, 'at');
   const rawAt = hasAt ? raw.at : !isObject(raw) ? raw : undefined;
-  const source = key === 'target' ? getFeatureTargetSource(config) : getFeatureBaselineSource(config);
-  const currentParts = { ...readResolvableSourceParts(rawAt),
-    ...(source.entity ? { entity: source.entity } : {}),
-    ...(source.attribute ? { attribute: source.attribute } : {}),
-  };
-  const update = updateResolvableSourceParts(currentParts, 'value', text);
+  const parts = readResolvableSourceParts(rawAt);
+  const update = updateResolvableSourceParts(parts, 'value', text);
   if (!update.valid) return config;
 
   if (isObject(rawAt)) {
-    if (text) delete update.parts.unknown.value;
+    // Value owns both fixed aliases. Preserve the authored Entity form on a Value edit.
+    delete update.parts.unknown.value;
     const nextAt = writeResolvableSourceParts(update.parts);
+    if (Object.prototype.hasOwnProperty.call(rawAt, 'entity')) nextAt.entity = rawAt.entity;
     if (rawAt.fixed === undefined && rawAt.value !== undefined && nextAt.fixed !== undefined) {
       nextAt.value = nextAt.fixed;
       delete nextAt.fixed;
@@ -207,7 +187,7 @@ function patchFeatureResolvableValue(config, key, rawValue) {
   }
 
   if (!text) {
-    if (looksLikeEntityId(rawAt) && source.entity) return config;
+    if (parts.entity) return config;
     if (hasAt) return deletePathValue(config, [key, 'at']);
     return raw != null && !isObject(raw) ? deletePathValue(config, [key]) : config;
   }
@@ -215,13 +195,14 @@ function patchFeatureResolvableValue(config, key, rawValue) {
   const { fixed, percent } = update.parts;
   const isPercent = Number.isFinite(percent);
   // A legacy Target stores the fixed fallback and its primary Entity separately.
-  const entity = key === 'target' && !hasAt ? config.target_entity : source.entity;
-  if (!isPercent && key === 'target' && (!hasAt || rawAt === undefined)) {
+  const legacyTarget = key === 'target' && (!hasAt || rawAt === undefined);
+  const entity = legacyTarget ? config.target_entity : parts.entity;
+  if (!isPercent && legacyTarget) {
     return patchFeatureTargetSource(config, 'fixed', fixed);
   }
   if (entity) {
     // When promoting an authored at scalar, retain the original Entity string.
-    if (hasAt && typeof rawAt === 'string') update.parts.entity = rawAt;
+    update.parts.entity = hasAt && typeof rawAt === 'string' ? rawAt : entity;
     return setPathValue(config, [key, 'at'], writeResolvableSourceParts(update.parts));
   }
   // Both markers resolve percentages only under at. An existing fixed scalar
