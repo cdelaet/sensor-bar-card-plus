@@ -637,6 +637,8 @@ layout:
 
 Both settings apply only to Hero. The Visual Editor keeps them when you change the label position, so they take effect again when you return to Hero. The legacy `layout.label.hero_size` alias remains accepted, with `layout.hero.size` taking precedence when both are supplied.
 
+The sizing controls show the effective preset and maximum. Editing the Card updates rows that inherit those values. Clearing a row's maximum restores the inherited maximum, or the preset when no maximum applies.
+
 For a Stack, the Visual Editor offers Hero size controls when Hero is selected in that Stack's Layout. A Stack that inherits its position can render in Hero using the effective sizing from its authored settings and the Card.
 
 ### Rail height

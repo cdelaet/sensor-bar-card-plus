@@ -3020,7 +3020,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       </div>
       <div class="field-row">
         <label for="${prefix}-hero-value-size">Maximum font size</label>
-        <input id="${prefix}-hero-value-size" type="number" min="12" max="112" step="1" ${route('hero-value-size')} value="${hero.value_size ?? ''}" placeholder="use Hero size preset">
+        <input id="${prefix}-hero-value-size" type="number" min="12" max="112" step="1" ${route('hero-value-size')} value="${hero.value_size ?? ''}" placeholder="${card ? 'use Hero size preset' : 'use inherited maximum or preset'}">
         <div class="section-note">The hero value may render smaller when needed to fit. A custom value overrides the Hero size preset.</div>
       </div>` : ''}`;
   }
@@ -3072,7 +3072,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
     // Reconcile even a no-op clear. During input, leave the user's digits alone
     // until change commits the clear or the clamped maximum.
-    if (event.type === 'change') {
+    if (event.type === 'change' && input.isConnected !== false) {
       this._setElementValue(input.id, this._getLayoutControlState(scope).hero?.[key], false);
     }
     if (changed && scope.type === 'card') {
@@ -3080,7 +3080,8 @@ export class SensorBarCardPlusEditor extends HTMLElement {
         const owner = this._resolveControlScope(control);
         if (!owner) continue;
         const { hero } = this._getLayoutControlState(owner);
-        if (hero) this._setElementValue(control.id, hero[key], control.validity?.valid === false);
+        // A user may still be typing the second digit of a clamped maximum.
+        if (hero) this._setElementValue(control.id, hero[key], control.matches(':out-of-range'));
       }
     }
   }
