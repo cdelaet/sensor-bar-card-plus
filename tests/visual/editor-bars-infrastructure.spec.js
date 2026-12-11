@@ -425,6 +425,137 @@ test.describe('shared bar infrastructure', () => {
 
 
   for (const source of ['src', 'dist']) {
+    test(`Layout controls follow runtime position and Stack Hero eligibility (${source})`, async ({ page }, testInfo) => {
+      const config = {
+        layout: { label: { position: 'hero' }, hero: { size: 'large', value_size: 42 } },
+        entities: [{ entity: 'sensor.local', label_position: null }],
+        stacks: [
+          { mode: 'actual', name: 'Local', components: [{ value: 30 }], label_position: null },
+          { mode: 'actual', name: 'Inherited', components: [{ value: 20 }] },
+        ],
+      };
+      const editor = await mount(page, source, config);
+      await editor.evaluate((el, raw) => {
+        const preview = document.createElement('sensor-bar-card-plus');
+        preview.setConfig(raw);
+        preview.hass = { states: { 'sensor.local': { entity_id: 'sensor.local', state: '25', attributes: {} } } };
+        document.body.append(preview);
+        el.addEventListener('config-changed', event => preview.setConfig(event.detail.config));
+      }, config);
+
+      const entity = editor.locator('.bar-shell[data-bar-kind="entity"]');
+      const stacks = editor.locator('.stack-shell');
+      const entityPreview = page.locator('sensor-bar-card-plus .row[data-entity="sensor.local"]');
+      const stackPreview = page.locator('sensor-bar-card-plus .row[data-bar-kind="stack"]');
+      const heroFields = '[id$="-label-hero-size"], [id$="-hero-value-size"]';
+      const position = row => row.locator('[data-kind="entity-layout-label-position"]');
+      const option = row => position(row).locator('option:checked');
+      const selectedText = row => option(row).textContent();
+      const emissions = () => page.evaluate(() => window.__barEvents);
+      const showStackLayout = async index => {
+        const row = stacks.nth(index);
+        await row.locator('[data-action="toggle-bar"]').click();
+        await row.locator('[data-group="layout"] button[data-action="toggle-override-group"]').click();
+      };
+      const install = raw => editor.evaluate((el, saved) => {
+        el.setConfig(saved);
+        document.querySelector('sensor-bar-card-plus').setConfig(saved);
+        window.__barEvents.length = 0;
+      }, raw);
+
+      await entity.locator('[data-action="toggle-entity-overrides"]').click();
+      await entity.locator('#entity-0-group-layout').click();
+      await expect(entityPreview.locator('.label-left')).toBeVisible();
+      const entityLegacyNull = await selectedText(entity);
+      expect.soft(entityLegacyNull).toBe('configured (left)');
+      expect.soft(await entity.locator(heroFields).count()).toBe(0);
+      await position(entity).selectOption('');
+      const expected = structuredClone(config);
+      delete expected.entities[0].label_position;
+      const entityClear = await emissions();
+      expect.soft(entityClear).toEqual([structuredClone(expected)]);
+
+      await showStackLayout(0);
+      await expect(stackPreview.nth(0).locator('.above-line')).toBeVisible();
+      const stackLegacyNull = await selectedText(stacks.nth(0));
+      const wrongStackFields = await stacks.nth(0).locator(heroFields).count();
+      expect.soft(stackLegacyNull).toBe('configured (above)');
+      expect.soft(wrongStackFields).toBe(0);
+      if (wrongStackFields) await stacks.nth(0).locator('[id$="-label-hero-size"]').selectOption('small');
+      await position(stacks.nth(0)).selectOption('');
+      delete expected.stacks[0].label_position;
+      const stackClear = await emissions();
+      expect.soft(stackClear).toEqual([...entityClear, expected]);
+
+      await showStackLayout(1);
+      const inheriting = stacks.nth(1);
+      const inheritedHero = stackPreview.nth(1).locator('.hero-line');
+      await expect(inheritedHero).toHaveAttribute('data-hero-size', 'large');
+      expect(await inheritedHero.evaluate(node => node.style.getPropertyValue('--sbcp-hero-base-size'))).toBe('42px');
+      expect.soft(await selectedText(inheriting)).toBe('inherit (hero)');
+      const inheritedFields = await inheriting.locator(heroFields).evaluateAll(nodes => nodes.map(node => node.value));
+      expect.soft(inheritedFields).toEqual([]);
+      await position(inheriting).selectOption('hero');
+      await expect(inheriting.locator('[id$="-hero-value-size"]')).toBeVisible();
+      expect.soft(await inheriting.locator(heroFields).evaluateAll(nodes => nodes.map(node => node.value))).toEqual(['large', '42']);
+      const count = (await emissions()).length;
+      const stale = await inheriting.locator('[id$="-label-hero-size"]').elementHandle();
+      await position(inheriting).selectOption('');
+      await stale.evaluate(node => {
+        node.value = 'small';
+        node.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      expect.soft((await emissions()).length).toBe(count + 1);
+      await stale.dispose();
+
+      // Canonical null at Card scope is explicit in the runtime and passes Left to the Stack.
+      const malformed = structuredClone(config);
+      malformed.layout.label.position = null;
+      malformed.stacks[1].layout = { label: { position: null } };
+      await install(malformed);
+      const cardNullStack = await selectedText(inheriting);
+      await expect(stackPreview.nth(1).locator('.label-left')).toBeVisible();
+      expect.soft(cardNullStack).toBe('configured (left)');
+      await position(inheriting).selectOption('');
+      expect.soft(await selectedText(inheriting)).toBe('inherit (left)');
+      delete malformed.stacks[1].layout;
+      expect.soft(await emissions()).toEqual([malformed]);
+
+      // A present canonical invalid value wins over a valid alias. A canonical null can fall through to it.
+      const variant = { ...config, entities: [{ entity: 'sensor.local', label_position: 'inside',
+        layout: { label: { position: 'unknown', vendor_metadata: 'keep' } } }] };
+      await install(variant);
+      await entity.locator('[data-action="toggle-bar"]').click();
+      if (await entity.locator('#entity-0-group-layout').isHidden()) {
+        await entity.locator('[data-action="toggle-entity-overrides"]').click();
+      }
+      if (await entity.locator('#entity-0-group-layout').getAttribute('aria-expanded') === 'false') {
+        await entity.locator('#entity-0-group-layout').click();
+      }
+      await expect(entityPreview.locator('.label-left')).toBeVisible();
+      expect.soft(await selectedText(entity)).toBe('configured (left)');
+      await position(entity).dispatchEvent('change');
+      expect.soft(await emissions()).toEqual([]);
+      await editor.locator('#title').fill('Keep malformed value');
+      expect.soft(await emissions()).toEqual([{ ...variant, title: 'Keep malformed value' }]);
+      await position(entity).selectOption('');
+      const reset = { ...structuredClone(variant), title: 'Keep malformed value' };
+      delete reset.entities[0].label_position;
+      delete reset.entities[0].layout.label.position;
+      expect.soft(await emissions()).toEqual([{ ...variant, title: 'Keep malformed value' }, reset]);
+      await expect(entityPreview.locator('.hero-line')).toBeVisible();
+      variant.entities[0].layout.label.position = null;
+      await install(variant);
+      await expect(entityPreview.locator('.inside-value')).toBeVisible();
+      expect.soft(await selectedText(entity)).toBe('inside');
+
+      await testInfo.attach('Layout observations and actual Inherit payloads', {
+        body: JSON.stringify({ entityLegacyNull, stackLegacyNull, wrongStackFields, inheritedFields, cardNullStack,
+          entityClear, stackClear }, null, 2),
+        contentType: 'application/json',
+      });
+    });
+
     test(`Layout position preserves authored Hero settings (${source})`, async ({ page }, testInfo) => {
       const cardHero = { size: 'large', value_size: 42, vendor_metadata: 'keep' };
       const entityHero = { value_size: 36, vendor_metadata: 'entity' };
