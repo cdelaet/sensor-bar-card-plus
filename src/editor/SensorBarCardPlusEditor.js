@@ -139,6 +139,10 @@ function paletteSourceSignature(config, destination = BAR_PAINT) {
 
 const HERO_PRESET_ALIASES = [['layout', 'label', 'hero_size'], ['layout', 'label', 'heroSize'], ['hero_size'], ['heroSize']];
 
+function isHeroMaximum(input) {
+  return input?.dataset?.field === 'layout-hero-value-size' || input?.dataset?.kind === 'entity-layout-hero-value-size';
+}
+
 function heroMaximumHint(parent) {
   return parent?.value_size == null ? 'use Hero size preset' : `${parent.value_size} px`;
 }
@@ -3068,8 +3072,23 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return changed;
   }
 
-  _editHeroSizing(event, scope, key) {
-    const input = event.target;
+  _finishHeroMaximum(input) {
+    if (this._isRendering || !input.isConnected || input.getRootNode() !== this.shadowRoot) return;
+    const scope = input.dataset.field ? { type: 'card' } : this._resolveControlScope(input);
+    if (!scope) return;
+    const path = ['layout', 'hero', 'value_size'];
+    const authored = this._getScopedValue(scope, path);
+    const draft = this._numericDrafts.values.delete(draftKeyFor(input));
+    // A native bad-input buffer and malformed YAML can both display as blank.
+    // Only reconcile a blank final edit when it represents a real numeric clear.
+    if (!input.validity.badInput && input.value !== String(authored ?? '')
+      && (input.value !== '' || !draft && normalizeNumberValue(authored) !== null)) {
+      this._editHeroSizing(input, scope, 'value_size');
+    }
+    input.value = this._getScopedValue(scope, path) ?? '';
+  }
+
+  _editHeroSizing(input, scope, key) {
     if (this._isRendering || input.isConnected === false || input.checkVisibility?.() === false
       || !this._getLayoutControlState(scope).hero || input.value === 'configured') return;
     const path = ['layout', 'hero', key];
@@ -4315,14 +4334,10 @@ ${this._renderFormattingSection({ type: 'card' })}
     }, true);
     this.shadowRoot.addEventListener('focusout', event => {
       const input = event.target;
-      const maximum = input?.dataset?.field === 'layout-hero-value-size' || input?.dataset?.kind === 'entity-layout-hero-value-size';
-      if (maximum && !this._isRendering && input.isConnected) {
-        // Input already installed the last valid value (including a clear).
-        // Discard any remaining bad-input buffer and display the authored result.
-        this._numericDrafts.values.delete(draftKeyFor(input));
-        const scope = this._resolveControlScope(input) ?? { type: 'card' };
-        input.value = this._getScopedValue(scope, ['layout', 'hero', 'value_size']) ?? '';
-      }
+      if (isHeroMaximum(input) && !this._isRendering) queueMicrotask(() => {
+        // A keyed row rebuild may have moved and refocused the same native input.
+        if (this.shadowRoot.activeElement !== input) this._finishHeroMaximum(input);
+      });
       if (event.target?.type === 'color' || event.target?.dataset?.cssColor === 'true'
         || /^(?:entity-)?(?:segment|gradient)-/.test(event.target?.dataset?.kind ?? '')) {
         const scope = this._resolveControlScope(event.target);
@@ -4888,7 +4903,6 @@ ${this._renderFormattingSection({ type: 'card' })}
     if (presetManager) {
       if (handlePaintPaletteEvent(this._presetPaintSections, event, 'change')) return;
     } else if (handlePaintSectionEvent(this._paintSections, event, 'change')) return;
-    const kind = event.target?.dataset?.kind;
     this._handleFieldEvent(event);
   }
 
@@ -4904,7 +4918,6 @@ ${this._renderFormattingSection({ type: 'card' })}
     if (!target) return;
     if (target.tagName === 'HA-ENTITY-PICKER' || target.tagName === 'HA-ENTITY-ATTRIBUTE-PICKER') return;
     if (target.tagName === 'INPUT' && ['checkbox', 'radio'].includes(target.type)) return;
-    const kind = target.dataset?.kind;
     this._handleFieldEvent(event);
   }
 
@@ -4927,6 +4940,7 @@ ${this._renderFormattingSection({ type: 'card' })}
 
   _handleKeydown(event) {
     if (event.target?.closest?.('[data-stack-inapplicable]')?.hidden) return;
+    if (event.key === 'Enter' && isHeroMaximum(event.target)) return this._finishHeroMaximum(event.target);
     if (event.key === 'Escape' && this._addBarMenuOpen) {
       this._setAddBarMenuOpen(false);
       this.shadowRoot?.querySelector('[data-action="toggle-add-bar-menu"]')?.focus?.({ preventScroll: true });
@@ -5207,10 +5221,10 @@ ${this._renderFormattingSection({ type: 'card' })}
     }
 
     if (field === 'layout-label-hero-size' || kind === 'entity-layout-label-hero-size') {
-      return void this._editHeroSizing(event, field ? { type: 'card' } : layoutScope, 'size');
+      return void this._editHeroSizing(target, field ? { type: 'card' } : layoutScope, 'size');
     }
-    if (field === 'layout-hero-value-size' || kind === 'entity-layout-hero-value-size') {
-      return void this._editHeroSizing(event, field ? { type: 'card' } : layoutScope, 'value_size');
+    if (isHeroMaximum(target)) {
+      return void this._editHeroSizing(target, field ? { type: 'card' } : layoutScope, 'value_size');
     }
 
     if (kind === 'entity-layout-label-width') {

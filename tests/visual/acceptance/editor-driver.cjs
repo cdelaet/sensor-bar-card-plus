@@ -250,7 +250,13 @@ async function fieldJourney(page,host,entry,options={}) {
  }
  const input=control(editor,entry);
  let value=entry.value;
- if(entry.type==='number') await replaceNumericDraft(page,editor,input,value,entry.drafts);
+ if(entry.path?.endsWith('layout.hero.value_size')) {
+  await commit(page,editor,()=>input.fill(''));
+  await expect(input).toHaveValue('');await expect(input).toBeFocused();
+  await expect(input).toHaveAttribute('placeholder',entry.scope==='entity'?'80 px':'use Hero size preset');
+  expect(read(await saved(page),entry.path)).toBeUndefined();
+  await commit(page,editor,()=>input.fill(value));
+ } else if(entry.type==='number') await replaceNumericDraft(page,editor,input,value,entry.drafts);
  else if(entry.type==='checkbox') {
   const initial=await input.isChecked();
   for(const checked of [!initial,initial]) {
