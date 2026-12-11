@@ -54,7 +54,7 @@ const scenarios = [
   { name: 'Formatting Unit', card: '#formatting-unit', entity: '#entity-0-formatting-unit', value: 'kW', expectedCardValue: 'kW', cardValue: el => el._draftConfig.formatting.unit, cardGroups: [], groups: ['#entity-0-group-formatting'], provenance: '#entity-0-formatting-inherit' },
   { name: 'Formatting Decimals', card: '#formatting-decimal', entity: '#entity-0-formatting-decimal', value: '3', expectedCardValue: 3, cardValue: el => el._draftConfig.formatting.decimal, cardGroups: [], groups: ['#entity-0-group-formatting'], provenance: '#entity-0-formatting-inherit' },
   { name: 'Baseline value', card: '#baseline-value', entity: '#entity-0-baseline-value', value: '55', cardValue: el => el._getBaselineResolvableValue({ type: 'card' }).fixed, cardGroups: ['#card-group-baseline'], groups: ['#entity-0-group-bar', '#entity-0-group-baseline'], provenance: '#entity-0-baseline-inherit' },
-  { name: 'Target value', card: '#target-value', entity: '#entity-0-target-value', value: '75', cardValue: el => el._getTargetResolvableValue({ type: 'card' }).fixed, cardGroups: ['#card-group-marker-target', '#card-group-target-shared'], groups: ['#entity-0-group-target', '#card-group-entity-0-target-shared'], provenance: '#entity-0-target-inherit', source: '[data-target-source="source"]' },
+  { name: 'Target value', card: '#target-value', entity: '#entity-0-target-value', value: '75', cardValue: el => el._draftConfig.target.at.fixed, cardGroups: ['#card-group-marker-target', '#card-group-target-shared'], groups: ['#entity-0-group-target', '#card-group-entity-0-target-shared'], provenance: '#entity-0-target-inherit', source: '[data-target-source="source"]' },
 ];
 
 for (const source of ['src', 'dist']) for (const scenario of scenarios) {
@@ -94,7 +94,7 @@ for (const source of ['src', 'dist']) {
     await openGroup(editor, '#entity-0-group-bar');
     await openGroup(editor, '#entity-0-group-baseline');
     const baselineValue = editor.locator('#entity-0-baseline-value');
-    await expect(baselineValue).toHaveValue('20%');
+    await expectInherited(baselineValue, '20%');
 
     await openGroup(editor, '#entity-0-group-target');
     await openGroup(editor, '#card-group-entity-0-target-shared');
@@ -104,14 +104,14 @@ for (const source of ['src', 'dist']) {
     await expect.poll(() => editor.evaluate(el => el._draftConfig.entities[0].target.at.fixed)).toBe(65);
 
     // Regression: mounted sync must keep the complete effective source value.
-    await expect(baselineValue).toHaveValue('20%');
+    await expectInherited(baselineValue, '20%');
     expect(await editor.evaluate(el => el._getEffectiveBaselineResolvableValue({ type: 'entity', index: 0 }).percent)).toBe(20);
 
     await openGroup(editor, '#card-group-baseline');
     const cardBaseline = editor.locator('#baseline-value');
     await cardBaseline.fill('25%');
     await cardBaseline.press('Tab');
-    await expect(baselineValue).toHaveValue('25%');
+    await expectInherited(baselineValue, '25%');
     expect(await editor.evaluate(el => el._draftConfig.entities[0])).toEqual({ entity: 'sensor.a', target: { at: { fixed: 65 } } });
   });
 
@@ -141,7 +141,7 @@ for (const source of ['src', 'dist']) {
     const inherited = editor.locator('#entity-0-baseline-value');
     const localPercent = editor.locator('#entity-1-baseline-value');
     const localFixed = editor.locator('#entity-2-baseline-value');
-    await expect(inherited).toHaveValue('20%');
+    await expectInherited(inherited, '20%');
     await expect(localPercent).toHaveValue('35%');
     await expect(localFixed).toHaveValue('12');
     await expect(editor.locator('#entity-0-baseline-inherit')).toBeChecked();
@@ -176,7 +176,7 @@ for (const source of ['src', 'dist']) {
     const cardValue = editor.locator('#baseline-value');
     await cardValue.fill('25%');
     await cardValue.press('Tab');
-    await expect(inherited).toHaveValue('.');
+    await expectInherited(inherited, '25%');
     await expect(localPercent).toHaveValue('35%');
     await expect(localFixed).toHaveValue('12');
     await expect.poll(() => editor.evaluate(el => el._getEffectiveBaselineResolvableValue({ type: 'entity', index: 0 }).percent)).toBe(25);
@@ -188,7 +188,7 @@ for (const source of ['src', 'dist']) {
     await expect.poll(() => page.evaluate(() => window.__baselineSyncEvents.length)).toBe(2);
 
     await editor.locator('#entity-1-baseline-inherit').check();
-    await expect(localPercent).toHaveValue('25%');
+    await expectInherited(localPercent, '25%');
     expect(await editor.evaluate(el => el._draftConfig.entities[1])).toEqual({ entity: 'sensor.percent' });
     await expect(editor.locator('#entity-1-baseline-inherit')).toBeChecked();
     await expect.poll(() => page.evaluate(() => window.__baselineSyncEvents.length)).toBe(3);
@@ -265,14 +265,19 @@ for (const source of ['src', 'dist']) {
 
     const entityValue = editor.locator('#entity-0-baseline-value');
     await entityValue.fill('pending');
-    await entityValue.press('Tab');
+    await expect(entityValue).toBeFocused();
     await expect.poll(() => editor.evaluate(el => [...el._numericDrafts.values].find(([key]) => key.endsWith('::baseline-value'))?.[1])).toBe('pending');
 
     const cardValue = editor.locator('#baseline-value');
-    await cardValue.fill('55');
-    await cardValue.press('Tab');
+    await cardValue.evaluate(control => {
+      control.value = '55';
+      control.dispatchEvent(new Event('input', { bubbles: true }));
+    });
     await expect(entityValue).toHaveValue('pending');
     await expect.poll(() => editor.evaluate(el => [...el._numericDrafts.values].find(([key]) => key.endsWith('::baseline-value'))?.[1])).toBe('pending');
+    await expect(entityValue).toBeFocused();
+    await entityValue.press('Tab');
+    await expectInherited(entityValue, '55');
     expect(await editor.evaluate(el => el._draftConfig.baseline.at.fixed)).toBe(55);
     expect(await editor.evaluate(el => el._draftConfig.entities[0])).toEqual({ entity: 'sensor.a' });
   });

@@ -33,7 +33,7 @@ for (const source of ['src', 'dist']) for (const host of ['feature', 'standalone
   await input.press('Backspace');
   await expect(input).toHaveValue(''); await expect(input).toBeFocused();
   await expect(row).toHaveAttribute('data-expanded', 'true');
-  expect(await saved(editor)).toEqual(before); expect(await page.evaluate(() => window.__numericEvents.length)).toBe(count);
+  expect((await saved(editor)).markers[0]).toEqual({ ...before.markers[0], at: null }); expect(await page.evaluate(() => window.__numericEvents.length)).toBe(count + 1);
   expect(await input.evaluate(node => node === window.__numericInput)).toBe(true);
   await editor.evaluate(async el => { el.setConfig(el._draftConfig ?? el._config); el.hass = { states: {} }; await el.updateComplete; });
   await expect(input).toHaveValue(''); await expect(input).toBeFocused();
@@ -59,7 +59,7 @@ for (const source of ['src', 'dist']) test(`Standalone Target/Baseline Value dra
   await ensureDisclosureOpen(editor.locator('#entity-0-group-target'));
   await ensureDisclosureOpen(editor.locator('#card-group-entity-0-target-shared'));
   const targetValue = editor.locator('#entity-0-target-value');
-  await expect(targetValue).toHaveValue('30');
+  await expect(targetValue).toHaveValue(''); await expect(targetValue).toHaveAttribute('placeholder', '30');
   const beforeTarget = await saved(editor), targetEventCount = await page.evaluate(() => window.__numericEvents.length);
   await targetValue.fill('-'); await expect(targetValue).toBeFocused();
   expect(await saved(editor)).toEqual(beforeTarget);
@@ -72,7 +72,7 @@ for (const source of ['src', 'dist']) test(`Standalone Target/Baseline Value dra
   await ensureDisclosureOpen(editor.locator('#entity-0-group-bar'));
   await ensureDisclosureOpen(editor.locator('#entity-0-group-baseline'));
   const baselineValue = editor.locator('#entity-0-baseline-value');
-  await expect(baselineValue).toHaveValue('20%');
+  await expect(baselineValue).toHaveValue(''); await expect(baselineValue).toHaveAttribute('placeholder', '20%');
   const beforeBaseline = await saved(editor), baselineEventCount = await page.evaluate(() => window.__numericEvents.length);
   await baselineValue.fill('.'); await expect(baselineValue).toBeFocused();
   expect(await saved(editor)).toEqual(beforeBaseline);
@@ -86,7 +86,7 @@ for (const source of ['src', 'dist']) test(`Standalone Target/Baseline Value dra
     el.setConfig({ entities: ['sensor.a'], target: { at: '65%' }, baseline: { at: 12 } });
     await el.updateComplete;
   });
-  await expect(targetValue).toHaveValue('65%');
+  await expect(targetValue).toHaveValue(''); await expect(targetValue).toHaveAttribute('placeholder', '65%');
   expect((await saved(editor)).entities[0]).toBe('sensor.a');
 });
 
@@ -116,10 +116,17 @@ async function replaceNumber(editor, page, selector, value, read) {
   await echoAndRender(editor);
   await expect(input).toHaveValue(''); await expect(input).toBeFocused();
   expect(await saved(editor)).toEqual(before); expect(await page.evaluate(() => window.__numericEvents.length)).toBe(count);
-  await input.fill(value); expect(await editor.evaluate(read)).toBe(Number(value));
+  await input.fill(value); expect(await editor.evaluate(read), selector).toBe(Number(value));
 }
 for (const source of ['src', 'dist']) for (const host of ['feature', 'standalone']) test(`Ordinary numeric drafts ${host} ${source}: fixed, Scale and precision survive echo/render and commit`, async ({ page }) => {
-  const editor = await mount(page, source, host, initial);
+  const malformed = { fixed: { toString: 'unsupported' } };
+  const editor = await mount(page, source, host, { ...initial, target: { at: malformed } });
+  await expect(editor.locator('#target-value')).toHaveValue('');
+  expect((await saved(editor)).target.at).toEqual(malformed);
+  await editor.evaluate(async (el, config) => {
+    el.setConfig({ ...(el._draftConfig ?? el._config), ...config });
+    await el.updateComplete;
+  }, initial);
   for (const group of ['marker-target', 'marker-peak', 'marker-floor', 'baseline', 'generic-markers']) await ensureDisclosureOpen(editor.locator(`#card-group-${group}`));
   await editor.locator('.generic-marker-toggle').click();
   const cases = [
@@ -131,7 +138,7 @@ for (const source of ['src', 'dist']) for (const host of ['feature', 'standalone
     ['#target-label-precision', '3', el => (el._draftConfig ?? el._config).target.label.precision],
     ['#peak-label-precision', '3', el => (el._draftConfig ?? el._config).peak.label.precision],
     ['#floor-label-precision', '3', el => (el._draftConfig ?? el._config).floor.label.precision],
-    ['[data-kind="generic-marker-fixed"]', '75', el => (el._draftConfig ?? el._config).markers[0].at.fixed],
+    ['[data-kind="generic-marker-fixed"]', '75', el => (el._draftConfig ?? el._config).markers[0].at],
     ['[data-kind="generic-marker-label-precision"]', '3', el => (el._draftConfig ?? el._config).markers[0].label.precision],
   ];
   for (const [selector, value, read] of cases) {

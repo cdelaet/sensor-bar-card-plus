@@ -1,4 +1,4 @@
-import { escapeAttribute, formatScaleValueInput, renderEntityAttributeInput, renderEntitySourceInput } from './editor-controls.js';
+import { authoredInput, escapeAttribute, formatScaleValueInput, renderEntityAttributeInput, renderEntitySourceInput } from './editor-controls.js';
 
 function extraAttributes(dataset = {}) {
   return Object.entries(dataset)
@@ -16,7 +16,7 @@ function bindingAttributes(binding = {}) {
 
 /** Shared Value / Entity / Attribute controls for all resolvable marker sources. */
 export function renderResolvableSourceControls({
-  source = {},
+  source = {}, fallback = {},
   value,
   entity,
   attribute,
@@ -31,11 +31,11 @@ export function renderResolvableSourceControls({
   const valueId = value.id;
   const valueMarkup = `<div class="field-row resolvable-source-value">
     <label for="${escapeAttribute(valueId)}">${escapeAttribute(labels.value ?? 'Value')}</label>
-    <input id="${escapeAttribute(valueId)}" type="text" inputmode="decimal" data-resolvable-source-value="true" ${bindingAttributes(value)} value="${escapeAttribute(formatScaleValueInput(source))}" placeholder="${escapeAttribute(placeholders.value ?? '25 or 25%')}"${value.disabled ? ' disabled' : ''}>
+    <input id="${escapeAttribute(valueId)}" type="text" inputmode="decimal" data-resolvable-source-value="true" ${bindingAttributes(value)} ${authoredInput(formatScaleValueInput(source), formatScaleValueInput(fallback) || placeholders.value || '25 or 25%')}${value.disabled ? ' disabled' : ''}>
   </div>`;
   const entityMarkup = showEntity ? `<div class="field-row resolvable-source-entity">
     <label>${escapeAttribute(labels.entity ?? 'Entity')}</label>
-    ${renderEntitySourceInput(entity.kind, entity.index, entityValue, placeholders.entity ?? 'sensor.example', entity.extraDataset)}
+    ${renderEntitySourceInput(entity.kind, entity.index, entityValue, fallback.entity || placeholders.entity || 'sensor.example', entity.extraDataset)}
   </div>` : '';
   const attributeMarkup = showEntity && showAttribute && entityValue ? `<div class="field-row resolvable-source-attribute">
     <label>${escapeAttribute(labels.attribute ?? 'Attribute')}</label>

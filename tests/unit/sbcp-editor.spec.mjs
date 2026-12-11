@@ -613,7 +613,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(markup.indexOf('id="entity-0-group-formatting"')).toBeLessThan(markup.indexOf('id="entity-0-formatting-unit"'));
     expect(markup.indexOf('id="entity-0-formatting-unit"')).toBeLessThan(markup.indexOf('id="entity-0-group-actions"'));
     expect(editor.shadowRoot.querySelector('#entity-1-formatting-unit')).not.toBeNull();
-    expect(unit.value).toBe('W');
+    expect(unit.value).toBe('');
+    expect(unit.getAttribute('placeholder')).toBe('W');
     dispatchInput(unit, 'Wh');
     expect(events.at(-1).detail.config.entities[0].formatting).toEqual({ unit: 'Wh' });
     expect(events.at(-1).detail.config.entities[1].formatting).toEqual({ unit: 'kW' });
@@ -1106,11 +1107,13 @@ describe('Sensor Bar Card Plus editor', () => {
     });
 
     expect(editor.shadowRoot.querySelector('#entity-0-layout-inherit').checked).toBe(true);
-    expect(editor.shadowRoot.querySelector('#entity-0-height').value).toBe('40');
+    expect(editor.shadowRoot.querySelector('#entity-0-height').value).toBe('');
+    expect(editor.shadowRoot.querySelector('#entity-0-height').getAttribute('placeholder')).toBe('40');
     const position = editor.shadowRoot.querySelector('#entity-0-label-position');
     expect(position.value).toBe('');
     expect(editor.shadowRoot.innerHTML).toContain('<option value="" selected>inherit (inside)</option>');
-    expect(editor.shadowRoot.querySelector('#entity-0-label-width').value).toBe('120');
+    expect(editor.shadowRoot.querySelector('#entity-0-label-width').value).toBe('');
+    expect(editor.shadowRoot.querySelector('#entity-0-label-width').getAttribute('placeholder')).toBe('120');
   });
 
   it('inherited formatting displays card-level values', async () => {
@@ -1122,8 +1125,10 @@ describe('Sensor Bar Card Plus editor', () => {
     });
 
     expect(editor.shadowRoot.querySelector('#entity-0-formatting-inherit').checked).toBe(true);
-    expect(editor.shadowRoot.querySelector('#entity-0-formatting-unit').value).toBe('kW');
-    expect(editor.shadowRoot.querySelector('#entity-0-formatting-decimal').value).toBe('2');
+    expect(editor.shadowRoot.querySelector('#entity-0-formatting-unit').value).toBe('');
+    expect(editor.shadowRoot.querySelector('#entity-0-formatting-unit').getAttribute('placeholder')).toBe('kW');
+    expect(editor.shadowRoot.querySelector('#entity-0-formatting-decimal').value).toBe('');
+    expect(editor.shadowRoot.querySelector('#entity-0-formatting-decimal').getAttribute('placeholder')).toBe('2');
   });
 
   it('inherited bar appearance displays card-level fill style color and solid fill', async () => {
@@ -1566,8 +1571,10 @@ describe('Sensor Bar Card Plus editor', () => {
 
 
     expect(editor.shadowRoot.querySelector('#entity-0-scale-inherit').checked).toBe(true);
-    expect(editor.shadowRoot.querySelector('#entity-0-min').value).toBe('-1000');
-    expect(editor.shadowRoot.querySelector('#entity-0-max').value).toBe('1000');
+    expect(editor.shadowRoot.querySelector('#entity-0-min').value).toBe('');
+    expect(editor.shadowRoot.querySelector('#entity-0-min').getAttribute('placeholder')).toBe('-1000');
+    expect(editor.shadowRoot.querySelector('#entity-0-max').value).toBe('');
+    expect(editor.shadowRoot.querySelector('#entity-0-max').getAttribute('placeholder')).toBe('1000');
   });
 
   it('editing entity max while inherited writes only entities[index].scale.max', async () => {
@@ -3092,7 +3099,8 @@ describe('Sensor Bar Card Plus editor', () => {
 
     expect(editor.shadowRoot.querySelector('#entity-0-target-inherit').checked).toBe(true);
     expect(editor.shadowRoot.querySelector('#entity-0-target-show').checked).toBe(true);
-    expect(editor.shadowRoot.querySelector('#entity-0-target-value').value).toBe('2500');
+    expect(editor.shadowRoot.querySelector('#entity-0-target-value').value).toBe('');
+    expect(editor.shadowRoot.querySelector('#entity-0-target-value').getAttribute('placeholder')).toBe('2500');
     expect(editor.shadowRoot.querySelector('#entity-0-target-color').value.toLowerCase()).toBe('#ff9800');
   });
 
@@ -4071,7 +4079,8 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.entities[0].baseline).toBeUndefined();
     expect(editor.shadowRoot.querySelector('#entity-0-baseline-inherit').checked).toBe(true);
     expect(editor.shadowRoot.querySelector('#entity-0-baseline-show').checked).toBe(true);
-    expect(editor.shadowRoot.querySelector('#entity-0-baseline-value').value).toBe('25');
+    expect(editor.shadowRoot.querySelector('#entity-0-baseline-value').value).toBe('');
+    expect(editor.shadowRoot.querySelector('#entity-0-baseline-value').getAttribute('placeholder')).toBe('25');
     expect(editor.shadowRoot.querySelector('#entity-0-baseline-above-paint-color').value.toLowerCase()).toBe('#00aa00');
     expect(editor.shadowRoot.querySelector('#entity-0-baseline-below-paint-color').value.toLowerCase()).toBe('#aa0000');
   }, editorFixtureTestTimeout);
@@ -4180,7 +4189,8 @@ describe('Sensor Bar Card Plus editor', () => {
 
     expect(editor.shadowRoot.querySelector('#entity-0-baseline-inherit').checked).toBe(true);
     expect(editor.shadowRoot.querySelector('#entity-0-baseline-show').checked).toBe(true);
-    expect(editor.shadowRoot.querySelector('#entity-0-baseline-value').value).toBe('0');
+    expect(editor.shadowRoot.querySelector('#entity-0-baseline-value').value).toBe('');
+    expect(editor.shadowRoot.querySelector('#entity-0-baseline-value').getAttribute('placeholder')).toBe('0');
     expect(editor.shadowRoot.querySelector('#entity-0-baseline-above-paint-color').value.toLowerCase()).toBe('#00ff00');
     expect(editor.shadowRoot.querySelector('#entity-0-baseline-below-paint-color').value.toLowerCase()).toBe('#ff0000');
   });

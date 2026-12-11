@@ -61,7 +61,7 @@ export function renderBuiltinMarkerLabelControls(scope, key, title, options) {
         <label for="${prefix}-label-show">Show ${title} label</label>
       </div></div>
       <div class="field-row"><label for="${prefix}-label-text">${title} label text</label>
-        <input id="${prefix}-label-text" type="text" ${attr}text${suffix} value="${escapeAttribute(options.text ?? '')}" placeholder="optional semantic text">
+        <input id="${prefix}-label-text" type="text" ${attr}text${suffix} ${authoredInput(options.text, options.textHint)}>
       </div>
       <div class="field-row"><div class="toggle">
         <input id="${prefix}-label-show-value" type="checkbox" ${attr}show-value${suffix}${options.showValue ? ' checked' : ''}>
@@ -72,7 +72,7 @@ export function renderBuiltinMarkerLabelControls(scope, key, title, options) {
         <label for="${prefix}-label-show-unit">Show unit</label>
       </div></div>
       <div class="field-row"><label for="${prefix}-label-precision">${title} label precision</label>
-        <input id="${prefix}-label-precision" type="number" min="0" step="1" ${attr}precision${suffix} value="${escapeAttribute(options.precision)}" placeholder="inherit primary precision">
+        <input id="${prefix}-label-precision" type="number" min="0" step="1" ${attr}precision${suffix} ${authoredInput(options.precision, options.precisionHint)}>
       </div>`;
 }
 
@@ -262,7 +262,7 @@ export function parseScaleValueInput(value) {
 }
 
 export function formatScaleValueInput(source) {
-  if (source?.fixed !== '' && source?.fixed !== undefined && source?.fixed !== null) return String(source.fixed);
+  if (typeof source?.fixed === 'number' || typeof source?.fixed === 'string' && source.fixed !== '') return String(source.fixed);
   const percent = source?.percent !== '' && source?.percent !== undefined && source?.percent !== null
     ? normalizeNumberValue(source.percent) : null;
   if (Number.isFinite(percent)) return `${percent}%`;

@@ -763,7 +763,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
         }
       }
     }
-    this._referenceMarkersSection.syncControls(this._hass, this._configReplaced, root, { cssColorDrafts: this._cssColorDrafts });
+    this._referenceMarkersSection.syncControls(this._hass, this._configReplaced, root, { numericDrafts: this._numericDrafts, cssColorDrafts: this._cssColorDrafts });
     const solid = paletteRoot?.querySelector('#bar-solid-fill');
     if (solid) solid.checked = !!paintState.paint.solid_fill;
     const animated = this.shadowRoot.querySelector('#bar-animated');

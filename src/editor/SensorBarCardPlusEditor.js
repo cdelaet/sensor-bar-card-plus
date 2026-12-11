@@ -206,7 +206,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
         try { synced = this._referenceMarkersSection.syncStructure(scope); }
         finally { this._isRendering = false; }
         if (!synced) { this._render(); return; }
-        this._referenceMarkersSection.syncControls(this._hass, false, scope);
+        this._referenceMarkersSection.syncControls(this._hass, false, scope, { numericDrafts: this._numericDrafts });
         this._syncEntityPickers();
         this._numericDrafts.apply(this.shadowRoot);
       },
@@ -869,7 +869,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
         const marker = { ...this._extremaSection._getMarkerConfig(scope, key), ...this._extremaSection._getEffectiveMarkerExtras(scope, key) };
         syncColorInput(this.shadowRoot, `${prefix}${key}-color`, marker.color, key === 'peak' ? '#888' : '#888888', colorOptions);
       }
-      this._referenceMarkersSection.syncControls(this._hass, false, scope, colorOptions);
+      this._referenceMarkersSection.syncControls(this._hass, false, scope, { ...colorOptions, numericDrafts: this._numericDrafts });
     }
     syncCssColorDrafts(this.shadowRoot, this._cssColorDrafts);
   }
@@ -1373,6 +1373,20 @@ export class SensorBarCardPlusEditor extends HTMLElement {
         const input = this._getShadowElementById(`${prefix || 'layout-'}${suffix}`);
         if (input) this._numericDrafts.sync(input, this._getScopedLayoutValue(scope, key), this._dimensionHint(scope, key));
       }
+      for (const key of ['min', 'max', 'baseline']) {
+        const input = this._getShadowElementById(prefix + (key === 'baseline' ? 'baseline-value' : prefix ? key : `scale-${key}`));
+        if (!input) continue;
+        const value = formatScaleValueInput(context.source(scope, key));
+        const inherited = prefix && formatScaleValueInput(context.source({ type: 'card' }, key));
+        this._numericDrafts.sync(input, value, inherited || (key === 'min' ? '0' : key === 'max' ? '100' : '25 or 25%'));
+      }
+      for (const key of ['peak', 'floor']) {
+        const text = this._getShadowElementById(`${prefix}${key}-label-text`);
+        if (!text) continue;
+        const label = this._extremaSection._getBuiltinMarkerLabelOptions(scope, key);
+        this._numericDrafts.sync(text, label.text, label.textHint);
+        this._numericDrafts.sync(this._getShadowElementById(`${prefix}${key}-label-precision`), label.precision, label.precisionHint);
+      }
       for (const key of ['unit', 'decimal']) {
         const input = this._getShadowElementById(`${prefix}formatting-${key}`);
         if (input) this._numericDrafts.sync(input, getFormattingValue(context, scope, key), formattingHint(context, scope, key));
@@ -1400,9 +1414,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const count = this._getEntitiesValue().length;
     for (let index = 0; index < count; index += 1) {
       const scope = { type: 'entity', index };
-      this._setElementValue(`entity-${index}-min`, this._getEffectiveResolvableScopedValue(scope, 'min').fixed);
-      this._setElementValue(`entity-${index}-max`, this._getEffectiveResolvableScopedValue(scope, 'max').fixed);
-      this._setElementValue(`entity-${index}-baseline-value`, formatScaleValueInput(this._getEffectiveBaselineResolvableValue(scope)));
       this._setElementChecked(`entity-${index}-scale-inherit`, !hasScaleOverride(this._createSectionContext(), scope));
       this._setElementChecked(`entity-${index}-baseline-inherit`, !this._hasBaselineOverride(scope));
       this._setElementChecked(`entity-${index}-needle-inherit`, !this._hasNeedleOverride(scope));
@@ -2758,19 +2769,17 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _getResolvableScopedValue(scope, field, options = {}) {
-    const target = scope?.type === 'entity'
-      ? this._getEntityRawEntry(scope.index)
-      : this._draftConfig;
+    const target = this._getScopedValue(scope, []);
     return this._getResolvablePartsFromTarget(target ?? {}, field, options);
   }
 
   _getEffectiveResolvableScopedValue(scope, field, options = {}) {
     const localValue = this._getResolvableScopedValue(scope, field, options);
-    if (scope?.type !== 'entity') {
+    if (scope?.type !== 'entity' && scope?.type !== 'stack') {
       return localValue;
     }
     const inheritedValue = this._getResolvableScopedValue({ type: 'card' }, field, options);
-    const target = this._getEntityRawEntry(scope.index);
+    const target = this._getScopedValue(scope, []);
     if (this._getPathValue(target, options.canonicalBasePath ?? ['scale', field]) !== undefined) {
       return this._getResolvablePartsFromTarget(target, field, { ...options,
         inheritedSource: { fixed: inheritedValue.fixed === '' ? null : inheritedValue.fixed, entity: inheritedValue.entity || null, ...(inheritedValue.attribute ? { attribute: inheritedValue.attribute } : {}), percent: inheritedValue.percent ?? null },
@@ -2796,7 +2805,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       const hasLocalSource = this._getPathValue(target, canonicalBasePath) !== undefined
         || this._getPathValue(target, legacyEntityPath) !== undefined
         || (localFixed !== undefined && localFixed !== null && !this._isObject(localFixed));
-      const currentParts = scope?.type === 'entity' && !hasLocalSource
+      const currentParts = canonicalBasePath[0] !== 'scale' && scope?.type === 'entity' && !hasLocalSource
         ? this._getResolvableScopedValue({ type: 'card' }, field, { canonicalBasePath, legacyFixedPath, legacyEntityPath })
         : this._getResolvablePartsFromTarget(target ?? {}, field, {
         canonicalBasePath,
@@ -4359,19 +4368,19 @@ ${this._renderFormattingSection({ type: 'card' })}
 
 
       if (kind === 'entity-override-min-entity-source') {
-        picker.value = this._getEffectiveResolvableScopedValue({ type: 'entity', index }, 'min').entity;
+        picker.value = this._getResolvableScopedValue(this._resolveControlScope(picker) ?? { type: 'entity', index }, 'min').entity;
         picker.label = `Entity ${index + 1} min entity`;
         return;
       }
 
       if (kind === 'entity-override-max-entity-source') {
-        picker.value = this._getEffectiveResolvableScopedValue({ type: 'entity', index }, 'max').entity;
+        picker.value = this._getResolvableScopedValue(this._resolveControlScope(picker) ?? { type: 'entity', index }, 'max').entity;
         picker.label = `Entity ${index + 1} max entity`;
         return;
       }
 
       if (kind === 'entity-baseline-entity-source') {
-        picker.value = this._getEffectiveBaselineResolvableValue({ type: 'entity', index }).entity;
+        picker.value = this._getBaselineResolvableValue({ type: 'entity', index }).entity;
         picker.label = `Entity ${index + 1} baseline entity`;
         return;
       }
@@ -4528,7 +4537,7 @@ ${this._renderFormattingSection({ type: 'card' })}
     if (!root) return;
     const entities = this._getEntitiesValue();
     const cardSource = (key) => this._createSectionContext().source({ type: 'card' }, key);
-    const scopedSource = (index, key) => this._createSectionContext().source({ type: 'entity', index }, key, true);
+    const scopedSource = (index, key) => this._createSectionContext().source({ type: 'entity', index }, key);
     const resolve = (control) => {
       const { kind } = control.dataset;
       const owned = this._resolveOwnedBar(control);
@@ -4541,7 +4550,7 @@ ${this._renderFormattingSection({ type: 'card' })}
         const barScope = owned?.kind === 'stack'
           ? { type: 'stack', index: owned.index, key: owned.key }
           : { type: 'entity', index };
-        const source = this._createSectionContext().source(barScope, sourceKey, true);
+        const source = this._createSectionContext().source(barScope, sourceKey);
         return { entity: source.entity, attribute: source.attribute, label: `${barScope.type === 'stack' ? 'Stack' : 'Entity'} ${barScope.index + 1} ${sourceKey} attribute` };
       }
       if (sourceKey && kind.startsWith('scale-')) {
@@ -4610,7 +4619,7 @@ ${this._renderFormattingSection({ type: 'card' })}
     const key = kind?.includes('min') ? 'min'
       : kind?.includes('max') ? 'max'
         : kind?.includes('baseline') ? 'baseline' : 'target';
-    const source = this._createSectionContext().source(scope, key, scope.type === 'entity');
+    const source = this._createSectionContext().source(this._resolveControlScope(control) ?? scope, key);
     const attributeKind = kind.replace(/-entity-source$/, '-attribute');
     const attributeIndex = control.dataset.index;
     const sourceRow = control.closest?.('.field-row');

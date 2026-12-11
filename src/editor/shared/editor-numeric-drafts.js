@@ -61,7 +61,7 @@ export class NumericInputDrafts {
       if (input.isConnected === false) return true;
       const value = input.value.trim();
       const complete = parseScaleValueInput(value) !== null;
-      const clear = event.type === 'change' && value === '';
+      const clear = value === '' && (input.dataset.liveClear === 'true' || event.type === 'change');
       if (complete || clear) { this.values.delete(key); return false; }
       this.values.set(key, input.value);
       return true;
@@ -90,7 +90,7 @@ export class NumericInputDrafts {
     const value = String(authored ?? '');
     if (hint !== undefined && input.placeholder !== hint) input.placeholder = hint;
     if (input.defaultValue !== value) input.defaultValue = value;
-    if (replaced || input !== input.getRootNode().activeElement && !this.values.has(draftKeyFor(input))) {
+    if (replaced || input !== input.getRootNode?.()?.activeElement && !this.values.has(draftKeyFor(input))) {
       if (input.value !== value || input.validity?.badInput) input.value = value;
     }
   }

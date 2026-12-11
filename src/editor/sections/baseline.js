@@ -173,7 +173,7 @@ export class BaselineSection {
     if (scope?.type === 'entity') {
       const index = scope.index;
       const baselineInherited = !this._hasBaselineOverride(scope);
-      const baselineParts = this._getEffectiveBaselineResolvableValue(scope);
+      const baselineParts = this._getBaselineResolvableValue(scope);
       const baselineShow = this._getBaselineShow(scope);
       const baselinePaintEditors = ['above', 'below'].map(direction => renderBaselinePaintEditor(
         this.context, scope, direction, { ...this.options, ...renderOptions },
@@ -195,7 +195,7 @@ export class BaselineSection {
 	                        <label for="entity-${index}-baseline-show">Enable Baseline</label>
 	                      </div>
                       </div>
-                      ${renderResolvableSourceControls({ source: baselineParts,
+                      ${renderResolvableSourceControls({ source: baselineParts, fallback: this._getBaselineResolvableValue({ type: 'card' }),
                         value: { id: `entity-${index}-baseline-value`, kind: 'entity-baseline-value', index },
                         entity: { kind: 'entity-baseline-entity-source', index },
                         attribute: { kind: 'entity-baseline-attribute', index }, hass: this.context.hass,

@@ -19,13 +19,15 @@ export function getBuiltinMarkerLabelOptions(context, scope, key, show) {
     : {};
   const own = (name) => Object.prototype.hasOwnProperty.call(label, name);
   const inheritedValue = (name, fallback) => own(name) ? label[name] : (cardLabel[name] ?? fallback);
-  const precision = inheritedValue('precision', inheritedValue('decimal', ''));
+  const precision = label.precision ?? label.decimal;
   return {
     show,
-    text: inheritedValue('text', ''),
+    text: label.text ?? '',
+    textHint: own('text') && label.text === '' ? 'No label text' : cardLabel.text || 'Optional semantic text',
+    precisionHint: String(cardLabel.precision ?? cardLabel.decimal ?? 'Primary precision'),
     showValue: inheritedValue('show_value', true) !== false,
     showUnit: inheritedValue('show_unit', true) !== false,
-    precision: precision === null ? '' : precision,
+    precision: precision ?? '',
   };
 }
 

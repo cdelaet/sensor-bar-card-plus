@@ -261,7 +261,7 @@ export class ReferenceMarkersSection {
               <label for="${rowId}-label-show-unit">Show raw unit</label>
             </div></div>
             <div class="field-row generic-marker-precision"><label for="${rowId}-label-precision">Label precision</label>
-              <input id="${rowId}-label-precision" type="number" min="0" step="1" data-kind="generic-marker-label-precision" data-scope-type="${scopeType}" data-index="${scopeIndex}" data-marker-index="${markerIndex}" value="${escapeAttribute(marker?.label?.precision ?? marker?.label?.decimal ?? '')}" placeholder="inherit">
+              <input id="${rowId}-label-precision" type="number" min="0" step="1" data-live-clear="true" data-kind="generic-marker-label-precision" data-scope-type="${scopeType}" data-index="${scopeIndex}" data-marker-index="${markerIndex}" value="${escapeAttribute(marker?.label?.precision ?? marker?.label?.decimal ?? '')}" placeholder="inherit">
             </div>
           </div>
           </div>
@@ -567,7 +567,8 @@ export class ReferenceMarkersSection {
       syncColorInput(root, `${prefix}${ids[index]}-color`, marker?.color ?? '#888888', '#888888', { cssColorDrafts: options.cssColorDrafts, replaced: replaced || options.replaced });
       for (const [field, value] of Object.entries(values)) {
         const control = root.querySelector(`#${prefix}${ids[index]}-${field}`);
-        if (control && (control !== root.activeElement || replaced)) control.value = String(value);
+        if (control?.dataset.liveClear === 'true' && options.numericDrafts) options.numericDrafts.sync(control, value, undefined, replaced);
+        else if (control && (control !== root.activeElement || replaced)) control.value = String(value);
       }
       for (const [field, checked] of [['show-marker', marker?.show_marker !== false], ['label-show', label.show === true],
         ['label-show-value', label.show_value !== false], ['label-show-unit', label.show_unit !== false]]) {

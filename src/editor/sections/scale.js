@@ -1,6 +1,6 @@
 import { deletePathValue, pruneEmptyObjectsInTarget } from '../shared/editor-config.js';
-import { escapeAttribute, renderEntityAttributeInput, renderEntitySourceInput } from '../shared/editor-controls.js';
-import { getDirectionSelection, renderDirectionControl, setDirectionValue } from '../shared/direction-control.js';
+import { authoredInput, renderEntityAttributeInput, renderEntitySourceInput } from '../shared/editor-controls.js';
+import { renderDirectionControl, setDirectionValue } from '../shared/direction-control.js';
 
 // The host supplies source reading/canonicalization and a scoped mutation sink.
 // No session, entities array, cleanup policy or full editor instance is required.
@@ -94,8 +94,10 @@ export function renderScaleSection(context, scope) {
   if (scope?.type === 'entity' || scope?.type === 'stack') {
     const index = scope.index;
     const prefix = scope.type === 'stack' ? `stack-${scope.key}` : `entity-${index}`;
-    const minParts = getScaleParts(context, scope, 'min', true);
-    const maxParts = getScaleParts(context, scope, 'max', true);
+    const minParts = getScaleParts(context, scope, 'min');
+    const maxParts = getScaleParts(context, scope, 'max');
+    const parentMin = getScaleParts(context, { type: 'card' }, 'min');
+    const parentMax = getScaleParts(context, { type: 'card' }, 'max');
     const scaleInherited = !hasScaleOverride(context, scope);
     return `
 	                      <div class="field-row">
@@ -107,11 +109,11 @@ export function renderScaleSection(context, scope) {
 	                      <div class="section-note">Fixed values are used as fallback when entity values are unavailable.</div>
                       <div class="field-row">
                         <label for="${prefix}-min">Min fallback</label>
-                        <input id="${prefix}-min" type="number" step="any" data-kind="entity-override-min" data-index="${index}" value="${escapeAttribute(minParts.fixed)}" placeholder="inherit card default">
+                        <input id="${prefix}-min" type="number" step="any" data-kind="entity-override-min" data-index="${index}" ${authoredInput(minParts.fixed, parentMin.fixed === '' ? '0' : parentMin.fixed)}>
                       </div>
                       <div class="field-row">
                         <label>Min entity</label>
-                        ${renderEntitySourceInput('entity-override-min-entity-source', index, minParts.entity, 'inherit card default')}
+                        ${renderEntitySourceInput('entity-override-min-entity-source', index, minParts.entity, parentMin.entity || 'sensor.example')}
                       </div>
                       ${minParts.entity ? `<div class="field-row">
                         <label>Min attribute</label>
@@ -119,11 +121,11 @@ export function renderScaleSection(context, scope) {
                       </div>` : ''}
                       <div class="field-row">
                         <label for="${prefix}-max">Max fallback</label>
-                        <input id="${prefix}-max" type="number" step="any" data-kind="entity-override-max" data-index="${index}" value="${escapeAttribute(maxParts.fixed)}" placeholder="inherit card default">
+                        <input id="${prefix}-max" type="number" step="any" data-kind="entity-override-max" data-index="${index}" ${authoredInput(maxParts.fixed, parentMax.fixed === '' ? '100' : parentMax.fixed)}>
                       </div>
                       <div class="field-row">
                         <label>Max entity</label>
-                        ${renderEntitySourceInput('entity-override-max-entity-source', index, maxParts.entity, 'inherit card default')}
+                        ${renderEntitySourceInput('entity-override-max-entity-source', index, maxParts.entity, parentMax.entity || 'sensor.example')}
                       </div>
                       ${maxParts.entity ? `<div class="field-row">
                         <label>Max attribute</label>
@@ -147,7 +149,7 @@ export function renderScaleSection(context, scope) {
 	          <div class="inline-row editor-grid">
             <div class="field-row">
               <label for="scale-min">Min fallback</label>
-              <input id="scale-min" type="number" step="any" data-field="scale-min" value="${escapeAttribute(scaleMin)}">
+              <input id="scale-min" type="number" step="any" data-field="scale-min" ${authoredInput(scaleMin, '0')}>
             </div>
             <div class="field-row">
               <label>Min entity</label>
@@ -159,7 +161,7 @@ export function renderScaleSection(context, scope) {
             </div>` : ''}
             <div class="field-row">
               <label for="scale-max">Max fallback</label>
-              <input id="scale-max" type="number" step="any" data-field="scale-max" value="${escapeAttribute(scaleMax)}">
+              <input id="scale-max" type="number" step="any" data-field="scale-max" ${authoredInput(scaleMax, '100')}>
             </div>
             <div class="field-row">
               <label>Max entity</label>
