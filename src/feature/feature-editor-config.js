@@ -212,18 +212,23 @@ function patchFeatureResolvableValue(config, key, rawValue) {
     return raw != null && !isObject(raw) ? deletePathValue(config, [key]) : config;
   }
 
-  // Both markers resolve percentages only under at. A legacy Target takes
-  // its primary Entity from target_entity, separately from its fixed scalar.
-  if (Number.isFinite(update.parts.percent)) {
-    const entity = key === 'target' && !hasAt ? config.target_entity : source.entity;
-    const at = entity ? writeResolvableSourceParts(update.parts) : `${update.parts.percent}%`;
-    return setPathValue(config, [key, 'at'], at);
+  const { fixed, percent } = update.parts;
+  const isPercent = Number.isFinite(percent);
+  // A legacy Target stores the fixed fallback and its primary Entity separately.
+  const entity = key === 'target' && !hasAt ? config.target_entity : source.entity;
+  if (!isPercent && key === 'target' && (!hasAt || rawAt === undefined)) {
+    return patchFeatureTargetSource(config, 'fixed', fixed);
   }
-
-  // Replace a scalar percentage outright when switching back to fixed.
-  if (hasAt && rawAt != null && !source.entity) return setPathValue(config, [key, 'at'], update.parts.fixed);
-  const patch = key === 'target' ? patchFeatureTargetSource : patchFeatureBaselineSource;
-  return patch(config, 'fixed', update.parts.fixed);
+  if (entity) {
+    // When promoting an authored at scalar, retain the original Entity string.
+    if (hasAt && typeof rawAt === 'string') update.parts.entity = rawAt;
+    return setPathValue(config, [key, 'at'], writeResolvableSourceParts(update.parts));
+  }
+  // Both markers resolve percentages only under at. An existing fixed scalar
+  // can stay at its authored path, including when switching back from percent.
+  if (isPercent) return setPathValue(config, [key, 'at'], `${percent}%`);
+  if (rawAt != null) return setPathValue(config, hasAt ? [key, 'at'] : [key], fixed);
+  return setPathValue(config, [key, 'at'], writeResolvableSourceParts(update.parts));
 }
 
 // Explicit conversions own source components, never surrounding marker fields.
