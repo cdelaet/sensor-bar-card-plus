@@ -192,15 +192,16 @@ export class PaletteRowSession {
     this.drafts = new Map();
     this.snapshot = null;
     this.currentRows = null;
-    this.pinnedRows = null;
+    this.pendingAdd = null;
+    this.uiRows = null;
   }
 
   get isPinned() {
-    return this.drafts.size > 0 && this.pinnedRows !== null;
+    return this.drafts.size > 0 && this.currentRows !== null;
   }
 
   editingRows() {
-    return this.isPinned ? cloneDeep(this.pinnedRows) : null;
+    return this.isPinned ? cloneDeep(this.currentRows) : null;
   }
 
   reconcile(rows, preserveDrafts) {
@@ -217,11 +218,9 @@ export class PaletteRowSession {
     const list = Array.isArray(rows) ? rows : [];
     this.snapshot = serializeConfig(list);
     this.currentRows = cloneDeep(list);
-    if (this.isPinned) this.pinnedRows = cloneDeep(list);
   }
 
   setDraft(index, field, value) {
-    if (!this.pinnedRows && this.currentRows) this.pinnedRows = cloneDeep(this.currentRows);
     if (!this.drafts.has(index)) this.drafts.set(index, new Map());
     this.drafts.get(index).set(field, value);
   }
@@ -231,11 +230,9 @@ export class PaletteRowSession {
   clearDraft(index, field) {
     this.drafts.get(index)?.delete(field);
     if (!this.drafts.get(index)?.size) this.drafts.delete(index);
-    if (!this.drafts.size) this.pinnedRows = null;
   }
   clearAllDrafts() {
     this.drafts.clear();
-    this.pinnedRows = null;
   }
 
   invalidate() {
@@ -247,13 +244,25 @@ export class PaletteRowSession {
 // Narrow UI/session boundary: sections own drafts; hosts own DOM replacement,
 // focus restoration and persistence. The four-operation section context stays intact.
 export class PaletteSection {
-  constructor(context, ui, array) {
+  constructor(context, ui, array, property) {
     this.context = context;
     this.ui = ui;
     this.array = array;
+    this.property = property;
+    this._paletteSessions = new Map();
     this.destination = array.destination ?? BAR_PAINT;
     this._reconcilingRows = false;
   }
+  render(scope = { type: 'card' }, renderGroup = ({ content }) => content, { section = true, paintState } = {}) {
+    return this._withPalettePass(scope, () => this.scopeMarkup(this._renderPalette(scope, renderGroup, { section }), scope), paintState);
+  }
+
+  syncRows(scope = { type: 'card' }, { deferActivePointerSync = false, paintState } = {}) {
+    if (!this._getPaletteRoot(scope)) return false;
+    if (deferActivePointerSync && this._deferActivePointerSync(scope, () => this.syncRows(scope))) return false;
+    return this._withPalettePass(scope, () => this._syncPaletteRows(scope), paintState);
+  }
+
   _getPaletteRoot(scope) { return this.ui.root(scope); }
   paintState(scope) {
     return this.context.destinationState?.(scope, this.destination)
@@ -263,6 +272,64 @@ export class PaletteSection {
     return this.context.scopeKey?.(scope)
       ?? (scope?.type === 'entity' ? `entity:${scope.index}` : 'card');
   }
+  reset() {
+    this._paletteSessions.clear();
+  }
+
+  _sessionFor(scope) {
+    const key = this._passScopeKey(scope);
+    let session = this._paletteSessions.get(key);
+    if (!session) {
+      session = new PaletteRowSession();
+      this._paletteSessions.set(key, session);
+    }
+    return session;
+  }
+
+  clearScopeState(scope) {
+    const key = this._passScopeKey(scope);
+    this._paletteSessions.get(key)?.clearAllDrafts();
+    this._paletteSessions.delete(key);
+  }
+
+  prepareExternalSync(scope) {
+    const session = this._paletteSessions.get(this._passScopeKey(scope));
+    if (!session) return;
+    session.uiRows = null;
+    // A foreign configuration can retire a pinned inherited edit. Compare
+    // while the new config is installed, even when its controls are unmounted.
+    if (session.isPinned) this._getPaletteSession(scope, true);
+  }
+
+  _getPaletteSession(scope, external = false) {
+    const pass = this._passFor(scope);
+    if (pass?.session && !external) return pass.session;
+    const session = this._sessionFor(scope);
+    const changed = session.reconcile(this._liveRows(scope),
+      () => !external && this.resolvedPaintState(scope).sources[this.property] !== 'Local');
+    if (changed && !session.isPinned) {
+      session.pendingAdd = null;
+      session.uiRows = null;
+    }
+    if (pass) pass.session = session;
+    return session;
+  }
+
+  invalidatePresetDraft(scope) {
+    const session = this._paletteSessions.get(this._passScopeKey(scope));
+    if (session?.isPinned && !this.ownsPaintProperty(scope, this.property)) session.invalidate();
+  }
+
+  _getUiRows(scope) {
+    const rows = this._paletteSessions.get(this._passScopeKey(scope))?.uiRows;
+    return rows ? cloneDeep(rows) : null;
+  }
+
+  _getPendingAdd(scope) {
+    const session = this._sessionFor(scope);
+    return cloneDeep(session.pendingAdd ??= this._createPendingAdd(scope));
+  }
+
   _passFor(scope) {
     return this._palettePass?.scopeKey === this._passScopeKey(scope)
       ? this._palettePass : null;
@@ -281,25 +348,28 @@ export class PaletteSection {
     const pass = this._passFor(scope);
     return pass ? (pass.paintState ??= this.paintState(scope)) : this.paintState(scope);
   }
-  _liveRows(scope, read) {
+  _liveRows(scope) {
     const pass = this._passFor(scope);
-    return pass ? (pass.rows ??= read.call(this, scope)) : read.call(this, scope);
+    return pass ? (pass.rows ??= this._readLiveRows(scope)) : this._readLiveRows(scope);
   }
   _displayRows(rows) {
     return this.array.displayRows?.(rows, this) ?? rows;
   }
-  _writeRows(scope, rows, options, operation, readLive) {
+  _writeRows(scope, rows, options, operation) {
     const session = this._getPaletteSession(scope);
     // Capture the raw base before clearing the boundary draft. Feature applies
     // the item operation to that base, including untouched legacy raw fields.
-    const editingRows = this.array.displayRows ? session.editingRows() : null;
+    const rawRows = this.array.displayRows ? session.currentRows : null;
     if (operation?.type === 'edit' && operation.field !== 'color') {
       session.clearDraft(operation.index, operation.field);
     }
     const record = nextRows => session.record(nextRows);
     if (!this.array.displayRows) record(rows);
-    const applied = this.array.write(scope, rows, options, operation, editingRows, record);
-    if (applied !== false) record(session.editingRows() ?? readLive.call(this, scope));
+    const applied = this.array.write(scope, rows, options, operation, rawRows, record);
+    if (applied !== false) {
+      if (this.array.displayRows && operation.type !== 'edit') session.clearAllDrafts();
+      record(session.editingRows() ?? this._readLiveRows(scope));
+    }
     return applied;
   }
   fillStyle(scope) { return this.resolvedPaintState(scope).paint.fill_style; }
@@ -327,8 +397,8 @@ export class PaletteSection {
     return this.resolvedPaintState(scope).paint[property];
   }
   ownsPaintProperty(scope, property) { return ownsDestinationProperty(this.context, scope, this.destination, property); }
-  coordinateValue(scope, index, field, effective, local) {
-    return this._getPaletteSession(scope).getDraft(index, field) ?? (local ? effective : '');
+  coordinateValue(session, index, field, effective, local) {
+    return session.getDraft(index, field) ?? (local ? effective : '');
   }
 
   coordinateHint(field, effective, local) {
@@ -338,19 +408,19 @@ export class PaletteSection {
     return this.array.autoEnds ? 'Auto' : '100%';
   }
 
-  coordinateAttributes(scope, index, field, effective, local) {
-    const value = this.coordinateValue(scope, index, field, effective, local);
+  coordinateAttributes(session, index, field, effective, local) {
+    const value = this.coordinateValue(session, index, field, effective, local);
     return `data-palette-coordinate="${field}" ${inputValueAttributes(value, this.coordinateHint(field, effective, local))}`;
   }
 
-  syncCoordinates(scope, rows, local, fields, format) {
+  syncCoordinates(scope, session, rows, local, fields, format) {
     const root = this._getPaletteRoot(scope);
     for (const field of fields) {
       for (const control of root?.querySelectorAll?.(`[data-palette-coordinate="${field}"]`) ?? []) {
         const index = Number(control.closest('[data-palette-index]').dataset.paletteIndex);
         if (!rows[index]) continue;
         const effective = format(rows[index][field]);
-        const value = this.coordinateValue(scope, index, field, effective, local);
+        const value = this.coordinateValue(session, index, field, effective, local);
         const hint = this.coordinateHint(field, effective, local);
         if (control.placeholder !== hint) control.placeholder = hint;
         if (control !== control.getRootNode().activeElement && control.value !== value) control.value = value;
@@ -396,7 +466,8 @@ export class PaletteSection {
     if (description && summary !== undefined) description.textContent = summary;
   }
 
-  _syncRows(scope, { inputSelector, rowSelector, draftSelector, memberSelector, generation, rowCount }) {
+  _syncRows(scope, { inputSelector, rowSelector, draftSelector, memberSelector, session, rowCount }) {
+    const { generation } = session;
     draftSelector = `#${this.paletteId(draftSelector.slice(1), scope)}`;
     const root = this._getPaletteRoot(scope);
     if (!root?.ownerDocument) return false;
@@ -409,8 +480,7 @@ export class PaletteSection {
     if (list && Number.isInteger(rowCount)) {
       const liveMembers = [...list.children].filter(item => item.matches(memberSelector));
       const liveDraft = list.querySelector(`:scope > ${rowSelector === '.segment-editor-row' ? '.segment-draft' : '.gradient-stop-draft'}`);
-      const session = this._getPaletteSession?.(scope);
-      const hasBoundaryDrafts = session?.drafts?.size > 0;
+      const hasBoundaryDrafts = session.drafts.size > 0;
       if (!hasBoundaryDrafts && liveInputs.length === rowCount && liveMembers.length === rowCount
         && liveDraft?.dataset.paletteGeneration === String(generation)
         && liveMembers.every(item => item.dataset.paletteGeneration === String(generation))) return false;
@@ -468,7 +538,7 @@ export class PaletteSection {
     const rawKind = target?.dataset?.kind;
     const kind = rawKind?.replace(/-text-fallback$/, '');
     const action = target?.dataset?.action;
-    const segment = !!this._getScopedSegmentsValue;
+    const segment = this.property === 'segments';
     const prefix = segment ? 'segment' : 'gradient';
     const isEntity = (mode === 'click' ? action : kind)?.includes('entity-');
     const resolvedScope = this.context.resolveControlScope?.(target) ?? null;
@@ -530,13 +600,9 @@ export class PaletteSection {
     if (mode === 'keydown') {
       if (event.key === 'Escape' && draft) {
         event.preventDefault?.();
-        if (segment) {
-          this._segmentDrafts.set(this._getSegmentsScopeKey(scope), this._createSegmentDraftState(scope));
-          this._syncSegmentDraftControls(scope);
-        } else {
-          this._gradientStopsDrafts.set(this._getGradientStopsDraftKey(scope), this._createGradientStopDraftState(scope));
-          this._syncGradientDraftControls(scope);
-        }
+        session.pendingAdd = null;
+        if (segment) this._syncSegmentDraftControls(scope);
+        else this._syncGradientDraftControls(scope);
         refresh();
       } else if (event.key === 'Enter') {
         event.preventDefault?.();

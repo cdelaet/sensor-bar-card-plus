@@ -331,6 +331,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
     this._reorderController?.cancel();
     this._componentReorderController?.cancel();
+    const previousPreset = this._presetPaintSections && this._getSelectedPaintPresetName();
     const mountedCurrentDraft = this._mountedDraftConfig === this._draftConfig;
     this._mountedDraftConfig = null;
     if (!this._canPerformDomWork()) {
@@ -338,8 +339,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       this._draftConfig = cloneDeep(nextConfig);
       this._lastEmittedConfigJson = null;
       this._lastRenderedConfigJson = null;
-      this._segmentsSection.reset();
-      this._gradientStopsSection.reset();
+      this._resetPresetPaintSections();
       for (const sections of Object.values(this._paintSections)) {
         sections.segments.reset();
         sections.gradientStops.reset();
@@ -376,23 +376,38 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const paletteOnlyReplacement = !sourceChanged && mountedCurrentDraft
       && serializeConfig(paletteComparableConfig(nextConfig))
         === serializeConfig(paletteComparableConfig(this._draftConfig));
-    this._segmentsSection.prepareExternalSync();
-    this._gradientStopsSection.prepareExternalSync();
-    for (const destination of [...BASELINE_PAINTS, TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT]) {
-      const sections = this._paintSections[destination.id];
-      const changed = paletteSourceSignature(nextConfig, destination) !== paletteSourceSignature(this._config, destination);
-      for (const section of [sections.segments, sections.gradientStops]) {
-        if (changed) section.reset(); else section.prepareExternalSync();
-      }
+    const previousConfig = this._draftConfig;
+    const previousEntities = this._barSession.entities;
+    const syncStackMarkerDiagnostics = targetOnlyReplacement && markerInputsChanged(previousConfig, nextConfig);
+    this._lastEmittedConfigJson = null;
+    this._pendingEmissions.length = 0;
+    this._config = nextConfig;
+    this._draftConfig = cloneDeep(nextConfig);
+    if (paletteOnlyReplacement || targetOnlyReplacement) {
+      this._barSession.ensure(this._rawEntityList(nextConfig), this._rawStackList(nextConfig));
+    } else {
+      this._syncBarSession();
+    }
+    this._reconcileRepeatedPaintSessions(repeatedSources);
+    if (this._presetPaintSections && previousPreset !== this._getSelectedPaintPresetName()) this._resetPresetPaintSections();
+    for (const destination of PAINT_DESTINATIONS) {
+      const pair = this._paintSections[destination.id];
+      const rootChanged = paintSourceSignature(previousConfig, destination) !== paintSourceSignature(nextConfig, destination);
+      const syncScope = (scope, changed) => {
+        for (const section of [pair.segments, pair.gradientStops]) {
+          if (changed || (rootChanged && !section.ownsPaintProperty(scope, section.property))) section.clearScopeState(scope);
+          else section.prepareExternalSync(scope);
+        }
+      };
+      syncScope({ type: 'card' }, rootChanged);
+      previousEntities.forEach(({ key }, oldIndex) => {
+        const index = this._barSession.indexOf('entity', key);
+        const changed = index < 0 || paintSourceSignature(previousConfig.entities?.[oldIndex], destination)
+          !== paintSourceSignature(nextConfig.entities?.[index], destination);
+        syncScope({ type: 'entity', index, key }, changed);
+      });
     }
     if (paletteOnlyReplacement || targetOnlyReplacement) {
-      const syncStackMarkerDiagnostics = targetOnlyReplacement && markerInputsChanged(this._draftConfig, nextConfig);
-      this._lastEmittedConfigJson = null;
-      this._pendingEmissions.length = 0;
-      this._config = nextConfig;
-      this._draftConfig = cloneDeep(nextConfig);
-      this._barSession.ensure(this._rawEntityList(nextConfig), this._rawStackList(nextConfig));
-      this._reconcileRepeatedPaintSessions(repeatedSources);
       this._cssColorDrafts.clear();
       if (targetOnlyReplacement) this._numericDrafts.pruneMatching(
         key => /(?:^|::)target-/.test(key),
@@ -408,20 +423,10 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       return;
     }
 
-    this._lastEmittedConfigJson = null;
     this._entityIconCustomPending.clear();
     this._stackIconCustomPending.clear();
     this._stackCapacitySourceModes.clear();
     this._stackComponentSourceModes.clear();
-    this._config = nextConfig;
-    this._draftConfig = cloneDeep(nextConfig);
-    this._pendingEmissions.length = 0;
-    this._syncBarSession();
-    this._reconcileRepeatedPaintSessions(repeatedSources);
-    if (sourceChanged) {
-      this._segmentsSection.reset();
-      this._gradientStopsSection.reset();
-    }
     this._referenceMarkersSection.reset();
     this._numericDrafts.reset();
     this._cssColorDrafts.clear();
@@ -2862,7 +2867,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       mutate: (scope, mutation, options) => this._applySectionMutation(scope, mutation, options),
       scopeKey: (scope) => {
         if (scope?.type === 'entity') {
-          const key = this._barSession.keyAt('entity', Number(scope.index));
+          const key = scope.key ?? this._barSession.keyAt('entity', Number(scope.index));
           return key ? `entity:${key}` : `entity:${scope.index}`;
         }
         if (scope?.type === 'stack') {
@@ -3124,9 +3129,10 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
   _setScopedGradientStops(scope, stops, options = {}) {
     const sanitizedStops = this._gradientStopsSection._sanitizeGradientStopsForEmit(stops);
-    const previousUiRowsJson = serializeConfig(this._gradientStopsSection._getGradientStopsUiRows(scope) ?? []);
-    this._gradientStopsSection._clearGradientStopScopeTextState(scope);
-    this._gradientStopsSection._setGradientStopsUiRows(scope, options.sort === false ? stops : sanitizedStops);
+    const session = this._gradientStopsSection._sessionFor(scope);
+    const previousUiRowsJson = serializeConfig(session.uiRows ?? []);
+    session.clearAllDrafts();
+    session.uiRows = cloneDeep(options.sort === false ? stops : sanitizedStops);
     const applied = createDestinationBindings(this._createSectionContext(), scope).set('gradient_stops', sanitizedStops, options);
     if (applied === false && options?.rerender && serializeConfig(sanitizedStops) !== previousUiRowsJson) {
       this._render();
@@ -3136,7 +3142,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
   _setScopedSegments(scope, segments, options = {}) {
     const nextSegments = options?.sort === false ? cloneDeep(segments) : this._segmentsSection._sortSegmentsForEditor(segments);
-    this._segmentsSection._setSegmentsUiRows(scope, nextSegments);
+    this._segmentsSection._sessionFor(scope).uiRows = nextSegments;
     return createDestinationBindings(this._createSectionContext(), scope).set('segments', nextSegments, options);
   }
 

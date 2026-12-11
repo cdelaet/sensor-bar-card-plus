@@ -140,9 +140,9 @@ for (const source of ['src', 'dist']) describe(`shared Feature palettes (${sourc
     const id = kind === 'segment' ? '#segment-draft-from' : '#gradient-draft-pos';
     const node = editor.shadowRoot.querySelector(id);
     await field(editor, `${kind}-draft-${kind === 'segment' ? 'from' : 'pos'}`, 0, kind === 'segment' ? '50%' : '50', 'input');
-    const draft = kind === 'segment' ? segment._getSegmentDraftState(root) : gradient._getGradientStopsDraftState(root);
+    const draft = kind === 'segment' ? segment._getPendingAdd(root) : gradient._getPendingAdd(root);
     editor.hass = { states: {} }; editor.context = { entity_id: 'sensor.changed' }; editor.setConfig(editor._config); await editor.updateComplete;
-    expect(kind === 'segment' ? segment._getSegmentDraftState(root) : gradient._getGradientStopsDraftState(root)).toEqual(draft);
+    expect(kind === 'segment' ? segment._getPendingAdd(root) : gradient._getPendingAdd(root)).toEqual(draft);
     // The lightweight gradient DOM falls back to structural refresh; real-browser focus is tested separately.
     if (kind === 'segment') expect(editor.shadowRoot.querySelector(id)).toBe(node);
     expect(events).toHaveLength(0);
@@ -167,9 +167,9 @@ for (const source of ['src', 'dist']) describe(`shared Feature palettes (${sourc
     segment._setSegmentDraftField(root, 'from', '-');
     await editor.updateComplete;
     editor.setConfig({ ...raw('gradient'), futureReplacement: true }); await editor.updateComplete;
-    expect(gradient._getGradientStopsDraftState(root).pos).toBe('55');
-    expect(gradient._getGradientStopsDraftState(root).color).toBe('var(--accent-color)');
-    expect(segment._getSegmentDraftState(root).from).toBe('-');
+    expect(gradient._getPendingAdd(root).pos).toBe('55');
+    expect(gradient._getPendingAdd(root).color).toBe('var(--accent-color)');
+    expect(segment._getPendingAdd(root).from).toBe('-');
     expect(editor.shadowRoot.querySelector('#gradient-draft-pos').value).toBe('55');
     expect(events).toHaveLength(0);
   });

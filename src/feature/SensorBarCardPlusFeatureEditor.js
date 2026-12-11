@@ -167,15 +167,16 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
       return;
     }
     if (changed) {
+      const previous = this._config;
+      this._config = cloneDeep(config);
       for (const destination of PAINT_DESTINATIONS) {
         const sections = this._paintSections[destination.id];
-        const changed = paintSourceSignature(config, destination) !== paintSourceSignature(this._config, destination);
+        const changed = paintSourceSignature(config, destination) !== paintSourceSignature(previous, destination);
         for (const section of [sections.segments, sections.gradientStops]) {
           if (changed) section.clearScopeState(root); else section.prepareExternalSync(root);
         }
       }
       this._lastMigrationSignature = null;
-      this._config = cloneDeep(config);
       this._cssColorDrafts.clear();
       this._numericDrafts.reset();
       this._referenceMarkersSection.reset();

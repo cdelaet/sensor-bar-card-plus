@@ -104,11 +104,11 @@ for(const source of ['src','dist']) describe(`Feature capability closure (${sour
  it('Segment Undefined action seeds the shared composer locally with effective Bar color',async()=>{
   const config={type,bar:{fill_style:'bands',color:'#123456',segments:[{from:0,to:50,color:'red'},{from:60,to:100,color:'blue'}]}};
   const {editor,events}=await setup(source,config),section=editor._segmentsSection;
-  expect(section._getSegmentDraftState(root).color).toBe('#123456');
+  expect(section._getPendingAdd(root).color).toBe('#123456');
   const session=section._getPaletteSession(root);
   section.handle({type:'click',target:{dataset:{action:'add-segment-from-undefined',from:'50',to:'60',paletteGeneration:String(session.generation)}}});
   await editor.updateComplete;
-  expect(section._getSegmentDraftState(root)).toEqual({from:'50',to:'60',color:'#123456'});
+  expect(section._getPendingAdd(root)).toEqual({from:'50',to:'60',color:'#123456'});
   expect(editor._config).toEqual(config);expect(events).toHaveLength(0);
  });
  it('auto-end preview ignores current dynamic Scale for layout and reports reversed configured order',async()=>{

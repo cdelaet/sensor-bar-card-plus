@@ -1,43 +1,13 @@
 import { parsePercentLiteral } from '../../config/normalize.js';
 import { cloneDeep, serializeConfig, isObject, normalizeTextValue, normalizeNumberValue } from '../shared/editor-config.js';
 import { escapeAttribute, renderColorInput, normalizeEditorColorValue, isValidCssColor, syncColorInput } from '../shared/editor-controls.js';
-import { PaletteRowSession, PaletteSection } from '../shared/palette-section.js';
+import { PaletteSection } from '../shared/palette-section.js';
 import { getDefaultPaintGradientStops } from '../shared/paint-editor-paint.js';
 import { safeCssColor } from '../../utils/css-values.js';
 
 export class GradientStopsSection extends PaletteSection {
   constructor(context, ui, array) {
-    super(context, ui, array);
-    this.reset();
-  }
-
-  reset() {
-    this._paletteSessions = new Map();
-    this._gradientStopsDrafts = new Map();
-    this._gradientStopsUiRows = new Map();
-    this._gradientStopValidationMessages = new Map();
-    this._forceReconcileScopes = new Set();
-  }
-
-  clearScopeState(scope) {
-    const key = this._getGradientStopsDraftKey(scope);
-    this._gradientStopsDrafts.delete(key);
-    this._gradientStopsUiRows.delete(key);
-    this._paletteSessions.get(key)?.invalidate();
-    this._paletteSessions.delete(key);
-    this._forceReconcileScopes.delete(key);
-    this._clearGradientStopScopeTextState(scope);
-  }
-
-  prepareExternalSync(scope) {
-    if (scope) {
-      const key = this._getGradientStopsDraftKey(scope);
-      this._gradientStopsUiRows.delete(key);
-      this._forceReconcileScopes.add(key);
-    } else {
-      this._gradientStopsUiRows.clear();
-      for (const key of this._paletteSessions.keys()) this._forceReconcileScopes.add(key);
-    }
+    super(context, ui, array, 'gradient_stops');
   }
 
   _setGradientStops(stops, options = {}) {
@@ -119,39 +89,8 @@ export class GradientStopsSection extends PaletteSection {
     return clampedPos;
   }
 
-  _getGradientStopsDraftKey(scope) {
-    return this.context.scopeKey?.(scope)
-      ?? (scope?.type === 'entity' ? `entity:${scope.index}` : 'card');
-  }
-
-  _getPaletteSession(scope) {
-    const pass = this._passFor(scope);
-    if (pass?.session) return pass.session;
-    const key = this._getGradientStopsDraftKey(scope);
-    if (!this._paletteSessions.has(key)) this._paletteSessions.set(key, new PaletteRowSession());
-    const session = this._paletteSessions.get(key);
-    const force = this._forceReconcileScopes.delete(key);
-    const liveRows = this._liveRows(scope, this._readLiveGradientStopsValue);
-    const changed = session.reconcile(liveRows, () => !force && this.resolvedPaintState(scope).sources.gradient_stops !== 'Local');
-    if (changed && !session.isPinned) {
-      this._gradientStopsDrafts.set(key, this._createGradientStopDraftState(scope));
-      this._gradientStopsUiRows.delete(key);
-      const validationPrefix = `${key}:pos:`;
-      for (const validationKey of this._gradientStopValidationMessages.keys()) {
-        if (validationKey.startsWith(validationPrefix)) this._gradientStopValidationMessages.delete(validationKey);
-      }
-    }
-    if (pass) pass.session = session;
-    return session;
-  }
-
-  _getGradientStopPosTextKey(scope, stopIndex) {
-    return { session: this._getPaletteSession(scope), index: stopIndex };
-  }
-
   _getGradientStopPosText(scope = { type: 'card' }, stopIndex, fallbackValue = '') {
-    const { session, index } = this._getGradientStopPosTextKey(scope, stopIndex);
-    const draft = session.getDraft(index, 'pos');
+    const draft = this._getPaletteSession(scope).getDraft(stopIndex, 'pos');
     if (draft !== undefined) return draft;
     if (fallbackValue === '' || fallbackValue === null || fallbackValue === undefined) {
       return '';
@@ -160,35 +99,11 @@ export class GradientStopsSection extends PaletteSection {
   }
 
   _setGradientStopPosText(scope, stopIndex, rawValue) {
-    const { session, index } = this._getGradientStopPosTextKey(scope, stopIndex);
-    session.setDraft(index, 'pos', normalizeTextValue(rawValue));
+    this._getPaletteSession(scope).setDraft(stopIndex, 'pos', normalizeTextValue(rawValue));
   }
 
   _clearGradientStopPosText(scope, stopIndex) {
-    const { session, index } = this._getGradientStopPosTextKey(scope, stopIndex);
-    session.clearDraft(index, 'pos');
-  }
-
-  _clearGradientStopScopeTextState(scope) {
-    this._paletteSessions.get(this._getGradientStopsDraftKey(scope))?.clearAllDrafts();
-    const prefix = `${this._getGradientStopsDraftKey(scope)}:pos:`;
-    for (const key of this._gradientStopValidationMessages.keys()) {
-      if (key.startsWith(prefix)) {
-        this._gradientStopValidationMessages.delete(key);
-      }
-    }
-  }
-
-  _getGradientStopsUiRows(scope = { type: 'card' }) {
-    const key = this._getGradientStopsDraftKey(scope);
-    if (this._gradientStopsUiRows.has(key)) {
-      return cloneDeep(this._gradientStopsUiRows.get(key));
-    }
-    return null;
-  }
-
-  _setGradientStopsUiRows(scope, stops) {
-    this._gradientStopsUiRows.set(this._getGradientStopsDraftKey(scope), cloneDeep(stops));
+    this._getPaletteSession(scope).clearDraft(stopIndex, 'pos');
   }
 
   _getStoredScopedGradientStops(scope = { type: 'card' }) {
@@ -205,7 +120,7 @@ export class GradientStopsSection extends PaletteSection {
     return this._getDefaultGradientStops();
   }
 
-  _createGradientStopDraftState(scope = { type: 'card' }) {
+  _createPendingAdd(scope = { type: 'card' }) {
     const suggestedPos = this._getNextSuggestedGradientStopPos(scope);
     return {
       pos: suggestedPos === '' ? '' : String(suggestedPos),
@@ -213,19 +128,11 @@ export class GradientStopsSection extends PaletteSection {
     };
   }
 
-  _getGradientStopsDraftState(scope = { type: 'card' }) {
-    const key = this._getGradientStopsDraftKey(scope);
-    if (!this._gradientStopsDrafts.has(key)) {
-      this._gradientStopsDrafts.set(key, this._createGradientStopDraftState(scope));
-    }
-    return cloneDeep(this._gradientStopsDrafts.get(key));
-  }
-
   _setGradientStopsDraftState(scope, nextDraft, options = {}) {
-    this._gradientStopsDrafts.set(this._getGradientStopsDraftKey(scope), {
+    this._sessionFor(scope).pendingAdd = {
       pos: nextDraft?.pos ?? '',
       color: nextDraft?.color ?? this._getGradientStopDraftColorDefault(scope),
-    });
+    };
     if (options?.refreshOnly) {
       this._refreshGradientDraftUi(scope);
       return;
@@ -234,7 +141,7 @@ export class GradientStopsSection extends PaletteSection {
   }
 
   _setGradientStopsDraftField(scope, field, rawValue) {
-    const currentDraft = this._getGradientStopsDraftState(scope);
+    const currentDraft = this._getPendingAdd(scope);
     const nextValue = field === 'color'
       ? normalizeEditorColorValue(rawValue)
       : normalizeTextValue(rawValue);
@@ -246,7 +153,7 @@ export class GradientStopsSection extends PaletteSection {
   }
 
   _getValidGradientDraftStop(scope = { type: 'card' }) {
-    const draft = this._getGradientStopsDraftState(scope);
+    const draft = this._getPendingAdd(scope);
     const pos = this._normalizeGradientStopPosValue(draft.pos);
     const color = normalizeTextValue(draft.color).trim();
     if (pos === null || !color || !isValidCssColor(color)) {
@@ -270,7 +177,7 @@ export class GradientStopsSection extends PaletteSection {
   }
 
   _getGradientDraftValidationMessage(scope = { type: 'card' }) {
-    const draft = this._getGradientStopsDraftState(scope);
+    const draft = this._getPendingAdd(scope);
     const normalizedPosText = normalizeTextValue(draft.pos).trim();
     const normalizedColor = normalizeTextValue(draft.color).trim();
     if (!normalizedPosText) {
@@ -301,8 +208,7 @@ export class GradientStopsSection extends PaletteSection {
   }
 
   _clearGradientStopsOverride(scope) {
-    const previousUiRowsJson = serializeConfig(this._getGradientStopsUiRows(scope) ?? []);
-    this.clearScopeState(scope);
+    const previousUiRowsJson = serializeConfig(this._getUiRows(scope) ?? []);
     const applied = this.clearPaintProperty(scope, 'gradient_stops');
     if (applied === false && previousUiRowsJson !== serializeConfig([])) {
       this.ui.render();
@@ -324,13 +230,13 @@ export class GradientStopsSection extends PaletteSection {
     const nextStops = [...committedStops, draftStop].sort((left, right) => left.pos - right.pos);
     const applied = this._setScopedGradientStops(scope, nextStops, { rerender: true }, { type: 'add', item: draftStop });
     if (applied !== false) {
-      this._gradientStopsDrafts.set(this._getGradientStopsDraftKey(scope), {
+      this._sessionFor(scope).pendingAdd = {
         pos: (() => {
           const suggestion = this._getNextSuggestedGradientStopPos(scope);
           return suggestion === '' ? '' : String(suggestion);
         })(),
         color: draftStop.color,
-      });
+      };
     }
     return applied;
   }
@@ -443,9 +349,9 @@ export class GradientStopsSection extends PaletteSection {
     return this._setScopedGradientStops(scope, nextStops, { sort: false, rerender: false, paletteSource: inputEl }, { type: 'edit', index: stopIndex, field: 'pos', value: nextPos });
   }
 
-  _readLiveGradientStopsValue(scope) {
+  _readLiveRows(scope) {
     if (this.array.rows) return this.array.rows(scope, this);
-    const localRows = this._getGradientStopsUiRows(scope);
+    const localRows = this._getUiRows(scope);
     if (Array.isArray(localRows)) {
       return localRows;
     }
@@ -457,15 +363,15 @@ export class GradientStopsSection extends PaletteSection {
   }
 
   _getScopedGradientStopsValue(scope) {
-    const session = this._paletteSessions.get(this._getGradientStopsDraftKey(scope));
-    return this._displayRows(session?.editingRows() ?? this._liveRows(scope, this._readLiveGradientStopsValue));
+    const session = this._paletteSessions.get(this._passScopeKey(scope));
+    return this._displayRows(session?.editingRows() ?? this._liveRows(scope));
   }
 
   _hasGradientStopsOverride(scope) {
     if (this.ownsPaintProperty(scope, 'gradient_stops')) {
       return true;
     }
-    const localRows = this._getGradientStopsUiRows(scope);
+    const localRows = this._getUiRows(scope);
     if (!Array.isArray(localRows)) {
       return false;
     }
@@ -543,12 +449,7 @@ export class GradientStopsSection extends PaletteSection {
   }
 
   _setScopedGradientStops(scope, rows, options = {}, operation) {
-    return this._writeRows(scope, rows, options, operation, this._readLiveGradientStopsValue);
-  }
-
-  syncRows(scope = { type: 'card' }, { deferActivePointerSync = false, paintState = undefined } = {}) {
-    if (deferActivePointerSync && this._deferActivePointerSync(scope, () => this.syncRows(scope))) return false;
-    return this._withPalettePass(scope, () => this._syncPaletteRows(scope), paintState);
+    return this._writeRows(scope, rows, options, operation);
   }
 
   _syncPaletteRows(scope) {
@@ -560,7 +461,7 @@ export class GradientStopsSection extends PaletteSection {
       inputSelector: entity ? `input[data-kind="entity-gradient-pos"][data-index="${index}"]` : 'input[data-kind="gradient-pos"]',
       rowSelector: '.list-row.gradient-stop-row',
       memberSelector: '.authored-gradient-stop-row',
-      generation: session.generation,
+      session,
       rowCount: rows.length,
       draftSelector: entity ? `#entity-${index}-gradient-draft-pos` : '#gradient-draft-pos',
     });
@@ -568,40 +469,37 @@ export class GradientStopsSection extends PaletteSection {
     this._syncPaletteActivity(scope, 'gradient-stops', this.fillStyle(scope) === 'gradient', this._getGradientStopsSummary(scope));
     if (this._getPaletteRoot(scope)?.ownerDocument) this._refreshGradientDraftUi(scope);
     if (changed) this._syncGradientDraftControls(scope);
-    this._syncGradientColorInputs(scope, rows);
+    this._syncGradientColorInputs(scope, rows, session);
     return changed;
   }
 
-  _syncGradientColorInputs(scope, rows = this._getScopedGradientStopsValue(scope) ?? []) {
+  _syncGradientColorInputs(scope, rows, session) {
     const prefix = scope?.type === 'entity' ? `entity-${scope.index}-` : '';
     const root = this._getPaletteRoot(scope);
     const local = this.ownsPaintProperty(scope, 'gradient_stops');
-    this.syncCoordinates(scope, rows, local, ['pos'], value => String(value ?? ''));
+    this.syncCoordinates(scope, session, rows, local, ['pos'], value => String(value ?? ''));
     rows.forEach((stop, index) => syncColorInput(root, this.paletteId(`${prefix}gradient-color-${index}`, scope),
       stop?.color ?? '#4a9eff', '#4CAF50', { authored: local ? stop?.color ?? '' : '' }));
-    syncColorInput(root, this.paletteId(`${prefix}gradient-draft-color`, scope), this._getGradientStopsDraftState(scope).color, '#4CAF50');
+    syncColorInput(root, this.paletteId(`${prefix}gradient-draft-color`, scope), this._getPendingAdd(scope).color, '#4CAF50');
   }
 
   _syncGradientDraftControls(scope) {
     const entity = scope?.type === 'entity';
     const prefix = entity ? `entity-${scope.index}-` : '';
-    const draft = this._getGradientStopsDraftState(scope);
+    const draft = this._getPendingAdd(scope);
     const position = this._getShadowElementById(`${prefix}gradient-draft-pos`, scope);
     if (position) position.value = draft.pos;
     syncColorInput(this._getPaletteRoot(scope), this.paletteId(`${prefix}gradient-draft-color`, scope), draft.color, '#4CAF50');
   }
 
-  render(scope = { type: 'card' }, renderGroup = ({ content }) => content, { section = true, paintState = undefined } = {}) {
-    return this._withPalettePass(scope, () => this.scopeMarkup(this._renderPalette(scope, renderGroup, { section }), scope), paintState);
-  }
-
   _renderPalette(scope, renderGroup, { section }) {
-    const generation = this._getPaletteSession(scope).generation;
+    const session = this._getPaletteSession(scope);
+    const { generation } = session;
     const local = this.ownsPaintProperty(scope, 'gradient_stops');
     if (scope?.type === 'entity') {
       const index = scope.index;
       const entityGradientStops = this._getScopedGradientStopsValue(scope);
-      const entityGradientDraft = this._getGradientStopsDraftState(scope);
+      const entityGradientDraft = this._getPendingAdd(scope);
       const entityGradientDraftMessage = this._getGradientDraftValidationMessage(scope);
       const gradientStopsInherited = !this._hasGradientStopsOverride(scope);
       return `
@@ -621,7 +519,7 @@ export class GradientStopsSection extends PaletteSection {
                         <div class="list gradient-stop-list">
                           ${this._renderListRows(entityGradientStops, (stop, stopIndex) => `
                             <div class="list-row gradient-stop-row authored-gradient-stop-row" data-palette-index="${stopIndex}" data-palette-generation="${generation}">
-                              <input type="number" min="0" max="100" step="any" data-kind="entity-gradient-pos" data-index="${index}" data-stop-index="${stopIndex}" data-palette-generation="${generation}" ${this.coordinateAttributes(scope, stopIndex, 'pos', String(stop?.pos ?? ''), local)}>
+                              <input type="number" min="0" max="100" step="any" data-kind="entity-gradient-pos" data-index="${index}" data-stop-index="${stopIndex}" data-palette-generation="${generation}" ${this.coordinateAttributes(session, stopIndex, 'pos', String(stop?.pos ?? ''), local)}>
                               <div class="palette-row-actions">
                                 ${renderColorInput({ palette: true,
                                   id: `entity-${index}-gradient-color-${stopIndex}`,
@@ -630,7 +528,7 @@ export class GradientStopsSection extends PaletteSection {
                                   value: stop?.color ?? '#4a9eff', authored: local ? stop?.color ?? '' : '',
                                   fallbackHex: '#4CAF50',
                                   placeholder: 'CSS color value',
-                                  extraDataset: { 'stop-index': stopIndex, 'palette-generation': this._getPaletteSession(scope).generation },
+                                  extraDataset: { 'stop-index': stopIndex, 'palette-generation': generation },
                                 })}
                                 <button type="button" data-action="remove-entity-gradient-stop" data-index="${index}" data-stop-index="${stopIndex}" data-palette-generation="${generation}" aria-label="Remove" title="Remove">🗑</button>
                               </div>
@@ -647,7 +545,7 @@ export class GradientStopsSection extends PaletteSection {
                                   value: entityGradientDraft.color,
                                   fallbackHex: '#4CAF50',
                                   placeholder: 'CSS color value',
-                                  extraDataset: { 'palette-generation': this._getPaletteSession(scope).generation },
+                                  extraDataset: { 'palette-generation': generation },
                                 })}
                                 <button type="button" data-action="add-entity-gradient-stop" data-index="${index}" data-palette-generation="${generation}"${this._canAddGradientStop(scope) ? '' : ' disabled'}>Add</button>
                               </div>
@@ -662,7 +560,7 @@ export class GradientStopsSection extends PaletteSection {
 	                          `;
     }
     const gradientStops = this._getScopedGradientStopsValue(scope);
-    const gradientDraft = this._getGradientStopsDraftState(scope);
+    const gradientDraft = this._getPendingAdd(scope);
     const gradientDraftMessage = this._getGradientDraftValidationMessage(scope);
     const gradientStopsSummary = this._getGradientStopsSummary(scope);
     const gradientStopsInactive = this.fillStyle(scope) !== 'gradient';
@@ -682,7 +580,7 @@ export class GradientStopsSection extends PaletteSection {
 	                <div class="list gradient-stop-list">
 	                  ${this._renderListRows(gradientStops, (stop, index) => `
 	                    <div class="list-row gradient-stop-row authored-gradient-stop-row" data-palette-index="${index}" data-palette-generation="${generation}">
-	                      <input type="number" min="0" max="100" step="any" data-kind="gradient-pos" data-index="${index}" data-palette-generation="${generation}" ${this.coordinateAttributes(scope, index, 'pos', String(stop?.pos ?? ''), local)}>
+	                      <input type="number" min="0" max="100" step="any" data-kind="gradient-pos" data-index="${index}" data-palette-generation="${generation}" ${this.coordinateAttributes(session, index, 'pos', String(stop?.pos ?? ''), local)}>
 	                      <div class="palette-row-actions">
 	                        ${renderColorInput({ palette: true,
 	                          id: `gradient-color-${index}`,
@@ -691,7 +589,7 @@ export class GradientStopsSection extends PaletteSection {
 	                          value: stop?.color ?? '#4a9eff', authored: local ? stop?.color ?? '' : '',
 	                          fallbackHex: '#4CAF50',
 	                          placeholder: 'CSS color value',
-                            extraDataset: { 'palette-generation': this._getPaletteSession(scope).generation },
+                            extraDataset: { 'palette-generation': generation },
 	                        })}
 	                        <button type="button" data-action="remove-gradient-stop" data-index="${index}" data-palette-generation="${generation}" aria-label="Remove" title="Remove">🗑</button>
 	                      </div>
@@ -708,7 +606,7 @@ export class GradientStopsSection extends PaletteSection {
 	                          value: gradientDraft.color,
 	                          fallbackHex: '#4CAF50',
 	                          placeholder: 'CSS color value',
-                            extraDataset: { 'palette-generation': this._getPaletteSession(scope).generation },
+                            extraDataset: { 'palette-generation': generation },
 	                        })}
 	                        <button type="button" data-action="add-gradient-stop" data-palette-generation="${generation}"${this._canAddGradientStop(scope) ? '' : ' disabled'}>Add</button>
 	                      </div>

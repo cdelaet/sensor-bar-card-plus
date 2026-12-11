@@ -9,19 +9,14 @@ function displayBoundary(value) {
 }
 
 export function createFeaturePaletteArray(context, kind, destination = BAR_PAINT) {
-  let section;
-  const rawRows = (scope, controller) => {
-    const resolved = controller.readPaintProperty(scope, kind);
-    if (Array.isArray(resolved)) return resolved;
-    return kind === 'segments' ? controller._getFallbackSegments(scope) : controller._getDefaultGradientStops();
-  };
   return {
     destination,
     patchOnly: true,
     autoEnds: kind === 'segments',
     rows(scope, controller) {
-      section = controller;
-      return rawRows(scope, controller);
+      const resolved = controller.readPaintProperty(scope, kind);
+      if (Array.isArray(resolved)) return resolved;
+      return kind === 'segments' ? controller._getFallbackSegments(scope) : controller._getDefaultGradientStops();
     },
     displayRows(rows, controller) {
       // Display normalization is intentionally separate from persistence.
@@ -29,11 +24,11 @@ export function createFeaturePaletteArray(context, kind, destination = BAR_PAINT
         ? { ...row, from: displayBoundary(row?.from), to: displayBoundary(row?.to) }
         : { ...row, pos: controller._normalizeGradientStopPosValue(row?.pos) ?? row?.pos });
     },
-    write(scope, _displayRows, options, operation, editingRows, recordRows) {
+    write(scope, _displayRows, options, operation, rawRows, recordRows) {
       if (!operation) throw new Error('Feature palette writes require an explicit item operation');
       const paletteOptions = { ...options, paletteEdit: true,
         paletteAction: options?.paletteAction ?? operation.type !== 'edit' };
-      const rows = [...(editingRows ?? rawRows(scope, section))];
+      const rows = [...rawRows];
       if (operation.type === 'edit') {
         if (operation.index < 0 || operation.index >= rows.length) return false;
         const row = { ...rows[operation.index], [operation.field]: operation.value };
@@ -43,12 +38,7 @@ export function createFeaturePaletteArray(context, kind, destination = BAR_PAINT
       else if (operation.type === 'remove') rows.splice(operation.index, 1);
       else throw new Error('Unsupported palette operation');
       recordRows(rows);
-      const applied = createDestinationBindings(context, scope, destination).set(kind, rows, paletteOptions);
-      if (applied !== false && operation.type !== 'edit') {
-        if (kind === 'segments') section._clearSegmentScopeTextState(scope);
-        else section._clearGradientStopScopeTextState(scope);
-      }
-      return applied;
+      return createDestinationBindings(context, scope, destination).set(kind, rows, paletteOptions);
     },
   };
 }
