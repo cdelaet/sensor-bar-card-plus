@@ -438,5 +438,18 @@ for (const source of ['src', 'dist']) {
     expect((await saved(page)).entities[0].target).toBeUndefined();
     await expect(shared).toHaveValue(''); await expect(shared).toHaveAttribute('placeholder', '60');
     await expect(above).toHaveValue(''); await expect(above).toHaveAttribute('placeholder', '60');
+    await openTarget(editor, 'Card', ['shared']);
+    const count = await page.evaluate(() => window.__targetEvents.length);
+    await editor.locator('[data-kind="target-attribute"]').fill('limit');
+    for (const kind of ['entity-target-attribute', 'entity-target-above-attribute']) {
+      const control = editor.locator(`[data-kind="${kind}"]`);
+      expect.soft(await control.getAttribute('placeholder')).toBe('limit');
+      await expect(control).toHaveValue('');
+    }
+    const writes = await page.evaluate(count => window.__targetEvents.slice(count), count);
+    expect(writes).toHaveLength(1);
+    expect(writes[0].target.at.entity).toEqual({ id: 'sensor.goal', attribute: 'limit' });
+    expect(writes[0].entities[0].target).toBeUndefined();
+    expect(await position(runtime, 'above')).toBe('60%');
   });
 }

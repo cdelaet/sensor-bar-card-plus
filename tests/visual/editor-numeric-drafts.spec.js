@@ -185,16 +185,25 @@ for (const source of ['src', 'dist']) test(`Built-in direct Values ${source}: pe
     await ensureDisclosureOpen(editor.locator(`#card-group-${group}`));
     if (key === 'target') await ensureDisclosureOpen(editor.locator('#card-group-target-shared'));
     const input = editor.locator(`#${key}-value`);
-    await input.fill('');
-    expect((await saved(editor))[key]?.at?.fixed).toBeUndefined();
-    const cleared = await saved(editor); await echoAndRender(editor);
+    const cleared = await saved(editor);
+    delete cleared[key].at;
+    if (!Object.keys(cleared[key]).length) delete cleared[key];
+    const events = () => page.evaluate(() => window.__numericEvents);
+    const clear = async () => {
+      const count = (await events()).length;
+      await input.fill('');
+      expect(await saved(editor)).toEqual(cleared);
+      expect((await events()).slice(count)).toEqual([cleared]);
+    };
+    await clear(); await echoAndRender(editor);
     expect(await saved(editor)).toEqual(cleared); await expect(input).toHaveValue(''); await expect(input).toBeFocused();
     await input.fill('75%'); expect((await saved(editor))[key].at).toBe('75%');
     await input.fill('101%'); await echoAndRender(editor);
     expect((await saved(editor))[key].at).toBe('75%'); await expect(input).toHaveValue('101%');
-    await input.fill(''); await input.press('Tab');
-    expect((await saved(editor))[key]?.at?.fixed).toBeUndefined();
-    expect((await saved(editor))[key]?.at?.percent).toBeUndefined();
+    await clear();
+    const count = (await events()).length;
+    await input.press('Tab');
+    expect((await events()).length).toBe(count);
     await editor.evaluate(async (el, key) => { el.setConfig({ ...(el._draftConfig ?? el._config), [key]: { at: '0%' } }); await el.updateComplete; }, key);
     await expect(input).toHaveValue('0%');
   }

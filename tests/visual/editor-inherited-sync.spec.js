@@ -1,5 +1,7 @@
 const { test, expect } = require('./visual-test.cjs');
 
+const { mount: mountWithRuntime } = require('./target-test-utils.cjs');
+
 const config = () => ({
   entities: [{ entity: 'sensor.a' }],
   scale: { min: 10, max: 120 },
@@ -75,6 +77,18 @@ for (const source of ['src', 'dist']) for (const scenario of scenarios) {
     await expect(editor.locator(scenario.provenance)).toBeChecked();
     if (scenario.source) await expect(entityControl.locator('xpath=..').locator(scenario.source)).toHaveText('Inherited');
     expect(await editor.evaluate(el => el._draftConfig.entities[0])).toEqual({ entity: 'sensor.a' });
+
+    if (scenario.name === 'Scale minimum') {
+      const parent = editor.locator('[data-kind="scale-min-entity-source"]');
+      const attribute = editor.locator('[data-kind="entity-override-min-attribute"]');
+      await expect(attribute).toHaveCount(0);
+      await parent.fill('sensor.added');
+      expect(await attribute.count()).toBe(1);
+      await expect(attribute).toHaveValue('');
+      await expect(parent).toBeFocused();
+      await parent.fill('');
+      await expect(attribute).toHaveCount(0);
+    }
 
     if (scenario.name === 'Label width') {
       await entityControl.fill(scenario.value);
@@ -296,7 +310,9 @@ for (const source of ['src', 'dist']) {
   test(`${source}: Card Scale updates retain an Entity's local override`, async ({ page }) => {
     const saved = config();
     saved.entities[0].scale = { min: 22 };
-    const editor = await mountEditor(page, source, saved);
+    saved.entities[0].entity = 'sensor.power';
+    saved.scale.min = { fixed: 10, entity: { id: 'sensor.goal', attribute: 'limit' } };
+    const { editor, runtime } = await mountWithRuntime(page, source, 'Entity', saved, 45, 600);
     const cardMin = editor.locator('#scale-min');
     await cardMin.fill('14');
     await cardMin.press('Tab');
@@ -304,7 +320,35 @@ for (const source of ['src', 'dist']) {
     await openGroup(editor, '#entity-0-group-scale');
     await expect(editor.locator('#entity-0-min')).toHaveValue('22');
     await expect(editor.locator('#entity-0-scale-inherit')).not.toBeChecked();
-    expect(await editor.evaluate(el => el._draftConfig.entities[0])).toEqual({ entity: 'sensor.a', scale: { min: 22 } });
+    expect(await editor.evaluate(el => el._draftConfig.entities[0])).toEqual({ entity: 'sensor.power', scale: { min: 22 } });
+    const childValue = editor.locator('#entity-0-min');
+    await childValue.fill('');
+    const picker = kind => editor.locator(`[data-kind="${kind}"]`);
+    const parent = picker('scale-min-entity-source'), parentAttr = picker('scale-min-attribute');
+    const child = picker('entity-override-min-entity-source'), childAttr = picker('entity-override-min-attribute');
+    const captures = () => page.evaluate(() => window.__targetEvents);
+    const eventCount = (await captures()).length;
+    await child.evaluate(node => { window.__mountedScaleEntity = node; });
+    await parent.fill('sensor.power');
+    expect.soft(await child.getAttribute('placeholder')).toBe('sensor.power');
+    await parentAttr.fill('unused');
+    expect.soft(await childAttr.getAttribute('placeholder')).toBe('unused');
+    expect((await captures()).at(-1).scale.min).toEqual({ fixed: 14, entity: { id: 'sensor.power', attribute: 'unused' } });
+    // The unavailable attribute uses 14, giving the primary value a visible fill.
+    await expect(runtime.locator('.row .bar-fill-reveal')).toBeVisible();
+    await parent.fill('');
+    expect.soft(await childAttr.count()).toBe(0);
+    await parent.fill('sensor.goal');
+    await parentAttr.fill('limit');
+    expect.soft(await childAttr.count()).toBe(1);
+    expect.soft(await childAttr.evaluateAll(nodes => nodes.map(n => [n.value, n.placeholder, ...Array.from(n.list.options, o => o.value)]))).toEqual([['', 'limit', 'limit']]);
+    // The same mounted runtime now resolves 60, above the primary value of 45.
+    await expect(runtime.locator('.row .bar-fill-reveal')).toBeHidden();
+    expect(await child.evaluate(node => node === window.__mountedScaleEntity)).toBe(true);
+    expect((await captures()).length).toBe(eventCount + 5);
+    expect((await captures()).at(-1).entities[0]).toEqual({ entity: 'sensor.power' });
+    await parent.fill('');
+    await childValue.fill('22');
     const reopened = await reopenEditor(page, editor);
     await reopened.locator('[data-action="toggle-entity-overrides"][data-index="0"]').click();
     await openGroup(reopened, '#entity-0-group-scale');
