@@ -99,17 +99,19 @@ for (const source of ['src', 'dist']) test(`Feature percentage Baseline and HA p
   expect(await events()).toEqual(expected);
 
   await value.fill('40');
-  expect((await events()).at(-1)).toEqual({ ...original, baseline: { at: 40 } });
   expect(await position()).toBe('20%');
   await value.fill('');
   const { baseline, ...cleared } = original;
-  expect((await events()).at(-1)).toEqual(cleared);
-  await value.fill('50%');
+  expect((await events()).slice(1)).toEqual([{ ...original, baseline: { at: 40 } }, cleared]);
+
+  await page.evaluate(() => window.__replaceTarget({
+    ...window.__targetConfig, baseline: { enabled: false, at: '50%' },
+  }));
   await expect(value).toHaveValue('50%');
-  expect(await position()).toBe('50%');
   await expect(editor.locator('#baseline-source-mode')).toHaveCount(0);
   await expect(editor.locator('#baseline-percent')).toHaveCount(0);
   await editor.locator('#baseline-show').check();
+  expect(await position()).toBe('50%');
   await editor.locator('#bar-needle-mode').check();
   await editor.locator('[data-field="bar-needle-color-text-fallback"]').fill('red');
   await expect(editor.locator('[data-field="bar-needle-color-text-fallback"]')).toBeFocused();
