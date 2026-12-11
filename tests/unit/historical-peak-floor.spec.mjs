@@ -52,6 +52,27 @@ describe('historical Peak/Floor', () => {
     expect(normalizeCardConfig({ entity }).peak_marker.window).toBe('today');
   });
 
+  it('normalizes Floor and extended Peak configuration without reparsing at runtime', () => {
+    const config = normalizeCardConfig({
+      peak: { enabled: true, reset: '26m', label: { show: true, decimal: 0 } },
+      floor: { enabled: true, reset: 'quarterly', label: { show: true, decimal: 1 } },
+      entities: [{ entity: 'sensor.one' }],
+    });
+
+    expect(config.entities[0].peak_marker).toMatchObject({
+      show: true,
+      window: '26m', window_spec: { kind: 'rolling', duration: { amount: 26, unit: 'minute' } },
+      show_label: true,
+      label_decimal: 0,
+    });
+    expect(config.entities[0].floor_marker).toMatchObject({
+      show: true,
+      window: 'quarterly', window_spec: { kind: 'calendar', period: 'quarter_hour' },
+      show_label: true,
+      label_decimal: 1,
+    });
+  });
+
   it('maps legacy and canonical windows and rejects unsupported input without fallback', () => {
     const cases = [
       ['quarterly', 'quarterly', 'quarter_hour'], ['hourly', 'hourly', 'hour'], ['daily', 'today', 'day'],

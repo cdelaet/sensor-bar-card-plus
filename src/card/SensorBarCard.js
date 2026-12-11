@@ -76,7 +76,7 @@ import { hasOwnSeasonalMode, normalizeSeasonalMode } from '../seasonal/modes.js'
  *   color_mode: gradient          # gradient | severity | severity_gradient | single
  *   color: '#4a9eff'              # bar colour when color_mode is 'single'
  *   animated: true                # smooth bar fill transition on value change
- *   show_peak: true               # show peak marker (highest value seen this session)
+ *   show_peak: true               # show the Recorder-backed peak marker
  *   peak_color: '#888888'          # colour of the peak marker (default grey)
  *   target: 2400                   # optional fixed target marker (absolute value, same scale as min/max)
  *   target_entity: sensor.my_target_sensor   # optional entity providing the target marker value
