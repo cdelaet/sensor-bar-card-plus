@@ -725,6 +725,18 @@ for (const source of ['src', 'dist']) for (const host of hosts) test(`${host} pr
       expect(await page.evaluate(() => window.__paintEvents.length)).toBe(start + 2);
       await section.locator('[data-action="clear-paint-property"][data-property="opacity"]').click();
       expect(await page.evaluate(start => window.__paintEvents.slice(start + 2), start)).toEqual([cleared]);
+
+      // Two supported edits can arrive before Tile's queued DOM sync.
+      await editor.evaluate(async (el, config) => { el.setConfig(config); await el.updateComplete; }, before);
+      await opacity.evaluate(input => {
+        for (const value of ['37', '']) {
+          input.value = value;
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      });
+      expect(await page.evaluate(start => window.__paintEvents.slice(start + 3), start)).toEqual([edited, cleared]);
+      await editor.evaluate(async (el, config) => { el.setConfig(config); await el.updateComplete; }, before);
+      await expect(opacity).toHaveAttribute('value', 'future');
     }
     const reset = section.locator('[data-action="reset-paint"]');
     await expect(reset).toBeEnabled();
