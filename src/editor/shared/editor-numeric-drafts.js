@@ -63,7 +63,7 @@ export class NumericInputDrafts {
       if (value === '' && input.type === 'number' && input.defaultValue) {
         // The browser may already display the authored value as blank (e.g. "future" or "0x25").
         // Read its native representation without touching the live editing buffer.
-        const authored = input.ownerDocument.createElement('input');
+        const authored = document.createElement('input');
         authored.type = 'number';
         authored.value = input.defaultValue;
         return authored.value === '';
