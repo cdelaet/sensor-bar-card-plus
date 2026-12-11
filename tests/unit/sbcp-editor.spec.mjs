@@ -6504,6 +6504,14 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(events.at(-1).detail.config.layout.label.position).toBe('hero');
     expect(events.at(-1).detail.config.layout.label.hero_size).toBe('small');
     expect(events.at(-1).detail.config.layout.hero?.value_size).toBeUndefined();
+
+    events.length = 0;
+    dispatchChange(editor.shadowRoot.querySelector('#layout-label-position'), 'off');
+    expect(events.map(event => event.detail.config.layout)).toEqual([
+      { label: { position: 'off', hero_size: 'small' } },
+    ]);
+    dispatchChange(editor.shadowRoot.querySelector('#layout-label-position'), 'hero');
+    expect(normalizeCardConfig(events.at(-1).detail.config).layout.hero).toEqual({ size: 'small', value_size: null });
   });
 
   it('selecting small hero size emits layout.hero.size', async () => {

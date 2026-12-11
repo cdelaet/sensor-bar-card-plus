@@ -423,6 +423,155 @@ test.describe('shared bar infrastructure', () => {
     }))).toEqual({ sameNode: true, badInput: true });
   });
 
+
+  for (const source of ['src', 'dist']) {
+    test(`Layout position preserves authored Hero settings (${source})`, async ({ page }, testInfo) => {
+      const cardHero = { size: 'large', value_size: 42, vendor_metadata: 'keep' };
+      const entityHero = { value_size: 36, vendor_metadata: 'entity' };
+      const stackHero = { value_size: 30, vendor_metadata: 'stack' };
+      const config = {
+        label_position: 'hero',
+        layout: { hero: cardHero },
+        entities: ['sensor.card', {
+          entity: 'sensor.local', label_position: 'hero', heroSize: 'large',
+          layout: { label: { hero_size: 'small' }, hero: entityHero },
+        }],
+        stacks: [{ mode: 'actual', components: [{ value: 30 }], label_position: 'hero', hero_size: 'small', layout: { hero: stackHero } }],
+      };
+      const editor = await mount(page, source, config);
+      await editor.evaluate((el, raw) => {
+        const preview = document.createElement('sensor-bar-card-plus');
+        preview.style.width = '500px';
+        preview.setConfig(raw);
+        preview.hass = { states: Object.fromEntries(['sensor.card', 'sensor.local'].map(entity_id => [entity_id, {
+          entity_id, state: '25', attributes: {},
+        }])) };
+        document.body.append(preview);
+        window.__heroRuntime = [];
+        el.addEventListener('config-changed', event => {
+          preview.setConfig(event.detail.config);
+          window.__heroRuntime.push([preview._config.layout, ...preview._config.entities.map(entity => entity.layout),
+            preview._config.stacks[0].layout]);
+        });
+      }, config);
+
+      const cardPosition = editor.locator('#layout-label-position');
+      const cardRow = page.locator('sensor-bar-card-plus .row[data-entity="sensor.card"]');
+      const entityRow = page.locator('sensor-bar-card-plus .row[data-entity="sensor.local"]');
+      const stackRow = page.locator('sensor-bar-card-plus .row[data-bar-kind="stack"]');
+      const expectHero = async (row, size, pixels) => {
+        const hero = row.locator('.hero-line');
+        await expect(hero).toHaveAttribute('data-hero-size', size);
+        expect(await hero.evaluate(node => node.style.getPropertyValue('--sbcp-hero-base-size'))).toBe(`${pixels}px`);
+      };
+      const events = () => page.evaluate(() => window.__barEvents);
+      const unchanged = control => control.evaluate(node => node.dispatchEvent(new Event('change', { bubbles: true })));
+      const expected = structuredClone(config);
+      const payloads = [];
+      const expectEdit = async () => {
+        payloads.push(structuredClone(expected));
+        expect(await events()).toEqual(payloads);
+      };
+
+      await expectHero(cardRow, 'large', 42);
+      await cardPosition.scrollIntoViewIfNeeded();
+      await cardPosition.focus();
+      const cardScroll = await page.evaluate(() => window.__mount.scrollTop);
+      await cardPosition.selectOption('above');
+      await expect(cardRow.locator('.above-line')).toBeVisible();
+      await expect(editor.locator('#layout-hero-value-size, #layout-label-hero-size')).toHaveCount(0);
+      await testInfo.attach('Hero to Above payloads and effective layouts', {
+        body: JSON.stringify(await page.evaluate(() => ({ emitted: window.__barEvents, effective: window.__heroRuntime })), null, 2),
+        contentType: 'application/json',
+      });
+      delete expected.label_position;
+      expected.layout.label = { position: 'above' };
+      await expectEdit();
+      await expect(cardPosition).toBeFocused();
+      expect(await page.evaluate(() => window.__mount.scrollTop)).toBe(cardScroll);
+      await unchanged(cardPosition);
+      expect(await events()).toEqual(payloads);
+
+      // Reopen a fresh editor from the saved Above payload, then return to Hero.
+      await editor.evaluate(async el => {
+        const reopened = await customElements.get('sensor-bar-card-plus').getConfigElement();
+        reopened.setConfig(window.__barEvents.at(-1));
+        reopened.hass = el.hass;
+        reopened.addEventListener('config-changed', event => {
+          window.__barEvents.push(structuredClone(event.detail.config));
+          if (window.__echoBarConfig !== false) reopened.setConfig(event.detail.config);
+          document.querySelector('sensor-bar-card-plus').setConfig(event.detail.config);
+        });
+        el.replaceWith(reopened);
+        await reopened.updateComplete;
+      });
+      await expect(cardPosition).toHaveValue('above');
+      await cardPosition.selectOption('hero');
+      expected.layout.label.position = 'hero';
+      await expectEdit();
+      await expectHero(cardRow, 'large', 42);
+      await expect(editor.locator('#layout-hero-value-size')).toHaveValue('42');
+
+      const entity = editor.locator('.bar-shell[data-bar-kind="entity"]').nth(1);
+      await entity.locator('[data-action="toggle-bar"]').click();
+      await entity.locator('[data-action="toggle-entity-overrides"]').click();
+      const entityLayout = entity.locator('#entity-1-group-layout');
+      await entityLayout.click();
+      const entityPosition = entity.locator('#entity-1-label-position');
+      await unchanged(entityPosition);
+      expect(await events()).toEqual(payloads);
+      const height = entity.locator('#entity-1-height');
+      await height.focus();
+      await page.keyboard.type('-');
+      const entityScroll = await page.evaluate(() => { window.__echoBarConfig = false; return window.__mount.scrollTop; });
+      await entityPosition.selectOption('inside');
+      delete expected.entities[1].label_position;
+      expected.entities[1].layout.label.position = 'inside';
+      await expectEdit();
+      await expect(entityRow.locator('.inside-value')).toBeVisible();
+      await expect(entity.locator('#entity-1-hero-value-size, #entity-1-label-hero-size')).toHaveCount(0);
+      await entityPosition.selectOption('');
+      delete expected.entities[1].layout.label.position;
+      await expectEdit();
+      await editor.evaluate((el, [older, latest]) => {
+        el.setConfig(older);
+        el.setConfig(latest);
+        window.__echoBarConfig = true;
+      }, payloads.slice(-2));
+      await expectHero(entityRow, 'small', 36);
+      await expect(entityLayout).toHaveAttribute('aria-expanded', 'true');
+      await expect(height).toBeFocused();
+      expect(await height.evaluate(node => node.validity.badInput)).toBe(true);
+      expect(await page.evaluate(() => window.__mount.scrollTop)).toBe(entityScroll);
+      await unchanged(entityPosition);
+      expect(await events()).toEqual(payloads);
+      await entityPosition.selectOption('hero');
+      expected.entities[1].layout.label.position = 'hero';
+      await expectEdit();
+
+      const stack = editor.locator('.stack-shell');
+      await stack.locator('[data-action="toggle-bar"]').click();
+      const stackLayout = stack.locator('[data-group="layout"] button[data-action="toggle-override-group"]');
+      await stackLayout.click();
+      const stackPosition = stack.locator('[data-kind="entity-layout-label-position"]');
+      await stackPosition.selectOption('off');
+      delete expected.stacks[0].label_position;
+      expected.stacks[0].layout.label = { position: 'off' };
+      await expectEdit();
+      await expect(stackRow.locator('.hero-line, .above-line, .inside-value, .label-left')).toHaveCount(0);
+      await expect(stack.locator('[id$="-hero-value-size"], [id$="-label-hero-size"]')).toHaveCount(0);
+      await stackPosition.selectOption('');
+      delete expected.stacks[0].layout.label;
+      await expectEdit();
+      await expectHero(stackRow, 'small', 30);
+      await expect(stack.locator('[id$="-hero-value-size"]')).toHaveValue('30');
+      await stackPosition.selectOption('hero');
+      expected.stacks[0].layout.label = { position: 'hero' };
+      await expectEdit();
+      await unchanged(stackPosition);
+      expect(await events()).toEqual(payloads);
+    });
+  }
   test('Chromium native touch drag reorders and cancellation leaves the list unchanged', async ({ browser, browserName }) => {
     test.skip(browserName !== 'chromium', 'Native touch dispatch uses Chromium CDP');
     const context = await browser.newContext({ hasTouch: true, baseURL: 'http://127.0.0.1:4173', viewport: { width: 900, height: 720 } });
