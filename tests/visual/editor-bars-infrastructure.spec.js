@@ -530,6 +530,7 @@ test.describe('shared bar infrastructure', () => {
       const resized = { ...small, layout: { ...small.layout, hero: { size: 'small', value_size: 55 } } };
       expect(parentEdits).toEqual([small, resized]);
       await expect.poll(renderedSizing).toEqual(['small', '55px']);
+      const parentPreview = await renderedSizing();
       const afterParent = await sizing();
       expect.soft(afterParent, 'open Stack follows Card sizing').toEqual(['small', '55']);
       const disclosure = inheriting.locator('button[data-action="toggle-override-group"][data-group="layout"]');
@@ -553,8 +554,21 @@ test.describe('shared bar infrastructure', () => {
       const afterClear = await sizing();
       expect.soft(afterClear, 'cleared Stack maximum displays inherited pixels').toEqual(['large', '42']);
       await testInfo.attach('Mounted Hero sizing', { contentType: 'application/json',
-        body: JSON.stringify({ parentEdits, afterParent, parentPreview: ['small', '55px'],
+        body: JSON.stringify({ parentEdits, afterParent, parentPreview,
           clearEdits, afterClear, clearPreview: await renderedSizing(), placeholder: await maximum.getAttribute('placeholder') }) });
+
+      // A focused fractional YAML value is a committed maximum, even with a native step mismatch.
+      await install({ ...localHero, layout: { ...localHero.layout, hero: { value_size: 42.5 } } });
+      await showStackLayout(1);
+      await maximum.focus();
+      await cardMaximum.evaluate(node => {
+        node.value = '56';
+        node.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await expect(maximum).toBeFocused();
+      expect.soft(await maximum.inputValue()).toBe('56');
+      await expect.poll(renderedSizing).toEqual(['medium', '56px']);
+      expect(await emissions()).toEqual([{ ...localHero, layout: { ...localHero.layout, hero: { value_size: 56 } } }]);
 
       // Canonical null at Card scope is explicit in the runtime and passes Left to the Stack.
       const malformed = structuredClone(config);
