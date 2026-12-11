@@ -8,7 +8,7 @@ const belowTargetLayer = runtime => runtime.locator('.bar-paint-layer[data-layer
 
 for (const source of ['src', 'dist']) for (const host of ['Card', 'Entity', 'Feature']) {
   test(`${host}/${source}: sustained typing, disclosure and focus survive echoes and replacements`, async ({ page }) => {
-    const { editor } = await mount(page, source, host);
+    const { editor, runtime } = await mount(page, source, host);
     const prefix = host === 'Entity' ? 'entity-0-' : '';
     await openTarget(editor, host, ['shared']);
     await expect(editor.locator(`#${prefix}target-shape`)).toBeVisible();
@@ -51,6 +51,27 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Entity', 'Fea
     await expect(editor.locator(`#card-group-${prefix}target-labels`)).toHaveAttribute('aria-expanded', 'true');
     expect(await page.evaluate(() => window.__targetEvents.length)).toBe(eventCount);
     expect((await saved(page)).future).toEqual({ keep: true });
+
+    // A legacy Target keeps its Entity in a separate alias at the root scope.
+    if (host === 'Entity') return;
+    const { target, ...siblings } = await saved(page);
+    const legacy = { ...siblings, scale: { min: 0, max: 200 }, target_entity: 'sensor.unknown' };
+    await page.evaluate(config => window.__replaceTarget(config), { ...legacy, target: '12.5' });
+    const marker = runtime.locator('.target-marker[data-marker-id="target"]');
+    const position = () => marker.evaluate(node => node.style.left);
+    const emitted = () => page.evaluate(count => window.__targetEvents.slice(count), eventCount);
+    await expect(input).toHaveValue('12.5');
+    expect(await position()).toBe('6.25%');
+    await input.focus();
+    await input.press('ControlOrMeta+A');
+    await input.press('Backspace');
+    await expect(input).toBeFocused();
+    const live = { value: await input.inputValue(), events: await emitted(), position: await position() };
+    await input.press('Tab');
+    const blurred = { value: await input.inputValue(), events: await emitted(), position: await position() };
+    const cleared = host === 'Feature' ? legacy : { ...siblings, scale: legacy.scale, target: { at: { entity: legacy.target_entity } } };
+    const expected = { value: '', events: [cleared], position: '0%' };
+    expect({ live, blurred }).toEqual({ live: expected, blurred: expected });
   });
 
   test(`${host}/${source}: null beats legacy aliases and entity canonical Paint keeps canonical activation`, async ({ page }) => {
