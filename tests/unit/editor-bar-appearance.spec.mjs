@@ -262,7 +262,7 @@ for (const source of ['src', 'dist']) describe(`Bar Appearance characterization 
     const context = editor._createSectionContext();
     let cleared = false;
     context.clearPaintPaletteState = () => { cleared = true; };
-    editor._segmentsSection._setSegmentBoundaryText(root, 0, 'from', '16%');
+    editor._segmentsSection._getPaletteSession(root).setDraft(0, 'from', '16%');
 
     expect(handleBarAppearanceField(context, { field: 'bar-paint-preset', value: '' })).toBe(true);
     expect(cleared).toBe(false);

@@ -153,9 +153,9 @@ describe('shared Paint destination contract regressions', () => {
       });
       for (const side of sides) {
         const sections = editor._paintSections[`baseline-${side}`];
-        expect(sections.segments._getScopedSegmentsValue({ type: 'card' }).map(row => row.color))
+        expect(sections.segments.readRows({ type: 'card' }).map(row => row.color))
           .toEqual(['#4CAF50', '#FF9800', '#F44336']);
-        expect(sections.gradientStops._getScopedGradientStopsValue({ type: 'card' }).map(row => row.color))
+        expect(sections.gradientStops.readRows({ type: 'card' }).map(row => row.color))
           .toEqual(['#4CAF50', '#FF9800', '#F44336']);
       }
     });
@@ -575,7 +575,7 @@ for (const host of ['editor', 'featureEditor']) for (const destination of [BAR_P
     apply({ fill_style: 'gradient' });
     expect(sections.segments._getSegmentsSummary(scope)).toBe('Default bands');
     expect(sections.gradientStops._getGradientStopsSummary(scope)).toBe('Default gradient');
-    const stops = sections.gradientStops._getScopedGradientStopsValue(scope);
+    const stops = sections.gradientStops.readRows(scope);
     apply({ fill_style: 'gradient', gradient_stops: stops });
     expect(sections.gradientStops._getGradientStopsSummary(scope)).toBe(`${stops.length} stops`);
     apply({ preset: 'defaults' }, { defaults: { fill_style: 'gradient', gradient_stops: stops } });

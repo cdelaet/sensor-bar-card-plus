@@ -56,7 +56,7 @@ export class GradientStopsSection extends PaletteSection {
   }
 
   _getGradientStopDraftColorDefault(scope = { type: 'card' }) {
-    const committedStops = this._sanitizeGradientStopsForEmit(this._getScopedGradientStopsValue(scope));
+    const committedStops = this._sanitizeGradientStopsForEmit(this.readRows(scope));
     if (committedStops.length) {
       return committedStops[committedStops.length - 1].color ?? '#4CAF50';
     }
@@ -64,7 +64,7 @@ export class GradientStopsSection extends PaletteSection {
   }
 
   _getNextSuggestedGradientStopPos(scope = { type: 'card' }) {
-    const committedStops = this._sanitizeGradientStopsForEmit(this._getScopedGradientStopsValue(scope));
+    const committedStops = this._sanitizeGradientStopsForEmit(this.readRows(scope));
     if (!committedStops.length) {
       return 0;
     }
@@ -89,23 +89,6 @@ export class GradientStopsSection extends PaletteSection {
     return clampedPos;
   }
 
-  _getGradientStopPosText(scope = { type: 'card' }, stopIndex, fallbackValue = '') {
-    const draft = this._getPaletteSession(scope).getDraft(stopIndex, 'pos');
-    if (draft !== undefined) return draft;
-    if (fallbackValue === '' || fallbackValue === null || fallbackValue === undefined) {
-      return '';
-    }
-    return String(fallbackValue);
-  }
-
-  _setGradientStopPosText(scope, stopIndex, rawValue) {
-    this._getPaletteSession(scope).setDraft(stopIndex, 'pos', normalizeTextValue(rawValue));
-  }
-
-  _clearGradientStopPosText(scope, stopIndex) {
-    this._getPaletteSession(scope).clearDraft(stopIndex, 'pos');
-  }
-
   _getStoredScopedGradientStops(scope = { type: 'card' }) {
     return this.readPaintProperty(scope, 'gradient_stops') ?? null;
   }
@@ -114,7 +97,7 @@ export class GradientStopsSection extends PaletteSection {
     if (scope?.type === 'entity') {
       const stored = this._getStoredScopedGradientStops({ type: 'card' });
       if (Array.isArray(stored) && stored.length === 0) return [];
-      const inheritedStops = this._sanitizeGradientStopsForEmit(this._getScopedGradientStopsValue({ type: 'card' }));
+      const inheritedStops = this._sanitizeGradientStopsForEmit(this.readRows({ type: 'card' }));
       return inheritedStops.length ? inheritedStops : this._getDefaultGradientStops();
     }
     return this._getDefaultGradientStops();
@@ -163,7 +146,7 @@ export class GradientStopsSection extends PaletteSection {
   }
 
   _hasGradientStopDuplicate(scope = { type: 'card' }, candidatePos, excludeIndex = null) {
-    return this._getScopedGradientStopsValue(scope).some((stop, index) => (
+    return this.readRows(scope).some((stop, index) => (
       index !== excludeIndex && this._normalizeGradientStopPosValue(stop?.pos) === candidatePos
     ));
   }
@@ -196,9 +179,8 @@ export class GradientStopsSection extends PaletteSection {
     return '';
   }
 
-  _isCurrentGradientStopRow(scope, stopIndex, target) {
-    const rows = this._getScopedGradientStopsValue(scope) ?? [];
-    const session = this._getPaletteSession(scope);
+  _isCurrentGradientStopRow(scope, stopIndex, target, session) {
+    const rows = this.readRows(scope) ?? [];
     const row = target?.closest?.('.gradient-stop-row');
     const generation = Number(target?.dataset?.paletteGeneration ?? row?.dataset.paletteGeneration);
     return Number.isInteger(stopIndex) && stopIndex >= 0 && rows[stopIndex] !== undefined
@@ -217,7 +199,7 @@ export class GradientStopsSection extends PaletteSection {
   }
 
   _getGradientStopsValue() {
-    return this._getScopedGradientStopsValue({ type: 'card' });
+    return this.readRows({ type: 'card' });
   }
 
   _commitGradientStopDraft(scope = { type: 'card' }) {
@@ -226,7 +208,7 @@ export class GradientStopsSection extends PaletteSection {
       this._refreshGradientDraftUi(scope);
       return false;
     }
-    const committedStops = this._sanitizeGradientStopsForEmit(this._getScopedGradientStopsValue(scope));
+    const committedStops = this._sanitizeGradientStopsForEmit(this.readRows(scope));
     const nextStops = [...committedStops, draftStop].sort((left, right) => left.pos - right.pos);
     const applied = this._setScopedGradientStops(scope, nextStops, { rerender: true }, { type: 'add', item: draftStop });
     if (applied !== false) {
@@ -312,10 +294,10 @@ export class GradientStopsSection extends PaletteSection {
     `).join('');
   }
 
-  _commitGradientStopPosEdit(scope = { type: 'card' }, stopIndex, rawValue, inputEl = null, eventType = 'change') {
+  _commitGradientStopPosEdit(scope = { type: 'card' }, stopIndex, rawValue, inputEl = null, eventType = 'change', session = this._getPaletteSession(scope)) {
     const nextPos = this._normalizeGradientStopPosValue(rawValue);
     if (nextPos === null || this._hasGradientStopDuplicate(scope, nextPos, stopIndex)) {
-      this._setGradientStopPosText(scope, stopIndex, rawValue);
+      session.setDraft(stopIndex, 'pos', normalizeTextValue(rawValue));
       if (inputEl?.setCustomValidity) {
         inputEl.setCustomValidity(nextPos === null
           ? 'Enter a value from 0 to 100.'
@@ -331,9 +313,9 @@ export class GradientStopsSection extends PaletteSection {
       inputEl.setCustomValidity('');
     }
 
-    const currentStops = this._getScopedGradientStopsValue(scope);
+    const currentStops = this.readRows(scope);
     if (nextPos === this._normalizeGradientStopPosValue(currentStops[stopIndex]?.pos) && this.ownsPaintProperty(scope, 'gradient_stops')) {
-      this._clearGradientStopPosText(scope, stopIndex);
+      session.clearDraft(stopIndex, 'pos');
       return false;
     }
     const nextStops = currentStops.map((stop, currentStopIndex) => (
@@ -343,7 +325,6 @@ export class GradientStopsSection extends PaletteSection {
     ));
     // Editing order belongs to the mounted rows. Preview and serialization
     // order positions independently, so crossing a neighbor keeps focus.
-    const session = this._getPaletteSession(scope);
     const row = inputEl?.closest?.('.gradient-stop-row');
     if (row) row.dataset.paletteGeneration = String(session.generation);
     return this._setScopedGradientStops(scope, nextStops, { sort: false, rerender: false, paletteSource: inputEl }, { type: 'edit', index: stopIndex, field: 'pos', value: nextPos });
@@ -362,11 +343,6 @@ export class GradientStopsSection extends PaletteSection {
     return cloneDeep(this._getFallbackGradientStops(scope));
   }
 
-  _getScopedGradientStopsValue(scope) {
-    const session = this._paletteSessions.get(this._passScopeKey(scope));
-    return this._displayRows(session?.editingRows() ?? this._liveRows(scope));
-  }
-
   _hasGradientStopsOverride(scope) {
     if (this.ownsPaintProperty(scope, 'gradient_stops')) {
       return true;
@@ -380,7 +356,7 @@ export class GradientStopsSection extends PaletteSection {
   }
 
   _getGradientStopsSummary(scope) {
-    const gradientStops = this._sanitizeGradientStopsForEmit(this._getScopedGradientStopsValue(scope));
+    const gradientStops = this._sanitizeGradientStopsForEmit(this.readRows(scope));
     if (this.fillStyle(scope) !== 'gradient') {
       return 'Inactive fill style';
     }
@@ -390,7 +366,7 @@ export class GradientStopsSection extends PaletteSection {
   }
 
   _buildGradientPreviewEffectiveStops(scope = { type: 'card' }) {
-    const committedStops = this._sanitizeGradientStopsForEmit(this._getScopedGradientStopsValue(scope));
+    const committedStops = this._sanitizeGradientStopsForEmit(this.readRows(scope));
     const draftStop = this._getValidGradientDraftStop(scope);
     const previewStops = [...committedStops];
     if (draftStop && !this._hasGradientStopDuplicate(scope, draftStop.pos)) {
@@ -456,7 +432,7 @@ export class GradientStopsSection extends PaletteSection {
     const entity = scope?.type === 'entity';
     const index = Number(scope?.index);
     const session = this._getPaletteSession(scope);
-    const rows = this._getScopedGradientStopsValue(scope) ?? [];
+    const rows = this.readRows(scope) ?? [];
     const changed = this._syncRows(scope, {
       inputSelector: entity ? `input[data-kind="entity-gradient-pos"][data-index="${index}"]` : 'input[data-kind="gradient-pos"]',
       rowSelector: '.list-row.gradient-stop-row',
@@ -498,7 +474,7 @@ export class GradientStopsSection extends PaletteSection {
     const local = this.ownsPaintProperty(scope, 'gradient_stops');
     if (scope?.type === 'entity') {
       const index = scope.index;
-      const entityGradientStops = this._getScopedGradientStopsValue(scope);
+      const entityGradientStops = this.readRows(scope);
       const entityGradientDraft = this._getPendingAdd(scope);
       const entityGradientDraftMessage = this._getGradientDraftValidationMessage(scope);
       const gradientStopsInherited = !this._hasGradientStopsOverride(scope);
@@ -559,7 +535,7 @@ export class GradientStopsSection extends PaletteSection {
                       </div>
 	                          `;
     }
-    const gradientStops = this._getScopedGradientStopsValue(scope);
+    const gradientStops = this.readRows(scope);
     const gradientDraft = this._getPendingAdd(scope);
     const gradientDraftMessage = this._getGradientDraftValidationMessage(scope);
     const gradientStopsSummary = this._getGradientStopsSummary(scope);

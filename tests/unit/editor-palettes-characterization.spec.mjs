@@ -9,7 +9,7 @@ for (const source of ['src', 'dist']) describe(`standalone palette characterizat
     ] } });
     expect(editor._segmentsSection._getSegmentsValue().map(row => row.from)).toEqual([0, 60]);
     expect(editor._draftConfig.bar.segments[0]).not.toHaveProperty('to');
-    editor._segmentsSection._setSegmentBoundaryText({ type: 'card' }, 0, 'from', '-');
+    editor._segmentsSection._getPaletteSession({ type: 'card' }).setDraft(0, 'from', '-');
     expect(editor._draftConfig.bar.segments.some(row => row.from === '-')).toBe(false);
     expect(editor._segmentsSection._getSegmentBoundaryText({ type: 'card' }, 0, 'from', 0)).toBe('-');
   });
@@ -43,8 +43,8 @@ for (const source of ['src', 'dist']) describe(`standalone palette characterizat
     const gradient = editor._gradientStopsSection;
     const oldSegmentGeneration = segments._getPaletteSession(root).generation;
     const oldGradientGeneration = gradient._getPaletteSession(root).generation;
-    segments._setSegmentBoundaryText(root, 0, 'from', 'draft');
-    gradient._setGradientStopPosText(root, 1, 'draft');
+    segments._getPaletteSession(root).setDraft(0, 'from', 'draft');
+    gradient._getPaletteSession(root).setDraft(1, 'pos', 'draft');
 
     editor.setConfig({ ...structuredClone(config), name: 'after', bar: {
       ...structuredClone(config.bar), segments: [
@@ -55,7 +55,7 @@ for (const source of ['src', 'dist']) describe(`standalone palette characterizat
     expect(segments._getPaletteSession(root).generation).not.toBe(oldSegmentGeneration);
     expect(gradient._getPaletteSession(root).generation).toBe(oldGradientGeneration);
     expect(segments._getSegmentBoundaryText(root, 0, 'from', 0)).toBe('0');
-    expect(gradient._getGradientStopPosText(root, 1, 100)).toBe('draft');
+    expect(gradient._getPaletteSession(root).getDraft(1, 'pos')).toBe('draft');
   });
 
   it('reconciles only the replaced entity palette without emitting config', async () => {
@@ -68,7 +68,7 @@ for (const source of ['src', 'dist']) describe(`standalone palette characterizat
     const segments = editor._segmentsSection;
     const scopes = [{ type: 'card' }, { type: 'entity', index: 0 }, { type: 'entity', index: 1 }];
     const generations = scopes.map(scope => segments._getPaletteSession(scope).generation);
-    scopes.forEach((scope, index) => segments._setSegmentBoundaryText(scope, 0, 'from', `draft-${index}`));
+    scopes.forEach((scope, index) => segments._getPaletteSession(scope).setDraft(0, 'from', `draft-${index}`));
     let emissions = 0;
     const emit = editor._emitConfigChanged.bind(editor);
     editor._emitConfigChanged = (...args) => { emissions += 1; return emit(...args); };

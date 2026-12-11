@@ -38,8 +38,8 @@ export function scopePaintSectionUi(root, ui, selector) {
 
 export function readPaintPalette(sections, scope) {
   return {
-    segments: sections.segments._getScopedSegmentsValue(scope),
-    gradient_stops: sections.gradientStops._getScopedGradientStopsValue(scope),
+    segments: sections.segments.readRows(scope),
+    gradient_stops: sections.gradientStops.readRows(scope),
   };
 }
 

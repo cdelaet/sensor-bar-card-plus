@@ -258,7 +258,8 @@ export class PaletteSection {
   }
 
   syncRows(scope = { type: 'card' }, { deferActivePointerSync = false, paintState } = {}) {
-    if (!this._getPaletteRoot(scope)) return false;
+    const draftSelector = this.property === 'segments' ? '.segment-draft' : '.gradient-stop-draft';
+    if (!this._getPaletteRoot(scope)?.querySelector(draftSelector)) return false;
     if (deferActivePointerSync && this._deferActivePointerSync(scope, () => this.syncRows(scope))) return false;
     return this._withPalettePass(scope, () => this._syncPaletteRows(scope), paintState);
   }
@@ -293,7 +294,7 @@ export class PaletteSection {
   }
 
   prepareExternalSync(scope) {
-    const session = this._paletteSessions.get(this._passScopeKey(scope));
+    const session = this._existingSession(scope);
     if (!session) return;
     session.uiRows = null;
     // A foreign configuration can retire a pinned inherited edit. Compare
@@ -316,12 +317,20 @@ export class PaletteSection {
   }
 
   invalidatePresetDraft(scope) {
-    const session = this._paletteSessions.get(this._passScopeKey(scope));
+    const session = this._existingSession(scope);
     if (session?.isPinned && !this.ownsPaintProperty(scope, this.property)) session.invalidate();
   }
 
+  _existingSession(scope) {
+    return this._paletteSessions.get(this._passScopeKey(scope));
+  }
+
+  readRows(scope) {
+    return this._displayRows(this._existingSession(scope)?.editingRows() ?? this._liveRows(scope));
+  }
+
   _getUiRows(scope) {
-    const rows = this._paletteSessions.get(this._passScopeKey(scope))?.uiRows;
+    const rows = this._existingSession(scope)?.uiRows;
     return rows ? cloneDeep(rows) : null;
   }
 
@@ -549,7 +558,7 @@ export class PaletteSection {
     if (target?.closest?.('[data-paint-palette-controls][hidden]')?.dataset?.paintPaletteControls) return true;
     const local = kind?.replace(/^entity-/, '');
     const index = Number(isEntity ? target.dataset[segment ? 'segmentIndex' : 'stopIndex'] : target?.dataset?.index);
-    const rows = () => segment ? this._getScopedSegmentsValue(scope) : this._getScopedGradientStopsValue(scope);
+    const rows = () => this.readRows(scope);
     const write = (next, options, operation) => segment
       ? this._setScopedSegments(scope, next, options, operation)
       : this._setScopedGradientStops(scope, next, options, operation);
@@ -564,7 +573,7 @@ export class PaletteSection {
       if (Number(target?.dataset?.paletteGeneration) !== session.generation) return true;
       if (action.startsWith('add-')) {
         if (segment && action.endsWith('-from-undefined')) {
-          if (!this._isCurrentSegmentGap(scope, target)) return true;
+          if (!this._isCurrentSegmentGap(target, session)) return true;
           this._prepareSegmentDraftFromUndefined(scope, target.dataset.from, target.dataset.to, Number(target.dataset.insertIndex));
           this.syncRows?.(scope);
           this.ui.focus(`#${this.paletteId(`${isEntity ? `entity-${scope.index}-` : ''}${prefix}-draft-from`, scope)}`, scope, { immediate: true });
@@ -573,8 +582,8 @@ export class PaletteSection {
           commit();
         }
       } else {
-        if (segment && !this._isCurrentSegmentRow(scope, index, target)
-          || !segment && !this._isCurrentGradientStopRow(scope, index, target)) {
+        if (segment && !this._isCurrentSegmentRow(scope, index, target, session)
+          || !segment && !this._isCurrentGradientStopRow(scope, index, target, session)) {
           this.syncRows?.(scope);
           return true;
         }
@@ -592,8 +601,8 @@ export class PaletteSection {
     const value = event.detail?.value ?? target.value;
     const session = this._getPaletteSession(scope);
     if (Number(target?.dataset?.paletteGeneration) !== session.generation) return true;
-    if (segment && !draft && !this._isCurrentSegmentRow(scope, index, target)
-      || !segment && !draft && !this._isCurrentGradientStopRow(scope, index, target)) {
+    if (segment && !draft && !this._isCurrentSegmentRow(scope, index, target, session)
+      || !segment && !draft && !this._isCurrentGradientStopRow(scope, index, target, session)) {
       this.syncRows?.(scope);
       return true;
     }
@@ -607,8 +616,8 @@ export class PaletteSection {
       } else if (event.key === 'Enter') {
         event.preventDefault?.();
         if (draft) commit();
-        else if (segment && ['from', 'to'].includes(field)) this._commitSegmentBoundaryEdit(scope, index, field, value, target);
-        else if (!segment && field === 'pos') this._commitGradientStopPosEdit(scope, index, value, target);
+        else if (segment && ['from', 'to'].includes(field)) this._commitSegmentBoundaryEdit(scope, index, field, value, target, mode, session);
+        else if (!segment && field === 'pos') this._commitGradientStopPosEdit(scope, index, value, target, mode, session);
       }
       return true;
     }
@@ -622,8 +631,8 @@ export class PaletteSection {
     }
     if (segment && ['from', 'to'].includes(field) || !segment && field === 'pos') {
       if (mode === 'input' || mode === 'change') {
-        if (segment) this._commitSegmentBoundaryEdit(scope, index, field, value, target, mode);
-        else this._commitGradientStopPosEdit(scope, index, value, target, mode);
+        if (segment) this._commitSegmentBoundaryEdit(scope, index, field, value, target, mode, session);
+        else this._commitGradientStopPosEdit(scope, index, value, target, mode, session);
       }
       return true;
     }

@@ -244,7 +244,7 @@ for (const host of ['Card', 'Feature']) it(`${host} retains the shared legacy Ta
 it('keeps inherited explicit empty palettes empty in entity controls', async () => {
   const s = await setup('src', 'Card', { bar: { paint: { fill_style: 'gradient', gradient_stops: [], segments: [] } }, entities: [{ entity, bar: { paint: {} } }] });
   const scope = { type: 'entity', index: 0 };
-  expect(s.editor._gradientStopsSection._getScopedGradientStopsValue(scope)).toEqual([]);
-  expect(s.editor._segmentsSection._getScopedSegmentsValue(scope)).toEqual([]);
+  expect(s.editor._gradientStopsSection.readRows(scope)).toEqual([]);
+  expect(s.editor._segmentsSection.readRows(scope)).toEqual([]);
   expect(s.events).toHaveLength(0);
 });

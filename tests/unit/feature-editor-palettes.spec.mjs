@@ -190,7 +190,7 @@ for (const source of ['src', 'dist']) describe(`shared Feature palettes (${sourc
     editor.setConfig(replacement); await editor.updateComplete;
 
     expect(editor.shadowRoot.querySelectorAll('input[data-kind="gradient-pos"]')[0]).not.toBe(oldInput);
-    expect(gradient._getGradientStopPosText(root, 0, replacement.bar.paint.gradient_stops[0].pos)).toBe('0');
+    expect(editor.shadowRoot.querySelectorAll('input[data-kind="gradient-pos"]')[0].value).toBe('0');
     expect(editor._config).toEqual(replacement);
     expect(oldInput.dataset.paletteGeneration).not.toBe(String(gradient._getPaletteSession(root).generation));
     for (const type of ['keydown', 'change', 'blur']) {

@@ -81,19 +81,18 @@ export class SegmentsSection extends PaletteSection {
   }
 
   _getSegmentsValue() {
-    return this._getScopedSegmentsValue({ type: 'card' });
+    return this.readRows({ type: 'card' });
   }
 
-  _getSegmentBoundaryText(scope = { type: 'card' }, segmentIndex, field, fallbackValue = '', session = this._getPaletteSession(scope)) {
-    const draft = session.getDraft(segmentIndex, field);
+  _getSegmentBoundaryText(scope = { type: 'card' }, segmentIndex, field, fallbackValue = '', session = this._existingSession(scope)) {
+    const draft = session?.getDraft(segmentIndex, field);
     if (draft !== undefined) return draft;
     return this._formatSegmentBoundaryValue(fallbackValue);
   }
 
-  _isCurrentSegmentRow(scope, segmentIndex, target) {
-    const current = this._getScopedSegmentsValue(scope)?.[segmentIndex];
+  _isCurrentSegmentRow(scope, segmentIndex, target, session) {
+    const current = this.readRows(scope)?.[segmentIndex];
     const row = target?.closest?.('.segment-editor-row');
-    const session = this._getPaletteSession(scope);
     const generation = Number(target?.dataset?.paletteGeneration ?? row?.dataset.paletteGeneration);
     return Number.isInteger(segmentIndex) && segmentIndex >= 0 && current !== undefined
       && generation === session.generation
@@ -101,18 +100,9 @@ export class SegmentsSection extends PaletteSection {
         && row.dataset.paletteIndex === String(segmentIndex));
   }
 
-  _isCurrentSegmentGap(scope, target) {
+  _isCurrentSegmentGap(target, session) {
     const row = target?.closest?.('.segment-undefined-row');
-    const session = this._getPaletteSession(scope);
     return Number(target?.dataset?.paletteGeneration ?? row?.dataset.paletteGeneration) === session.generation;
-  }
-
-  _setSegmentBoundaryText(scope, segmentIndex, field, rawValue) {
-    this._getPaletteSession(scope).setDraft(segmentIndex, field, normalizeTextValue(rawValue));
-  }
-
-  _clearSegmentBoundaryText(scope, segmentIndex, field) {
-    this._getPaletteSession(scope).clearDraft(segmentIndex, field);
   }
 
   _setSegmentDraftState(scope, nextDraft, options = {}) {
@@ -200,7 +190,7 @@ export class SegmentsSection extends PaletteSection {
   }
 
   _getNewSegmentDefaults(scope = { type: 'card' }) {
-    const segments = this._getScopedSegmentsValue(scope);
+    const segments = this.readRows(scope);
     const previous = segments[segments.length - 1];
     const previousTo = previous?.to ?? null;
     return {
@@ -227,7 +217,7 @@ export class SegmentsSection extends PaletteSection {
     if (scope?.type === 'entity') {
       const cardStoredSegments = this._getStoredScopedSegments({ type: 'card' });
       if (cardStoredSegments !== null) {
-        return cloneDeep(this._getScopedSegmentsValue({ type: 'card' }));
+        return cloneDeep(this.readRows({ type: 'card' }));
       }
     }
     return cloneDeep(this._getDefaultSegments());
@@ -292,8 +282,8 @@ export class SegmentsSection extends PaletteSection {
   }
 
   _buildSegmentValidationRows(scope = { type: 'card' }) {
-    const session = this._getPaletteSession(scope);
-    const rows = this._getUiRows(scope) ?? this._getScopedSegmentsValue(scope);
+    const session = this._existingSession(scope);
+    const rows = this._getUiRows(scope) ?? this.readRows(scope);
     return rows.map((segment, index) => {
       const rawFrom = this._getSegmentBoundaryText(scope, index, 'from', segment?.from, session);
       const rawTo = this._getSegmentBoundaryText(scope, index, 'to', segment?.to, session);
@@ -311,8 +301,8 @@ export class SegmentsSection extends PaletteSection {
   }
 
   _getAutomaticEndInputRows(scope) {
-    const session = this._getPaletteSession(scope);
-    return this._getScopedSegmentsValue(scope).map((row, index) => {
+    const session = this._existingSession(scope);
+    return this.readRows(scope).map((row, index) => {
       const from = this._getSegmentBoundaryText(scope, index, 'from', row?.from, session);
       const to = this._getSegmentBoundaryText(scope, index, 'to', row?.to, session);
       return { ...row, from, ...(to.trim() ? { to } : { to: undefined }) };
@@ -499,16 +489,15 @@ export class SegmentsSection extends PaletteSection {
   }
 
   _getSegmentPreviewRows(scope = { type: 'card' }) {
-    const session = this._getPaletteSession(scope);
-    const committedSegments = this._getUiRows(scope) ?? this._getScopedSegmentsValue(scope);
-    const authored = committedSegments.map((segment, index) => ({
-      segment,
-      index,
-      fromValue: this._parseSegmentBoundaryText(this._getSegmentBoundaryText(scope, index, 'from', segment?.from, session)).value,
-      toValue: this._parseSegmentBoundaryText(this._getSegmentBoundaryText(scope, index, 'to', segment?.to, session)).value,
-      from: segmentCoordinate(this._getSegmentBoundaryText(scope, index, 'from', segment?.from, session)),
-      to: segmentCoordinate(this._getSegmentBoundaryText(scope, index, 'to', segment?.to, session)),
-    })).filter(row => row.from && typeof row.segment?.color === 'string' && row.segment.color.trim());
+    const session = this._existingSession(scope);
+    const committedSegments = this._getUiRows(scope) ?? this.readRows(scope);
+    const authored = committedSegments.map((segment, index) => {
+      const from = this._getSegmentBoundaryText(scope, index, 'from', segment?.from, session);
+      const to = this._getSegmentBoundaryText(scope, index, 'to', segment?.to, session);
+      return { segment, index,
+        fromValue: this._parseSegmentBoundaryText(from).value, toValue: this._parseSegmentBoundaryText(to).value,
+        from: segmentCoordinate(from), to: segmentCoordinate(to) };
+    }).filter(row => row.from && typeof row.segment?.color === 'string' && row.segment.color.trim());
     if (!authored.length) return [];
 
     const intervals = [];
@@ -577,7 +566,7 @@ export class SegmentsSection extends PaletteSection {
   }
 
   _renderSegmentListRows(scope, renderAuthored) {
-    const segments = this._getUiRows(scope) ?? this._getScopedSegmentsValue(scope);
+    const segments = this._getUiRows(scope) ?? this.readRows(scope);
     const previewRows = this._getSegmentPreviewRows(scope);
     const renderUndefined = interval => {
       const from = this._formatSegmentBoundaryValue(interval.from);
@@ -665,7 +654,7 @@ export class SegmentsSection extends PaletteSection {
     if (addButton) {
       addButton.disabled = !draftValidation.segment;
     }
-    const rows = this._getUiRows(scope) ?? this._getScopedSegmentsValue(scope);
+    const rows = this._getUiRows(scope) ?? this.readRows(scope);
     const validationMessages = this._getSegmentRowValidationMessages(scope);
     rows.forEach((_, index) => {
       const hint = this._getShadowElementById(`${hintPrefix}${index}`, scope);
@@ -689,7 +678,7 @@ export class SegmentsSection extends PaletteSection {
       this._refreshSegmentUi(scope);
       return false;
     }
-    const committedSegments = this._getUiRows(scope) ?? this._getScopedSegmentsValue(scope);
+    const committedSegments = this._getUiRows(scope) ?? this.readRows(scope);
     const draftState = this._getPendingAdd(scope);
     const hasPreparedPosition = Number.isInteger(draftState.insertIndex);
     const nextSegments = hasPreparedPosition
@@ -705,21 +694,21 @@ export class SegmentsSection extends PaletteSection {
     return applied;
   }
 
-  _commitSegmentBoundaryEdit(scope = { type: 'card' }, segmentIndex, field, rawValue, inputEl = null, eventType = 'change') {
-    if (!this._isCurrentSegmentRow(scope, segmentIndex, inputEl)) {
-      this._clearSegmentBoundaryText(scope, segmentIndex, field);
+  _commitSegmentBoundaryEdit(scope = { type: 'card' }, segmentIndex, field, rawValue, inputEl = null, eventType = 'change', session = this._getPaletteSession(scope)) {
+    if (!this._isCurrentSegmentRow(scope, segmentIndex, inputEl, session)) {
+      session.clearDraft(segmentIndex, field);
       return false;
     }
-    const currentSegments = this._getScopedSegmentsValue(scope);
+    const currentSegments = this.readRows(scope);
     const previous = this._parseSegmentBoundaryText(this._formatSegmentBoundaryValue(currentSegments[segmentIndex]?.[field]));
     const parsed = this._parseSegmentBoundaryText(rawValue);
     if (parsed.state !== 'invalid' && parsed.state === previous.state && parsed.value === previous.value
       && (parsed.state === 'empty' || this._hasSegmentsOverride(scope))) {
-      this._clearSegmentBoundaryText(scope, segmentIndex, field);
+      session.clearDraft(segmentIndex, field);
       inputEl?.setCustomValidity?.('');
       return false;
     }
-    this._setSegmentBoundaryText(scope, segmentIndex, field, rawValue);
+    session.setDraft(segmentIndex, field, normalizeTextValue(rawValue));
     if (parsed.state !== 'valid' && !(this.array.autoEnds && field === 'to' && parsed.state === 'empty')) {
       inputEl?.setCustomValidity?.('Enter a valid boundary value.');
       this._refreshSegmentUi(scope);
@@ -742,7 +731,6 @@ export class SegmentsSection extends PaletteSection {
         ? { ...segment, [field]: nextValue }
         : segment
     ));
-    const session = this._getPaletteSession(scope);
     const row = inputEl?.closest?.('.segment-editor-row');
     if (row) row.dataset.paletteGeneration = String(session.generation);
     const applied = this._setScopedSegments(scope, nextSegments, { rerender: false, sort: false, paletteSource: inputEl }, { type: 'edit', index: segmentIndex, field, value: nextValue });
@@ -773,17 +761,12 @@ export class SegmentsSection extends PaletteSection {
     return this._sortSegmentsForEditor(this._getFallbackSegments(scope));
   }
 
-  _getScopedSegmentsValue(scope) {
-    const session = this._paletteSessions.get(this._passScopeKey(scope));
-    return this._displayRows(session?.editingRows() ?? this._liveRows(scope));
-  }
-
   _hasSegmentsOverride(scope) {
     return this.ownsPaintProperty(scope, 'segments');
   }
 
   _getSegmentsSummary(scope) {
-    const segments = this._getScopedSegmentsValue(scope);
+    const segments = this.readRows(scope);
     const source = this.resolvedPaintState(scope).sources.segments;
     if (source === 'Default') return 'Default bands';
     return `${source === 'Inherited' || source === 'Preset' ? `${source} · ` : ''}${segments?.length ?? 0} segments`;
@@ -797,7 +780,7 @@ export class SegmentsSection extends PaletteSection {
     const entity = scope?.type === 'entity';
     const index = Number(scope?.index);
     const session = this._getPaletteSession(scope);
-    const rows = this._getScopedSegmentsValue(scope) ?? [];
+    const rows = this.readRows(scope) ?? [];
     const changed = this._syncRows(scope, {
       inputSelector: entity ? `input[data-kind="entity-segment-from"][data-index="${index}"]` : 'input[data-kind="segment-from"]',
       rowSelector: '.segment-editor-row',
@@ -837,10 +820,11 @@ export class SegmentsSection extends PaletteSection {
   _renderPalette(scope, renderGroup, { section }) {
     const session = this._getPaletteSession(scope);
     const { generation } = session;
+    const draft = this._getPendingAdd(scope);
     const local = this._hasSegmentsOverride(scope);
     if (scope?.type === 'entity') {
       const index = scope.index;
-      const entitySegments = this._getScopedSegmentsValue(scope) ?? [];
+      const entitySegments = this.readRows(scope) ?? [];
       const validationMessages = this._getSegmentRowValidationMessages(scope);
       const draftValidation = this._getSegmentDraftValidationState(scope);
       const segmentsInherited = !local;
@@ -877,11 +861,11 @@ export class SegmentsSection extends PaletteSection {
                           <div class="segment-draft" data-palette-generation="${generation}">
                             <div class="segment-draft-heading">Add Segment</div>
                             <div class="list-row segment-row">
-                              <input id="entity-${index}-segment-draft-from" type="text" data-kind="entity-segment-draft-from" data-index="${index}" data-palette-generation="${generation}" value="${escapeAttribute(this._getPendingAdd(scope).from)}" placeholder="0%">
-                              <input id="entity-${index}-segment-draft-to" type="text" data-kind="entity-segment-draft-to" data-index="${index}" data-palette-generation="${generation}" value="${escapeAttribute(this._getPendingAdd(scope).to)}" placeholder="100%">
+                              <input id="entity-${index}-segment-draft-from" type="text" data-kind="entity-segment-draft-from" data-index="${index}" data-palette-generation="${generation}" value="${escapeAttribute(draft.from)}" placeholder="0%">
+                              <input id="entity-${index}-segment-draft-to" type="text" data-kind="entity-segment-draft-to" data-index="${index}" data-palette-generation="${generation}" value="${escapeAttribute(draft.to)}" placeholder="100%">
                               <div class="palette-row-actions">
                                 ${renderColorInput({ palette: true, id: `entity-${index}-segment-draft-color`, kind: 'entity-segment-draft-color', index,
-                                  value: this._getPendingAdd(scope).color, fallbackHex: '#4a9eff', label: 'New segment color',
+                                  value: draft.color, fallbackHex: '#4a9eff', label: 'New segment color',
                                   extraDataset: { 'palette-generation': generation } })}
                                 <button type="button" data-action="add-entity-segment" data-index="${index}" data-palette-generation="${generation}"${draftValidation.segment ? '' : ' disabled'}>Add</button>
                               </div>
@@ -925,10 +909,10 @@ export class SegmentsSection extends PaletteSection {
                     <div class="segment-draft" data-palette-generation="${generation}">
                       <div class="segment-draft-heading">Add Segment</div>
                       <div class="list-row segment-row">
-                        <input id="segment-draft-from" type="text"${this.array.autoEnds ? ' aria-label="New segment start"' : ''} data-kind="segment-draft-from" data-palette-generation="${generation}" value="${escapeAttribute(this._getPendingAdd(scope).from)}" placeholder="0%">
-                        <input id="segment-draft-to" type="text"${this.array.autoEnds ? ' aria-label="New segment end (blank = Auto)"' : ''} data-kind="segment-draft-to" data-palette-generation="${generation}" value="${escapeAttribute(this._getPendingAdd(scope).to)}" placeholder="${this.array.autoEnds ? 'Auto' : '100%'}">
+                        <input id="segment-draft-from" type="text"${this.array.autoEnds ? ' aria-label="New segment start"' : ''} data-kind="segment-draft-from" data-palette-generation="${generation}" value="${escapeAttribute(draft.from)}" placeholder="0%">
+                        <input id="segment-draft-to" type="text"${this.array.autoEnds ? ' aria-label="New segment end (blank = Auto)"' : ''} data-kind="segment-draft-to" data-palette-generation="${generation}" value="${escapeAttribute(draft.to)}" placeholder="${this.array.autoEnds ? 'Auto' : '100%'}">
                         <div class="palette-row-actions">
-                          ${renderColorInput({ palette: true, id: 'segment-draft-color', kind: 'segment-draft-color', value: this._getPendingAdd(scope).color, fallbackHex: '#4a9eff', label: 'New segment color', extraDataset: { 'palette-generation': generation } })}
+                          ${renderColorInput({ palette: true, id: 'segment-draft-color', kind: 'segment-draft-color', value: draft.color, fallbackHex: '#4a9eff', label: 'New segment color', extraDataset: { 'palette-generation': generation } })}
                           <button type="button" data-action="add-segment" data-palette-generation="${generation}"${draftValidation.segment ? '' : ' disabled'}>Add</button>
                         </div>
                       </div>

@@ -339,7 +339,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       this._draftConfig = cloneDeep(nextConfig);
       this._lastEmittedConfigJson = null;
       this._lastRenderedConfigJson = null;
-      this._resetPresetPaintSections();
+      if (this._presetPaintSections && previousPreset !== this._getSelectedPaintPresetName()) this._resetPresetPaintSections();
       for (const sections of Object.values(this._paintSections)) {
         sections.segments.reset();
         sections.gradientStops.reset();
@@ -401,7 +401,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       };
       syncScope({ type: 'card' }, rootChanged);
       previousEntities.forEach(({ key }, oldIndex) => {
-        const index = this._barSession.indexOf('entity', key);
+        const index = this._barSession.keyAt('entity', oldIndex) === key ? oldIndex : this._barSession.indexOf('entity', key);
         const changed = index < 0 || paintSourceSignature(previousConfig.entities?.[oldIndex], destination)
           !== paintSourceSignature(nextConfig.entities?.[index], destination);
         syncScope({ type: 'entity', index, key }, changed);
