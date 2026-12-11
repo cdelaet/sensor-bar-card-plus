@@ -117,8 +117,7 @@ scenario('a missing entity replaces only its own bar and recovery restores it', 
   expect(result.recoveredKind).toBe('entity');
   expect(result.recoveredHasBar).toBe(true);
   expect(result.recoveredGeneration).toBe('1');
-  // Recovered rows use the same build-then-patch initialisation as fresh rows,
-  // so the inline reveal duration must match a first render.
+  // Recovery starts with the same reveal duration as a freshly mounted row.
   expect(String(result.recoveredRevealDuration)).toContain('600ms');
   expect(result.aStillCurrentNode).toBe(true);
   expect(result.cStillCurrentNode).toBe(true);

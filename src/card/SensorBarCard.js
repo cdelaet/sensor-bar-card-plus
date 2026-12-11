@@ -39,13 +39,8 @@ import {
   resolvePercentValue,
 } from '../config/resolve.js';
 import { validateNormalizedConfig } from '../config/validate.js';
-import { buildRowViewModel } from '../view-model/row-view-model.js';
+import { buildRowViewModel, getDefaultEntityIcon, resolveRowGeometry } from '../view-model/row-view-model.js';
 import { buildStackRenderModel } from '../view-model/stack-render-model.js';
-import {
-  buildMarkerModels,
-  getMarkerLabelLaneOccupancy,
-  getMarkerLaneOccupancy,
-} from '../view-model/marker-view-model.js';
 import { escapeHtml, setStyleIfChanged, setStyleTextIfChanged, setDatasetIfChanged, setClassNameIfChanged } from '../utils/dom.js';
 import { parseColorToRgb, resolveConcreteColor, safeCssColor } from '../utils/css-values.js';
 import {
@@ -650,13 +645,7 @@ export class SensorBarCard extends HTMLElement {
   // configuration-time prepared state; this path never resolves or normalizes.
   _resolve(entityCfg) {
     const ecfg = entityCfg?._normalized ? entityCfg : this.normalizeEntityConfig(entityCfg, this._config);
-    const stateObj = getKnownState(this._hass?.states, ecfg.entity);
-    const appearance = this._paintState?.scopes.get(ecfg)?.appearance ?? ecfg;
-    return {
-      ...appearance,
-      icon: ecfg.icon === false ? false : (ecfg.icon ?? stateObj?.attributes?.icon ?? this._getDefaultEntityIcon(stateObj, ecfg.entity)),
-      name: ecfg.name ?? null,
-    };
+    return this._paintState?.scopes.get(ecfg)?.appearance ?? ecfg;
   }
 
   _refreshPaintPresetResolutions() {
@@ -777,41 +766,6 @@ export class SensorBarCard extends HTMLElement {
       });
     }
     return diagnostics;
-  }
-
-  _getDefaultEntityIcon(stateObj, entityId = '') {
-    const deviceClass = String(stateObj?.attributes?.device_class ?? '').trim();
-    if (deviceClass) {
-      const deviceClassIcons = {
-        apparent_power: 'mdi:flash',
-        battery: 'mdi:battery',
-        carbon_dioxide: 'mdi:molecule-co2',
-        current: 'mdi:current-ac',
-        energy: 'mdi:lightning-bolt',
-        gas: 'mdi:meter-gas',
-        humidity: 'mdi:water-percent',
-        monetary: 'mdi:cash',
-        power: 'mdi:flash',
-        pressure: 'mdi:gauge',
-        temperature: 'mdi:thermometer',
-        voltage: 'mdi:sine-wave',
-        water: 'mdi:water',
-        weight: 'mdi:weight',
-        wind_speed: 'mdi:weather-windy',
-      };
-      if (deviceClassIcons[deviceClass]) {
-        return deviceClassIcons[deviceClass];
-      }
-    }
-
-    const domain = String(entityId || '').split('.')[0];
-    const domainIcons = {
-      sensor: 'mdi:eye',
-      binary_sensor: 'mdi:radiobox-marked',
-      switch: 'mdi:toggle-switch-variant',
-      light: 'mdi:lightbulb',
-    };
-    return domainIcons[domain] ?? null;
   }
 
   _shouldUpdate(oldHass, newHass) {
@@ -2813,7 +2767,7 @@ ${barMarkerStyles}
       const stateObj = getKnownState(hass?.states, entity.entity);
       if (!stateObj) continue;
       if (entity.icon || stateObj?.attributes?.icon
-        || this._getDefaultEntityIcon(stateObj, entity.entity)) {
+        || getDefaultEntityIcon(stateObj, entity.entity)) {
         modes.add(entity.layout?.label?.position ?? 'left');
       }
     }
@@ -3385,12 +3339,7 @@ ${barMarkerStyles}
         this._applyTopRightValueLayout();
         this._applyLeftLabelUsefulness();
         const targetRows = rows || this.shadowRoot?.querySelectorAll(LIVE_BAR_ROW_SELECTOR) || [];
-        targetRows.forEach(row => {
-          this._positionTargetLabel(row);
-          this._positionMarkerValueLabel(row, '.peak-value-label', '.peak-marker');
-          this._positionMarkerValueLabel(row, '.floor-value-label', '.floor-marker');
-          this._positionGenericMarkerLabels(row);
-        });
+        targetRows.forEach(row => this._positionRowMarkerLabels(row));
       });
     });
   }
@@ -3464,39 +3413,6 @@ ${barMarkerStyles}
     const escapedUnit = escapeHtml(cleanUnit);
     const unitModeClass = this._isTightUnit(cleanUnit) ? 'tight-unit' : 'has-unit';
     return `<span class="inside-value-text ${unitModeClass}"><span class="inside-number">${escapedDisplay}</span><span class="inside-unit">${escapedUnit}</span></span>`;
-  }
-
-  _getRowMarkerModels(rowViewModel, ecfg, peakPct, peakDisplay, targetPct, targetDisplay, peakColor, targetColor) {
-    if (rowViewModel?.markers) {
-      return rowViewModel.markers.map((marker) => {
-        if (marker.type === 'target') return marker;
-        if (marker.type === 'floor') {
-          return marker;
-        }
-        if (marker.type !== 'peak') return marker;
-        return {
-          ...marker,
-          position: marker.position,
-          visible: peakPct !== null && peakPct !== undefined && ecfg.peak_marker.show === true,
-          color: peakColor || marker.color,
-          label: marker.label ?? (peakDisplay === null ? null : { text: peakDisplay }),
-        };
-      });
-    }
-    const markers = buildMarkerModels({
-      entityConfig: ecfg,
-      targetPosition: targetPct,
-      targetPresentation: targetDisplay === null ? null : { text: targetDisplay },
-      targetVisible: Number.isFinite(targetPct),
-      peakPosition: peakPct,
-      peakPresentation: peakDisplay === null ? null : { number: peakDisplay },
-      peakVisible: Number.isFinite(peakPct),
-    });
-    const targetMarker = this._getMarkerModel(markers, 'target');
-    const peakMarker = this._getMarkerModel(markers, 'peak');
-    if (targetMarker && targetColor) targetMarker.color = targetColor;
-    if (peakMarker && peakColor) peakMarker.color = peakColor;
-    return markers;
   }
 
   _getMarkerModel(markers, type) {
@@ -3640,25 +3556,10 @@ ${barMarkerStyles}
     return `<div class="row" data-bar-key="${bar.key}" data-bar-kind="missing" data-row-index="${index}"><span style="color:var(--error-color,red);font-size:12px;">Entity not found: ${escapeHtml(entity)}</span></div>`;
   }
 
-  _buildBarHtml(bar, index) {
+  _buildBarHtml(bar, index, stateObj) {
     if (bar.kind === 'stack') return this._buildStackRow(bar, index);
-    const entityCfg = bar.config;
-    const stateObj = bar.requiresState ? getKnownState(this._hass?.states, entityCfg.entity) : null;
-    if (bar.requiresState && !stateObj) return this._missingRowHtml(bar, index);
-    const ecfg = this._resolve(entityCfg);
-    const rowViewModel = this._buildRowViewModel(entityCfg, ecfg, stateObj);
-    const safeMin = rowViewModel.min;
-    const safeMax = rowViewModel.max;
-    const pct = rowViewModel.percent;
-    const color = this._getColor(pct, ecfg, safeMin, safeMax);
-    const display = rowViewModel.primaryPresentation.number;
-    const displayUnit = rowViewModel.primaryPresentation.unit;
-    const targetPct = rowViewModel.targetPercent;
-    const targetDisplay = rowViewModel.targetPresentation?.text ?? null;
-    const peakPct = rowViewModel.peakPercent;
-    const peakDisplay = rowViewModel.peakPresentation?.number ?? null;
-    return this._buildRow(entityCfg, display, displayUnit, pct, color, peakPct, peakDisplay, targetPct, targetDisplay,
-      ecfg.peak_marker.color, ecfg.target_marker.color, safeMin, safeMax, index, bar.key);
+    if (!stateObj) return this._missingRowHtml(bar, index);
+    return this._buildRow(bar.config, stateObj, index, bar.key);
   }
 
   _createRowElement(html) {
@@ -3733,7 +3634,7 @@ ${barMarkerStyles}
       const stateObj = bar.requiresState ? getKnownState(this._hass?.states, bar.config.entity) : null;
       const kind = bar.kind === 'stack' ? 'stack' : (bar.requiresState && !stateObj ? 'missing' : 'entity');
       if (node.dataset?.barKind === kind) continue;
-      const replacement = this._createRowElement(this._buildBarHtml(bar, index));
+      const replacement = this._createRowElement(this._buildBarHtml(bar, index, stateObj));
       // Harnesses without a document cannot build nodes; the caller falls
       // back to a full render, which never happens in a browser.
       if (!replacement) return { replacedKeys, focus, replaced: false };
@@ -3741,15 +3642,8 @@ ${barMarkerStyles}
       node.replaceWith(replacement);
       this._bindRowNode(bar, replacement);
       replacedKeys.add(bar.key);
-      if (bar.kind === 'stack') {
-        this._patchStackRow(replacement, bar, previousHass);
-        this._bindRowActions(bar, replacement);
-      } else if (stateObj) {
-        // Same initialisation contract as a freshly rendered row: build the
-        // markup, then patch values, transitions, Paint and markers.
-        this._patchRow(replacement, bar.config, stateObj, previousHass);
-        this._bindRowActions(bar, replacement);
-      }
+      if (bar.kind === 'stack') this._patchStackRow(replacement, bar, previousHass);
+      else if (stateObj) this._positionRowMarkerLabels(replacement);
     }
     if (this._markerHover
       && (this._markerHover.marker?.isConnected === false || this._markerHover.label?.isConnected === false)) {
@@ -3759,7 +3653,10 @@ ${barMarkerStyles}
   }
 
   _renderAllBars(rowsEl, bars) {
-    rowsEl.innerHTML = bars.map((bar, index) => this._buildBarHtml(bar, index)).join('');
+    rowsEl.innerHTML = bars.map((bar, index) => {
+      const stateObj = bar.requiresState ? getKnownState(this._hass.states, bar.config.entity) : null;
+      return this._buildBarHtml(bar, index, stateObj);
+    }).join('');
     this._rendered = true;
     this._clearMarkerHover();
     this._clearRowActionHandlers();
@@ -3776,10 +3673,7 @@ ${barMarkerStyles}
       const bar = this._descriptorForRow(row);
       if (!bar) return;
       if (bar.kind === 'stack') this._patchStackRow(row, bar);
-      else {
-        const stateObj = bar.requiresState ? getKnownState(this._hass.states, bar.config.entity) : null;
-        if (stateObj) this._patchRow(row, bar.config, stateObj);
-      }
+      else this._positionRowMarkerLabels(row);
     });
     return builtRows;
   }
@@ -3854,42 +3748,22 @@ ${barMarkerStyles}
     };
   }
 
-  _buildRow(entityCfg, stateDisplay, unit, pct, color, peakPct, peakDisplay, targetPct, targetDisplay, peakColor, targetColor, minValue, maxValue, rowIndex = this._config.entities?.indexOf(entityCfg) ?? -1, barKey = null) {
+  _buildRow(entityCfg, stateObj, rowIndex, barKey) {
     const ecfg = this._resolve(entityCfg);
-    const stateObj = getKnownState(this._hass?.states, entityCfg.entity);
-    const rowViewModel = stateObj
-      ? this._buildRowViewModel(entityCfg, ecfg, stateObj)
-      : null;
-    const layout = ecfg.layout;
-    const bar = ecfg.bar;
-    const safeMin = Number.isFinite(minValue) ? minValue : 0;
-    const safeMax = Number.isFinite(maxValue) ? maxValue : 100;
-    const baselinePct = rowViewModel?.baselinePercent ?? this._resolveBaselinePct(ecfg, safeMin, safeMax);
-    const lp   = layout.label.position;
-    const h    = rowViewModel?.attributes?.baseHeight ?? layout.height;
+    const row = this._buildRowViewModel(entityCfg, ecfg, stateObj);
+    const { layout } = ecfg;
+    const { number: stateDisplay, unit } = row.primaryPresentation;
+    const { markers: markerModels, markerLaneOccupancy, markerLabelLaneOccupancy } = row;
+    const lp = layout.label.position;
+    const h = row.attributes.baseHeight;
     const numericLabelWidth = getFiniteNumber(layout.label.width);
     const labelWidth = numericLabelWidth === null ? 100 : Math.max(0, numericLabelWidth);
-    const name = rowViewModel?.name
-      ?? ecfg.name
-      ?? stateObj?.attributes?.friendly_name
-      ?? entityCfg.entity;
-    const escapedEntityId = escapeHtml(rowViewModel?.entityId ?? entityCfg.entity);
-    const escapedName = escapeHtml(name);
-    const markerModels = this._getRowMarkerModels(rowViewModel, ecfg, peakPct, peakDisplay, targetPct, targetDisplay, peakColor, targetColor);
+    const escapedEntityId = escapeHtml(row.entityId);
+    const escapedName = escapeHtml(row.name);
     const peakMarkerModel = this._getMarkerModel(markerModels, 'peak');
     const floorMarkerModel = this._getMarkerModel(markerModels, 'floor');
     const genericMarkerModels = markerModels.filter((marker) => marker.type === 'generic');
-    const markerLaneOccupancy = rowViewModel?.markerLaneOccupancy ?? getMarkerLaneOccupancy(ecfg);
-    const markerLabelLaneOccupancy = rowViewModel?.markerLabelLaneOccupancy ?? getMarkerLabelLaneOccupancy(ecfg);
-    const rawValue = rowViewModel?.numericValue ?? this._getFiniteNumber(stateDisplay);
-    const needleState = rowViewModel?.needle ?? this._getNeedleRenderState(rawValue, ecfg, safeMin, safeMax, baselinePct);
-    const barModel = barRenderModel.buildBarRenderModel({
-      percent: pct, min: safeMin, max: safeMax,
-      targetPercent: targetPct, baselinePercent: baselinePct,
-      targetPaintPercent: rowViewModel?.targetPaintPercent,
-      targetBelowPaintPercent: rowViewModel?.targetBelowPaintPercent,
-      needle: needleState, markers: markerModels,
-    }, ecfg, { height: 'var(--sbcp-row-height)', color });
+    const barModel = barRenderModel.buildBarRenderModel(row, ecfg, { height: 'var(--sbcp-row-height)' });
     const targetValueLabel = markerModels.filter(marker => marker.type === 'target' && marker.labelVisible)
       .map(marker => this._renderTargetLabel(marker)).join('');
     const peakValueLabel = peakMarkerModel?.labelVisible ? `
@@ -3909,7 +3783,7 @@ ${barMarkerStyles}
       .join('');
     const aboveLabel = lp === 'above' ? `
       <div class="above-line">
-        ${ecfg.icon && ecfg.icon !== false ? `<div class="above-icon-spacer"></div>`
+        ${row.icon ? `<div class="above-icon-spacer"></div>`
           : this._hasIconGutter(lp) ? '<div class="above-icon-spacer" data-gutter="true"></div>' : ''}
         <div class="above-bar-label">
           <span class="above-bar-label-name label-left-text">${escapedName}</span>
@@ -3941,7 +3815,7 @@ ${barMarkerStyles}
     const topRightValue = lp === 'left'
       ? `<div class="top-right-value" data-display="${this._encodeDataAttr(stateDisplay)}" data-unit="${this._encodeDataAttr(unit)}" data-hide-unit="false" data-active="false">${this._formatRightValueMarkup(stateDisplay, unit, false)}</div>`
       : '';
-    const escapedIcon = ecfg.icon && ecfg.icon !== false ? escapeHtml(ecfg.icon) : '';
+    const escapedIcon = row.icon ? escapeHtml(row.icon) : '';
     const mainIcon = escapedIcon && lp !== 'hero'
       ? `<div class="icon-wrap"><ha-icon icon="${escapedIcon}"></ha-icon></div>`
       : '';
@@ -3949,7 +3823,7 @@ ${barMarkerStyles}
       ? '<div class="label-gutter" aria-hidden="true"></div>'
       : '';
     return `
-      <div class="row" data-row-index="${rowIndex}" data-bar="true" data-bar-key="${barKey ?? `entity:${rowIndex}`}" data-bar-kind="entity" data-bar-generation="${this._barGeneration}" data-entity="${escapedEntityId}" data-base-height="${h}" data-height-explicit="${(rowViewModel?.attributes?.heightExplicit ?? layout.height_explicit) ? 'true' : 'false'}" data-bar-animated="${(rowViewModel?.attributes?.barAnimated ?? bar.animated) ? 'true' : 'false'}" data-marker-label-lane-above="${markerLabelLaneOccupancy.above ? 'true' : 'false'}" data-marker-label-lane-below="${markerLabelLaneOccupancy.below ? 'true' : 'false'}">
+      <div class="row" data-row-index="${rowIndex}" data-bar="true" data-bar-key="${barKey}" data-bar-kind="entity" data-bar-generation="${this._barGeneration}" data-entity="${escapedEntityId}" data-base-height="${h}" data-height-explicit="${row.attributes.heightExplicit ? 'true' : 'false'}" data-bar-animated="${row.attributes.barAnimated ? 'true' : 'false'}" data-marker-label-lane-above="${markerLabelLaneOccupancy.above ? 'true' : 'false'}" data-marker-label-lane-below="${markerLabelLaneOccupancy.below ? 'true' : 'false'}">
         <div class="row-stack" style="--sbcp-row-height:${h}px;">
           ${aboveLabel}
           ${heroHeader}
@@ -4185,33 +4059,15 @@ ${barMarkerStyles}
     const ecfg = this._resolve(entityCfg);
     const previousScale = this._rowScales.get(entityCfg);
     const rowViewModel = this._buildRowViewModel(entityCfg, ecfg, stateObj);
-    const safeMin = rowViewModel.min;
-    const safeMax = rowViewModel.max;
-    const pct = rowViewModel.percent;
-    const color = this._getColor(pct, ecfg, safeMin, safeMax);
-    const display = rowViewModel.primaryPresentation.number;
-    const displayUnit = rowViewModel.primaryPresentation.unit;
-
-    const liveBaselinePct = rowViewModel.baselinePercent;
-    const barModel = barRenderModel.buildBarRenderModel(rowViewModel, ecfg, { height: 'var(--sbcp-row-height)', color });
-    const previousStateObj = previousHass?.states?.[entityCfg.entity] ?? null;
-    const previousViewModel = previousStateObj
-      ? buildRowViewModel({
-        hass: previousHass,
-        cardConfig: this._config,
-        entityConfig: ecfg,
-        entityState: previousStateObj,
-        historicalExtrema: historicalMarkerResults(this._historicalRuntime, ecfg, this._hass),
-        previousScale,
-      })
-      : null;
+    const { number: display, unit: displayUnit } = rowViewModel.primaryPresentation;
+    const barModel = barRenderModel.buildBarRenderModel(rowViewModel, ecfg, { height: 'var(--sbcp-row-height)' });
+    const previousState = getKnownState(previousHass?.states, entityCfg.entity);
+    const previous = previousState && rowViewModel.numericValue !== null
+      ? resolveRowGeometry(previousHass, ecfg, previousState, previousScale) : null;
     const revealDuration = this._getRevealTransitionDuration(
-      previousViewModel && Number.isFinite(previousViewModel.numericValue)
-        ? { valuePercent: previousViewModel.percent, baselinePercent: previousViewModel.baselinePercent }
-        : null,
-      Number.isFinite(rowViewModel.numericValue)
-        ? { valuePercent: pct, baselinePercent: liveBaselinePct }
-        : null,
+      previous && previous.numericValue !== null
+        ? { valuePercent: previous.percent, baselinePercent: previous.baselinePercent } : null,
+      { valuePercent: rowViewModel.percent, baselinePercent: rowViewModel.baselinePercent },
     );
 
     // Hover belongs to the card's external labels, never to the shared renderer.
@@ -4300,12 +4156,15 @@ ${barMarkerStyles}
     patchValueLabel(peakLabelEl, 'peak');
     patchValueLabel(floorLabelEl, 'floor');
 
-    if (row.querySelector('.bar-track')) {
-      this._positionTargetLabel(row);
-      this._positionMarkerValueLabel(row, '.peak-value-label', '.peak-marker');
-      this._positionMarkerValueLabel(row, '.floor-value-label', '.floor-marker');
-      this._positionGenericMarkerLabels(row);
-    }
+    this._positionRowMarkerLabels(row);
+  }
+
+  _positionRowMarkerLabels(row) {
+    if (!row.querySelector('.bar-track')) return;
+    this._positionTargetLabel(row);
+    this._positionMarkerValueLabel(row, '.peak-value-label', '.peak-marker');
+    this._positionMarkerValueLabel(row, '.floor-value-label', '.floor-marker');
+    this._positionGenericMarkerLabels(row);
   }
 
   _update(previousHass = null) {

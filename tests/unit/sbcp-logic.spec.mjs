@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { createCard } from '../support/load-card-class.cjs';
+import { createCard, renderEntityRow } from '../support/load-card-class.cjs';
 import { historicalMarkerId } from '../../src/history/marker-consumers.js';
 import { createPaintLayerContainer } from '../support/paint-layer-dom.mjs';
 
@@ -434,36 +434,8 @@ describe('Sensor Bar Card Plus logic', () => {
     expect(shorthandCfg.entities[0].name).toBe('Shorthand Label');
     expect(explicitCfg.entities[0].name).toBe('Shorthand Label');
 
-    const shorthandHtml = card._buildRow(
-      shorthandCfg.entities[0],
-      '42',
-      'W',
-      42,
-      '#4a9eff',
-      null,
-      null,
-      null,
-      null,
-      '#888',
-      '#888',
-      0,
-      100
-    );
-    const explicitHtml = card._buildRow(
-      explicitCfg.entities[0],
-      '42',
-      'W',
-      42,
-      '#4a9eff',
-      null,
-      null,
-      null,
-      null,
-      '#888',
-      '#888',
-      0,
-      100
-    );
+    const shorthandHtml = renderEntityRow(card, shorthandCfg.entities[0]);
+    const explicitHtml = renderEntityRow(card, explicitCfg.entities[0]);
 
     expect(shorthandHtml).toContain('Shorthand Label');
     expect(explicitHtml).toContain('Shorthand Label');
@@ -608,21 +580,7 @@ describe('Sensor Bar Card Plus logic', () => {
     ecfg.layout.label.width = 222;
     ecfg.label_width = 999;
 
-    const html = card._buildRow(
-      ecfg,
-      '42',
-      'W',
-      50,
-      '#4a9eff',
-      null,
-      null,
-      null,
-      null,
-      '#888',
-      '#888',
-      0,
-      100
-    );
+    const html = renderEntityRow(card, ecfg);
 
     expect(html).toContain('min(222px, var(--sbcp-left-label-share))');
     expect(html).not.toContain('999px');
@@ -667,9 +625,9 @@ describe('Sensor Bar Card Plus logic', () => {
       entities: ['sensor.one', 'sensor.two', 'sensor.three'],
     });
 
-    const firstHtml = card._buildRow(cfg.entities[0], '42', 'W', 42, '#4a9eff', null, null, null, null, '#888', '#888', 0, 100);
-    const secondHtml = card._buildRow(cfg.entities[1], '84', 'W', 84, '#4a9eff', null, null, null, null, '#888', '#888', 0, 100);
-    const thirdHtml = card._buildRow(cfg.entities[2], '126', 'W', 100, '#4a9eff', null, null, null, null, '#888', '#888', 0, 100);
+    const firstHtml = renderEntityRow(card, cfg.entities[0]);
+    const secondHtml = renderEntityRow(card, cfg.entities[1]);
+    const thirdHtml = renderEntityRow(card, cfg.entities[2]);
 
     expect(firstHtml).toContain('ha-icon icon="mdi:star"');
     expect(secondHtml).toContain('ha-icon icon="mdi:flash"');
@@ -1392,21 +1350,7 @@ describe('Sensor Bar Card Plus logic', () => {
       entities: [{ entity: 'sensor.row', name: 'Sensor' }],
     });
 
-    const html = card._buildRow(
-      cfg.entities[0],
-      '50',
-      'W',
-      50,
-      '#2563eb',
-      null,
-      null,
-      null,
-      null,
-      '#888',
-      '#888',
-      0,
-      100
-    );
+    const html = renderEntityRow(card, cfg.entities[0], { state: '50' });
 
     expect(html).not.toContain('needle-marker');
   });
@@ -1418,21 +1362,7 @@ describe('Sensor Bar Card Plus logic', () => {
       entities: [{ entity: 'sensor.row', name: 'Sensor' }],
     });
 
-    const html = card._buildRow(
-      cfg.entities[0],
-      '50',
-      'W',
-      50,
-      '#2563eb',
-      null,
-      null,
-      null,
-      null,
-      '#888',
-      '#888',
-      0,
-      100
-    );
+    const html = renderEntityRow(card, cfg.entities[0], { state: '50' });
 
     expect(html).toContain('needle-layer');
     expect(html).toContain('needle-marker');
@@ -1447,26 +1377,12 @@ describe('Sensor Bar Card Plus logic', () => {
     const card = createCard();
     const cfg = card.normalizeCardConfig({
       bar: { fill_style: 'solid', color: '#2563eb', animated: false, needle: true },
-      target: { at: { fixed: 65 }, label: { show: true } },
+      target: { at: { fixed: 80 }, label: { show: true } },
       peak: { enabled: true },
       entities: [{ entity: 'sensor.row', name: 'Sensor' }],
     });
 
-    const html = card._buildRow(
-      cfg.entities[0],
-      '50',
-      'W',
-      50,
-      '#2563eb',
-      65,
-      '65',
-      80,
-      '#f59e0b',
-      '#888',
-      '#888',
-      0,
-      100
-    );
+    const html = renderEntityRow(card, cfg.entities[0], { state: '50' });
 
     expect(html).toContain('data-bar-animated="false"');
     expect(html).toMatch(/class="bar-fill-reveal(?:\s[^"]*)?"/);
@@ -1512,9 +1428,9 @@ describe('Sensor Bar Card Plus logic', () => {
       ],
     });
 
-    const unmarkedHtml = card._buildRow(cfg.entities[0], '42', 'W', 42, '#4a9eff', null, null, null, null, '#888888', '#888888', 0, 100);
-    const markedHtml = card._buildRow(cfg.entities[1], '42', 'W', 42, '#4a9eff', 42, '42', 55, '55 W', '#888888', '#888888', 0, 100);
-    const glyphOnlyHtml = card._buildRow(cfg.entities[2], '42', 'W', 42, '#4a9eff', 42, '42', 55, '55 W', '#888888', '#888888', 0, 100);
+    const unmarkedHtml = renderEntityRow(card, cfg.entities[0]);
+    const markedHtml = renderEntityRow(card, cfg.entities[1]);
+    const glyphOnlyHtml = renderEntityRow(card, cfg.entities[2], { state: '42' });
 
     expect(unmarkedHtml).toContain('data-marker-lane-above="false" data-marker-lane-below="false"');
     expect(markedHtml).toContain('data-marker-lane-above="true" data-marker-lane-below="true"');
@@ -1889,7 +1805,7 @@ describe('Sensor Bar Card Plus logic', () => {
     card._config = card.normalizeCardConfig({
       min: 0,
       max: 100,
-      peak: { enabled: true, color: '#7c3aed' },
+      peak: { enabled: true, color: '#7c3aed', label: { show: true } },
       entities: [{ entity: 'sensor.row', name: 'Sensor' }],
     });
     card._hass = {
@@ -1905,31 +1821,13 @@ describe('Sensor Bar Card Plus logic', () => {
       },
     };
     seedPeak(card, card._config.entities[0], 80);
-    card.shadowRoot = {
-      querySelectorAll: () => [],
-      querySelector: (selector) => (
-        selector === '.rows'
-          ? {
-            innerHTML: '',
-            querySelectorAll: () => [],
-          }
-          : null
-      ),
-    };
-
-    let capturedPeakPct = null;
-    let capturedPeakDisplay = null;
-    card._buildRow = (_entityCfg, _display, _displayUnit, _pct, _color, peakPct, peakDisplay) => {
-      capturedPeakPct = peakPct;
-      capturedPeakDisplay = peakDisplay;
-      return '<div class="row" data-entity="sensor.row"></div>';
-    };
-
+    const rows = { innerHTML: '', querySelectorAll: () => [] };
+    card.shadowRoot.querySelector = selector => selector === '.rows' ? rows : null;
     card._update();
 
     expect(card._historicalRuntime.getResult(historicalMarkerId(card._config.entities[0], 'peak')).value).toBe(80);
-    expect(capturedPeakPct).toBe(80);
-    expect(capturedPeakDisplay).toBe('80');
+    expect(rows.innerHTML).toMatch(/class="peak-marker"[^>]*left:80%/);
+    expect(rows.innerHTML).toMatch(/class="peak-value-label"[^>]*>\s*80/);
   });
 
   it('prunes removed row histories and preserves active peaks', () => {
@@ -2362,21 +2260,7 @@ describe('Sensor Bar Card Plus logic', () => {
       entities: [{ entity: 'sensor.row', name: 'Sensor' }],
     });
 
-    const html = card._buildRow(
-      cfg.entities[0],
-      '50',
-      'W',
-      50,
-      '#2563eb',
-      null,
-      null,
-      null,
-      null,
-      '#888',
-      '#888',
-      0,
-      100
-    );
+    const html = renderEntityRow(card, cfg.entities[0], { state: '50' });
 
     expect(html).toContain('--needle-color:#00ffcc');
     expect(html).toContain(`--needle-border-color:${card._getMarkerContrastColor('#00ffcc')}`);
@@ -2416,21 +2300,7 @@ describe('Sensor Bar Card Plus logic', () => {
 
     expect(card._getNeedleRenderState(NaN, ecfg, 0, 100, null)).toMatchObject({ show: false, pct: null });
 
-    const html = card._buildRow(
-      ecfg,
-      'unknown',
-      '',
-      0,
-      '#2563eb',
-      null,
-      null,
-      null,
-      null,
-      '#888',
-      '#888',
-      0,
-      100
-    );
+    const html = renderEntityRow(card, ecfg, { state: 'unknown' });
 
     expect(html).toContain('needle-marker');
     expect(html).toContain('display:none');
@@ -2448,21 +2318,7 @@ describe('Sensor Bar Card Plus logic', () => {
 
     expect(card._getNeedleRenderState(50, ecfg, 0, 100, baselinePct)).toMatchObject({ show: false, pct: null });
 
-    const html = card._buildRow(
-      ecfg,
-      '50',
-      'W',
-      50,
-      '#2563eb',
-      null,
-      null,
-      null,
-      null,
-      '#888',
-      '#888',
-      0,
-      100
-    );
+    const html = renderEntityRow(card, ecfg, { state: '50' });
 
     expect(html).not.toContain('needle-marker');
   });
@@ -2522,36 +2378,8 @@ describe('Sensor Bar Card Plus logic', () => {
       entities: [{ entity: 'sensor.row', name: 'Sensor' }],
     });
 
-    const leftHtml = card._buildRow(
-      cfg.entities[0],
-      '0',
-      'W',
-      0,
-      '#2563eb',
-      null,
-      null,
-      null,
-      null,
-      '#888',
-      '#888',
-      0,
-      100
-    );
-    const rightHtml = card._buildRow(
-      cfg.entities[0],
-      '100',
-      'W',
-      100,
-      '#2563eb',
-      null,
-      null,
-      null,
-      null,
-      '#888',
-      '#888',
-      0,
-      100
-    );
+    const leftHtml = renderEntityRow(card, cfg.entities[0], { state: '0' });
+    const rightHtml = renderEntityRow(card, cfg.entities[0], { state: '100' });
 
     expect(leftHtml).toContain('data-edge="left"');
     expect(leftHtml).toContain('left:0%');
@@ -2585,21 +2413,7 @@ describe('Sensor Bar Card Plus logic', () => {
       entities: [{ entity: 'sensor.row', name: 'Sensor' }],
     });
 
-    const html = card._buildRow(
-      cfg.entities[0],
-      '50',
-      'W',
-      50,
-      '#2563eb',
-      null,
-      null,
-      null,
-      null,
-      '#888',
-      '#888',
-      0,
-      100
-    );
+    const html = renderEntityRow(card, cfg.entities[0], { state: '50' });
 
     expect(html).toContain('<div class="needle-layer">');
     expect(html).toContain('<div class="needle-marker"');
@@ -4100,21 +3914,7 @@ describe('Sensor Bar Card Plus logic', () => {
       entities: [{ entity: 'sensor.row' }],
     });
 
-    const html = card._buildRow(
-      cfg.entities[0],
-      '72',
-      'W',
-      72,
-      '#4a9eff',
-      null,
-      null,
-      null,
-      null,
-      '#888',
-      '#888',
-      0,
-      100
-    );
+    const html = renderEntityRow(card, cfg.entities[0]);
 
     expect(html).toContain('class="above-bar-label-name label-left-text"');
     expect(html).toContain('class="above-bar-label-value" data-display="72" data-unit="W" data-hide-unit="false"><span class="value-right-text has-unit"');
@@ -4372,21 +4172,7 @@ describe('Sensor Bar Card Plus logic', () => {
       entities: [{ entity: 'sensor.hero' }],
     });
 
-    const html = card._buildRow(
-      cfg.entities[0],
-      '7.2',
-      'kW',
-      72,
-      '#4a9eff',
-      null,
-      null,
-      null,
-      null,
-      '#888',
-      '#888',
-      0,
-      10,
-    );
+    const html = renderEntityRow(card, cfg.entities[0]);
 
     expect(html).toContain('class="hero-line"');
     expect(html).toContain('data-hero-size="medium"');
@@ -4421,21 +4207,7 @@ describe('Sensor Bar Card Plus logic', () => {
       entities: [{ entity: 'sensor.hero' }],
     });
 
-    const html = card._buildRow(
-      cfg.entities[0],
-      '7.2',
-      'kW',
-      72,
-      '#4a9eff',
-      null,
-      null,
-      null,
-      null,
-      '#888',
-      '#888',
-      0,
-      10,
-    );
+    const html = renderEntityRow(card, cfg.entities[0]);
 
     expect(html).toContain('data-hero-size="medium"');
   });
@@ -4453,7 +4225,7 @@ describe('Sensor Bar Card Plus logic', () => {
         layout,
         entities: [{ entity: 'sensor.hero' }],
       });
-      return card._buildRow(cfg.entities[0], '7.2', 'kW', 72, '#4a9eff', null, null, null, null, '#888', '#888', 0, 10);
+      return renderEntityRow(card, cfg.entities[0]);
     };
 
     expect(buildHero({ label: { position: 'hero', hero_size: 'small' }, hero: { size: 'small', value_size: 72 } }))
@@ -5122,8 +4894,7 @@ describe('Sensor Bar Card Plus logic', () => {
 
   it('keeps value and unit together in the top-right row', () => {
     const card = createCard();
-    const html = card._buildRow(
-      {
+    const html = renderEntityRow(card, {
         entity: 'sensor.row',
         name: 'Sensor',
         icon: 'mdi:flash',
@@ -5132,20 +4903,7 @@ describe('Sensor Bar Card Plus logic', () => {
         target_marker: { source: { fixed: null, entity: null }, color: '#888', show_label: false },
         peak_marker: { show: false, color: '#888' },
         baseline: { at: { fixed: null, entity: null }, above: { color: null }, below: { color: null } },
-      },
-      '72',
-      'W',
-      50,
-      '#2563eb',
-      null,
-      null,
-      null,
-      null,
-      '#888',
-      '#888',
-      0,
-      100
-    );
+      }, { state: '72', attributes: { unit_of_measurement: 'W' } });
 
     expect(html).toContain('class="top-right-value"');
     expect(html).toContain('72');
@@ -5399,7 +5157,7 @@ describe('Sensor Bar Card Plus logic', () => {
         entities: [{ entity: 'sensor.row' }],
       });
       const entity = card._config.entities[0];
-      return card._buildRow(entity, String(value), '', 50, '#22c55e', null, null, null, null, '#888', '#888', min, max);
+      return renderEntityRow(card, entity);
     };
 
     const nonzeroBaseline = render({ baseline: { at: 100 }, min: 0, max: 400, value: 100 });
@@ -5426,7 +5184,7 @@ describe('Sensor Bar Card Plus logic', () => {
     const entity = card._config.entities[0];
     const rowState = { state: '100', attributes: {} };
     card._hass.states['sensor.row'] = rowState;
-    const html = card._buildRow(entity, '100', 'W', 25, '#22c55e', null, null, null, null, '#888', '#888', 0, 400);
+    const html = renderEntityRow(card, entity);
 
     expect(html).toContain('class="baseline-indicator"');
     expect(html).toContain('data-separator-kind="baseline"');
@@ -5526,7 +5284,7 @@ describe('Sensor Bar Card Plus logic', () => {
       card._hass = { states: { 'sensor.row': { state: String(value), attributes: {
         friendly_name: 'Sensor', unit_of_measurement: 'W',
       } } } };
-      return card._buildRow(normalized.entities[0], String(value), 'W', value / 120 * 100, '#dc2626', null, null, 50, '60 W', '#888', '#111827', 0, 120);
+      return renderEntityRow(card, normalized.entities[0]);
     };
     const withOverlay = {
       color_mode: 'gradient',

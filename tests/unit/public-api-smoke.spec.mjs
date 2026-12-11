@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { createCard, createEditor, loadCardClass } from '../support/load-card-class.cjs';
+import { createCard, renderEntityRow, createEditor, loadCardClass } from '../support/load-card-class.cjs';
 
 function sensor(state, attrs = {}) {
   return {
@@ -22,7 +22,7 @@ describe('Sensor Bar Card Plus public API smoke', () => {
 
     expect(cfg.entities).toHaveLength(1);
     expect(cfg.entities[0].entity).toBe('sensor.one');
-    expect(card._buildRow(cfg.entities[0], '42', 'W', 42, '#4a9eff', null, null, null, null, '#888', '#888', 0, 100)).toContain('class="row"');
+    expect(renderEntityRow(card, cfg.entities[0])).toContain('class="row"');
   });
 
   it('normalizes multiple entities', () => {
@@ -99,7 +99,7 @@ describe('Sensor Bar Card Plus public API smoke', () => {
     }).entities[0];
 
     expect(card._getColor(20, severityCfg, 0, 100)).toBeTruthy();
-    expect(card._buildRow(gradientCfg, '42', 'W', 42, '#4a9eff', null, null, null, null, '#888', '#888', 0, 100)).toContain('linear-gradient');
+    expect(renderEntityRow(card, gradientCfg, { state: '42' })).toContain('linear-gradient');
   });
 
   it('renders target, baseline, and peak markers', () => {
@@ -109,21 +109,7 @@ describe('Sensor Bar Card Plus public API smoke', () => {
       target: { at: { fixed: 50 }, label: { show: true } },
       entities: [{ entity: 'sensor.one', icon: 'mdi:eye' }],
     }).entities[0];
-    const html = card._buildRow(
-      rowCfg,
-      '42',
-      'W',
-      42,
-      '#4a9eff',
-      64,
-      '64 W',
-      50,
-      '50 W',
-      '#999',
-      '#fff',
-      0,
-      100,
-    );
+    const html = renderEntityRow(card, rowCfg, { state: '42' });
 
     expect(html).toContain('peak-marker');
     expect(html).toContain('target-marker');
@@ -146,21 +132,7 @@ describe('Sensor Bar Card Plus public API smoke', () => {
       entities: [{ entity: 'sensor.hero' }],
     }).entities[0];
 
-    const html = card._buildRow(
-      rowCfg,
-      '7.2',
-      'kW',
-      72,
-      '#4a9eff',
-      null,
-      null,
-      null,
-      null,
-      '#888',
-      '#888',
-      0,
-      10,
-    );
+    const html = renderEntityRow(card, rowCfg);
 
     expect(rowCfg.layout.label.position).toBe('hero');
     expect(html).toContain('class="hero-line"');
@@ -174,13 +146,15 @@ describe('Sensor Bar Card Plus public API smoke', () => {
     const rowCfg = card.normalizeCardConfig({ entity: '__proto__' }).entities[0];
 
     expect(rowCfg.entity_invalid).toBe(true);
-    expect(card._resolve(rowCfg).name).toBeNull();
-    expect(() => card._buildRow(rowCfg, '0', '', 0, '#4a9eff', null, null, null, null, '#888', '#888', 0, 100)).not.toThrow();
+    const rows = { innerHTML: '', querySelectorAll: () => [] };
+    card.shadowRoot.querySelector = selector => selector === '.rows' ? rows : null;
+    card.setConfig({ entity: '__proto__' });
+    expect(rows.innerHTML).toContain('data-bar-kind="missing"');
   });
 
   it('escapes dynamic text interpolated into row HTML', () => {
     const card = createCard();
-    card._hass.states['sensor.one'] = sensor(42, {
+    card._hass.states['sensor.one'] = sensor('5 < 7 & "ok"', {
       friendly_name: '<b>AT&T "Home"</b>',
       unit_of_measurement: 'W&h',
     });
@@ -189,21 +163,7 @@ describe('Sensor Bar Card Plus public API smoke', () => {
       entities: [{ entity: 'sensor.one' }],
     }).entities[0];
 
-    const html = card._buildRow(
-      rowCfg,
-      '5 < 7 & "ok"',
-      'W&h',
-      42,
-      '#4a9eff',
-      null,
-      null,
-      50,
-      '50 < 60 & "goal"',
-      '#999',
-      '#fff',
-      0,
-      100,
-    );
+    const html = renderEntityRow(card, rowCfg);
 
     expect(html).toContain('&lt;b&gt;AT&amp;T &quot;Home&quot;&lt;/b&gt;');
     expect(html).toContain('5 &lt; 7 &amp; &quot;ok&quot;');
@@ -223,21 +183,7 @@ describe('Sensor Bar Card Plus public API smoke', () => {
     }).entities[0];
     rowCfg.entity = 'sensor.bad"&<>\'';
 
-    const html = card._buildRow(
-      rowCfg,
-      '42',
-      'W',
-      42,
-      '#4a9eff',
-      null,
-      null,
-      null,
-      null,
-      '#888',
-      '#888',
-      0,
-      100,
-    );
+    const html = renderEntityRow(card, rowCfg, sensor(42));
 
     expect(html).toContain('data-entity="sensor.bad&quot;&amp;&lt;&gt;&#39;"');
     expect(html).not.toContain('data-entity="sensor.bad"&<>\'"');

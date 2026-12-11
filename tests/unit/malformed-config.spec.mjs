@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createCard, loadCardClass } from '../support/load-card-class.cjs';
+import { createCard, renderEntityRow, loadCardClass } from '../support/load-card-class.cjs';
 import { normalizeCardConfig } from '../../src/config/normalize.js';
 import { validateNormalizedConfig } from '../../src/config/validate.js';
 import { buildBarRenderModel, getColor } from '../../src/view-model/bar-render-model.js';
@@ -24,7 +24,7 @@ describe('malformed configuration recovery', () => {
 
     expect(() => getColor(50, row, 0, 100)).not.toThrow();
     expect(getColor(50, row, 0, 100)).toBe('rgb(255,255,255)');
-    expect(() => card._buildRow(row, '42', 'W', 42, '#4a9eff', null, null, null, null, '#888', '#888', 0, 100)).not.toThrow();
+    expect(() => renderEntityRow(card, row)).not.toThrow();
     expect(validateNormalizedConfig(config).warnings.map(item => item.code)).toContain('gradient_stops.invalid_stop');
   });
 
@@ -45,7 +45,7 @@ describe('malformed configuration recovery', () => {
     expect(row.formatting.decimal).toBeNull();
     expect(row.decimal_invalid).toBe(true);
     expect(validateNormalizedConfig(config).warnings.filter(item => item.code === 'formatting.invalid_decimal')).toHaveLength(1);
-    expect(() => card._buildRow(row, '42', 'W', 42, '#4a9eff', null, null, null, null, '#888', '#888', 0, 100)).not.toThrow();
+    expect(() => renderEntityRow(card, row)).not.toThrow();
     expect(formatNumericDisplay(42, 'x')).toBe((42).toLocaleString());
     expect(formatNumericDisplay(42, 2)).toBe((42).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 

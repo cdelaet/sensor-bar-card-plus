@@ -319,6 +319,11 @@ function createCard() {
   return card;
 }
 
+// Render a single fixture row through the same present/missing dispatch as the Card.
+function renderEntityRow(card, config, state = card._hass.states[config.entity]) {
+  return card._buildBarHtml({ kind: 'entity', key: 'entity:0', config }, 0, state);
+}
+
 async function createEditor(options = {}) {
   const classes = loadCardClass(options);
   await classes.editorReady;
@@ -331,5 +336,6 @@ module.exports = {
   loadCardClass,
   loadElementClass,
   createCard,
+  renderEntityRow,
   createEditor,
 };

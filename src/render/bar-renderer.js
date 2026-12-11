@@ -204,7 +204,7 @@ export function renderBar(model, { insideContent = '' } = {}) {
                   <div class="bar-paint-layer" data-layer="${layer.id}" style="${style}"></div>`;
   }).join('');
   return `<div class="bar-track">
-                <div class="bar-fill-reveal${fillState.needleMode ? ' needle-mode' : ''}${model.animated ? '' : ' no-anim'}" style="${escapeHtml(fillState.revealStyle)}">
+                <div class="bar-fill-reveal${fillState.needleMode ? ' needle-mode' : ''}${model.animated ? '' : ' no-anim'}" style="${escapeHtml(fillState.revealStyle)};--sbcp-reveal-duration:600ms">
 ${paintLayers}
                 </div>
                 ${baselineIndicator}

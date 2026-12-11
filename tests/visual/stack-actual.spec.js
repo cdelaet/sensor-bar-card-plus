@@ -1308,8 +1308,8 @@ scenario('presence changes build each affected ordinary row once', async ({ page
     // sensor.b arrives while sensor.a is also dirty.
     card.hass = { states: { 'sensor.a': { state: '11', attributes: {} }, 'sensor.b': { state: '20', attributes: {} } } };
     await frame();
-    const readings = [...card.shadowRoot.querySelectorAll('.row[data-bar-kind="entity"] .value-right-number')]
-      .filter(node => node.closest('.value-right')).map(node => node.textContent);
+    const readings = [...card.shadowRoot.querySelectorAll('.row[data-bar-kind="entity"] .value-right .value-right-number')]
+      .map(node => node.textContent);
     const arrival = { entity: { ...counts.entity }, stack: { ...counts.stack } };
     counts.entity = {};
     counts.stack = {};

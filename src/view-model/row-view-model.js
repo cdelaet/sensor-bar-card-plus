@@ -1,6 +1,6 @@
 import { getNormalizedResolvableNumericValue, getResolvedScale, resolveEntityState } from '../config/resolve.js';
 import { getFiniteNumber } from '../config/normalize.js';
-import { projectScalePercent } from './scale-projection.js';
+import { projectScalePercent, toScalePct } from './scale-projection.js';
 import { historyDiagnostics, historyReason } from '../history/history-status.js';
 import {
   createNumericPresentation,
@@ -17,7 +17,7 @@ import {
 import { resolveDirectionalTargets } from './directional-targets.js';
 import { getNeedleBorderColor } from './bar-render-model.js';
 
-function getDefaultEntityIcon(stateObj, entityId = '') {
+export function getDefaultEntityIcon(stateObj, entityId = '') {
   const deviceClass = String(stateObj?.attributes?.device_class ?? '').trim();
   if (deviceClass) {
     const deviceClassIcons = {
@@ -50,14 +50,6 @@ function getDefaultEntityIcon(stateObj, entityId = '') {
     light: 'mdi:lightbulb',
   };
   return domainIcons[domain] ?? null;
-}
-
-function toScalePct(value, minValue, maxValue) {
-  if (!Number.isFinite(value)) return null;
-  const safeMin = Number.isFinite(minValue) ? minValue : 0;
-  const safeMax = Number.isFinite(maxValue) ? maxValue : 100;
-  const range = safeMax - safeMin || 1;
-  return Math.min(100, Math.max(0, ((value - safeMin) / range) * 100));
 }
 
 function getNeedleState(entityConfig, numericValue, minValue, maxValue, baselinePercent, scaleDirection) {
@@ -100,6 +92,21 @@ function getExtremumState(minValue, maxValue, result, enabled, window) {
   };
 }
 
+// Transitions need the previous snapshot's geometry, without its presentation or history.
+export function resolveRowGeometry(hass, entityConfig, entityState, previousScale) {
+  const primarySource = resolveEntityState(entityState, entityConfig?.attribute);
+  const numericValue = primarySource.available && primarySource.attributeFound
+    ? getFiniteNumber(primarySource.value)
+    : null;
+  const { min: safeMin, max: safeMax } = getResolvedScale(hass, entityConfig?.scale, previousScale);
+  const percent = numericValue !== null ? toScalePct(numericValue, safeMin, safeMax) : 0;
+  const baselineValue = entityConfig?.baseline?.enabled === false
+    ? null
+    : getNormalizedResolvableNumericValue(hass, entityConfig?.baseline?.at, safeMin, safeMax);
+  const baselinePercent = Number.isFinite(baselineValue) ? toScalePct(baselineValue, safeMin, safeMax) : null;
+  return { primarySource, numericValue, min: safeMin, max: safeMax, percent, baselineValue, baselinePercent };
+}
+
 export function buildRowViewModel(options) {
   const {
     hass,
@@ -113,7 +120,8 @@ export function buildRowViewModel(options) {
   void cardConfig;
 
   const entityId = entityConfig?.entity ?? null;
-  const primarySource = resolveEntityState(entityState, entityConfig?.attribute);
+  const { primarySource, numericValue, min: safeMin, max: safeMax, percent, baselineValue, baselinePercent }
+    = resolveRowGeometry(hass, entityConfig, entityState, previousScale);
   const unavailableText = primarySource.found && !primarySource.available
     ? primarySource.stateObj?.state
     : null;
@@ -123,15 +131,10 @@ export function buildRowViewModel(options) {
   const rawState = typeof selectedValue === 'string' || typeof selectedValue === 'number' || typeof selectedValue === 'boolean'
     ? selectedValue
     : '';
-  const numericValue = primarySource.available && primarySource.attributeFound
-    ? getFiniteNumber(primarySource.value)
-    : null;
   const rawUnit = entityState?.attributes?.unit_of_measurement ?? '';
   const configuredUnit = entityConfig?.formatting?.unit;
   const targetUnit = configuredUnit ?? rawUnit ?? '';
-  const { min: safeMin, max: safeMax } = getResolvedScale(hass, entityConfig?.scale, previousScale);
   const scaleDirection = entityConfig?.scale?.direction ?? 'normal';
-  const percent = numericValue !== null ? toScalePct(numericValue, safeMin, safeMax) : 0;
   const positionPercent = numericValue !== null ? projectScalePercent(percent, scaleDirection) : null;
   const decimal = entityConfig?.formatting?.decimal ?? null;
   const numberLocale = hass?.locale ?? null;
@@ -158,10 +161,6 @@ export function buildRowViewModel(options) {
     ? createNumericPresentation(targetValue, targetUnit, targets[targets.markerSides[0]].marker?.label_decimal ?? decimal, numberLocale) : null;
   const targetLabelPresentation = firstTarget?.label;
 
-  const baselineValue = entityConfig?.baseline?.enabled === false
-    ? null
-    : getNormalizedResolvableNumericValue(hass, entityConfig?.baseline?.at, safeMin, safeMax);
-  const baselinePercent = Number.isFinite(baselineValue) ? toScalePct(baselineValue, safeMin, safeMax) : null;
   const baselinePositionPercent = projectScalePercent(baselinePercent, scaleDirection);
   const baselineVisible = Number.isFinite(baselineValue);
 
