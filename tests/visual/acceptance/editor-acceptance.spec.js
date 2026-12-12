@@ -253,7 +253,7 @@ for(const host of hosts) {
   test(`${host} ${nested?'dialog':'page'} Journey A — incomplete Percentage belongs to Marker 2`,async({page})=>{
    const editor=await d.mount(page,host,d.seed(host),{tall:true,nested});await refs(editor);const row=rootRows(editor).nth(1),input=ref(row,'fixed');
    const id=await row.getAttribute('data-marker-ui-id');await expect(input).toHaveValue('50');
-   const originalFirst=(await d.saved(page)).markers[0];await input.focus();await d.replaceNumericDraft(page,editor,input,'75%','percentage');
+   const originalFirst=(await d.saved(page)).markers[0];await input.focus();await d.replaceNumericDraft(page,editor,input,'75%','percentage','markers.1');
    await expect(row).toHaveAttribute('data-marker-ui-id',id);await expect(row).toHaveAttribute('data-expanded','true');await expect(input).toBeFocused();await nearby(input,nested);
    const config=await d.saved(page);expect(config.markers[1].at).toBe('75%');expect(config.markers[0]).toEqual(originalFirst);
    await d.reopen(page,editor);await refs(editor);await expect(ref(rootRows(editor).nth(1),'fixed')).toHaveValue('75%');
@@ -271,7 +271,7 @@ for(const host of hosts) {
      expect(await rootRows(editor).evaluateAll(nodes=>nodes.map(n=>n.dataset.markerUiId))).toEqual(ids);
      expect(await value.evaluate(el=>el===window.__acceptanceValue)).toBe(true);expect(await row.evaluate(el=>el===window.__acceptanceRow)).toBe(true);
     }
-    await d.replaceNumericDraft(page,editor,value,'85');await d.commit(page,editor,()=>ref(row,'entity').fill(`sensor.marker_${index}`));
+    await d.replaceNumericDraft(page,editor,value,'85','native',`markers.${index}`);await d.commit(page,editor,()=>ref(row,'entity').fill(`sensor.marker_${index}`));
     expect((await d.saved(page)).markers[index].at).toMatchObject({fixed:85,entity:`sensor.marker_${index}`});
     await d.commit(page,editor,()=>ref(row,'attribute').fill('temperature'));
     expect((await d.saved(page)).markers[index].at).toMatchObject({fixed:85,entity:{id:`sensor.marker_${index}`,attribute:'temperature'}});
@@ -762,7 +762,7 @@ test('feature: palette aliases keep raw order, untouched metadata and omitted Au
 });
 test('standalone: entity Reference scope edits do not route to root or another entity',async({page})=>{
  const editor=await d.mount(page,'standalone');await d.openSection(editor,{scope:'entity',section:'References'});const row=editor.locator('.override-group:not(.card-subgroup)[data-group="markers"] .generic-marker-item').first();
- const before=await d.saved(page),value=ref(row,'fixed');await d.replaceNumericDraft(page,editor,value,'75%','percentage');
+ const before=await d.saved(page),value=ref(row,'fixed');await d.replaceNumericDraft(page,editor,value,'75%','percentage','entities.0.markers.0');
  await d.commit(page,editor,()=>ref(row,'entity').fill('sensor.override_reference'));
  expect((await d.saved(page)).entities[0].markers[0].at).toMatchObject({entity:'sensor.override_reference'});expect((await d.saved(page)).markers).toEqual(before.markers);expect((await d.saved(page)).entities[1]).toEqual(before.entities[1]);
  await d.reopen(page,editor);await d.openSection(editor,{scope:'entity',section:'References'});await expect(ref(row,'fixed')).toHaveValue('75%');

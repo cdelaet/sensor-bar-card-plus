@@ -131,17 +131,22 @@ async function commit(page,editor,operation) {
  const before=await count(page);await operation();await expect.poll(()=>count(page)).toBeGreaterThan(before);await echo(page,editor);
  return saved(page);
 }
-async function replaceNumericDraft(page,editor,input,value,policy='native') {
- await input.focus();const before=await saved(page),events=await count(page);
- if(await input.getAttribute('data-kind')==='generic-marker-fixed') {
+async function replaceNumericDraft(page,editor,input,value,policy='native',markerPath) {
+ await input.focus();
+ const expected = await saved(page);
+ let events = await count(page);
+ if (markerPath) {
+  // These seeded rows have only a Value. A real clear emits once while focused.
+  read(expected, markerPath).at = null;
+  events += 1;
   await input.evaluate(el=>{el.focus();el.select();});await input.press('Backspace');
  }
  else await input.fill('');
  await expect(input).toHaveValue('');await expect(input).toBeFocused();await echo(page,editor);
- expect(await saved(page)).toEqual(before);expect(await count(page)).toBe(events);await expect(input).toHaveValue('');
+ expect(await saved(page)).toEqual(expected);expect(await count(page)).toBe(events);await expect(input).toHaveValue('');
  if(policy==='native'||policy==='percentage') {
   for(const draft of ['-','.','-.']) {
-   for(const key of draft)await input.press(key);expect(await saved(page)).toEqual(before);expect(await count(page)).toBe(events);
+   for(const key of draft)await input.press(key);expect(await saved(page)).toEqual(expected);expect(await count(page)).toBe(events);
    await input.fill('');
   }
  }
