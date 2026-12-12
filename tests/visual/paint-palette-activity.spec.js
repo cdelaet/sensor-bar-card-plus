@@ -67,8 +67,12 @@ async function mount(page, source, destination, mode, style) {
     if (await bar.getAttribute('aria-expanded') === 'false') await bar.click();
   }
   await ensureDisclosureOpen(root);
+  const initialStyle = mode === 'default' ? 'bands' : style;
   for (const group of ['segments', 'gradient-stops']) {
-    await ensureDisclosureOpen(root.locator(`#${destination === 'Entity' ? 'entity-0' : 'card'}-group-${group}`));
+    const toggle = root.locator(`#${destination === 'Entity' ? 'entity-0' : 'card'}-group-${group}`);
+    const active = group === 'segments' ? ['bands', 'soft_bands', 'band_gradient'].includes(initialStyle) : initialStyle === 'gradient';
+    await expect(toggle).toHaveAttribute('aria-expanded', String(active));
+    await ensureDisclosureOpen(toggle);
   }
   return { editor, root };
 }
@@ -123,6 +127,15 @@ for (const source of ['src', 'dist']) for (const destination of ['Card', 'Entity
       await assertActivity(root, destination, style);
       expect(await root.evaluate(root => root === window.__activityRoot)).toBe(true);
     }
+    // Both groups stayed manually open through the registry updates. Only a
+    // deliberate reopen should apply the last preset's Band gradient defaults.
+    const summary = root.locator(':scope > summary');
+    await summary.press('Enter');
+    await expect(root).not.toHaveAttribute('open');
+    await summary.press('Enter');
+    await expect(root.locator('[data-paint-property="fill_style"]')).toHaveValue('inherit');
+    await expect(root.locator('.override-group-toggle[data-group="segments"]')).toHaveAttribute('aria-expanded', 'true');
+    await expect(root.locator('.override-group-toggle[data-group="gradient-stops"]')).toHaveAttribute('aria-expanded', 'false');
     expect(await page.evaluate(() => window.__activityEvents)).toEqual([]);
   });
 

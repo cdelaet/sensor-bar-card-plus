@@ -198,11 +198,13 @@ for (const source of ['src', 'dist']) test(`Entity Target and Baseline expansion
   await expect(editor.locator('#entity-0-group-gradient-stops')).toHaveAttribute('aria-expanded', 'false');
 
   const secondOverrides = editor.locator('[data-action="toggle-entity-overrides"][data-index="1"]');
+  await editor.locator('[data-action="toggle-bar"]').nth(1).click();
   await secondOverrides.click();
   const secondTarget = editor.locator('#entity-1-group-target');
   await secondTarget.click();
   await expectPalette(editor, 'entity-1-target-above-paint-editor', 'entity-1-target-above-', 'gradient');
   await secondOverrides.click();
+  await editor.locator('[data-action="toggle-bar"]').nth(2).click();
   await editor.locator('[data-action="toggle-entity-overrides"][data-index="2"]').click();
   const inheritedTarget = editor.locator('#entity-2-group-target');
   await inheritedTarget.click();
