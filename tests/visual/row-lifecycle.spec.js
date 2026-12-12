@@ -53,8 +53,9 @@ async function checkRows(page, rows, states) {
       // Reading/marker assertions precede index assertions to expose wrong-row patching directly.
       expect(actual[index].entity).toBe(row.entity);
       expect(actual[index].name).toContain(row.name);
-      expect(actual[index].value).toContain(s.state);
-      if (Number.isFinite(Number(s.state))) expect(actual[index].value).toContain(s.attributes.unit_of_measurement);
+      const unknown = s.state === 'unknown' || s.state === 'unavailable';
+      expect(actual[index].value).toContain(unknown ? '?' : s.state);
+      if (unknown || Number.isFinite(Number(s.state))) expect(actual[index].value).toContain(s.attributes.unit_of_measurement);
       else expect(actual[index].value).not.toContain(s.attributes.unit_of_measurement);
       expect(actual[index].icon).toBe(s.attributes.icon);
       expect(actual[index].target).toBe(`${row.target.at}%`);
