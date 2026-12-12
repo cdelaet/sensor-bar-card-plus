@@ -1213,6 +1213,7 @@ test.describe('shared bar infrastructure', () => {
       await charlie.locator(secondBoundary).evaluate(node => { window.__secondBoundary = node; });
 
       const componentEventsBefore = await page.evaluate(() => window.__barEvents.length);
+      expect(componentEventsBefore).toBe(0);
       await charlie.locator('[data-action="drag-component"]').focus();
       await page.keyboard.press('Space');
       await page.keyboard.press('ArrowUp');
@@ -1253,7 +1254,14 @@ test.describe('shared bar infrastructure', () => {
       expect(afterReorder.focusedKey).toBe(reorderResult.charlieKey);
       expect(afterReorder.focusedAction).toBe('drag-component');
 
-      await load.locator('.stack-component-shell').nth(1).getByRole('button', { name: /Segments/ }).filter({ visible: true }).first().click();
+      const moved = load.locator('.stack-component-shell').nth(1);
+      const segments = moved.locator('.override-group-toggle[data-group$="-segments"]');
+      await expect(segments).toHaveAttribute('aria-expanded', 'true');
+      await segments.click();
+      await expect(moved.locator(secondBoundary)).toBeHidden();
+      await segments.click();
+      await expect(moved.locator(secondBoundary)).toBeVisible();
+      expect(await page.evaluate(() => window.__barEvents.length)).toBe(componentEventsBefore + 1);
       const paletteEdit = await editor.evaluate((el, selector) => {
         const input = window.__secondBoundary;
         const row = input.closest('.stack-component-shell');
@@ -1271,7 +1279,7 @@ test.describe('shared bar infrastructure', () => {
       await firstComp.locator('[data-action="toggle-stack-component"]').click();
       await firstComp.locator('details.paint-editor summary').click();
       const segTo = firstComp.locator('[data-kind="segment-to"][data-index="0"]');
-      await firstComp.getByRole('button', { name: /Segments/ }).first().click();
+      await expect(firstComp.locator('.override-group-toggle[data-group$="-segments"]')).toHaveAttribute('aria-expanded', 'true');
       await segTo.fill('abc');
       await editor.evaluate(el => {
         const next = structuredClone(el._draftConfig);
