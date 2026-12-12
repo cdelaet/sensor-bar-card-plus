@@ -357,7 +357,8 @@ export class HistoricalHostRuntime {
     for (const entry of this.entries.values()) if (entry.context) entry.context.hass = hass;
     if (previousConnection !== hass?.connection) this.leave();
     if (consumers !== null) this.setConsumers(consumers, onChange);
-    else this.sync();
+    else if (!this.hub) this.sync();
+    // A joined host keeps its membership, but still needs connection and polling updates.
     this.hub?.update(hass);
   }
 

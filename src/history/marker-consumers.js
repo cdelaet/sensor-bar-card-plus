@@ -28,9 +28,9 @@ export function resolveHistoricalMarkerWindow(row, marker, hass = null) {
 
 export function historicalMarkerConsumers(rows, hass = null) {
   const consumers = rows.flatMap((row) => ['peak', 'floor'].flatMap((marker) => {
-    const config = row?.[`${marker}_marker`];
+    if (!row?.[`${marker}_marker`]?.show) return [];
     const selection = resolveHistoricalMarkerWindow(row, marker, hass);
-    if (!config?.show || !selection.windowSpec
+    if (!selection.windowSpec
       || typeof row.entity !== 'string' || !/^[a-z0-9_]+\.[a-z0-9_]+$/i.test(row.entity)) return [];
     return [{ id: historicalMarkerId(row, marker, selection.windowSpec), spec: {
       source: { entityId: row.entity, attribute: row.attribute ?? null },
@@ -41,12 +41,15 @@ export function historicalMarkerConsumers(rows, hass = null) {
 }
 
 export function historicalMarkerResults(runtime, row, hass = null) {
-  return Object.fromEntries(['peak', 'floor'].map((marker) => {
+  const results = {};
+  for (const marker of ['peak', 'floor']) {
+    if (!row?.[`${marker}_marker`]?.show) continue;
     const selection = resolveHistoricalMarkerWindow(row, marker, hass);
     const result = selection.windowSpec
       ? runtime.getResult(historicalMarkerId(row, marker, selection.windowSpec)) ?? { value: null, status: 'pending' }
       : { value: null, status: 'invalid' };
-    return [marker, { ...result, configuredWindow: selection.window,
-      ...(selection.helperIssue ? { windowHelperIssue: selection.helperIssue } : {}) }];
-  }));
+    results[marker] = { ...result, configuredWindow: selection.window,
+      ...(selection.helperIssue ? { windowHelperIssue: selection.helperIssue } : {}) };
+  }
+  return results;
 }
