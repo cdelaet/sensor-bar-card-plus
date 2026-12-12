@@ -1,4 +1,4 @@
-import { onPickerDefinition, syncAttributeContext, syncMountedPickerHass, syncPickerValue, upgradePickerFallbacks, upgradePickersAfterBlur } from '../editor/shared/resolvable-source-controls.js';
+import { onPickerDefinition, syncAttributePicker, syncMountedPickerHass, syncPickerValue, upgradePickerFallbacks, upgradePickersAfterBlur } from '../editor/shared/resolvable-source-controls.js';
 import {
   cloneDeep, serializeConfig, isObject, getPathValue, setPathValue, deletePathValue,
 } from '../editor/shared/editor-config.js';
@@ -692,9 +692,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     }
     const attribute = this.shadowRoot.querySelector('#feature-attribute');
     if (attribute) {
-      syncPickerValue(attribute, this._config.attribute ?? '', 'Entity attribute', this._hass, this._configReplaced);
-      attribute.dataset.sourceEntity = this._effectiveEntity;
-      syncAttributeContext(attribute, this._effectiveEntity, this._hass);
+      syncAttributePicker(attribute, this._config.attribute ?? '', 'Entity attribute', this._effectiveEntity, this._hass, this._configReplaced);
     }
     this._syncDisclosures();
     this._numericDrafts.apply(this.shadowRoot);

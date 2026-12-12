@@ -1,4 +1,4 @@
-import { onPickerDefinition, syncAttributeContext, syncMountedPickerHass, syncPickerValue, upgradePickerFallbacks } from './shared/resolvable-source-controls.js';
+import { onPickerDefinition, syncAttributePicker, syncMountedPickerHass, syncPickerValue, upgradePickerFallbacks } from './shared/resolvable-source-controls.js';
 import { normalizeBarConfig, normalizeHeroFontSize, normalizeHeroSize, normalizeLabelPosition, normalizeScaleConfig, normalizeRepeatedPaint, normalizeStructuredResolvableValue } from '../config/normalize.js';
 import { normalizeStackComponentList } from '../config/stack.js';
 import {
@@ -14,7 +14,7 @@ import {
   getScopedPath, normalizePath, removePathsFromTarget, pruneEmptyObjectsInTarget,
 } from './shared/editor-config.js';
 import {
-  renderEntityAttributeInput, renderEntityInput,
+  renderEntityAttributeInput, renderEntitySourceInput,
   renderWindowHelperOptions, escapeAttribute,
   handleCssColorInput, syncColorInput, syncCssColorDrafts, cssColorDraftKeyFor,
   authoredInput, canAuthorControl, syncInheritedChoice,
@@ -3453,7 +3453,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 	                    </div>
 	                    <div class="bar-body" style="display:${expanded ? 'grid' : 'none'};">
 	                      <div class="entity-fields">
-	                        ${renderEntityInput(entry, index)}
+	                        ${renderEntitySourceInput('entity-input', index, entry.entity)}
 	                        <input type="text" data-kind="entity-name" data-index="${index}" value="${escapeAttribute(entry.name ?? '')}" placeholder="Entity name">
                         <div class="field-row">
                           <label>Attribute</label>
@@ -4031,9 +4031,7 @@ ${this._renderFormattingSection({ type: 'card' })}
         label = 'Component';
       }
       if (kind.endsWith('-attribute')) {
-        syncPickerValue(control, source?.attribute ?? '', label + ' attribute', this._hass);
-        control.dataset.sourceEntity = source?.entity || '';
-        syncAttributeContext(control, source?.entity || undefined, this._hass);
+        syncAttributePicker(control, source?.attribute ?? '', label + ' attribute', source?.entity || undefined, this._hass);
       } else {
         syncPickerValue(control, source?.entity ?? '', kind.startsWith('entity-') ? label : label + ' entity', this._hass);
       }

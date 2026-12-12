@@ -1,5 +1,5 @@
 import { deletePathValue, pruneEmptyObjectsInTarget, setPathValue } from './editor-config.js';
-import { escapeAttribute, inheritedOption, syncInheritedChoice } from './editor-controls.js';
+import { bindingAttributes, escapeAttribute, inheritedOption, syncInheritedChoice } from './editor-controls.js';
 
 const isBarScope = scope => scope?.type === 'entity' || scope?.type === 'stack';
 
@@ -18,15 +18,13 @@ export function setDirectionValue(context, scope, path, value) {
       : setPathValue(target, path, value);
     nextTarget = pruneEmptyObjectsInTarget(nextTarget, path.slice(0, -1));
     return nextTarget;
-  }, { preserveRawConfig: true });
+  });
 }
 
 export function renderDirectionControl(context, scope, { path, id, field, kind, label }) {
   const isBar = isBarScope(scope);
   const selection = getDirectionSelection(context, scope, path);
-  const routing = isBar
-    ? `data-kind="${escapeAttribute(kind)}" data-index="${escapeAttribute(scope.index)}"`
-    : `data-field="${escapeAttribute(field)}"`;
+  const routing = bindingAttributes(isBar ? { kind, index: scope.index } : { field });
   const options = [
     ['normal', 'Normal'],
     ['reverse', 'Reverse'],

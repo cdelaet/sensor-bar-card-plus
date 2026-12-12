@@ -2,8 +2,8 @@ import { normalizeTextValue, normalizeNumberValue } from './editor-config.js';
 import { isSafeCssColorValue } from '../../utils/css-values.js';
 import { canonicalizeHistoricalWindow, isEligibleHistoricalWindow } from '../../history/time-window.js';
 
-// Templates preserve the existing IDs/data routing. The host supplies resolved
-// values and owns picker synchronization, event handling and persistence.
+// Templates preserve the existing IDs/data routing. Sections supply values,
+// shared source controls synchronize pickers and hosts apply edits.
 export function inputValueAttributes(value, hint) {
   return `value="${escapeAttribute(value ?? '')}" placeholder="${escapeAttribute(hint)}"`;
 }
@@ -34,22 +34,34 @@ export function canAuthorControl(control, root) {
   return surface?.checkVisibility?.({ visibilityProperty: true }) !== false && !control.closest?.('[inert]')?.hasAttribute?.('inert');
 }
 
-export function renderEntityInput(entry, index) {
-  if (globalThis.customElements?.get?.('ha-entity-picker')) {
-    return `<ha-entity-picker data-kind="entity-picker" data-index="${index}"></ha-entity-picker>`;
-  }
-  return `<input type="text" data-picker-fallback="ha-entity-picker" data-kind="entity-input" data-index="${index}" value="${escapeAttribute(entry.entity)}" placeholder="sensor.example" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false">`;
+function extraAttributes(dataset = {}) {
+  return Object.entries(dataset)
+    .map(([key, value]) => `data-${key}="${escapeAttribute(value)}"`)
+    .join(' ');
+}
+
+export function bindingAttributes(binding = {}) {
+  const route = binding.field ? `data-field="${escapeAttribute(binding.field)}"`
+    : `data-kind="${escapeAttribute(binding.kind ?? '')}"`;
+  const index = binding.index === undefined || binding.index === null ? '' : ` data-index="${escapeAttribute(binding.index)}"`;
+  const extra = extraAttributes(binding.extraDataset);
+  return `${route}${index}${extra ? ` ${extra}` : ''}`;
+}
+
+// Only the primary Entity row has distinct text and native event routes.
+export function nativeEntityKind(kind) {
+  return kind === 'entity-input' ? 'entity-picker' : kind;
 }
 
 export function renderEntitySourceInput(kind, index, value, placeholder = 'sensor.example', extraDataset = {}, id = '') {
-  const extraAttrs = Object.entries(extraDataset)
-    .map(([key, entry]) => `data-${key}="${escapeAttribute(entry)}"`)
-    .join(' ');
   const idAttr = id ? ` id="${escapeAttribute(id)}"` : '';
-  if (globalThis.customElements?.get?.('ha-entity-picker')) {
-    return `<ha-entity-picker${idAttr} placeholder="${escapeAttribute(placeholder)}" data-kind="${kind}" data-index="${index}"${extraAttrs ? ` ${extraAttrs}` : ''}></ha-entity-picker>`;
+  const native = globalThis.customElements?.get?.('ha-entity-picker');
+  const route = bindingAttributes({ kind: native ? nativeEntityKind(kind) : kind, index, extraDataset });
+  if (native) {
+    const hint = kind === 'entity-input' ? '' : ` placeholder="${escapeAttribute(placeholder)}"`;
+    return `<ha-entity-picker${idAttr}${hint} ${route}></ha-entity-picker>`;
   }
-  return `<input${idAttr} type="text" data-picker-fallback="ha-entity-picker" data-kind="${kind}" data-index="${index}"${extraAttrs ? ` ${extraAttrs}` : ''} value="${escapeAttribute(value)}" placeholder="${escapeAttribute(placeholder)}" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false">`;
+  return `<input${idAttr} type="text" data-picker-fallback="ha-entity-picker" ${route} ${inputValueAttributes(value, placeholder)} autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false">`;
 }
 
 export function getEntityAttributeSuggestions(hass, entityId) {
@@ -61,12 +73,8 @@ export function getEntityAttributeSuggestions(hass, entityId) {
 }
 
 export function renderEntityAttributeInput(kind, index, value, entityId, hass, extraDataset = {}, placeholder = 'attribute key', id = '') {
-  const extraAttrs = Object.entries(extraDataset)
-    .map(([key, entry]) => `data-${key}="${escapeAttribute(entry)}"`)
-    .join(' ');
-  const indexAttr = index === null || index === undefined ? '' : ` data-index="${escapeAttribute(index)}"`;
   const idAttr = id ? `id="${escapeAttribute(id)}" ` : '';
-  const dataset = `${idAttr}data-kind="${escapeAttribute(kind)}"${indexAttr}${extraAttrs ? ` ${extraAttrs}` : ''}`;
+  const dataset = idAttr + bindingAttributes({ kind, index, extraDataset });
   if (globalThis.customElements?.get?.('ha-entity-attribute-picker')) {
     return `<ha-entity-attribute-picker ${dataset} placeholder="${escapeAttribute(placeholder || 'attribute key')}"></ha-entity-attribute-picker>`;
   }
@@ -75,7 +83,7 @@ export function renderEntityAttributeInput(kind, index, value, entityId, hass, e
   const options = getEntityAttributeSuggestions(hass, entityId)
     .map(attribute => `<option value="${escapeAttribute(attribute)}"></option>`)
     .join('');
-  return `<input type="text" data-picker-fallback="ha-entity-attribute-picker" ${dataset} list="${listId}" value="${escapeAttribute(value ?? '')}" placeholder="${escapeAttribute(placeholder || 'attribute key')}" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false"><datalist id="${listId}">${options}</datalist>`;
+  return `<input type="text" data-picker-fallback="ha-entity-attribute-picker" ${dataset} list="${listId}" ${inputValueAttributes(value, placeholder || 'attribute key')} autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false"><datalist id="${listId}">${options}</datalist>`;
 }
 
 export function renderBuiltinMarkerLabelControls(scope, key, title, options) {
@@ -301,9 +309,7 @@ export function formatScaleValueInput(source) {
 export function renderColorInput({ id, field = null, kind = null, index = null, value = '', authored = value, fallbackHex = '#000000', placeholder = '', extraDataset = {}, label = 'Color', palette = false }) {
   const controlValue = normalizeTextValue(value);
   const pickerValue = getColorPickerFallback(controlValue, fallbackHex);
-  const extraAttrs = Object.entries(extraDataset)
-    .map(([key, entry]) => `data-${key}="${escapeAttribute(entry)}"`)
-    .join(' ');
+  const extraAttrs = extraAttributes(extraDataset);
   const baseAttrs = field
     ? `data-field="${field}"${extraAttrs ? ` ${extraAttrs}` : ''}`
     : `data-kind="${kind}" data-index="${index}"${extraAttrs ? ` ${extraAttrs}` : ''}`;

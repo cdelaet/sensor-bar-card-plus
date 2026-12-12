@@ -1,19 +1,8 @@
-import { authoredInput, escapeAttribute, formatScaleValueInput, getEntityAttributeSuggestions, renderEntityAttributeInput, renderEntitySourceInput } from './editor-controls.js';
+import {
+  authoredInput, bindingAttributes, escapeAttribute, formatScaleValueInput, getEntityAttributeSuggestions,
+  nativeEntityKind, renderEntityAttributeInput, renderEntitySourceInput,
+} from './editor-controls.js';
 import { deferPaletteSyncUntilClick } from './palette-section.js';
-
-function extraAttributes(dataset = {}) {
-  return Object.entries(dataset)
-    .map(([key, value]) => `data-${key}="${escapeAttribute(value)}"`)
-    .join(' ');
-}
-
-function bindingAttributes(binding = {}) {
-  const route = binding.field ? `data-field="${escapeAttribute(binding.field)}"`
-    : `data-kind="${escapeAttribute(binding.kind ?? '')}"`;
-  const index = binding.index === undefined || binding.index === null ? '' : ` data-index="${escapeAttribute(binding.index)}"`;
-  const extra = extraAttributes(binding.extraDataset);
-  return `${route}${index}${extra ? ` ${extra}` : ''}`;
-}
 
 // Sections supply authored parts and their runtime fallback. The same presentation
 // drives first render and updates to an already-mounted group.
@@ -64,9 +53,15 @@ export function syncPickerValue(control, value, label, hass, replaced) {
   }
 }
 
+export function syncAttributePicker(control, value, label, entityId, hass, replaced) {
+  syncPickerValue(control, value, label, hass, replaced);
+  control.dataset.sourceEntity = entityId ?? '';
+  syncAttributeContext(control, entityId, hass);
+}
+
 // On a HA state update the mounted picker already identifies its effective
 // entity. Refresh suggestions without touching the user's editing buffer.
-export function syncAttributeContext(control, entityId, hass) {
+function syncAttributeContext(control, entityId, hass) {
   if (control.tagName === 'HA-ENTITY-ATTRIBUTE-PICKER') {
     if (control.hass !== hass) control.hass = hass;
     if (control.entityId !== entityId) control.entityId = entityId;
@@ -127,9 +122,10 @@ export function upgradePickerFallbacks(root, hass, tag) {
     const picker = input.ownerDocument.createElement(name);
     for (const { name, value } of input.attributes) {
       if (name === 'id' || name === 'placeholder' || name.startsWith('aria-')
-        || (name.startsWith('data-') && name !== 'data-picker-fallback')) picker.setAttribute(name, value);
+        || (name.startsWith('data-') && name !== 'data-picker-fallback')) {
+        picker.setAttribute(name, name === 'data-kind' ? nativeEntityKind(value) : value);
+      }
     }
-    if (picker.dataset.kind === 'entity-input') picker.dataset.kind = 'entity-picker';
     input.list?.remove();
     input.replaceWith(picker);
     syncPickerValue(picker, input.value, input.getAttribute('aria-label') || '', hass, true);
@@ -164,8 +160,6 @@ export function syncResolvableSourceControls(root, controls, { numericDrafts, re
     control = root.querySelector(`#${attribute.id}`);
   }
   if (!control) return;
-  syncPickerValue(control, parts.attribute, attribute.label || labels.attribute || 'Attribute', hass, replaced);
+  syncAttributePicker(control, parts.attribute, attribute.label || labels.attribute || 'Attribute', parts.attributeEntity, hass, replaced);
   control.setAttribute('placeholder', parts.attributeHint);
-  control.dataset.sourceEntity = parts.attributeEntity;
-  syncAttributeContext(control, parts.attributeEntity, hass);
 }
