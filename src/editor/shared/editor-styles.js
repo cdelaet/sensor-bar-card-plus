@@ -53,6 +53,7 @@ export const editorStyles = `
         .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
         .paint-editor-grid { display: grid; gap: 12px; align-items: end;
           grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr)); min-width: 0; }
+        .target-directional-controls .section-note { overflow-wrap: anywhere; }
         .paint-editor .field-grid { grid-template-columns: minmax(0, 1fr); }
         .paint-color-opacity { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: end; gap: 12px; min-width: 0; }
         .paint-color-opacity > :first-child { flex: 3 1 170px; }

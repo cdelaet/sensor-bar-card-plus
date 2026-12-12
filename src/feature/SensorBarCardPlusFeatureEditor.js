@@ -86,7 +86,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
       hass: () => this._hass,
     };
     this._referenceMarkersSection = new ReferenceMarkersSection(context,
-      { root: ui.root, render: () => this._requestRender() }, { pruneEmptyLabel: true });
+      { root: ui.root, render: (_scope, addedId) => this._requestRender({ referenceFocusId: addedId }) }, { pruneEmptyLabel: true });
     this._paintSections = Object.fromEntries(PAINT_DESTINATIONS.map(destination => {
       const rootOnly = destination === BAR_PAINT || destination === TARGET_ABOVE_PAINT;
       const paletteUi = scopePaintSectionUi(this.shadowRoot, ui, scope => paintSectionSelector(destination, rootOnly ? root : scope));
@@ -107,9 +107,6 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
         }
         if (this._baselineSection.handleClick(target) || this._targetSection.handleClick(target)) { this._requestRender(); return; }
         if (this._referenceMarkersSection.handleClick(target)) {
-          if (target?.dataset?.action === 'add-generic-marker') {
-            this._pendingReferenceFocusId = this._referenceMarkersSection._getGenericMarkerUiIds(root).at(-1);
-          }
           this._requestRender();
           return;
         }
@@ -610,12 +607,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     }
     if (!defer) this._referenceStructureSignature = markerSignature;
     this._applyPendingPaletteFocus();
-    if (this._pendingReferenceFocusId) {
-      const heading = this.shadowRoot.querySelector(`.generic-marker-item[data-marker-ui-id="${this._pendingReferenceFocusId}"] .generic-marker-toggle`);
-      heading?.focus({ preventScroll: true });
-      heading?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-      this._pendingReferenceFocusId = null;
-    }
+    if (options.referenceFocusId) this._referenceMarkersSection.focusHeading(options.referenceFocusId);
     this._configReplaced = false;
     this._primeStateDependentSignatures();
   }

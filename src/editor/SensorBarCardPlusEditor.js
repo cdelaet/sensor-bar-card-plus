@@ -197,15 +197,17 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     this._extremaSection = new ExtremaSection(this._createSectionContext());
     this._referenceMarkersSection = new ReferenceMarkersSection(this._createSectionContext(), {
       ...this._paletteUi(),
-      render: (scope = { type: 'card' }) => {
+      render: (scope = { type: 'card' }, addedId) => {
         if (!this._canPerformDomWork()) return;
         let synced;
         this._isRendering = true;
         try { synced = this._referenceMarkersSection.syncStructure(scope); }
         finally { this._isRendering = false; }
-        if (!synced) { this._render(); return; }
-        this._referenceMarkersSection.syncControls(scope, { numericDrafts: this._numericDrafts });
-        this._numericDrafts.apply(this.shadowRoot);
+        if (synced) {
+          this._referenceMarkersSection.syncControls(scope, { numericDrafts: this._numericDrafts });
+          this._numericDrafts.apply(this.shadowRoot);
+        } else this._render();
+        if (addedId) this._referenceMarkersSection.focusHeading(addedId);
       },
     });
     this._config = {};

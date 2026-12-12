@@ -400,9 +400,19 @@ export class TargetSection {
       ${[['show-value', 'Show value'], ['show-unit', 'Show unit']].map(([name, title]) => `<div class="field-row"><div class="toggle"><input id="${id}-label-${name}" type="checkbox" ${field(`label-${name}`)}><label for="${id}-label-${name}">${title}</label></div></div>`).join('')}
       <div class="field-row"><label for="${id}-label-precision">Precision</label><input id="${id}-label-precision" type="number" data-live-clear="true" min="0" step="1" ${field('label-precision')}></div>`;
     const threshold = renderResolvableSourceControls(this._sourceControls(scope, side, source));
-    return `<div class="target-directional-controls" data-target-side="${side}">
-      ${this._renderGroup(scope, `${side}-threshold`, 'Threshold', threshold)}
-      ${this._renderGroup(scope, `${side}-marker`, 'Marker', `<div class="field-row"><div class="toggle"><input id="${id}-show" type="checkbox" ${field('show')}><label for="${id}-show">Show marker</label></div></div>
+    const group = (key, title, content) => {
+      const name = `card-group-${id}-${key}`;
+      return `<div class="field-grid" role="group" aria-labelledby="${name}-title" aria-describedby="${name}-summary">
+        <div class="section-head">
+          <span id="${name}-title" class="override-group-title">${title}</span>
+          <span id="${name}-summary" class="section-note"></span>
+        </div>
+        ${content}
+      </div>`;
+    };
+    return `<div class="target-directional-controls field-grid" data-target-side="${side}">
+      ${group('threshold', 'Threshold', threshold)}
+      ${group('marker', 'Marker', `<div class="field-row"><div class="toggle"><input id="${id}-show" type="checkbox" ${field('show')}><label for="${id}-show">Show marker</label></div></div>
         ${this._renderGroup(scope, `${side}-appearance`, 'Appearance', appearance)}
         ${this._renderGroup(scope, `${side}-labels`, 'Labels', labels)}`)}
     </div>`;
@@ -558,7 +568,7 @@ export class TargetSection {
       const paintEditor = root?.querySelector?.(`#${prefix}target-${direction}-paint-editor`);
       const enabled = paintEditor?.querySelector('[data-paint-enabled="true"]')?.checked === true;
       setDisclosureExpanded(root, this._expandedGroups, group, enabled);
-      for (const child of ['threshold', 'marker', 'appearance', 'labels']) {
+      for (const child of ['appearance', 'labels']) {
         const childGroup = `${prefix}target-${direction}-${child}`;
         setDisclosureExpanded(root, this._expandedGroups, childGroup, enabled);
       }

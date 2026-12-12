@@ -205,7 +205,6 @@ export class BaselineSection {
 	                          <label for="entity-${index}-baseline-inherit">Inherit card settings</label>
                         </div>
                       </div>
-                      ${baselinePaintEditors}
                       <div class="field-row">
                         <button type="button" data-action="remove-baseline" data-scope-type="entity" data-index="${index}" aria-label="Remove Baseline" title="Remove Baseline">🗑</button>
                       </div>
@@ -216,6 +215,7 @@ export class BaselineSection {
 	                      </div>
                       </div>
                       ${sourceControls}
+                      ${baselinePaintEditors}
 `;
     }
     const baselineShow = this._getBaselineShow(scope);

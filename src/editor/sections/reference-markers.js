@@ -251,6 +251,12 @@ export class ReferenceMarkersSection {
     return changed;
   }
 
+  focusHeading(markerUiId) {
+    const heading = this.ui.root()?.querySelector(`.generic-marker-toggle[data-marker-ui-id="${markerUiId}"]`);
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+
   _toggleGenericMarkerExpanded(markerUiId) {
     if (this._expandedGenericMarkerUiIds.has(markerUiId)) {
       this._expandedGenericMarkerUiIds.delete(markerUiId);
@@ -338,7 +344,7 @@ export class ReferenceMarkersSection {
       const markerUiId = `marker-${++this._nextGenericMarkerUiId}`;
       markerUiIds.push(markerUiId);
       this._expandedGenericMarkerUiIds.add(markerUiId);
-      this._setGenericMarkerList(scope, markers, { rerender: true });
+      if (this._setGenericMarkerList(scope, markers)) this.ui.render(scope, markerUiId);
       return true;
     }
 

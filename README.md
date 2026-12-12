@@ -240,7 +240,9 @@ Color controls pair a native picker with an editable CSS value. The picker shows
 
 Target, Baseline and Generic Reference Marker positions use a direct **Value** field in both editors: enter `25` for an absolute value or `25%` for a percentage of the Scale. Optional Entity and Attribute controls can provide the primary value while the Value remains its fixed or percentage fallback. Standalone entity rows inherit the card source until edited. The `%` suffix refers to the Scale percentage, not the entity's unit of measurement.
 
-Target, Peak, Floor, Generic Reference Markers, and individual generic markers have collapsible editor groups. Baseline is configured under **Bar Appearance**; entity-level Baseline remains with the standalone entity overrides. The editor keeps its local disclosure state out of saved YAML. You can continue editing the same structured configuration manually at any time.
+Target, Peak, Floor, Generic Reference Markers, and individual generic markers have collapsible editor groups. Open **Above Target** or **Below Target** to edit the threshold or **Show marker** directly. **Appearance**, **Labels** and any available **Paint** settings have separate groups. **Add reference marker** opens the new marker and focuses its heading.
+
+Configure Baseline under **Bar Appearance** or in an entity’s overrides. The source fields come before the two Baseline Paint groups. The editor keeps its local disclosure state out of saved YAML. You can continue editing the same structured configuration manually at any time.
 
 ### Universal Paint
 
