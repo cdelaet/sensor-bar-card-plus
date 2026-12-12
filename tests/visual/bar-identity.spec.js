@@ -309,7 +309,7 @@ scenario('duplicate entities keep independent responsive label widths', async ({
 });
 
 scenario('a relevant update patches rows without rebuilding and renders the new value', async ({ page, source }) => {
-  await mountCard(page, source, { entities: [{ entity: 'sensor.a' }, { entity: 'sensor.b' }] }, {
+  await mountCard(page, source, { formatting: { decimal: 0 }, entities: [{ entity: 'sensor.a' }, { entity: 'sensor.b' }] }, {
     'sensor.a': state(10), 'sensor.b': state(20),
   });
   const result = await page.evaluate(async () => {
@@ -318,24 +318,48 @@ scenario('a relevant update patches rows without rebuilding and renders the new 
     let builds = 0;
     const original = card._buildRow.bind(card);
     card._buildRow = (...args) => { builds += 1; return original(...args); };
-    const before = card.shadowRoot.querySelector('[data-bar-key="entity:0"]').textContent;
-    card.hass = {
-      states: {
-        'sensor.a': { state: '55', attributes: { unit_of_measurement: 'u' } },
-        'sensor.b': { state: '20', attributes: { unit_of_measurement: 'u' } },
-      },
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const before = rows[0].textContent;
+    const number = () => rows[0].querySelector('.value-right .value-right-number');
+    const initialNumber = number();
+    const reveal = rows[0].querySelector('.bar-fill-reveal');
+    const clip = reveal.style.clipPath;
+    const measured = new Set();
+    const measure = card._measureValueMarkupWidth.bind(card);
+    card._measureValueMarkupWidth = (el, ...args) => {
+      measured.add(el.closest('.row')?.dataset.barKey);
+      return measure(el, ...args);
     };
+    const update = state => {
+      card.hass = { states: {
+        'sensor.a': { state, attributes: { unit_of_measurement: 'u' } },
+        'sensor.b': { state: '20', attributes: { unit_of_measurement: 'u' } },
+      } };
+    };
+    update('10.4');
+    const moved = reveal.style.clipPath !== clip;
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const rounded = { moved, retained: number() === initialNumber, text: number().textContent, measured: [...measured] };
+    measured.clear();
+    update('55');
+    const immediate = number().textContent;
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const after = [...card.shadowRoot.querySelectorAll('.row[data-bar]')];
     const text = card.shadowRoot.querySelector('[data-bar-key="entity:0"]').textContent;
     return {
       builds,
+      rounded,
+      immediate,
+      measured: [...measured],
       sameNodes: after.length === rows.length && after.every((row, index) => row === rows[index]),
       before,
       text,
     };
   });
   expect(result.builds).toBe(0);
+  expect(result.rounded).toEqual({ moved: true, retained: true, text: '10', measured: [] });
+  expect(result.immediate).toBe('55');
+  expect(result.measured).toEqual(['entity:0']);
   expect(result.sameNodes).toBe(true);
   expect(result.before).toContain('10');
   expect(result.text).toContain('55');
