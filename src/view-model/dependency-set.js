@@ -1,8 +1,7 @@
 // Configuration-time dependency compilation (DESIGN-v1.12 §12.5, M3).
 //
-// `_shouldUpdate` must not walk the configuration on every Home Assistant
-// snapshot. The Card compiles the complete watch set once per configuration
-// generation and compares that compiled set against each snapshot.
+// Compile per configuration generation, then select affected declarations
+// from the compiled tables without walking configuration on each delivery.
 //
 // The set captures every source the card currently resolves from `hass`, plus
 // the stack sources the quantity stage will consume: component values,
@@ -134,56 +133,37 @@ function stateFor(states, entityId) {
   return Object.prototype.hasOwnProperty.call(states, entityId) ? states[entityId] : undefined;
 }
 
+export const ALL_BARS = Symbol('all bars');
+
 /**
- * Return the bar keys whose watched state/attribute changed.
- *
- * An empty set means no compiled dependency changed; callers still handle
- * global invalidation (locale, Paint registry, theme) separately.
+ * A missing snapshot or locale change requires a global update. Otherwise
+ * return only affected declaration keys, or null without allocating a Set.
+ * HA replaces state objects on changes. Compare watched attributes explicitly
+ * as well, including the Stack unit metadata required by Q27.
  */
 export function dirtyBarKeys(compiled, oldHass, newHass) {
-  const keys = new Set();
-  if (!compiled) return keys;
-  const oldStates = oldHass?.states;
-  const newStates = newHass?.states;
+  if (!compiled || !oldHass || !newHass
+    || oldHass.locale?.number_format !== newHass.locale?.number_format
+    || oldHass.locale?.language !== newHass.locale?.language) return ALL_BARS;
+
+  const oldStates = oldHass.states;
+  const newStates = newHass.states;
+  let keys = null;
   for (const [entityId, barKeys] of compiled.stateIds) {
     if (stateFor(oldStates, entityId) !== stateFor(newStates, entityId)) {
+      keys ??= new Set();
       for (const key of barKeys) keys.add(key);
     }
   }
   for (const [entityId, attributes] of compiled.attributeIds) {
     const before = stateFor(oldStates, entityId);
     const after = stateFor(newStates, entityId);
-    for (const attribute of attributes.keys()) {
+    for (const [attribute, barKeys] of attributes) {
       if ((before?.attributes?.[attribute] ?? null) !== (after?.attributes?.[attribute] ?? null)) {
-        for (const key of attributes.get(attribute)) keys.add(key);
+        keys ??= new Set();
+        for (const key of barKeys) keys.add(key);
       }
     }
   }
   return keys;
-}
-
-/**
- * True when a snapshot could change this card's resolved output.
- *
- * State objects are compared by reference first: Home Assistant replaces the
- * object on add/remove, availability and any attribute change, including the
- * unit metadata that Q27 relies on. Known attribute dependencies are also
- * compared by value so the dependency stays explicit and can narrow
- * invalidation later without walking configuration.
- */
-export function dependenciesChanged(compiled, oldHass, newHass) {
-  if (!compiled) return true;
-  const oldStates = oldHass?.states;
-  const newStates = newHass?.states;
-  for (const entityId of compiled.stateIds.keys()) {
-    if (stateFor(oldStates, entityId) !== stateFor(newStates, entityId)) return true;
-  }
-  for (const [entityId, attributes] of compiled.attributeIds) {
-    const before = stateFor(oldStates, entityId);
-    const after = stateFor(newStates, entityId);
-    for (const attribute of attributes.keys()) {
-      if ((before?.attributes?.[attribute] ?? null) !== (after?.attributes?.[attribute] ?? null)) return true;
-    }
-  }
-  return false;
 }

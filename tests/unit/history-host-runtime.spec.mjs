@@ -78,14 +78,16 @@ describe('historical runtime host integration', () => {
     const makeHass = (shared, row = '1h') => ({ ...connectionFixture().hass, states: {
       'input_select.shared_window': state(shared), 'input_select.row_window': state(row),
     } });
-    expect(cardHost._shouldUpdate({ states: { 'input_select.shared_window': state('15m') } }, {
-      states: { 'input_select.shared_window': state('48h') },
-    })).toBe(true);
+    const update = vi.spyOn(cardHost, '_update');
     cardHost.hass = makeHass('15m');
     const cardWindows = [...cardHost._historicalRuntime.entries.values()].map(entry => entry.spec.window);
     expect(cardWindows).toEqual([parseHistoricalWindow('15m'), parseHistoricalWindow('15m'),
       parseHistoricalWindow('1h'), parseHistoricalWindow('15m')]);
-    cardHost.hass = makeHass('48h');
+    update.mockClear();
+    cardHost.hass = { ...cardHost._hass, states: {
+      ...cardHost._hass.states, 'input_select.shared_window': state('48h'),
+    } };
+    expect(update).toHaveBeenCalledTimes(1);
     expect([...cardHost._historicalRuntime.entries.values()].map(entry => entry.spec.window))
       .toEqual([parseHistoricalWindow('48h'), parseHistoricalWindow('48h'),
         parseHistoricalWindow('1h'), parseHistoricalWindow('48h')]);

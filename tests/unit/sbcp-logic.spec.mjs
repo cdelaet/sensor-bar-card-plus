@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { toScalePct } from '../../src/view-model/scale-projection.js';
 import {
   getBasePaintGradient, getColor, getEndpointSemantics, getFillPaintLayers, getFillRenderState, getFullScalePaintStyle,
@@ -3034,7 +3034,7 @@ describe('Sensor Bar Card Plus logic', () => {
 
   it('triggers an update when a watched baseline entity appears after first render', () => {
     const card = createCard();
-    card._config = card.normalizeCardConfig({
+    card.setConfig({
       baseline: 'sensor.dynamic_baseline',
       entities: [{ entity: 'sensor.row' }],
     });
@@ -3046,12 +3046,15 @@ describe('Sensor Bar Card Plus logic', () => {
     };
     const newHass = {
       states: {
-        'sensor.row': { state: '10', attributes: {} },
+        ...oldHass.states,
         'sensor.dynamic_baseline': { state: '15', attributes: {} },
       },
     };
 
-    expect(card._shouldUpdate(oldHass, newHass)).toBe(true);
+    card._update = vi.fn();
+    card._hass = oldHass;
+    card.hass = newHass;
+    expect(card._update).toHaveBeenCalledTimes(1);
   });
 
   it('watches effective generic sources after setConfig replaces inherited markers', () => {
@@ -3090,8 +3093,11 @@ describe('Sensor Bar Card Plus logic', () => {
     } };
 
     expect(card._config.entities[0].generic_markers.map((marker) => marker.source.entity)).toEqual(['sensor.new_limit']);
-    expect(card._shouldUpdate(card._hass, oldSourceOnlyChanged)).toBe(false);
-    expect(card._shouldUpdate(card._hass, newSourceChanged)).toBe(true);
+    card._update = vi.fn();
+    card.hass = oldSourceOnlyChanged;
+    expect(card._update).not.toHaveBeenCalled();
+    card.hass = newSourceChanged;
+    expect(card._update).toHaveBeenCalledTimes(1);
   });
 
   it('watches accepted generic marker label entities independently from position sources', () => {
@@ -3109,16 +3115,15 @@ describe('Sensor Bar Card Plus logic', () => {
     const position = { state: '50', attributes: {} };
     const label = { state: 'Charging', attributes: {} };
     card._hass = { states: { 'sensor.row': row, 'sensor.position': position, 'sensor.label_content': label } };
-    expect(card._shouldUpdate(card._hass, { states: {
-      'sensor.row': row,
-      'sensor.position': position,
-      'sensor.label_content': { state: 'Discharging', attributes: {} },
-    } })).toBe(true);
-    expect(card._shouldUpdate(card._hass, { states: {
-      'sensor.row': row,
-      'sensor.position': { state: '65', attributes: {} },
-      'sensor.label_content': label,
-    } })).toBe(true);
+    card._update = vi.fn();
+    card.hass = { states: {
+      ...card._hass.states, 'sensor.label_content': { state: 'Discharging', attributes: {} },
+    } };
+    expect(card._update).toHaveBeenCalledTimes(1);
+    card.hass = { states: {
+      ...card._hass.states, 'sensor.position': { state: '65', attributes: {} },
+    } };
+    expect(card._update).toHaveBeenCalledTimes(2);
   });
 
   it('supports baseline direction color shorthand and expanded color objects', () => {

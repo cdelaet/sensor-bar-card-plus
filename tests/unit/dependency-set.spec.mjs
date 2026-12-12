@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { normalizeCardConfig } from '../../src/config/normalize.js';
 import { buildBarDescriptors } from '../../src/view-model/bar-descriptor.js';
-import { compileBarDependencies, dependenciesChanged, dirtyBarKeys } from '../../src/view-model/dependency-set.js';
+import { ALL_BARS, compileBarDependencies, dirtyBarKeys } from '../../src/view-model/dependency-set.js';
 import { createCard } from '../support/load-card-class.cjs';
 
 const compile = (raw) => {
@@ -52,10 +52,11 @@ describe('compiled dependency set (M3)', () => {
     const { compiled } = compile({ entities: [{ entity: 'sensor.a' }] });
     const snapshot = { states: { 'sensor.a': state(10) } };
     const unrelated = { states: { 'sensor.a': snapshot.states['sensor.a'], 'sensor.other': state(1) } };
-    expect(dependenciesChanged(compiled, snapshot, snapshot)).toBe(false);
-    expect(dependenciesChanged(compiled, snapshot, unrelated)).toBe(false);
-    expect(dependenciesChanged(compiled, snapshot, { states: { 'sensor.a': state(11) } })).toBe(true);
-    expect(dependenciesChanged(compiled, snapshot, { states: {} })).toBe(true);
+    expect(dirtyBarKeys(compiled, snapshot, snapshot)).toBeNull();
+    expect(dirtyBarKeys(compiled, snapshot, unrelated)).toBeNull();
+    expect(dirtyBarKeys(compiled, snapshot, { states: { 'sensor.a': state(11) } })).toEqual(new Set(['entity:0']));
+    expect(dirtyBarKeys(compiled, snapshot, { states: {} })).toEqual(new Set(['entity:0']));
+    expect(dirtyBarKeys(compiled, snapshot, { ...snapshot, locale: { language: 'nl' } })).toBe(ALL_BARS);
   });
 
   it('captures stack component, capacity, generic marker and unit metadata sources', () => {
@@ -137,10 +138,10 @@ describe('compiled dependency set (M3)', () => {
       'sensor.stack': state(30),
     } };
 
-    expect([...dirtyBarKeys(compiled, oldHass, oldHass)]).toEqual([]);
-    expect([...dirtyBarKeys(compiled, oldHass, {
+    expect(dirtyBarKeys(compiled, oldHass, oldHass)).toBeNull();
+    expect(dirtyBarKeys(compiled, oldHass, {
       states: { ...oldHass.states, 'sensor.unrelated': state(9) },
-    })]).toEqual([]);
+    })).toBeNull();
 
     const stackChanged = dirtyBarKeys(compiled, oldHass, {
       states: { ...oldHass.states, 'sensor.stack': state(31) },
@@ -164,8 +165,8 @@ describe('compiled dependency set (M3)', () => {
     });
     const oldHass = { states: { 'sensor.app': state(10, { unit_of_measurement: 'kWh' }) } };
     const newHass = { states: { 'sensor.app': state(10, { unit_of_measurement: 'kW' }) } };
-    expect(dependenciesChanged(compiled, oldHass, oldHass)).toBe(false);
-    expect(dependenciesChanged(compiled, oldHass, newHass)).toBe(true);
+    expect(dirtyBarKeys(compiled, oldHass, oldHass)).toBeNull();
+    expect(dirtyBarKeys(compiled, oldHass, newHass)).toEqual(new Set(['stack:0']));
   });
 });
 
@@ -177,7 +178,7 @@ describe('Card update gating', () => {
     return card;
   };
 
-  it('compiles one watch set per configuration generation and drives _shouldUpdate', () => {
+  it('compiles one watch set per configuration generation and uses it through the public setter', () => {
     const card = mount({
       entities: [{ entity: 'sensor.a' }],
       stacks: [{ mode: 'actual', components: [{ name: 'App', value: { entity: 'sensor.app' } }] }],
@@ -198,11 +199,17 @@ describe('Card update gating', () => {
     }
 
     const snapshot = { states: { 'sensor.a': state(10), 'sensor.app': state(5) } };
-    expect(card._shouldUpdate(snapshot, snapshot)).toBe(false);
+    card._hass = snapshot;
+    card._update = vi.fn();
+    card.hass = snapshot;
+    expect(card._update).not.toHaveBeenCalled();
     const unrelated = { states: { ...snapshot.states, 'sensor.other': state(1) } };
-    expect(card._shouldUpdate(snapshot, unrelated)).toBe(false);
+    card.hass = unrelated;
+    expect(card._update).not.toHaveBeenCalled();
     const relevant = { states: { ...snapshot.states, 'sensor.app': state(6) } };
-    expect(card._shouldUpdate(snapshot, relevant)).toBe(true);
+    card.hass = relevant;
+    expect(card._update).toHaveBeenCalledTimes(1);
+    expect([...card._update.mock.calls[0][1]]).toEqual(['stack:0']);
     expect(configReads).toBe(0);
   });
 
@@ -221,7 +228,10 @@ describe('Card update gating', () => {
     });
     const before = { states: { 'sensor.app': state(5, { unit_of_measurement: 'kWh' }) } };
     const after = { states: { 'sensor.app': state(5, { unit_of_measurement: 'kW' }) } };
-    expect(card._shouldUpdate(before, after)).toBe(true);
+    card._hass = before;
+    card._update = vi.fn();
+    card.hass = after;
+    expect(card._update).toHaveBeenCalledTimes(1);
   });
 
   it('records Paint preset demand for a stack-only card without rendering stack Paint', () => {
@@ -315,7 +325,7 @@ describe('Card update gating', () => {
     const after = { states: {
       'sensor.capacity': capacityState, 'sensor.component': componentState, 'sensor.stack_marker': state(2),
     } };
-    expect(dirtyBarKeys(compiled, before, after).size).toBe(0);
+    expect(dirtyBarKeys(compiled, before, after)).toBeNull();
     const changedComponent = { states: {
       'sensor.capacity': capacityState, 'sensor.component': state(11), 'sensor.stack_marker': state(2),
     } };

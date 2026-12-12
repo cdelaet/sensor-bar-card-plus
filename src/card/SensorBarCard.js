@@ -1,5 +1,5 @@
 import { buildBarDescriptors, LIVE_BAR_ROW_SELECTOR } from '../view-model/bar-descriptor.js';
-import { compileBarDependencies, dependenciesChanged, dirtyBarKeys, compileHistoryDependencies } from '../view-model/dependency-set.js';
+import { ALL_BARS, compileBarDependencies, dirtyBarKeys, compileHistoryDependencies } from '../view-model/dependency-set.js';
 import { createConfigEditor } from '../editor-loader.js';
 import { barTrackStyles, barMarkerStyles, getBarAnimationStyles } from '../render/bar-styles.js';
 import { initializeUniversalMessageArea, renderUniversalMessageArea, syncUniversalMessageArea, universalMessageStyles } from '../render/universal-messages.js';
@@ -550,9 +550,9 @@ export class SensorBarCard extends HTMLElement {
       return;
     }
 
-    if (this._shouldUpdate(oldHass, hass)) {
-      this._update(oldHass);
-    }
+    if (this._barsConfig !== this._config) this._syncBarDescriptors(this._actionConfig);
+    const dirty = dirtyBarKeys(this._dependencySet, oldHass, hass);
+    if (dirty) this._update(oldHass, dirty);
   }
 
   /**
@@ -702,21 +702,6 @@ export class SensorBarCard extends HTMLElement {
       });
     }
     return diagnostics;
-  }
-
-  _shouldUpdate(oldHass, newHass) {
-    if (!this._config) return true;
-
-    if (oldHass?.locale?.number_format !== newHass?.locale?.number_format
-      || oldHass?.locale?.language !== newHass?.locale?.language) return true;
-
-    // Descriptors are derived state (internal callers may assign `_config`
-    // directly); refresh only when the generation changed.
-    if (this._barsConfig !== this._config || !this._dependencySet) {
-      this._syncBarDescriptors(this._actionConfig);
-    }
-    // Compiled once per configuration generation; no configuration walk here.
-    return dependenciesChanged(this._dependencySet, oldHass, newHass);
   }
 
   _setTextIfChanged(el, value) {
@@ -3841,7 +3826,7 @@ ${barMarkerStyles}
     this._positionGenericMarkerLabels(row);
   }
 
-  _update(previousHass = null) {
+  _update(previousHass = null, dirty = ALL_BARS) {
     if (!this._hass || !this._config) return;
     // Descriptors are derived state. Rebuild whenever the normalized config
     // object changes, including internal callers that assign it directly.
@@ -3856,15 +3841,9 @@ ${barMarkerStyles}
       : true));
     const presenceChanged = presence.length !== this._rowPresence.length
       || presence.some((present, index) => present !== this._rowPresence[index]);
-    const localeChanged = Boolean(previousHass) && (
-      previousHass.locale?.number_format !== this._hass.locale?.number_format
-      || previousHass.locale?.language !== this._hass.locale?.language
-    );
-    const dirty = previousHass && !localeChanged
-      ? dirtyBarKeys(this._dependencySet, previousHass, this._hass)
-      : null;
-    const patchAll = dirty === null || dirty.size === 0;
-    const shouldPatch = (bar) => patchAll || dirty.has(bar.key);
+    // Explicit refreshes (Recorder, registry) have no previous snapshot.
+    const localeChanged = previousHass && dirty === ALL_BARS;
+    const shouldPatch = (bar) => dirty === ALL_BARS || dirty.has(bar.key);
     const patchBarRow = (row, bar) => {
       if (bar.kind === 'stack') return this._patchStackRow(row, bar);
       const stateObj = getKnownState(this._hass.states, bar.config.entity);
