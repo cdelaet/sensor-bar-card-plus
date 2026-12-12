@@ -18,16 +18,13 @@ function patchReferenceMarkerAt(marker, part, rawValue) {
   const hasFallback = nextParts.fixed !== undefined || Number.isFinite(nextParts.percent);
 
   // Preserve established scalar forms when a marker has only one source.
-  if (!hasEntity && !hasFallback && !Object.keys(nextParts.unknown).length) return { ...marker, at: null };
-  if (!hasEntity && nextParts.fixed === undefined && Number.isFinite(nextParts.percent)
-    && !Object.keys(nextParts.unknown).length) {
-    return { ...marker, at: `${nextParts.percent}%` };
-  }
-  if (!isObject(rawAt) && part === 'entity' && hasEntity && !hasFallback && !Object.keys(nextParts.unknown).length) {
-    return { ...marker, at: nextParts.entity };
-  }
-  if (!isObject(rawAt) && !hasEntity && !Object.keys(nextParts.unknown).length) {
-    if (nextParts.fixed !== undefined) return { ...marker, at: nextParts.fixed };
+  if (!Object.keys(nextParts.unknown).length) {
+    if (!hasEntity && !hasFallback) return { ...marker, at: null };
+    if (!hasEntity && nextParts.fixed === undefined) return { ...marker, at: `${nextParts.percent}%` };
+    if (!isObject(rawAt)) {
+      if (!hasEntity) return { ...marker, at: nextParts.fixed };
+      if (part === 'entity' && !hasFallback) return { ...marker, at: nextParts.entity };
+    }
   }
   const at = writeResolvableSourceParts(nextParts);
   return { ...marker, at: Object.keys(at).length ? at : null };
@@ -39,6 +36,10 @@ function getMarkerLabelSource(label = {}) {
     entity: entitySource ? entitySource.id ?? '' : label.entity ?? '',
     attribute: entitySource?.attribute ?? '',
   };
+}
+
+function markerCountSummary(count) {
+  return count === 0 ? 'No reference markers' : `${count} reference marker${count === 1 ? '' : 's'}`;
 }
 
 function markerRowId(scope, id) {
@@ -73,8 +74,7 @@ export class ReferenceMarkersSection {
 
   _getGenericMarkersSummary(scope) {
     if ((scope?.type === 'entity' || scope?.type === 'stack') && !this._hasMarkersOverride(scope)) return 'Inherited';
-    const count = this._getGenericMarkers(scope).length;
-    return count === 0 ? 'No reference markers' : `${count} reference marker${count === 1 ? '' : 's'}`;
+    return markerCountSummary(this._getGenericMarkers(scope).length);
   }
 
   _getGenericMarkerScopeKey(scope) {
@@ -128,6 +128,7 @@ export class ReferenceMarkersSection {
     const scopeType = scope.type;
     const scopeIndex = scopeType === 'card' ? 'card' : scope.index;
     const rowId = markerRowId(scope, markerUiId);
+    const route = `data-scope-type="${scopeType}" data-index="${scopeIndex}" data-marker-index="${markerIndex}"`;
     const expanded = this._expandedGenericMarkerUiIds.has(markerUiId);
     const source = readResolvableSourceParts(marker?.at);
     const summary = escapeAttribute(this._getGenericMarkerSummary(marker, source));
@@ -141,9 +142,9 @@ export class ReferenceMarkersSection {
               <span id="generic-${markerUiId}-summary" class="generic-marker-summary" title="${summary}">${summary}</span>
             </button>
             <div class="generic-marker-actions">
-              <button type="button" data-action="move-generic-marker-up" data-scope-type="${scopeType}" data-index="${scopeIndex}" data-marker-index="${markerIndex}"${markerIndex === 0 ? ' disabled' : ''} aria-label="Move marker up">↑</button>
-              <button type="button" data-action="move-generic-marker-down" data-scope-type="${scopeType}" data-index="${scopeIndex}" data-marker-index="${markerIndex}"${markerIndex === count - 1 ? ' disabled' : ''} aria-label="Move marker down">↓</button>
-              <button type="button" data-action="remove-generic-marker" data-scope-type="${scopeType}" data-index="${scopeIndex}" data-marker-index="${markerIndex}" aria-label="Remove marker">Remove</button>
+              <button type="button" data-action="move-generic-marker-up" ${route}${markerIndex === 0 ? ' disabled' : ''} aria-label="Move marker up">↑</button>
+              <button type="button" data-action="move-generic-marker-down" ${route}${markerIndex === count - 1 ? ' disabled' : ''} aria-label="Move marker down">↓</button>
+              <button type="button" data-action="remove-generic-marker" ${route} aria-label="Remove marker">Remove</button>
             </div>
           </div>
           <div class="generic-marker-body" style="display:${expanded ? 'grid' : 'none'};">
@@ -151,14 +152,14 @@ export class ReferenceMarkersSection {
           <div class="inline-row generic-marker-pair">
             <div class="field-row">
               <label for="${rowId}-lane">Lane</label>
-              <select id="${rowId}-lane" data-kind="generic-marker-lane" data-scope-type="${scopeType}" data-index="${scopeIndex}" data-marker-index="${markerIndex}">
+              <select id="${rowId}-lane" data-kind="generic-marker-lane" ${route}>
                 <option value="above"${marker?.lane === 'above' ? ' selected' : ''}>Above</option>
                 <option value="below"${(marker?.lane ?? 'below') === 'below' ? ' selected' : ''}>Below</option>
               </select>
             </div>
             <div class="field-row">
               <label for="${rowId}-direction">Direction</label>
-              <select id="${rowId}-direction" data-kind="generic-marker-direction" data-scope-type="${scopeType}" data-index="${scopeIndex}" data-marker-index="${markerIndex}" value="${normalizeMarkerDirection(marker?.direction)}">
+              <select id="${rowId}-direction" data-kind="generic-marker-direction" ${route} value="${normalizeMarkerDirection(marker?.direction)}">
                 <option value="inward"${(marker?.direction ?? 'inward') === 'inward' ? ' selected' : ''}>Inward</option>
                 <option value="outward"${marker?.direction === 'outward' ? ' selected' : ''}>Outward</option>
               </select>
@@ -166,7 +167,7 @@ export class ReferenceMarkersSection {
           </div>
           <div class="field-row">
             <label for="${rowId}-shape">Shape</label>
-            <select id="${rowId}-shape" data-kind="generic-marker-shape" data-scope-type="${scopeType}" data-index="${scopeIndex}" data-marker-index="${markerIndex}">
+            <select id="${rowId}-shape" data-kind="generic-marker-shape" ${route}>
               ${['circle', 'diamond', 'triangle', 'chevron', 'arrow', 'pin'].map((shape) => `<option value="${shape}"${(marker?.shape ?? 'circle') === shape ? ' selected' : ''}>${shape}</option>`).join('')}
             </select>
           </div>
@@ -183,28 +184,28 @@ export class ReferenceMarkersSection {
             })}
           </div>
           <div class="field-row"><div class="toggle">
-            <input id="${rowId}-show-marker" type="checkbox" data-kind="generic-marker-show-marker" data-scope-type="${scopeType}" data-index="${scopeIndex}" data-marker-index="${markerIndex}"${marker?.show_marker === false ? '' : ' checked'}>
+            <input id="${rowId}-show-marker" type="checkbox" data-kind="generic-marker-show-marker" ${route}${marker?.show_marker === false ? '' : ' checked'}>
             <label for="${rowId}-show-marker">Show marker shape</label>
           </div></div>
           <div class="field-row"><div class="toggle">
-            <input id="${rowId}-label-show" type="checkbox" data-kind="generic-marker-label-show" data-scope-type="${scopeType}" data-index="${scopeIndex}" data-marker-index="${markerIndex}"${marker?.label?.show === true ? ' checked' : ''}>
+            <input id="${rowId}-label-show" type="checkbox" data-kind="generic-marker-label-show" ${route}${marker?.label?.show === true ? ' checked' : ''}>
             <label for="${rowId}-label-show">Show label</label>
           </div></div>
           <div class="field-row"><label for="${rowId}-label-text">Label text</label>
-            <input id="${rowId}-label-text" type="text" data-kind="generic-marker-label-text" data-scope-type="${scopeType}" data-index="${scopeIndex}" data-marker-index="${markerIndex}" value="${escapeAttribute(marker?.label?.text ?? '')}" placeholder="optional semantic text">
+            <input id="${rowId}-label-text" type="text" data-kind="generic-marker-label-text" ${route} value="${escapeAttribute(marker?.label?.text ?? '')}" placeholder="optional semantic text">
           </div>
           ${sourceControls(true)}
           <div class="inline-row generic-marker-options">
             <div class="field-row"><div class="toggle">
-              <input id="${rowId}-label-show-value" type="checkbox" data-kind="generic-marker-label-show-value" data-scope-type="${scopeType}" data-index="${scopeIndex}" data-marker-index="${markerIndex}"${marker?.label?.show_value === false ? '' : ' checked'}>
+              <input id="${rowId}-label-show-value" type="checkbox" data-kind="generic-marker-label-show-value" ${route}${marker?.label?.show_value === false ? '' : ' checked'}>
               <label for="${rowId}-label-show-value">Show value</label>
             </div></div>
             <div class="field-row"><div class="toggle">
-              <input id="${rowId}-label-show-unit" type="checkbox" data-kind="generic-marker-label-show-unit" data-scope-type="${scopeType}" data-index="${scopeIndex}" data-marker-index="${markerIndex}"${marker?.label?.show_unit === false ? '' : ' checked'}>
+              <input id="${rowId}-label-show-unit" type="checkbox" data-kind="generic-marker-label-show-unit" ${route}${marker?.label?.show_unit === false ? '' : ' checked'}>
               <label for="${rowId}-label-show-unit">Show raw unit</label>
             </div></div>
             <div class="field-row generic-marker-precision"><label for="${rowId}-label-precision">Label precision</label>
-              <input id="${rowId}-label-precision" type="number" min="0" step="1" data-live-clear="true" data-kind="generic-marker-label-precision" data-scope-type="${scopeType}" data-index="${scopeIndex}" data-marker-index="${markerIndex}" value="${escapeAttribute(marker?.label?.precision ?? marker?.label?.decimal ?? '')}" placeholder="inherit">
+              <input id="${rowId}-label-precision" type="number" min="0" step="1" data-live-clear="true" data-kind="generic-marker-label-precision" ${route} value="${escapeAttribute(marker?.label?.precision ?? marker?.label?.decimal ?? '')}" placeholder="inherit">
             </div>
           </div>
           </div>
@@ -245,7 +246,8 @@ export class ReferenceMarkersSection {
 
   _setGenericMarkerList(scope, markers, { rerender = false } = {}) {
     const changed = this.context.mutate(scope, target => setPathValue(target, ['markers'], markers));
-    if (changed && rerender) this.ui.render(scope);
+    // Identical rows can trade editing identities without changing the config.
+    if (rerender) this.ui.render(scope);
     return changed;
   }
 
@@ -293,11 +295,8 @@ export class ReferenceMarkersSection {
     } else if (field === 'show-marker') {
       if (value === false) marker.show_marker = false;
       else delete marker.show_marker;
-    } else if (field === 'color') {
-      const color = normalizeEditorColorValue(value);
-      if (color === undefined) delete marker.color;
-      else marker.color = color;
-    } else if (field === 'direction') marker.direction = normalizeMarkerDirection(value);
+    } else if (field === 'color') marker.color = normalizeEditorColorValue(value);
+    else if (field === 'direction') marker.direction = normalizeMarkerDirection(value);
     else if (field === 'lane' || field === 'shape') marker[field] = value;
     else return false;
     const next = markers.slice();
@@ -318,7 +317,7 @@ export class ReferenceMarkersSection {
     const index = Number(target.dataset.markerIndex);
     // Blur/change can arrive from a row whose index was just reassigned.
     const markerId = target.closest?.('.generic-marker-item')?.dataset?.markerUiId;
-    if (markerId && markerId !== this._getGenericMarkerUiIds(scope)[index]) return true;
+    if (markerId && markerId !== this._genericMarkerUiIds.get(this._getGenericMarkerScopeKey(scope))?.[index]) return true;
     if (kind === 'generic-marker-color') {
       const color = this._getGenericMarkers(scope)[index]?.color ?? '#888888';
       if (target?.type === 'color' && isUnchangedColorControl(target, value, color, '#888888')) return true;
@@ -377,6 +376,8 @@ export class ReferenceMarkersSection {
     const list = wrapper?.querySelector?.('.generic-marker-list');
     if (!list?.ownerDocument) return false;
     const markers = this._getGenericMarkers(scope), ids = this._getGenericMarkerUiIds(scope, markers.length);
+    const summary = wrapper.querySelector('.override-group-summary');
+    if (summary) summary.textContent = markerCountSummary(markers.length);
     const oldRows = new Map(Array.from(list.children, row => [row.dataset.markerUiId, row]));
     const active = root.activeElement;
     const owner = active?.closest?.('.generic-marker-item');

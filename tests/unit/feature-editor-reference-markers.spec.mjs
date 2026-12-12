@@ -105,6 +105,10 @@ for (const source of ['src', 'dist']) describe(`Feature Reference markers (${sou
     expect(editor._config).toEqual(expected);
     await field(editor,'label-precision',''); for (const key of ['precision','decimal']) delete expected.markers[0].label[key];
     expect(editor._config).toEqual(expected); expect(editor._config.markers[0].show_marker).toBe(false);
+    editor.setConfig({ type, markers: [{ at: 50, label: { text: 'Only' } }] });
+    await editor.updateComplete;
+    await field(editor, 'label-text', '');
+    expect(editor._config.markers[0]).toEqual({ at: 50 });
   });
   it('add/remove/reorder preserve complete raw rows, identities, expansion and independence; no maximum', async () => {
     const config = raw(), { editor,section,events } = await setup(source,config), ids = section._getGenericMarkerUiIds(root,2).slice();

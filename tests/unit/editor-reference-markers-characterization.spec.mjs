@@ -55,6 +55,9 @@ for (const source of ['src', 'dist']) describe(`standalone Reference Marker char
     for (const [field,value] of [['show-marker',false],['label-show',true],['label-entity',' sensor.information '],['label-text','  Limit   energy '],['label-show-value',false],['label-show-unit',false],['label-precision','0']]) edit(editor,field,value);
     expect(editor._draftConfig.markers[0]).toEqual({ at: { fixed: 25 }, show_marker: false, label: { show: true, text: 'Limit energy', entity: 'sensor.information', show_value: false, show_unit: false, precision: 0, future: true } });
     edit(editor,'show-marker',true); edit(editor,'label-entity',''); expect(editor._draftConfig.markers[0]).not.toHaveProperty('show_marker'); expect(editor._draftConfig.markers[0].label).not.toHaveProperty('entity');
+    editor.setConfig({ markers: [{ at: 50, label: { text: 'Only' } }] });
+    edit(editor, 'label-text', '');
+    expect(editor._draftConfig.markers[0]).toEqual({ at: 50, label: {} });
   });
   it('renders every shape/direction/lane plus percentage and CSS text fallback; defaults remain unchanged', async () => {
     const editor = await createEditor({ source }); editor.setConfig({ markers: [{ at: '25%', color: 'red' }] });
