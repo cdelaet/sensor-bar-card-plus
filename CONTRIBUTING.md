@@ -58,6 +58,16 @@ The escalation must state:
 
 Obtain explicit product-owner approval before proceeding with the affected requirement. Continue independent, unaffected work where practical. Do not silently relax accepted requirements or implement a requirement at any cost. Escalation after implementing a disproportionately complex solution is too late.
 
+## Proportionate correctness and acceptance
+
+**Permanent principle — Proportionate correctness: robustness without disproportionate complexity.** Finding a reproducible imperfection does not by itself justify implementing a correction or blocking acceptance. Do not equate theoretical completeness with engineering quality, or require complex synchronization, defensive infrastructure or additional state solely to eliminate a harmless transient imperfection.
+
+Assess a finding using evidence about realistic occurrence likelihood; actual user-visible consequences; data and configuration integrity; runtime correctness; security, accessibility and reliability; ease of recovery; whether supported ordinary usage is affected; permanent implementation and maintenance cost; and regression risk from the proposed correction. When reproduction requires an artificial sequence, explain whether supported user interactions can realistically produce it.
+
+Distinguish material acceptance blockers from important independently scoped defects, minor imperfections and unlikely edge cases, and speculative scenarios with negligible practical consequences. Report findings accurately and recommend a proportionate disposition. Low severity alone does not establish harmlessness. Maintain strict acceptance standards for data loss, incorrect calculations, security issues, material accessibility problems, ordinary user journeys and meaningful architectural defects.
+
+Independent reviewers must explain why each proposed blocker warrants blocking acceptance. Independent acceptance remains mandatory for substantial changes, but a finding may be accepted as a documented limitation when its consequences and likelihood do not justify further remediation. The product owner retains authority to accept documented limitations and set release priorities. Reconsider an accepted limitation if actual usage demonstrates materially greater likelihood or consequences, or if an independently justified simplification naturally removes it. Apply this judgment to engineering processes and qualification scope as well as production implementation.
+
 ## Assignment identity, recovery and authorization
 
 Every assignment prompt and the resulting report must explicitly identify the assignment number, for example `Assignment N:`. If a prompt does not identify its number, ask for it before beginning and include it in the report.
@@ -131,7 +141,7 @@ The developer's MacBook is the primary environment for complete visual regressio
 
 ## Defect correction and test evidence
 
-Every reproducible defect follows this sequence. A test that passes after the fix is **not**, by itself, evidence that the defect is closed.
+First assess defects under [proportionate correctness and acceptance](#proportionate-correctness-and-acceptance). For a finding selected for correction, use the following evidence sequence. A test that passes after the fix is **not**, by itself, evidence that the defect is closed.
 
 1. **Reproduce the defect** against the current implementation and record the failing behaviour: command, build mode (source or dist), configuration, entity values and browser.
 2. **Find the existing coverage** that can express the defect. Strengthen or extend that test before adding a new case or file. A new test needs a reason the existing coverage cannot carry the assertion.
