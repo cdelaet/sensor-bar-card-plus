@@ -22,16 +22,6 @@ export function renderCardGroup({ group, title, summary, content, inactive = fal
     `;
 }
 
-/** The initial palette disclosures are a view of the selected fill style.
- * Hosts keep ownership of disclosure state and supply their normal setter so
- * contextual expansion never renders or changes configuration. */
-export function contextualPaintDisclosureDefaults(fillStyle) {
-  return {
-    segments: ['bands', 'soft_bands', 'band_gradient'].includes(fillStyle),
-    'gradient-stops': fillStyle === 'gradient',
-  };
-}
-
 export function syncDisclosureElement(root, group, expanded) {
   const button = root?.querySelector?.(`#card-group-${group}`);
   const wrapper = button?.closest?.('.override-group');
@@ -45,15 +35,16 @@ export function syncDisclosureElement(root, group, expanded) {
 
 export function applyPaintDisclosureDefaults(paintEditor, setExpanded) {
   if (!paintEditor) return;
-  const fillStyle = paintEditor.querySelector('[data-paint-property="fill_style"]')?.value ?? 'bands';
-  const defaults = contextualPaintDisclosureDefaults(fillStyle);
   for (const button of paintEditor.querySelectorAll('.override-group-toggle')) {
     const group = button.dataset.group;
     const match = /(?:^|-)(segments|gradient-stops)$/.exec(group ?? '');
     if (match) {
       const key = button.dataset.action === 'toggle-override-group'
         ? `${button.dataset.index}:${group}` : group;
-      setExpanded(key, defaults[match[1]], button);
+      // Palette render and sync hide this note exactly when the effective
+      // fill uses the palette, even while the authored selector says Inherit.
+      const inactiveNote = paintEditor.querySelector(`[data-palette-inactive="${match[1]}"]`);
+      if (inactiveNote) setExpanded(key, inactiveNote.hidden, button);
     }
   }
 }
