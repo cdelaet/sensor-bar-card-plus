@@ -247,7 +247,7 @@ describe('Card update gating', () => {
     expect(plain._paintPresetHandle).toBeNull();
   });
 
-  it('does not read configuration through the public hass setter', () => {
+  it('selects dirty keys once through the public hass setter without reading configuration', () => {
     const card = createCard();
     card.setConfig({
       entities: [{ entity: 'sensor.a' }],
@@ -270,17 +270,28 @@ describe('Card update gating', () => {
       buildBarDescriptors(card._config, card._actionConfig)
     );
 
-    let updates = 0;
-    card._update = () => { updates += 1; };
+    // Let the real update reach row selection in the DOM-free fixture.
+    card.shadowRoot.querySelector = selector => selector === '.rows' ? { querySelectorAll: () => [] } : null;
+    card._runPostLayoutPasses = () => {};
+    const update = card._update.bind(card);
+    card._update = vi.fn((...args) => {
+      expect(configReads).toBe(0);
+      update(...args);
+    });
+    const watches = card._dependencySet.stateIds;
+    const scans = vi.fn(() => watches);
+    Object.defineProperty(card._dependencySet, 'stateIds', { get: scans });
     configReads = 0;
 
     card.hass = { states: { ...initialStates, 'sensor.unrelated': state(1) } };
-    expect(updates).toBe(0);
+    expect(card._update).not.toHaveBeenCalled();
     expect(configReads).toBe(0);
+    expect(scans).toHaveBeenCalledTimes(1);
 
-    card.hass = { states: { ...initialStates, 'sensor.a': state(11) } };
-    expect(updates).toBe(1);
-    expect(configReads).toBe(0);
+    scans.mockClear();
+    card.hass = { states: { ...initialStates, 'sensor.app': state(11) } };
+    expect(card._update).toHaveBeenCalledTimes(1);
+    expect(scans).toHaveBeenCalledTimes(1);
   });
 
   it('does not compile marker sources for proportional stacks', () => {
