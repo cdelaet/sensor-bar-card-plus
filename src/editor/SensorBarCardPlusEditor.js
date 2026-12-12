@@ -1319,6 +1319,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       return;
     }
     if (options.paintScope?.type === 'stack') {
+      this._syncLayoutControls(options.paintScope);
       this._syncScaleAndBaselineControls(this._createSectionContext(), options.paintScope);
     } else {
       this._refreshCardDerivedUi();
@@ -1339,10 +1340,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   _refreshCardDerivedUi() {
     const context = this._createSectionContext();
     const update = (scope, prefix) => {
-      for (const [key, suffix] of [['height', 'height'], ['width', 'label-width']]) {
-        const input = this._getShadowElementById(`${prefix || 'layout-'}${suffix}`);
-        if (input) this._numericDrafts.sync(input, this._getScopedLayoutValue(scope, key), this._dimensionHint(scope, key));
-      }
+      this._syncLayoutControls(scope);
       if (prefix) {
         for (const group of ['scale', 'bar']) {
           const control = this._getShadowElementById(`${prefix}${group}-direction`);
@@ -1391,7 +1389,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       this._setElementChecked(`entity-${index}-bar-animated`, getBarAnimatedValue(this._createSectionContext(), scope));
       this._setElementChecked(`entity-${index}-segments-inherit`, !this._hasSegmentsOverride(scope));
       this._setElementChecked(`entity-${index}-gradient-stops-inherit`, !this._gradientStopsSection._hasGradientStopsOverride(scope));
-      this._setElementChecked(`entity-${index}-layout-inherit`, !this._hasLayoutOverride(scope));
       this._setElementChecked(`entity-${index}-formatting-inherit`, !this._hasFormattingOverride(scope));
 
       this._setElementText(`entity-${index}-group-scale-summary`, this._getScaleOverrideSummary(scope));
@@ -1409,7 +1406,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
         this._setElementText(`card-group-entity-${index}-${destination.id}-segments-summary`, sections.segments._getSegmentsSummary(scope));
         this._setElementText(`card-group-entity-${index}-${destination.id}-gradient-stops-summary`, sections.gradientStops._getGradientStopsSummary(scope));
       }
-      this._setElementText(`entity-${index}-group-layout-summary`, this._getLayoutSummary(scope));
       this._setElementText(`entity-${index}-group-formatting-summary`, this._getFormattingSummary(scope));
     }
   }
@@ -2669,36 +2665,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     ), options);
   }
 
-  _setCanonicalScopedValue(scope, canonicalPath, value, options = {}) {
-    const { deprecatedKeys = [], prunePaths = [] } = options;
-    return this._applyScopedMutation(scope, (target) => {
-      let nextTarget = setPathValue(target, normalizePath(canonicalPath), value);
-      nextTarget = removePathsFromTarget(nextTarget, deprecatedKeys);
-      const pathsToPrune = [normalizePath(canonicalPath).slice(0, -1), ...prunePaths.map((path) => normalizePath(path))];
-      pathsToPrune.forEach((path) => {
-        if (path.length) {
-          nextTarget = pruneEmptyObjectsInTarget(nextTarget, path);
-        }
-      });
-      return nextTarget;
-    }, options);
-  }
-
-  _removeCanonicalScopedValue(scope, canonicalPath, options = {}) {
-    const { deprecatedKeys = [], prunePaths = [] } = options;
-    return this._applyScopedMutation(scope, (target) => {
-      let nextTarget = deletePathValue(target, normalizePath(canonicalPath));
-      nextTarget = removePathsFromTarget(nextTarget, deprecatedKeys);
-      const pathsToPrune = [normalizePath(canonicalPath).slice(0, -1), ...prunePaths.map((path) => normalizePath(path))];
-      pathsToPrune.forEach((path) => {
-        if (path.length) {
-          nextTarget = pruneEmptyObjectsInTarget(nextTarget, path);
-        }
-      });
-      return nextTarget;
-    }, options);
-  }
-
   _getResolvablePartsFromTarget(target, field, options = {}) {
     const canonicalBasePath = options.canonicalBasePath ?? ['scale', field];
     const legacyFixedPath = options.legacyFixedPath ?? [field];
@@ -2926,20 +2892,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return hasFormattingOverride(this._createSectionContext(), scope);
   }
 
-  _getScopedLayoutValue(scope, key) {
-    if (key === 'height') {
-      return this._getScopedValue(scope, ['layout', 'height'])
-        ?? this._getScopedValue(scope, ['height'])
-        ?? '';
-    }
-    if (key === 'width') {
-      return this._getScopedValue(scope, ['layout', 'label', 'width'])
-        ?? this._getScopedValue(scope, ['label_width'])
-        ?? '';
-    }
-    return '';
-  }
-
   _getNormalizedScope(scope) {
     const { normalized } = this._getEditorPaintConfig();
     const index = this._resolveScopeIndex(scope);
@@ -2948,34 +2900,71 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _getLayoutControlState(scope) {
+    const card = scope.type === 'card';
+    const prefix = card ? 'layout' : scope.type === 'stack' ? `stack-${scope.key}` : `entity-${scope.index}`;
+    const raw = this._getScopedValue(scope, []) ?? {};
+    const layout = isObject(raw.layout) ? raw.layout : {};
+    const label = isObject(layout.label) ? layout.label : {};
+    const parent = card ? null : this._getEditorPaintConfig().normalized.layout;
     const row = this._getNormalizedScope(scope);
     const effectivePosition = row?.layout.label.position ?? '';
-    const canonical = this._getScopedValue(scope, ['layout', 'label', 'position']);
-    const legacy = this._getScopedValue(scope, ['label_position']);
+    const canonical = label.position;
+    const legacy = raw.label_position;
     const authored = canonical !== undefined || legacy !== undefined;
     const labelPosition = authored ? normalizeLabelPosition(canonical ?? legacy, 'configured')
       : scope.type === 'card' ? effectivePosition : '';
     // Stack sizing is editable only when the Stack itself selects Hero.
     const hero = effectivePosition === 'hero' && (scope.type !== 'stack' || labelPosition === 'hero')
       ? row.layout.hero : null;
-    return { labelPosition, effectivePosition, hero };
+    const height = layout.height ?? raw.height ?? '';
+    const width = label.width ?? raw.label_width ?? '';
+    const inherited = !Object.hasOwn(layout, 'height') && !Object.hasOwn(label, 'position')
+      && !Object.hasOwn(label, 'hero_size') && !Object.hasOwn(label, 'width')
+      && !(isObject(layout.hero) && Object.keys(layout.hero).length)
+      && raw.height === undefined && legacy === undefined && raw.label_width === undefined;
+    const parts = [];
+    if (height !== '') parts.push(`Height ${height}`);
+    if (labelPosition) parts.push(labelPosition === 'configured' ? `Configured (${effectivePosition})` : labelPosition);
+    if (width !== '') parts.push(`Width ${width}`);
+    return {
+      prefix, parent, labelPosition, effectivePosition, hero, inherited,
+      summary: parts.join(' • ') || 'Inherited',
+      height, heightHint: String(parent?.height ?? 38),
+      width, widthHint: String(parent?.label.width ?? 100),
+      rawPreset: layout.hero?.size ?? label.hero_size ?? label.heroSize ?? raw.hero_size ?? raw.heroSize,
+      maximum: layout.hero?.value_size,
+    };
   }
 
-  _renderLayoutPositionControls(scope, prefix) {
-    const { labelPosition, effectivePosition, hero } = this._getLayoutControlState(scope);
+  _syncLayoutControls(scope) {
+    const { prefix, height, heightHint, width, widthHint, inherited, summary, hero, maximum, parent } = this._getLayoutControlState(scope);
+    this._numericDrafts.sync(this._getShadowElementById(`${prefix}-height`), height, heightHint);
+    this._numericDrafts.sync(this._getShadowElementById(`${prefix}-label-width`), width, widthHint);
+    if (hero) {
+      this._numericDrafts.sync(this._getShadowElementById(`${prefix}-hero-value-size`), maximum, heroMaximumHint(parent?.hero));
+      const option = parent && this._getShadowElementById(`${prefix}-label-hero-size`)?.options?.[0];
+      if (option && option.textContent !== `inherit (${parent.hero.size})`) option.textContent = `inherit (${parent.hero.size})`;
+    }
+    if (scope.type === 'card') return;
+    this._setElementChecked(`${prefix}-layout-inherit`, inherited);
+    this._setElementText(`${prefix}-group-layout-summary`, summary);
+  }
+
+  _renderLayoutFields(scope) {
+    const { prefix, height, heightHint, width, widthHint, inherited, summary, hero, maximum, parent,
+      labelPosition, effectivePosition, rawPreset } = this._getLayoutControlState(scope);
     const card = scope.type === 'card';
     const route = name => card ? `data-field="layout-${name}"`
-      : `data-kind="entity-layout-${name}" data-index="${scope.index}"`;
-    const parent = card ? null : this._getEditorPaintConfig().normalized.layout.hero;
-    const rawPreset = hero && (this._getScopedValue(scope, ['layout', 'hero', 'size'])
-      ?? HERO_PRESET_ALIASES.map(path => this._getScopedValue(scope, path)).find(value => value != null));
+      : `data-kind="entity-${name === 'height' ? 'override-height' : 'layout-' + name}" data-index="${scope.index}"`;
     const preset = rawPreset == null ? '' : normalizeHeroSize(rawPreset, 'configured');
     const positions = scope.type === 'stack' ? ['above', 'left', 'inside', 'hero', 'off'] : ['left', 'above', 'inside', 'hero', 'off'];
-    return `
+    const fields = `
+      <div class="field-row"><label for="${prefix}-height">Row height</label>
+        <input id="${prefix}-height" type="number" min="24" step="any" ${route('height')} ${authoredInput(height, heightHint)}></div>
       <div class="field-row">
         <label for="${prefix}-label-position">Label position</label>
         <select id="${prefix}-label-position" ${route('label-position')} value="${labelPosition}">
-          ${card ? '' : `<option value=""${labelPosition === '' ? ' selected' : ''}>inherit (${labelPosition === '' ? effectivePosition : this._getEditorPaintConfig().normalized.layout.label.position})</option>`}
+          ${card ? '' : `<option value=""${labelPosition === '' ? ' selected' : ''}>inherit (${labelPosition === '' ? effectivePosition : parent.label.position})</option>`}
           ${labelPosition === 'configured' ? `<option value="configured" disabled selected>configured (${effectivePosition})</option>` : ''}
           ${positions.map(value => `<option value="${value}"${labelPosition === value ? ' selected' : ''}>${value}</option>`).join('')}
         </select>
@@ -2984,148 +2973,70 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       <div class="field-row">
         <label for="${prefix}-label-hero-size">Hero size</label>
         <select id="${prefix}-label-hero-size" ${route('label-hero-size')} value="${preset}">
-          <option value=""${preset === '' ? ' selected' : ''}>${card ? 'default' : 'inherit'} (${parent?.size ?? 'medium'})</option>
+          <option value=""${preset === '' ? ' selected' : ''}>${card ? 'default' : 'inherit'} (${parent?.hero.size ?? 'medium'})</option>
           ${preset === 'configured' ? `<option value="configured" disabled selected>configured (${hero.size})</option>` : ''}
           ${['small', 'medium', 'large'].map(size => `<option value="${size}"${preset === size ? ' selected' : ''}>${size}</option>`).join('')}
         </select>
       </div>
       <div class="field-row">
         <label for="${prefix}-hero-value-size">Maximum font size</label>
-        <input id="${prefix}-hero-value-size" type="number" min="12" max="112" step="1" data-clamp="true" data-live-clear="true" ${route('hero-value-size')} value="${escapeAttribute(this._getScopedValue(scope, ['layout', 'hero', 'value_size']) ?? '')}" placeholder="${heroMaximumHint(parent)}">
+        <input id="${prefix}-hero-value-size" type="number" min="12" max="112" step="1" data-clamp="true" ${route('hero-value-size')} ${authoredInput(maximum, heroMaximumHint(parent?.hero))}>
         <div class="section-note">The hero value may render smaller when needed to fit. A custom value overrides the Hero size preset.</div>
-      </div>` : ''}`;
+      </div>` : ''}
+      <div class="field-row"><label for="${prefix}-label-width">Label width</label>
+        <input id="${prefix}-label-width" type="number" step="any" ${route('label-width')} ${authoredInput(width, widthHint)}></div>`;
+    if (card) return fields;
+    return this._renderOverrideGroup({
+      index: scope.index, scopeKey: scope.type === 'stack' ? scope.key : null,
+      group: 'layout', title: 'Layout', summary,
+      content: `<div class="field-row"><div class="toggle">
+        <input id="${prefix}-layout-inherit" type="checkbox" ${route('inherit')}${inherited ? ' checked' : ''}>
+        <label for="${prefix}-layout-inherit">Inherit card settings</label>
+      </div></div>${fields}`,
+    });
   }
 
-  _dimensionHint(scope, key) {
-    const layout = scope.type !== 'card' && this._getEditorPaintConfig().normalized.layout;
-    return String(key === 'height' ? layout?.height ?? 38 : layout?.label?.width ?? 100);
+  _writeLayoutValue(scope, path, value, aliases, rerender = false) {
+    return this._applyScopedMutation(scope, target => {
+      const next = value === undefined ? deletePathValue(target, path) : setPathValue(target, path, value);
+      const edited = pruneEmptyObjectsInTarget(removePathsFromTarget(next, aliases), path.slice(0, -1));
+      return pruneEmptyObjectsInTarget(edited, ['layout']);
+    }, { rerender });
   }
 
-  _renderLayoutFields(scope, prefix) {
-    const number = (key, suffix, label) => {
-      const field = scope.type === 'card' ? `data-field="layout-${suffix}"`
-        : `data-kind="entity-${key === 'height' ? 'override-height' : 'layout-label-width'}" data-index="${scope.index}"`;
-      return `<div class="field-row"><label for="${prefix}-${suffix}">${label}</label>
-        <input id="${prefix}-${suffix}" type="number" ${key === 'height' ? 'min="24"' : ''} step="any" ${field} ${authoredInput(this._getScopedLayoutValue(scope, key), this._dimensionHint(scope, key))}></div>`;
-    };
-    return number('height', 'height', 'Row height') + this._renderLayoutPositionControls(scope, prefix)
-      + number('width', 'label-width', 'Label width');
-  }
-
-  _setScopedLayoutLabelPosition(scope, value) {
-    const { labelPosition } = this._getLayoutControlState(scope);
-    if (value === labelPosition || value === 'configured') return false;
-    const path = ['layout', 'label', 'position'];
-    const options = {
-      deprecatedKeys: [['label_position']],
-      prunePaths: [['layout', 'label'], ['layout']],
-      rerender: true,
-    };
-    return value
-      ? this._setCanonicalScopedValue(scope, path, value, options)
-      : this._removeCanonicalScopedValue(scope, path, options);
-  }
-
-  _setLayoutLabelPosition(value) {
-    const preserveFocus = this.shadowRoot?.activeElement?.id === 'layout-label-position';
-    const changed = this._setScopedLayoutLabelPosition({ type: 'card' }, value);
+  _setLayoutLabelPosition(scope, value) {
+    if (value === 'configured' || value === this._getLayoutControlState(scope).labelPosition) return;
+    const preserveFocus = scope.type === 'card' && this.shadowRoot?.activeElement?.id === 'layout-label-position';
+    const changed = this._writeLayoutValue(scope, ['layout', 'label', 'position'], value || undefined, [['label_position']], true);
     if (changed && preserveFocus) this._queuePostRenderFocus('#layout-label-position');
-    return changed;
   }
 
   _editHeroSizing(input, scope, key) {
     if (this._isRendering || input.isConnected === false || input.checkVisibility?.() === false
       || !this._getLayoutControlState(scope).hero || input.value === 'configured') return;
-    const path = ['layout', 'hero', key];
-    const options = {
-      deprecatedKeys: key !== 'size' ? [] : input.value === '' ? HERO_PRESET_ALIASES : [HERO_PRESET_ALIASES[0]],
-      prunePaths: [['layout']],
-    };
+    const aliases = key !== 'size' ? [] : input.value === '' ? HERO_PRESET_ALIASES : [HERO_PRESET_ALIASES[0]];
     const value = key === 'size' ? input.value : normalizeHeroFontSize(normalizeNumberValue(input.value));
     if (input.value !== '' && value === null) return;
-    const changed = input.value === ''
-      ? this._removeCanonicalScopedValue(scope, path, options)
-      : this._setCanonicalScopedValue(scope, path, value, options);
-
-    if (key === 'value_size') this._numericDrafts.sync(input, this._getScopedValue(scope, path));
-    if (changed && scope.type === 'card') {
-      const parent = this._getEditorPaintConfig().normalized.layout.hero;
-      for (const control of this.shadowRoot.querySelectorAll(`[data-kind="entity-${input.dataset.field}"]`)) {
-        if (key === 'size') control.options[0].textContent = `inherit (${parent.size})`;
-        else control.placeholder = heroMaximumHint(parent);
-      }
-    }
+    this._writeLayoutValue(scope, ['layout', 'hero', key], input.value === '' ? undefined : value, aliases);
   }
 
-  _setScopedLayoutHeight(scope, value) {
-    const numericValue = normalizeNumberValue(value);
-    if (value === '' || value === null || value === undefined) {
-      return this._removeCanonicalScopedValue(scope, ['layout', 'height'], {
-        deprecatedKeys: [['height']],
-        prunePaths: [['layout']],
-      });
-    }
-    if (numericValue === null || numericValue < 24) {
-      return false;
-    }
-    return this._setCanonicalScopedValue(scope, ['layout', 'height'], numericValue, {
-      deprecatedKeys: [['height']],
-      prunePaths: [['layout']],
-    });
-  }
-
-  _setScopedLayoutLabelWidth(scope, value) {
-    const numericValue = normalizeNumberValue(value);
-    if (value === '' || value === null || value === undefined) {
-      return this._removeCanonicalScopedValue(scope, ['layout', 'label', 'width'], {
-        deprecatedKeys: [['label_width']],
-        prunePaths: [['layout', 'label'], ['layout']],
-      });
-    }
-    if (numericValue === null) {
-      return false;
-    }
-    return this._setCanonicalScopedValue(scope, ['layout', 'label', 'width'], numericValue, {
-      deprecatedKeys: [['label_width']],
-      prunePaths: [['layout', 'label'], ['layout']],
-    });
+  _setLayoutDimension(scope, key, value) {
+    const height = key === 'height';
+    const clear = value === '' || value == null;
+    const number = clear ? undefined : normalizeNumberValue(value);
+    if (!clear && (number === null || height && number < 24)) return;
+    const path = height ? ['layout', 'height'] : ['layout', 'label', 'width'];
+    this._writeLayoutValue(scope, path, number, [[height ? 'height' : 'label_width']]);
   }
 
   _clearLayoutOverride(scope) {
-    return this._applyScopedMutation(scope, (target) => {
-      let nextTarget = deletePathValue(target, ['layout', 'height']);
-      nextTarget = deletePathValue(nextTarget, ['layout', 'label', 'position']);
-      nextTarget = deletePathValue(nextTarget, ['layout', 'label', 'hero_size']);
-      nextTarget = deletePathValue(nextTarget, ['layout', 'label', 'width']);
-      nextTarget = deletePathValue(nextTarget, ['layout', 'hero']);
-      nextTarget = deletePathValue(nextTarget, ['height']);
-      nextTarget = deletePathValue(nextTarget, ['label_position']);
-      nextTarget = deletePathValue(nextTarget, ['label_width']);
-      nextTarget = pruneEmptyObjectsInTarget(nextTarget, ['layout', 'label']);
-      nextTarget = pruneEmptyObjectsInTarget(nextTarget, ['layout']);
-      return nextTarget;
+    return this._applyScopedMutation(scope, target => {
+      const cleared = removePathsFromTarget(target, [
+        ['layout', 'height'], ['layout', 'label', 'position'], ['layout', 'label', 'hero_size'],
+        ['layout', 'label', 'width'], ['layout', 'hero'], ['height'], ['label_position'], ['label_width'],
+      ]);
+      return pruneEmptyObjectsInTarget(pruneEmptyObjectsInTarget(cleared, ['layout', 'label']), ['layout']);
     }, { rerender: true });
-  }
-
-  _hasLayoutOverride(scope) {
-    const layoutValue = this._getScopedValue(scope, ['layout']) ?? {};
-    const labelValue = isObject(layoutValue) ? (layoutValue.label ?? {}) : {};
-    if (isObject(layoutValue) && (
-      Object.prototype.hasOwnProperty.call(layoutValue, 'height')
-      || (isObject(labelValue) && (
-        Object.prototype.hasOwnProperty.call(labelValue, 'position')
-        || Object.prototype.hasOwnProperty.call(labelValue, 'hero_size')
-        || Object.prototype.hasOwnProperty.call(labelValue, 'width')
-      ))
-    )) {
-      return true;
-    }
-    if (isObject(layoutValue) && isObject(layoutValue.hero) && Object.keys(layoutValue.hero).length) {
-      return true;
-    }
-    return this._getScopedValue(scope, ['height']) !== undefined
-      || this._getScopedValue(scope, ['label_position']) !== undefined
-      || this._getScopedValue(scope, ['label_width']) !== undefined;
   }
 
   _setScopedGradientStops(scope, stops, options = {}) {
@@ -3312,17 +3223,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return getScaleOverrideSummary(this._createSectionContext(), scope);
   }
 
-  _getLayoutSummary(scope) {
-    const parts = [];
-    const height = this._getScopedLayoutValue(scope, 'height');
-    const { labelPosition, effectivePosition } = this._getLayoutControlState(scope);
-    const width = this._getScopedLayoutValue(scope, 'width');
-    if (height !== '') parts.push(`Height ${height}`);
-    if (labelPosition) parts.push(labelPosition === 'configured' ? `Configured (${effectivePosition})` : labelPosition);
-    if (width !== '') parts.push(`Width ${width}`);
-    return parts.length ? parts.join(' • ') : 'Inherited';
-  }
-
   _getCardBaselineSummary(...args) {
     return this._baselineSection._getCardBaselineSummary(...args);
   }
@@ -3453,23 +3353,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       )
     )).join('');
 
-    const layoutInherited = !this._hasLayoutOverride(scope);
-    const layoutGroup = this._renderOverrideGroup({
-      index,
-      scopeKey: key,
-      group: 'layout',
-      title: 'Layout',
-      summary: this._getLayoutSummary(scope),
-      content: `
-        <div class="field-row">
-          <div class="toggle">
-            <input id="stack-${key}-layout-inherit" type="checkbox" data-kind="entity-layout-inherit" data-index="${index}"${layoutInherited ? ' checked' : ''}>
-            <label for="stack-${key}-layout-inherit">Inherit card settings</label>
-          </div>
-        </div>
-        ${this._renderLayoutFields(scope, `stack-${key}`)}
-      `,
-    });
+    const layoutGroup = this._renderLayoutFields(scope);
     const scaleGroup = this._renderOverrideGroup({
       index,
       scopeKey: key,
@@ -3623,7 +3507,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
                       ${(() => {
                         const scope = { type: 'entity', index };
 	                        const targetInherited = !this._hasTargetOverride(scope);
-	                        const layoutInherited = !this._hasLayoutOverride(scope);
 	                        const peakInherited = !this._extremaSection._hasPeakOverride(scope);
                         const floorInherited = !this._extremaSection._hasExtremumOverride(scope, 'floor');
 	                        const scaleGroup = this._renderOverrideGroup({
@@ -3633,21 +3516,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 	                          summary: this._getScaleOverrideSummary(scope),
 	                          content: this._renderScaleSection(scope),
 	                        });
-	                        const layoutGroup = this._renderOverrideGroup({
-	                          index,
-	                          group: 'layout',
-	                          title: 'Layout',
-	                          summary: this._getLayoutSummary(scope),
-	                          content: `
-	                      <div class="field-row">
-	                        <div class="toggle">
-	                          <input id="entity-${index}-layout-inherit" type="checkbox" data-kind="entity-layout-inherit" data-index="${index}"${layoutInherited ? ' checked' : ''}>
-                          <label for="entity-${index}-layout-inherit">Inherit card settings</label>
-                        </div>
-                      </div>
-	                      ${this._renderLayoutFields(scope, `entity-${index}`)}
-	                          `,
-	                        });
+	                        const layoutGroup = this._renderLayoutFields(scope);
 	                        const needleGroup = this._renderOverrideGroup({
 	                          index,
 	                          group: 'needle',
@@ -3806,7 +3675,7 @@ ${this._renderDecorativeEffectsSection()}
         <div class="section">
           <div class="section-head"><h3>Layout</h3></div>
           <div class="inline-row editor-grid">
-            ${this._renderLayoutFields({ type: 'card' }, `layout`)}
+            ${this._renderLayoutFields({ type: 'card' })}
           </div>
         </div>
 ${this._renderScaleSection({ type: 'card' })}
@@ -4638,9 +4507,16 @@ ${this._renderFormattingSection({ type: 'card' })}
 
     if (field === 'title') return void this._setTitle(value);
     if (handleFormattingField(this._createSectionContext(), { field, value })) return;
-    if (field === 'layout-label-position') return void this._setLayoutLabelPosition(value);
-    if (field === 'layout-height') return void this._setScopedLayoutHeight({ type: 'card' }, value);
-    if (field === 'layout-label-width') return void this._setScopedLayoutLabelWidth({ type: 'card' }, value);
+    const layoutScope = field ? { type: 'card' } : barScope;
+    if (field === 'layout-height' || kind === 'entity-override-height') return void this._setLayoutDimension(layoutScope, 'height', value);
+    if (field === 'layout-label-width' || kind === 'entity-layout-label-width') return void this._setLayoutDimension(layoutScope, 'width', value);
+    if (field === 'layout-label-position' || kind === 'entity-layout-label-position') return void this._setLayoutLabelPosition(layoutScope, value);
+    if (field === 'layout-label-hero-size' || kind === 'entity-layout-label-hero-size') return void this._editHeroSizing(target, layoutScope, 'size');
+    if (field === 'layout-hero-value-size' || kind === 'entity-layout-hero-value-size') return void this._editHeroSizing(target, layoutScope, 'value_size');
+    if (kind === 'entity-layout-inherit') {
+      if (value) this._clearLayoutOverride(layoutScope);
+      return;
+    }
     if (handleScaleField(this._createSectionContext(), { field, value })) return;
     if (handlePaintPresetControl(this._createSectionContext(), target, value, { eventType: event.type })) return;
     if (handlePaintPropertyControl(this._createSectionContext(), target, value)) return;
@@ -4724,33 +4600,6 @@ ${this._renderFormattingSection({ type: 'card' })}
     if (kind === 'entity-attribute') return void this._setEntityField(entityIndex, 'attribute', value);
 
     if (handleScaleField(this._createSectionContext(), { kind, index: controlIndex, value, scope: barScope })) return;
-
-    const layoutScope = barScope ?? { type: 'entity', index: entityIndex };
-    if (kind === 'entity-override-height') {
-      return void this._setScopedLayoutHeight(layoutScope, value);
-    }
-
-    if (kind === 'entity-layout-inherit') {
-      if (value) {
-        return void this._clearLayoutOverride(layoutScope);
-      }
-      return;
-    }
-
-    if (kind === 'entity-layout-label-position') {
-      return void this._setScopedLayoutLabelPosition(layoutScope, value);
-    }
-
-    if (field === 'layout-label-hero-size' || kind === 'entity-layout-label-hero-size') {
-      return void this._editHeroSizing(target, field ? { type: 'card' } : layoutScope, 'size');
-    }
-    if (field === 'layout-hero-value-size' || kind === 'entity-layout-hero-value-size') {
-      return void this._editHeroSizing(target, field ? { type: 'card' } : layoutScope, 'value_size');
-    }
-
-    if (kind === 'entity-layout-label-width') {
-      return void this._setScopedLayoutLabelWidth(layoutScope, value);
-    }
 
     if (handleFormattingField(this._createSectionContext(), { kind, index: controlIndex, value, scope: barScope })) return;
 
