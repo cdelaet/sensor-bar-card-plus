@@ -51,7 +51,7 @@ for(const source of ['src','dist'])for(const width of [360,240])test(`Canonical 
   const paintEditors=Array.from(el.shadowRoot.querySelectorAll('details.paint-editor')).map(paint=>({id:paint.id,parentGroup:paint.closest('.card-subgroup')?.dataset.group??null,parentSection:paint.closest('.section')?.querySelector(':scope > .section-head > h3')?.textContent.trim()??null}));
   const result={standalone:headings(standalone.shadowRoot),feature:headings(el.shadowRoot),groups:groups(standalone.shadowRoot).filter(g=>!['bar','needle','decorative-effects'].includes(g.group)&&!g.group.startsWith('entity-')).sort((a,b)=>a.group.localeCompare(b.group)),featureGroups:groups(el.shadowRoot).sort((a,b)=>a.group.localeCompare(b.group)),paintEditors};standalone.remove();return result;
  });
- expect(canonical.standalone).toEqual(['Basics','Entities','Layout','Scale','Bar','Markers','Formatting','Actions']);expect(canonical.feature).toEqual(['Entities','Scale','Markers','Bar Appearance','Formatting']);expect(canonical.featureGroups).toEqual(canonical.groups);
+ expect(canonical.standalone).toEqual(['Basics','Bars','Layout','Scale','Bar','Markers','Formatting','Actions']);expect(canonical.feature).toEqual(['Entities','Scale','Markers','Bar Appearance','Formatting']);expect(canonical.featureGroups).toEqual(canonical.groups);
  expect(canonical.paintEditors).toEqual([
   {id:'target-above-paint-editor',parentGroup:'target-above',parentSection:'Markers'},
   {id:'target-below-paint-editor',parentGroup:'target-below',parentSection:'Markers'},

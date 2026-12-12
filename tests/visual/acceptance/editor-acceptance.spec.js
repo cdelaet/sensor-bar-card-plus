@@ -774,8 +774,11 @@ test('standalone: Shared Target inheritance keeps Paint and restores omitted mar
  expect((await d.saved(page)).entities[0].target).toEqual({when_exceeded:{fill_color:'red'},future:'marker metadata'});
  await expect(editor.locator('#entity-0-target-inherit')).not.toBeChecked();
  await d.reopen(page,editor);await d.openSection(editor,{section:'Target',scope:'entity'});
- await expect(editor.locator('#entity-0-target-label-text')).toHaveValue('Label');
- await expect(editor.locator('#entity-0-target-label-precision')).toHaveValue('1');
+ for(const [field,hint] of [['text','Label'],['precision','1']]){
+  const input=editor.locator(`#entity-0-target-label-${field}`);
+  await expect(input).toHaveValue('');
+  await expect(input).toHaveAttribute('placeholder',hint);
+ }
 });
 for(const host of hosts)test(`${host}: blank numeric blur resets formatting and precision deliberately`,async({page})=>{
  const editor=await d.mount(page,host);await d.openSection(editor,{section:'Target'});
