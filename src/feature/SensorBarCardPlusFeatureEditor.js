@@ -38,7 +38,7 @@ import { BaselineSection } from '../editor/sections/baseline.js';
 import { TargetSection } from '../editor/sections/target.js';
 import { ExtremaSection, migrateExtremaConfig } from '../editor/sections/extrema.js';
 import { ReferenceMarkersSection } from '../editor/sections/reference-markers.js';
-import { getFeatureReferenceMarkerSource, patchFeatureReferenceMarkerSource, patchFeatureReferenceMarkerLabelSource, patchFeatureReferenceMarker } from './feature-editor-reference-markers.js';
+
 import { patchFeatureExtremumField } from './feature-editor-extrema.js';
 import { patchFeatureTargetField } from './feature-editor-target.js';
 import { patchFeatureNeedle, patchFeatureBaselineField } from './feature-editor-needle-baseline.js';
@@ -85,7 +85,8 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
       focus: (selector, _scope, options) => this._focusPaletteControl(selector, options),
       hass: () => this._hass,
     };
-    this._referenceMarkersSection = new ReferenceMarkersSection(context, { root: ui.root, render: () => this._requestRender() });
+    this._referenceMarkersSection = new ReferenceMarkersSection(context,
+      { root: ui.root, render: () => this._requestRender() }, { pruneEmptyLabel: true });
     this._paintSections = Object.fromEntries(PAINT_DESTINATIONS.map(destination => {
       const rootOnly = destination === BAR_PAINT || destination === TARGET_ABOVE_PAINT;
       const paletteUi = scopePaintSectionUi(this.shadowRoot, ui, scope => paintSectionSelector(destination, rootOnly ? root : scope));
@@ -107,8 +108,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
         if (this._baselineSection.handleClick(target) || this._targetSection.handleClick(target)) { this._requestRender(); return; }
         if (this._referenceMarkersSection.handleClick(target)) {
           if (target?.dataset?.action === 'add-generic-marker') {
-            const markers = this._referenceMarkersSection._getGenericMarkers(root);
-            this._pendingReferenceFocusId = this._referenceMarkersSection._getGenericMarkerUiIds(root, markers.length).at(-1);
+            this._pendingReferenceFocusId = this._referenceMarkersSection._getGenericMarkerUiIds(root).at(-1);
           }
           this._requestRender();
           return;
@@ -320,13 +320,13 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     const editor = this;
     const context = {
       read: (_scope, path) => getPathValue(this._config, path),
-      mutate: (_scope, mutation, options) => this._mutate(config => options?.referenceMarkerEdit ? patchFeatureReferenceMarker(config, options.referenceMarkerEdit) : options?.needleEdit
+      mutate: (_scope, mutation, options) => this._mutate(config => options?.needleEdit
         ? patchFeatureNeedle(config, options.needleEdit)
         : options?.baselineEdit ? patchFeatureBaselineField(config, options.baselineEdit)
           : options?.targetEdit || options?.markerEdit?.key === 'target' ? patchFeatureTargetField(config, options.targetEdit ?? options.markerEdit)
             : options?.extremumEdit || ['peak', 'floor'].includes(options?.markerEdit?.key) ? patchFeatureExtremumField(config, options.extremumEdit ?? options.markerEdit) : mutation(config), options),
-      source: (_scope, key) => key?.type === 'reference-marker' ? getFeatureReferenceMarkerSource(key.marker) : key === 'baseline' ? getFeatureBaselineSource(this._config) : key === 'target' ? getFeatureTargetSource(this._config) : getFeatureScaleSource(this._config, key),
-      setSource: (_scope, key, part, value) => this._mutate(config => key?.type === 'reference-marker' ? patchFeatureReferenceMarkerSource(config, key.index, part, value) : key?.type === 'reference-marker-label' ? patchFeatureReferenceMarkerLabelSource(config, key.index, part, value) : key === 'baseline' ? patchFeatureBaselineSource(config, part, value) : key === 'target' ? patchFeatureTargetSource(config, part, value) : patchFeatureScaleSource(config, key, part, value), key === 'target' ? { syncTargetControls: true } : {}),
+      source: (_scope, key) => key === 'baseline' ? getFeatureBaselineSource(this._config) : key === 'target' ? getFeatureTargetSource(this._config) : getFeatureScaleSource(this._config, key),
+      setSource: (_scope, key, part, value) => this._mutate(config => key === 'baseline' ? patchFeatureBaselineSource(config, part, value) : key === 'target' ? patchFeatureTargetSource(config, part, value) : patchFeatureScaleSource(config, key, part, value), key === 'target' ? { syncTargetControls: true } : {}),
     };
     Object.defineProperty(context, 'clearPaintPaletteState', {
       configurable: true,
@@ -419,13 +419,6 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
       });
       return;
     }
-    if (kind?.startsWith('generic-marker-')) {
-      const markerId = target.closest?.('.generic-marker-item')?.dataset?.markerUiId;
-      const ids = this._referenceMarkersSection._getGenericMarkerUiIds(root, this._referenceMarkersSection._getGenericMarkers(root).length);
-      // Native blur/change can fire during structural replacement or reorder.
-      // Its old row index must never write into a different current raw item.
-      if (markerId && markerId !== ids[Number(target.dataset.markerIndex)]) return;
-    }
     if (this._referenceMarkersSection.handleField({ target, kind, value })) return;
     if (handlePaintSectionEvent(this._paintSections, event)) {
       return;
@@ -515,12 +508,6 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
       const body = wrapper?.querySelector('.override-group-body');
       if (body) body.style.display = expanded ? 'grid' : 'none';
     }
-    for (const row of this.shadowRoot.querySelectorAll('.generic-marker-item')) {
-      const expanded = this._referenceMarkersSection._expandedGenericMarkerUiIds.has(row.dataset.markerUiId);
-      row.setAttribute('data-expanded', String(expanded));
-      row.querySelector('.generic-marker-toggle').setAttribute('aria-expanded', String(expanded));
-      row.querySelector('.generic-marker-body').style.display = expanded ? 'grid' : 'none';
-    }
   }
 
   _captureFocus() {
@@ -550,9 +537,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
   _render(options = {}) {
     if (!this._canPerformDomWork()) return;
     const paletteValues = readPaintPalette(this._paintSections.bar, root);
-    const markers = this._referenceMarkersSection._getGenericMarkers(root);
-    const markerIds = this._referenceMarkersSection._getGenericMarkerUiIds(root, markers.length);
-    const markerSignature = JSON.stringify(markerIds);
+    const markerSignature = JSON.stringify(this._referenceMarkersSection._getGenericMarkerUiIds(root));
     const signature = JSON.stringify([
       !!(this._context.entity_id || this._explicitEntity), this._showEntityPicker,
     ]);

@@ -74,10 +74,14 @@ for (const source of ['src', 'dist']) describe(`Feature Reference markers (${sou
   });
   it('edits scalar numeric/entity sources in place and promotes minimally for entity fallback', async () => {
     const config = raw(); config.markers[0].at = 25;
-    const { editor } = await setup(source,config); expect(editor._referenceMarkersSection._getGenericMarkerSource(editor._config.markers[0])).toEqual({ mode:'fixed',fixed:25 });
+    const { editor, section } = await setup(source,config);
+    const value = () => editor.shadowRoot.querySelectorAll('input[data-kind="generic-marker-fixed"]')[0].value;
+    expect(value()).toBe('25');
+    expect(section.render()).toContain('Above · Pin · 25');
     await field(editor,'fixed','30'); expect(editor._config.markers[0].at).toBe(30);
     await field(editor,'entity','sensor.changed'); expect(editor._config.markers[0].at).toEqual({ fixed:30,entity:'sensor.changed' });
-    expect(editor._referenceMarkersSection._getGenericMarkerSource(editor._config.markers[0],root,0).mode).toBe('entity-fallback');
+    expect(value()).toBe('30');
+    expect(section.render()).toContain('Above · Pin · sensor.changed');
     const replacement = raw(); replacement.markers[0].at = 'sensor.reference'; editor.setConfig(replacement); await editor.updateComplete;
     await field(editor,'entity','sensor.changed'); expect(editor._config.markers[0].at).toBe('sensor.changed');
   });

@@ -4,14 +4,23 @@ import { describe, expect, it } from 'vitest';
 import { readResolvableSourceParts, updateResolvableSourceParts, writeResolvableSourceParts } from '../../src/editor/shared/resolvable-source.js';
 import { renderResolvableSourceControls } from '../../src/editor/shared/resolvable-source-controls.js';
 import { normalizeStructuredResolvableValue } from '../../src/config/normalize.js';
-import { createEditor } from '../support/load-card-class.cjs';
+import { createEditor, loadCardClass } from '../support/load-card-class.cjs';
 import { patchFeatureTargetSource, patchFeatureBaselineSource } from '../../src/feature/feature-editor-config.js';
 import { patchFeatureTargetField } from '../../src/feature/feature-editor-target.js';
 import { patchFeatureBaselineField } from '../../src/feature/feature-editor-needle-baseline.js';
-import { patchFeatureReferenceMarkerSource, patchFeatureReferenceMarker } from '../../src/feature/feature-editor-reference-markers.js';
 
 const cardRoot = { type: 'card' };
 const cardEntity = { type: 'entity', index: 0 };
+
+const classes = loadCardClass({ source: 'src' });
+await classes.editorReady;
+
+function editFeatureReference(config, field, value) {
+  const editor = new classes.featureEditor();
+  editor.setConfig(config);
+  editor._referenceMarkersSection._setGenericMarkerField(cardRoot, 0, `generic-marker-${field}`, value);
+  return editor._config;
+}
 
 describe('shared resolvable source operations', () => {
   it('reads scalar, alias, percentage, entity/attribute and unknown source properties', () => {
@@ -150,12 +159,12 @@ describe('shared source preservation through editor adapters', () => {
       cardInvalidValue: (editor, scope) => editor._referenceMarkersSection._setGenericMarkerField(scope, 0, 'generic-marker-fixed', '101%'),
       cardEntity: (editor, scope) => editor._referenceMarkersSection._setGenericMarkerField(scope, 0, 'generic-marker-entity', 'sensor.replacement'),
       cardPresentation: (editor, scope) => editor._referenceMarkersSection._setGenericMarkerField(scope, 0, 'generic-marker-shape', 'diamond'),
-      featureValue: (config, rawValue) => patchFeatureReferenceMarkerSource(config, 0, 'value', rawValue),
-      featureInvalidValue: config => patchFeatureReferenceMarkerSource(config, 0, 'value', '101%'),
-      featureEntity: config => patchFeatureReferenceMarkerSource(config, 0, 'entity', 'sensor.replacement'),
-      featurePresentation: config => patchFeatureReferenceMarker(config, { type: 'field', index: 0, path: ['shape'], value: 'diamond' }),
+      featureValue: (config, rawValue) => editFeatureReference(config, 'fixed', rawValue),
+      featureInvalidValue: config => editFeatureReference(config, 'fixed', '101%'),
+      featureEntity: config => editFeatureReference(config, 'entity', 'sensor.replacement'),
+      featurePresentation: config => editFeatureReference(config, 'shape', 'diamond'),
       cardAttribute: (editor, scope) => editor._referenceMarkersSection._setGenericMarkerField(scope, 0, 'generic-marker-attribute', 'temperature'),
-      featureAttribute: config => patchFeatureReferenceMarkerSource(config, 0, 'attribute', 'temperature'),
+      featureAttribute: config => editFeatureReference(config, 'attribute', 'temperature'),
     },
   ];
 

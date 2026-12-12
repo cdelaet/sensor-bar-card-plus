@@ -167,20 +167,21 @@ for (const source of ['src', 'dist']) describe(`Entity attributes (${source})`, 
     editor.setConfig(config);
     editor.hass = { states: { 'weather.forecast_home': { state: 'partlycloudy', attributes: { temperature: 21 } } } };
     editor._render();
-    expect(editor._renderGenericMarkersEditor(scope)).not.toContain('generic-marker-source-mode');
+    expect(editor._referenceMarkersSection.render(scope)).not.toContain('generic-marker-source-mode');
     const value = editor.shadowRoot.querySelectorAll('input[data-kind="generic-marker-fixed"]')[0];
     expect(value.value).toBe('50');
     editor.setConfig(editor._draftConfig);
     editor._render();
-    const currentMarker = () => editor._getGenericMarkers(scope)[0];
-    expect(editor._getGenericMarkerSource(currentMarker(), scope, 0).mode).toBe('fixed');
-    expect(editor._renderGenericMarkersEditor(scope)).toContain('value="50"');
+    const currentMarker = () => editor._referenceMarkersSection._getGenericMarkers(scope)[0];
+    expect(currentMarker().at).toEqual({ fixed: 50 });
+    expect(editor._referenceMarkersSection.render(scope)).toContain('value="50"');
 
     const picker = { tagName: 'HA-ENTITY-PICKER', dataset: { kind: 'generic-marker-entity', scopeType: scope.type, index: scopeIndex, markerIndex: '0' }, value: 'weather.forecast_home' };
     editor._handleValueChanged({ type: 'value-changed', target: picker, detail: { value: 'weather.forecast_home' } });
     editor.setConfig(events.at(-1));
     editor._render();
-    expect(editor._getGenericMarkerSource(currentMarker(), scope, 0)).toMatchObject({ mode: 'entity-fallback', entity: 'weather.forecast_home', fixed: 50 });
+    expect(currentMarker().at).toEqual({ entity: 'weather.forecast_home', fixed: 50 });
+    expect(editor.shadowRoot.querySelectorAll('input[data-kind="generic-marker-fixed"]')[0].value).toBe('50');
     const attribute = editor.shadowRoot.querySelectorAll('input[data-kind="generic-marker-attribute"]')[0];
     expect(attribute).toBeTruthy();
     dispatch(editor, attribute, 'temperature');
@@ -307,9 +308,8 @@ describe('Feature entity attributes', () => {
     section.handleField({ target: picker, kind: 'generic-marker-entity', value: 'weather.forecast_home' });
     await editor.updateComplete;
     expect(editor._config.markers[0].at).toEqual({ entity: 'weather.forecast_home', fixed: 50 });
-    expect(section._getGenericMarkerSource(editor._config.markers[0], { type: 'card' }, 0)).toMatchObject({
-      mode: 'entity-fallback', entity: 'weather.forecast_home', fixed: 50,
-    });
+    expect(editor.shadowRoot.querySelectorAll('input[data-kind="generic-marker-fixed"]')[0].value).toBe('50');
+    expect(section.render()).toContain('Below · Circle · weather.forecast_home');
   });
 
   it('places the existing Feature Unit editor near Attribute and keeps a single config binding', async () => {

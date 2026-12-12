@@ -12,7 +12,7 @@ const click = (editor, action, index = 0) => editor._handleClick({ target: { dat
 for (const source of ['src', 'dist']) describe(`standalone Reference Marker characterization (${source})`, () => {
   it('starts empty, appends default anchors without a maximum, preserves duplicates and moves identities with rows', async () => {
     const editor = await createEditor({ source }); editor.setConfig({});
-    expect(editor._getGenericMarkersSummary(root)).toBe('No reference markers');
+    expect(editor._referenceMarkersSection._getGenericMarkersSummary(root)).toBe('No reference markers');
     for (let i = 0; i < 9; i++) click(editor, 'add');
     expect(editor._draftConfig.markers).toHaveLength(9); expect(editor._draftConfig.markers[0]).toEqual({ at: { fixed: 50 } });
     const ids = editor._referenceMarkersSection._getGenericMarkerUiIds(root, 9).slice();
@@ -21,9 +21,17 @@ for (const source of ['src', 'dist']) describe(`standalone Reference Marker char
     expect(editor._referenceMarkersSection._expandedGenericMarkerUiIds.has(ids[1])).toBe(true);
     expect(editor._draftConfig.markers[0]).not.toHaveProperty('markerUiId');
   });
-  for (const [at, expected] of [[25, { mode: 'fixed', fixed: 25 }], [{ value: 25 }, { mode: 'fixed', fixed: 25 }], [{ fixed: 25 }, { mode: 'fixed', fixed: 25 }], ['25%', { mode: 'percent', percent: '25' }], ['sensor.reference', { mode: 'entity', entity: 'sensor.reference', fixed: '' }], [{ entity: 'sensor.reference', fixed: 25 }, { mode: 'entity-fallback', entity: 'sensor.reference', fixed: 25 }]]) it(`reads source ${JSON.stringify(at)} with direct value support`, async () => {
-    const editor = await createEditor({ source }); editor.setConfig({ markers: [{ at }] });
-    expect(editor._getGenericMarkerSource(editor._draftConfig.markers[0])).toEqual(expected);
+  for (const [at, value, entity] of [
+    [25, '25', ''], [{ value: 25 }, '25', ''], [{ fixed: 25 }, '25', ''], ['25%', '25%', ''],
+    ['sensor.reference', '', 'sensor.reference'], [{ entity: 'sensor.reference', fixed: 25 }, '25', 'sensor.reference'],
+  ]) it(`reads source ${JSON.stringify(at)} with direct value support`, async () => {
+    const editor = await createEditor({ source });
+    editor.setConfig({ markers: [{ at }] });
+    const field = name => editor.shadowRoot.querySelectorAll(`input[data-kind="generic-marker-${name}"]`)[0];
+    expect(field('fixed').value).toBe(value);
+    expect(field('entity').value).toBe(entity);
+    expect(editor._referenceMarkersSection.render(root)).toContain(`Below · Circle · ${entity || value}`);
+    expect(editor._draftConfig.markers[0].at).toEqual(at);
   });
   it('edits percentage suffixes in the direct value while retaining Entity and validating drafts', async () => {
     const editor = await createEditor({ source });
@@ -50,7 +58,7 @@ for (const source of ['src', 'dist']) describe(`standalone Reference Marker char
   });
   it('renders every shape/direction/lane plus percentage and CSS text fallback; defaults remain unchanged', async () => {
     const editor = await createEditor({ source }); editor.setConfig({ markers: [{ at: '25%', color: 'red' }] });
-    const html = editor._renderGenericMarkersEditor(root);
+    const html = editor._referenceMarkersSection.render(root);
     expect(html).toContain('class="field-row resolvable-source-value"');
     expect(html).toContain('data-resolvable-source-value="true"');
     for (const option of ['circle','diamond','triangle','chevron','arrow','pin','above','below','inward','outward']) expect(html).toContain(`value="${option}"`);
@@ -75,9 +83,9 @@ for (const source of ['src', 'dist']) describe(`standalone Reference Marker char
   });
   it('inherits complete marker lists; empty entity overrides clear all inherited markers', async () => {
     const editor = await createEditor({ source }); editor.setConfig({ markers: [{ at: '25%', future: true }], entities: ['sensor.a'] });
-    expect(editor._getGenericMarkersSummary(row)).toBe('Inherited');
-    editor._referenceMarkersSection._setGenericMarkerList(row, editor._getGenericMarkers(row)); expect(editor._getGenericMarkersSummary(row)).toBe('1 reference marker');
-    editor._referenceMarkersSection._setGenericMarkerList(row, []); expect(editor._getGenericMarkers(row)).toEqual([]);
+    expect(editor._referenceMarkersSection._getGenericMarkersSummary(row)).toBe('Inherited');
+    editor._referenceMarkersSection._setGenericMarkerList(row, editor._referenceMarkersSection._getGenericMarkers(row)); expect(editor._referenceMarkersSection._getGenericMarkersSummary(row)).toBe('1 reference marker');
+    editor._referenceMarkersSection._setGenericMarkerList(row, []); expect(editor._referenceMarkersSection._getGenericMarkers(row)).toEqual([]);
   });
   it('preserves untouched marker defaults, aliases, and unknown keys in emitted config', async () => {
     const sourceMarker = { at: { fixed: '25', entity: ' ', future: true }, show_marker: true, lane: 'below', shape: 'circle', direction: 'inward', color: '#888', future: true, label: { show: false, show_value: true, show_unit: true, decimal: '2', unit: 'W', future: true } };

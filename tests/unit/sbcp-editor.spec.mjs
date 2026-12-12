@@ -625,7 +625,7 @@ describe('Sensor Bar Card Plus editor', () => {
     const editor = await createEditor();
     editor.setConfig({ markers: [{ at: { fixed: 50 } }] });
 
-    const markup = editor._renderGenericMarkersEditor({ type: 'card' });
+    const markup = editor._referenceMarkersSection.render({ type: 'card' });
     expect(markup).toContain('Show marker shape');
     expect(markup).not.toContain('Show marker glyph');
   });
@@ -9052,7 +9052,7 @@ describe('Sensor Bar Card Plus editor', () => {
       entities: [{ entity: 'sensor.one' }],
     });
 
-    const markup = editor._renderGenericMarkersEditor({ type: 'card' });
+    const markup = editor._referenceMarkersSection.render({ type: 'card' });
     expect(markup).toContain('Up to four markers render in each lane');
     expect(markup).toContain('move-generic-marker-up');
     expect(markup).toContain('move-generic-marker-down');
@@ -9236,13 +9236,13 @@ describe('Sensor Bar Card Plus editor', () => {
 
     const ids = editor._referenceMarkersSection._getGenericMarkerUiIds({ type: 'card' }, 3).slice();
     editor._referenceMarkersSection._toggleGenericMarkerExpanded(ids[0]);
-    expect(editor._renderGenericMarkersEditor({ type: 'card' })).toContain(`data-marker-ui-id="${ids[0]}" data-expanded="true"`);
+    expect(editor._referenceMarkersSection.render({ type: 'card' })).toContain(`data-marker-ui-id="${ids[0]}" data-expanded="true"`);
     editor._referenceMarkersSection._toggleGenericMarkerExpanded(ids[0]);
     editor._referenceMarkersSection._expandedGenericMarkerUiIds.add(ids[1]);
     editor._render();
-    expect(editor._renderGenericMarkersEditor({ type: 'card' })).toContain(`data-marker-ui-id="${ids[1]}" data-expanded="true"`);
-    expect(editor._renderGenericMarkersEditor({ type: 'card' })).toContain('Above · Diamond · 35%');
-    expect(editor._renderGenericMarkersEditor({ type: 'card' })).toContain('Below · Arrow · sensor.foo');
+    expect(editor._referenceMarkersSection.render({ type: 'card' })).toContain(`data-marker-ui-id="${ids[1]}" data-expanded="true"`);
+    expect(editor._referenceMarkersSection.render({ type: 'card' })).toContain('Above · Diamond · 35%');
+    expect(editor._referenceMarkersSection.render({ type: 'card' })).toContain('Below · Arrow · sensor.foo');
 
     const clickAction = (action, markerIndex) => editor._handleClick({
       target: {
@@ -9253,10 +9253,10 @@ describe('Sensor Bar Card Plus editor', () => {
     clickAction('move-generic-marker-up', 1);
     expect(editor._referenceMarkersSection._getGenericMarkerUiIds({ type: 'card' }, 3)).toEqual([ids[1], ids[0], ids[2]]);
     expect(editor._referenceMarkersSection._expandedGenericMarkerUiIds.has(ids[1])).toBe(true);
-    expect(editor._renderGenericMarkersEditor({ type: 'card' })).toContain('Reference marker 1</span>');
-    expect(editor._renderGenericMarkersEditor({ type: 'card' })).toContain('Above · Diamond · 35%');
-    expect(editor._renderGenericMarkersEditor({ type: 'card' })).toContain('disabled aria-label="Move marker up"');
-    expect(editor._renderGenericMarkersEditor({ type: 'card' })).toContain('disabled aria-label="Move marker down"');
+    expect(editor._referenceMarkersSection.render({ type: 'card' })).toContain('Reference marker 1</span>');
+    expect(editor._referenceMarkersSection.render({ type: 'card' })).toContain('Above · Diamond · 35%');
+    expect(editor._referenceMarkersSection.render({ type: 'card' })).toContain('disabled aria-label="Move marker up"');
+    expect(editor._referenceMarkersSection.render({ type: 'card' })).toContain('disabled aria-label="Move marker down"');
 
     clickAction('remove-generic-marker', 1);
     expect(editor._referenceMarkersSection._getGenericMarkerUiIds({ type: 'card' }, 2)).toEqual([ids[1], ids[2]]);
@@ -9342,7 +9342,7 @@ describe('Sensor Bar Card Plus editor', () => {
     });
 
     editor._referenceMarkersSection._setGenericMarkerField({ type: 'card' }, 0, 'generic-marker-label-show', true);
-    const markup = editor._renderGenericMarkersEditor({ type: 'card' });
+    const markup = editor._referenceMarkersSection.render({ type: 'card' });
     const emitted = cloneDeep(cloneDeep(editor._draftConfig));
 
     expect((markup.match(/class="generic-marker-item"/g) ?? [])).toHaveLength(3);

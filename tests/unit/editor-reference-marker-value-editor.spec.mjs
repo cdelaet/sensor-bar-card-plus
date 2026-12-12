@@ -52,9 +52,8 @@ describe('Reference Marker value editor', () => {
     expect(markup).not.toContain('generic-marker-source-mode');
     expect(markup).toContain('value="sensor.reference"');
     expect(markup).toContain('value="reading"');
-    expect(editor._getGenericMarkerSource(editor._draftConfig.markers[0])).toMatchObject({
-      mode: 'entity', entity: 'sensor.reference', attribute: 'reading', fixed: '',
-    });
+    expect(editor.shadowRoot.querySelectorAll('input[data-kind="generic-marker-fixed"]')[0].value).toBe('');
+    expect(markup).toContain('Below · Circle · sensor.reference');
     editor._referenceMarkersSection._setGenericMarkerField(cardScope, 0, 'generic-marker-attribute', 'level');
     expect(editor._draftConfig.markers[0].at.entity).toEqual({ id: 'sensor.reference', attribute: 'level' });
   });

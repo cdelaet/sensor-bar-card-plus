@@ -150,7 +150,7 @@ import { NeedleSection } from './sections/needle.js';
 import { BaselineSection } from './sections/baseline.js';
 import { TargetSection } from './sections/target.js';
 import { ExtremaSection, migrateExtremaConfig } from './sections/extrema.js';
-import { ReferenceMarkersSection, getReferenceMarkerSource, getMarkerLabelSource } from './sections/reference-markers.js';
+import { ReferenceMarkersSection } from './sections/reference-markers.js';
 import {
   getDecorativeEffectsContextKey,
   handleDecorativeEffectsField,
@@ -1369,7 +1369,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     this._setElementText('card-group-marker-peak-summary', this._getMarkerResetSummary('peak'));
     this._setElementText('card-group-marker-floor-summary', this._getMarkerResetSummary('floor'));
     this._setElementText('card-group-baseline-summary', this._getCardBaselineSummary());
-    this._setElementText('card-group-generic-markers-summary', this._getGenericMarkersSummary({ type: 'card' }));
+    this._setElementText('card-group-generic-markers-summary', this._referenceMarkersSection._getGenericMarkersSummary({ type: 'card' }));
     this._setElementText('card-group-segments-summary', this._getSegmentsSummary({ type: 'card' }));
     this._setElementText('card-group-gradient-stops-summary', this._getGradientStopsSummary({ type: 'card' }));
   }
@@ -1398,7 +1398,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       this._setElementText(`entity-${index}-group-needle-summary`, this._needleSection._getNeedleSummary(scope));
       this._setElementText(`entity-${index}-group-peak-summary`, this._getPeakSummary(scope));
       this._setElementText(`entity-${index}-group-floor-summary`, this._getFloorSummary(scope));
-      this._setElementText(`entity-${index}-group-markers-summary`, this._getGenericMarkersSummary(scope));
+      this._setElementText(`entity-${index}-group-markers-summary`, this._referenceMarkersSection._getGenericMarkersSummary(scope));
       this._setElementText(`entity-${index}-group-segments-summary`, this._getSegmentsSummary(scope));
       this._setElementText(`entity-${index}-group-gradient-stops-summary`, this._getGradientStopsSummary(scope));
       for (const destination of [...BASELINE_PAINTS, TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT]) {
@@ -2849,16 +2849,11 @@ export class SensorBarCardPlusEditor extends HTMLElement {
         return 'card';
       },
       source: (scope, key, effective = false) => {
-        if (key?.type === 'reference-marker') return getReferenceMarkerSource(key.marker);
-        if (key?.type === 'reference-marker-label') return getMarkerLabelSource(this._getGenericMarkers(scope)[key.index]?.label);
         if (effective) return this._getEffectiveResolvableScopedValue(scope, key);
         const options = ['baseline', 'target'].includes(key) ? { canonicalBasePath: [key, 'at'], legacyFixedPath: [key], legacyEntityPath: key === 'target' ? ['target_entity'] : ['baseline', 'at', 'entity'] } : {};
         return this._getResolvableScopedValue(scope, key, options);
       },
-      setSource: (scope, key, part, value) => key?.type === 'reference-marker'
-        ? this._referenceMarkersSection._setGenericMarkerSourcePart(scope, key.index, part, value)
-        : key?.type === 'reference-marker-label'
-          ? this._referenceMarkersSection._setGenericMarkerLabelSourcePart(scope, key.index, part, value) : key === 'baseline'
+      setSource: (scope, key, part, value) => key === 'baseline'
         ? this._persistBaselineSourcePart(scope, part, value)
         : this._setCanonicalResolvablePart(scope, key, part, value, key === 'target' ? { canonicalBasePath: ['target', 'at'], legacyFixedPath: ['target'], legacyEntityPath: ['target_entity'], prunePaths: [['target', 'at'], ['target']] } : {}),
       destinationState: (scope, destination) => destination === STACK_PAINT || destination === COMPONENT_PAINT
@@ -3288,23 +3283,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return renderCardGroup(options, this._isCardGroupExpanded(options.group));
   }
 
-  _getGenericMarkers(...args) {
-    return this._referenceMarkersSection._getGenericMarkers(...args);
-  }
-
-  _getGenericMarkersSummary(...args) {
-    return this._referenceMarkersSection._getGenericMarkersSummary(...args);
-  }
-
-  _getGenericMarkerSource(...args) {
-    return this._referenceMarkersSection._getGenericMarkerSource(...args);
-  }
-
-  _renderGenericMarkersEditor(...args) {
-    return this._referenceMarkersSection._renderGenericMarkersEditor(...args);
-  }
-
-
   _renderListRows(items, renderItem) {
     return items.map((item, index) => renderItem(item, index)).join('');
   }
@@ -3383,8 +3361,8 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       scopeKey: key,
       group: 'markers',
       title: 'Reference markers',
-      summary: this._getGenericMarkersSummary(scope),
-      content: this._renderGenericMarkersEditor(scope),
+      summary: this._referenceMarkersSection._getGenericMarkersSummary(scope),
+      content: this._referenceMarkersSection.render(scope),
     });
     const actionsGroup = this._renderOverrideGroup({
       index,
@@ -3549,8 +3527,8 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 	                          index,
 	                          group: 'markers',
 	                          title: 'Reference markers',
-	                          summary: this._getGenericMarkersSummary(scope),
-	                          content: this._renderGenericMarkersEditor(scope),
+	                          summary: this._referenceMarkersSection._getGenericMarkersSummary(scope),
+	                          content: this._referenceMarkersSection.render(scope),
 	                        });
 	                        const segmentsGroup = this._renderOverrideGroup({
 	                          index,
@@ -3689,7 +3667,7 @@ ${renderMarkersSection({
   target: { summary: this._getCardTargetMarkerSummary(), content: this._targetSection.render({ type: 'card' }, this._targetRenderOptions({ type: 'card' })) },
   peak: { summary: this._getMarkerResetSummary('peak'), content: this._extremaSection.render({ type: 'card' }, 'peak') },
   floor: { summary: this._getMarkerResetSummary('floor'), content: this._extremaSection.render({ type: 'card' }, 'floor') },
-  references: { summary: this._getGenericMarkersSummary({ type: 'card' }), content: this._renderGenericMarkersEditor({ type: 'card' }) },
+  references: { summary: this._referenceMarkersSection._getGenericMarkersSummary({ type: 'card' }), content: this._referenceMarkersSection.render({ type: 'card' }) },
 })}
 
 ${this._renderFormattingSection({ type: 'card' })}
