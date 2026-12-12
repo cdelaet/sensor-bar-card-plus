@@ -280,7 +280,7 @@ export class SensorBarCard extends HTMLElement {
   disconnectedCallback() {
     this._historicalRuntime.detach();
     releasePaintPresetConsumer(this);
-    this._refreshPaintPresetResolutions();
+    if (this._needsDashboardPaint()) this._refreshPaintPresetResolutions();
     this._tooltipController?.destroy();
     this._tooltipController = null;
     this._rowGeneration += 1;
@@ -623,23 +623,29 @@ export class SensorBarCard extends HTMLElement {
       }));
   }
 
-  _syncPaintPresetRegistry() {
+  _needsDashboardPaint() {
     const dependencies = this._configDependencies;
-    const usesPreset = dependencies?.usesPaintPreset === true;
-    const ownsPresetLibrary = dependencies?.ownsPresetLibrary === true;
-    const needsSeasonalSettings = dependencies?.needsSeasonalSettings === true;
-    if (!this.isConnected || !this._hass?.connection || !(usesPreset || ownsPresetLibrary || needsSeasonalSettings)) {
+    return dependencies?.usesPaintPreset === true || dependencies?.ownsPresetLibrary === true;
+  }
+
+  _syncPaintPresetRegistry() {
+    if (!this.isConnected || !this._hass?.connection
+      || !(this._needsDashboardPaint() || this._configDependencies?.needsSeasonalSettings)) {
       if (this._paintPresetHandle) {
         releasePaintPresetConsumer(this);
-        this._refreshPaintPresetResolutions();
+        if (this._needsDashboardPaint()) this._refreshPaintPresetResolutions();
       }
       return;
     }
     syncPaintPresetConsumer(this, () => {
-      this._refreshPaintPresetResolutions();
-      this._logDiagnostics();
+      // A retained subscription can outlive the configuration that requested it.
+      const needsPaint = this._needsDashboardPaint();
+      if (needsPaint) {
+        this._refreshPaintPresetResolutions();
+        this._logDiagnostics();
+      }
       this._syncSeasonal();
-      if (this._config?.entities && this._hass) this._update();
+      if (needsPaint && this._config?.entities && this._hass) this._update();
       else this._syncUniversalMessages();
     });
   }
