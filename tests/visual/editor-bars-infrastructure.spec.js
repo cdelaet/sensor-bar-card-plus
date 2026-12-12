@@ -725,6 +725,27 @@ test.describe('shared bar infrastructure', () => {
       await expect(stackPreview.nth(1).locator('.above-line')).toBeVisible();
       expect.soft(await selectedText(inheriting)).toBe('inherit (above)');
 
+      // Enter and erase without leaving the field. The browser need not fire change.
+      const height = inheriting.locator('[data-kind="entity-override-height"]');
+      const inherit = inheriting.locator('[data-kind="entity-layout-inherit"]');
+      const summary = inheriting.locator('[id$="-group-layout-summary"]');
+      const taller = structuredClone(malformed);
+      taller.stacks[1].layout = { height: 52 };
+      await height.fill('52');
+      expect(await emissions()).toEqual([taller]);
+      await expect(stackPreview.nth(1)).toHaveAttribute('data-base-height', '52');
+      expect.soft(await inherit.isChecked()).toBe(false);
+      expect.soft(await summary.textContent()).toBe('Height 52');
+      await height.selectText();
+      await height.press('Backspace');
+      await expect(height).toBeFocused();
+      expect.soft(await emissions()).toEqual([taller, malformed]);
+      expect.soft(await stackPreview.nth(1).getAttribute('data-base-height')).toBe('38');
+      await height.press('Tab');
+      expect.soft(await emissions()).toEqual([taller, malformed]);
+      await expect(inherit).toBeChecked();
+      await expect(summary).toHaveText('Inherited');
+
       // A present canonical invalid value wins over a valid alias. A canonical null can fall through to it.
       const variant = { ...config, entities: [{ entity: 'sensor.local', label_position: 'inside',
         layout: { label: { position: 'unknown', vendor_metadata: 'keep' } } }] };
@@ -1171,6 +1192,14 @@ test.describe('shared bar infrastructure', () => {
       expect(writes).toHaveLength(2);
       expect(writes[1].stacks[0].markers[0].at).toEqual({ fixed: 10, entity: { id: 'sensor.anchor', attribute: 'threshold' } });
       expect(await preview.locator('[data-marker-id="generic-0"]').evaluate(node => node.style.left)).toBe('35%');
+
+      const cleared = structuredClone(writes[1]);
+      cleared.stacks[0].markers[0].at = { fixed: 10 };
+      await firstMarker.locator('[data-kind="generic-marker-entity"]').fill('');
+      expect(await page.evaluate(count => window.__barEvents.slice(count), count)).toEqual([...writes, cleared]);
+      await expect(attribute).toHaveCount(0);
+      expect(await preview.locator('[data-marker-id="generic-0"]').evaluate(node => node.style.left)).toBe('10%');
+      expect(await firstMarker.locator('.generic-marker-summary').textContent()).toBe('Below · Circle · 10');
 
       await editor.evaluate((el, raw) => {
         const { markers, ...stack } = raw.stacks[0];

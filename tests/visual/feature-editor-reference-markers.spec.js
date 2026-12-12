@@ -107,4 +107,9 @@ for(const source of ['src','dist']) test(`Feature Reference markers (${source}):
   await anchor.evaluate(el=>{el.dispatchEvent(new CustomEvent('value-changed',{bubbles:true,composed:true,detail:{value:'sensor.changed_anchor'}}));});
   delete expected.markers[0].at.value;expected.markers[0].at.fixed=50;expected.markers[0].at.entity='sensor.changed_anchor';expect(await saved(editor)).toEqual(expected);
   await field(row,'fixed').fill('55');const at=(await saved(editor)).markers[0].at;expect(at).toMatchObject({entity:'sensor.changed_anchor',fixed:55,future:{keep:true}});expect(at.value).toBeUndefined();
+  const count = await page.evaluate(() => window.__referenceEvents.length);
+  expected.markers[0].at = { fixed: 55, future: { keep: true } };
+  await anchor.evaluate(el => el.dispatchEvent(new CustomEvent('value-changed', { detail: { value: undefined } })));
+  expect(await page.evaluate(n => window.__referenceEvents.slice(n), count)).toEqual([expected]);
+  expect(await row.locator('.generic-marker-summary').textContent()).toBe('Below · Arrow · 55');
 });
