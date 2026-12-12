@@ -41,6 +41,7 @@
     "esbuild": "^0.28.1",
     "jsdom": "^31.0.1",
     "playwright": "^1.60.0",
+    "svgo": "4.0.1",
     "vitest": "^4.1.12"
   },
   "dependencies": {

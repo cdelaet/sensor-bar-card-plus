@@ -8,6 +8,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const { optimize } = require('svgo');
 
 const root = path.resolve(__dirname, '..');
 const collectionDirectory = path.join(root, 'src', 'seasonal', 'collections', 'christmas');
@@ -18,7 +19,16 @@ function generate() {
   const files = fs.readdirSync(assetsDirectory).filter(name => name.endsWith('.svg')).sort();
   const entries = files.map((file) => {
     const id = file.replace(/\.svg$/, '');
-    const svg = fs.readFileSync(path.join(assetsDirectory, file), 'utf8').trim();
+    const input = fs.readFileSync(path.join(assetsDirectory, file), 'utf8').trim();
+    // Each SVG is a separate <img>. Keep local references and avoid reshaping curves.
+    const svg = optimize(input, { plugins: [
+      'cleanupIds', 'removeUselessDefs', 'convertColors', 'collapseGroups',
+      { name: 'convertPathData', params: {
+        applyTransforms: false, makeArcs: false, straightCurves: false,
+        convertToQ: false, convertToZ: false, removeUseless: false,
+      } },
+      { name: 'prefixIds', params: { prefix: 'sbcp', delim: '' } },
+    ] }).data;
     return `  ${JSON.stringify(id)}: ${JSON.stringify(svg)},`;
   });
   return `/*
