@@ -91,6 +91,9 @@ for (const source of ['src', 'dist']) for (const host of ['feature', 'standalone
   await editor.getByRole('button', { name: 'Add reference marker', exact: true }).focus();
   await editor.getByRole('button', { name: 'Add reference marker', exact: true }).press('Enter');
   await expect(rows(editor)).toHaveCount(4);
+  const added = rows(editor).last().locator('.generic-marker-toggle');
+  await expect(added).toBeFocused();
+  await expect(added).toHaveAttribute('aria-expanded', 'true');
   expect(await rows(editor).evaluateAll(nodes => nodes.slice(0, 3).map(n => n.dataset.markerUiId))).toEqual(ids);
   await expect(valueControl).toHaveValue('');
   await rows(editor).first().getByRole('button', { name: 'Remove marker', exact: true }).focus();

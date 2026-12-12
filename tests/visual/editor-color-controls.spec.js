@@ -131,7 +131,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Entity', 'Fea
     await openSection(editor, { scope, section: 'Needle' });
     for (const section of ['Peak', 'Floor', 'References']) await openSection(editor, { scope, section });
     await openTarget(editor, host, ['shared', 'appearance']);
-    for (const side of ['above', 'below']) await openTarget(editor, host, [side, `${side}-marker`, `${side}-appearance`]);
+    for (const side of ['above', 'below']) await openTarget(editor, host, [side, `${side}-appearance`]);
     if (!feature) {
       await editor.locator('#paint-presets > summary').click();
       await editor.locator('#preset-paint-editor > summary').click();

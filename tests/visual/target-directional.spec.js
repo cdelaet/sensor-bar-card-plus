@@ -34,7 +34,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Entity', 'Fea
       } : { target };
       const { editor, runtime } = await mount(page, source, host, config, 20, 360);
       const prefix = host === 'Entity' ? 'entity-0-' : '';
-      await openTarget(editor, host, [side, `${side}-threshold`]);
+      await openTarget(editor, host, [side]);
       const value = editor.locator(`#${prefix}target-${side}-value`);
       const entity = editor.locator(`#${prefix}target-${side}-entity`);
       const clearValue = value.locator('..').getByRole('button', { name: 'Clear', exact: true });
@@ -195,7 +195,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Entity', 'Fea
     const prefix = host === 'Entity' ? 'entity-0-' : '';
     await openTarget(editor, host, ['above']);
     await expect(editor.locator(`#${prefix}target-above-value`)).toBeVisible();
-    await openTarget(editor, host, ['above', 'above-threshold', 'above-marker', 'above-labels']);
+    await openTarget(editor, host, ['above', 'above-labels']);
     const input = editor.locator(`#${prefix}target-above-value`), label = editor.locator(`#${prefix}target-above-label-text`);
     await input.evaluate(node => { window.__directionalInput = node; });
     await input.focus(); await input.press('ControlOrMeta+A'); await input.press('Backspace');
@@ -335,7 +335,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Entity', 'Fea
     const target = directionalTarget(); target.when_below.at = 20;
     const { editor, runtime } = await mount(page, source, host, { target, formatting: { unit: 'W' } }, 90, 360);
     const prefix = host === 'Entity' ? 'entity-0-' : '';
-    await openTarget(editor, host, ['above', 'above-marker', 'above-appearance', 'above-labels']);
+    await openTarget(editor, host, ['above', 'above-appearance', 'above-labels']);
     const before = await saved(page);
     const text = editor.locator(`#${prefix}target-above-label-text`);
     await text.fill('Upper');
@@ -372,7 +372,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Entity', 'Fea
     });
     const { editor } = await mount(page, source, host);
     const prefix = host === 'Entity' ? 'entity-0-' : '';
-    await openTarget(editor, host, ['below', 'below-threshold']);
+    await openTarget(editor, host, ['below']);
     const picker = editor.locator(`#${prefix}target-below-entity`);
     const before = await page.evaluate(() => window.__targetEvents.length);
     await picker.evaluate(node => {
@@ -437,7 +437,7 @@ for (const source of ['src', 'dist']) for (const needle of [false, true]) for (c
 for (const source of ['src', 'dist']) {
   test(`Entity shared and directional controls display whole-source replacement (${source})`, async ({ page }) => {
     const { editor, runtime } = await mount(page, source, 'Entity', { entities: [{ entity: 'sensor.power', target: { at: 25, label: { show: true, text: 'Local', precision: 1, show_value: false, show_unit: false } } }] });
-    await openTarget(editor, 'Entity', ['shared', 'above', 'above-threshold']);
+    await openTarget(editor, 'Entity', ['shared', 'above']);
     const shared = editor.locator('#entity-0-target-value'), above = editor.locator('#entity-0-target-above-value');
     await expect(shared).toHaveValue('25'); await expect(above).toHaveValue(''); await expect(above).toHaveAttribute('placeholder', '25');
     await expect(editor.locator('#entity-0-target-entity')).toHaveValue('');

@@ -103,7 +103,10 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
       await expect(editor.locator(`#card-group-${group}`)).toHaveAttribute('aria-expanded', 'true');
     }
     for (const direction of ['above', 'below']) {
-      for (const nested of ['threshold', 'marker', 'appearance', 'labels']) {
+      const controls = editor.locator(`[data-target-side="${direction}"]:visible`);
+      await expect(controls.getByRole('group', { name: 'Threshold' })).toHaveAccessibleDescription(/70%/);
+      await expect(controls.getByRole('group', { name: 'Marker' })).toHaveAccessibleDescription(/diamond/);
+      for (const nested of ['appearance', 'labels']) {
         await expect(editor.locator(`#card-group-target-${direction}-${nested}`)).toHaveAttribute('aria-expanded', 'true');
       }
     }
@@ -162,7 +165,17 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
     await target.click();
     await expect(editor.locator('#card-group-target-above')).toHaveAttribute('aria-expanded', 'true');
     await expect(editor.locator('#card-group-target-below')).toHaveAttribute('aria-expanded', 'false');
+    const below = editor.locator('#card-group-target-below');
+    await below.press('Enter');
+    await expect(editor.locator('#target-below-value')).toBeEditable();
+    await expect(editor.locator('#target-below-show')).toBeVisible();
+    await below.press('Tab');
+    await expect(editor.locator('#target-below-value')).toBeFocused();
+    for (const child of ['appearance', 'labels']) {
+      await expect(editor.locator(`#card-group-target-below-${child}`)).toHaveAttribute('aria-expanded', 'false');
+    }
     await expect(editor.locator('#target-below-paint-editor')).not.toHaveAttribute('open', '');
+    await below.click();
     expect(await page.evaluate(() => window.__disclosureEvents.length)).toBe(2);
   });
 }
@@ -190,6 +203,9 @@ for (const source of ['src', 'dist']) test(`Entity Target and Baseline expansion
   await firstBar.click();
   const firstBaseline = editor.locator('#entity-0-group-baseline');
   await firstBaseline.click();
+  const value = editor.locator('#entity-0-baseline-value');
+  const abovePaint = editor.locator('#entity-0-baseline-above-paint-editor');
+  expect((await value.boundingBox()).y).toBeLessThan((await abovePaint.boundingBox()).y);
   await expectPalette(editor, 'entity-0-baseline-above-paint-editor', 'entity-0-baseline-above-', 'gradient');
   await expect(editor.locator('#entity-1-group-baseline')).toHaveAttribute('aria-expanded', 'false');
   const entityBarPaint = editor.locator('#entity-0-paint-editor');

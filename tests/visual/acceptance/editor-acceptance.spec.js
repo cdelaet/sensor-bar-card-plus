@@ -35,12 +35,12 @@ async function pointerClick(page,target) {
 for(const source of ['src','dist'])test(`feature: Target edits retain Baseline disclosure clicks and values (${source})`,async({page})=>{
  const editor=await d.mount(page,'feature',d.seed('feature'),source==='dist'?{source:'dist'}:{});
  await d.openDisclosure(editor.locator('#card-group-marker-target'));
- for(const [key,groups,kind] of [
-  ['above',['target-above','target-above-threshold'],'target-above-entity-source'],
-  ['below',['target-below','target-below-threshold'],'target-below-entity-source'],
-  ['shared',['target-shared'],'target-entity-source'],
+ for(const [key,group,kind] of [
+  ['above','target-above','target-above-entity-source'],
+  ['below','target-below','target-below-entity-source'],
+  ['shared','target-shared','target-entity-source'],
  ]) {
-  for(const group of groups)await d.openDisclosure(editor.locator(`#card-group-${group}`));
+  await d.openDisclosure(editor.locator(`#card-group-${group}`));
   const value=`sensor.reference_${key}`,sourceControl=editor.locator(`[data-kind="${kind}"]`);
   await sourceControl.fill(value);
   const baseline=editor.locator('#card-group-baseline');
@@ -58,7 +58,6 @@ for(const source of ['src','dist'])test(`feature: unrelated disclosures work aft
  const editor=await d.mount(page,'feature',d.seed('feature'),source==='dist'?{source:'dist'}:{});
  await d.openDisclosure(editor.locator('#card-group-marker-target'));
  await d.openDisclosure(editor.locator('#card-group-target-above'));
- await d.openDisclosure(editor.locator('#card-group-target-above-threshold'));
  const above=editor.locator('[data-kind="target-above-entity-source"]');
  await above.fill('sensor.above_for_other_disclosure');
  const peak=editor.locator('#card-group-marker-peak');
@@ -120,7 +119,6 @@ for(const host of hosts) {
   await d.openDisclosure(editor.locator('#card-group-marker-target'));
   for(const side of ['above','below']) {
    await d.openDisclosure(editor.locator(`#card-group-target-${side}`));
-   await d.openDisclosure(editor.locator(`#card-group-target-${side}-threshold`));
    await editor.locator(`[data-kind="target-${side}-entity-source"]`).fill(`sensor.${side}_target`);
    await collect();
   }
@@ -143,7 +141,6 @@ for(const host of hosts) {
    await d.openDisclosure(editor.locator('#entity-0-group-target'));
    for(const side of ['above','below']) {
     await d.openDisclosure(editor.locator(`#card-group-entity-0-target-${side}`));
-    await d.openDisclosure(editor.locator(`#card-group-entity-0-target-${side}-threshold`));
     await editor.locator(`[data-kind="entity-target-${side}-entity-source"][data-index="0"]`).fill(`sensor.entity_${side}_target`);
    }
    await collect();
