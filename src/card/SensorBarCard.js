@@ -728,14 +728,7 @@ export class SensorBarCard extends HTMLElement {
   }
 
   _repositionAllTargetLabels() {
-    if (!this.shadowRoot) return;
-    
-    this.shadowRoot.querySelectorAll(LIVE_BAR_ROW_SELECTOR).forEach(row => {
-      this._positionTargetLabel(row);
-      this._positionMarkerValueLabel(row, '.peak-value-label', '.peak-marker');
-      this._positionMarkerValueLabel(row, '.floor-value-label', '.floor-marker');
-      this._positionGenericMarkerLabels(row);
-    });
+    this.shadowRoot?.querySelectorAll(LIVE_BAR_ROW_SELECTOR).forEach(row => this._positionRowMarkerLabels(row));
   }
 
   _positionGenericMarkerLabels(row) {
@@ -1838,9 +1831,9 @@ ${barMarkerStyles}
     card.dataset.compact = this._classifyCompactTier(width, card.dataset.compact);
   }
 
-  _applyLeftModeDensity() {
-    if (!this.shadowRoot) return;
-    this.shadowRoot.querySelectorAll('.main-line.left-mode').forEach(mainLine => {
+  _applyLeftModeDensity(root = this.shadowRoot) {
+    if (!root) return;
+    root.querySelectorAll('.main-line.left-mode').forEach(mainLine => {
       const width = mainLine.getBoundingClientRect().width;
       if (!this._isReliableWidth(width)) {
         this._schedulePostLayoutDensityPass();
@@ -1858,9 +1851,9 @@ ${barMarkerStyles}
     });
   }
 
-  _applyInsideLabelDensity() {
-    if (!this.shadowRoot) return;
-    this.shadowRoot.querySelectorAll('.bar-inner-label').forEach(innerLabel => {
+  _applyInsideLabelDensity(root = this.shadowRoot) {
+    if (!root) return;
+    root.querySelectorAll('.bar-inner-label').forEach(innerLabel => {
       const track = innerLabel.closest('.bar-track');
       const mainLine = innerLabel.closest('.main-line');
       const nameEl = innerLabel.querySelector('.inside-name');
@@ -1957,9 +1950,9 @@ ${barMarkerStyles}
     return 'normal';
   }
 
-  _applyRowDensity() {
-    if (!this.shadowRoot) return;
-    this.shadowRoot.querySelectorAll('.main-line').forEach(mainLine => {
+  _applyRowDensity(root = this.shadowRoot) {
+    if (!root) return;
+    root.querySelectorAll('.main-line').forEach(mainLine => {
       const width = mainLine.getBoundingClientRect().width;
       if (!this._isReliableWidth(width)) {
         this._schedulePostLayoutDensityPass();
@@ -1970,9 +1963,9 @@ ${barMarkerStyles}
     });
   }
 
-  _applyAboveLabelDensity() {
-    if (!this.shadowRoot) return;
-    this.shadowRoot.querySelectorAll('.above-line, .hero-line').forEach(aboveLine => {
+  _applyAboveLabelDensity(root = this.shadowRoot) {
+    if (!root) return;
+    root.querySelectorAll('.above-line, .hero-line').forEach(aboveLine => {
       const label = aboveLine.querySelector('.above-bar-label, .hero-header');
       if (!label) return;
       const isHeroLine = aboveLine.classList.contains('hero-line');
@@ -2173,9 +2166,9 @@ ${barMarkerStyles}
     );
   }
 
-  _applyHeroValueFit() {
-    if (!this.shadowRoot) return;
-    this.shadowRoot.querySelectorAll('.hero-line').forEach(heroLine => {
+  _applyHeroValueFit(root = this.shadowRoot) {
+    if (!root) return;
+    root.querySelectorAll('.hero-line').forEach(heroLine => {
       const headerEl = heroLine.querySelector('.hero-header');
       const labelEl = heroLine.querySelector('.hero-label');
       const valueEl = heroLine.querySelector('.hero-value');
@@ -2337,9 +2330,9 @@ ${barMarkerStyles}
     return Math.min(naturalWidth || minUsefulWidth, minUsefulWidth);
   }
 
-  _applyValueWidthReservation() {
-    if (!this.shadowRoot) return;
-    this.shadowRoot.querySelectorAll('.value-right').forEach(valueEl => {
+  _applyValueWidthReservation(root = this.shadowRoot) {
+    if (!root) return;
+    root.querySelectorAll('.value-right').forEach(valueEl => {
       const display = this._decodeDataAttr(valueEl.dataset.display || '');
       const unit = this._decodeDataAttr(valueEl.dataset.unit || '');
       if (!display) {
@@ -2395,9 +2388,9 @@ ${barMarkerStyles}
     });
   }
 
-  _applyValueVisibility() {
-    if (!this.shadowRoot) return;
-    this.shadowRoot.querySelectorAll('.value-right, .top-right-value, .above-bar-label-value').forEach(valueEl => {
+  _applyValueVisibility(root = this.shadowRoot) {
+    if (!root) return;
+    root.querySelectorAll('.value-right, .above-bar-label-value').forEach(valueEl => {
       const display = this._decodeDataAttr(valueEl.dataset.display || '');
       const unit = this._decodeDataAttr(valueEl.dataset.unit || '');
       let hideUnit = valueEl.dataset.hideUnit === 'true';
@@ -2410,12 +2403,11 @@ ${barMarkerStyles}
         valueEl.dataset.hideUnit = hideUnit ? 'true' : 'false';
       }
 
-      if (valueEl.innerHTML !== this._formatRightValueMarkup(display, unit, hideUnit)) {
-        valueEl.innerHTML = this._formatRightValueMarkup(display, unit, hideUnit);
-      }
+      const nextMarkup = this._formatRightValueMarkup(display, unit, hideUnit);
+      if (valueEl.innerHTML !== nextMarkup) valueEl.innerHTML = nextMarkup;
     });
 
-    this.shadowRoot.querySelectorAll('.inside-value').forEach(valueEl => {
+    root.querySelectorAll('.inside-value').forEach(valueEl => {
       const display = this._decodeDataAttr(valueEl.dataset.display || '');
       const unit = this._decodeDataAttr(valueEl.dataset.unit || '');
       const hideUnit = valueEl.dataset.hideUnit === 'true';
@@ -2776,9 +2768,7 @@ ${barMarkerStyles}
     if (state?.hideLabel && leftLabel) {
       leftLabel.dataset.priorityHidden = 'true';
     }
-    if (state?.topValue) {
-      rowStack.dataset.forceTopValue = 'true';
-    }
+    if (state?.topValue) this._forceMinimumBarShareTopValue(row, 'left');
     if (state?.hideIcon) {
       mainLine.dataset.hideLeftIcon = 'true';
     }
@@ -2963,11 +2953,6 @@ ${barMarkerStyles}
         if (!measurement || measurement.share >= minimumBarShare) return;
       }
 
-      this._forceMinimumBarShareTopValue(row, mode);
-      this._applyTopRightValueLayout();
-      measurement = this._getMeasuredBarShare(row);
-      if (!measurement || measurement.share >= minimumBarShare) return;
-
       this._hideMinimumBarShareIcon(row, mode);
     });
   }
@@ -2996,9 +2981,8 @@ ${barMarkerStyles}
     return clampSupportedRowHeight(this._getAdaptiveDefaultHeightForDensity(this._getAdaptiveDensityForMainLine(mainLine)));
   }
 
-  _applyAdaptiveRowHeight() {
-    if (!this.shadowRoot) return;
-    this.shadowRoot.querySelectorAll(LIVE_BAR_ROW_SELECTOR).forEach((row) => {
+  _applyAdaptiveRowHeight(rows = this.shadowRoot?.querySelectorAll(LIVE_BAR_ROW_SELECTOR)) {
+    rows?.forEach((row) => {
       const mainLine = row.querySelector('.main-line');
       const rowStack = row.querySelector('.row-stack');
       if (!mainLine) return;
@@ -3027,9 +3011,9 @@ ${barMarkerStyles}
     });
   }
 
-  _applyTopRightValueLayout() {
-    if (!this.shadowRoot) return;
-    this.shadowRoot.querySelectorAll('.main-line.left-mode').forEach((mainLine) => {
+  _applyTopRightValueLayout(root = this.shadowRoot) {
+    if (!root) return;
+    root.querySelectorAll('.main-line.left-mode').forEach((mainLine) => {
       const rowStack = mainLine.closest('.row-stack');
       const inlineValue = mainLine.querySelector('.value-right');
       const topValue = rowStack?.querySelector('.top-right-value');
@@ -3041,22 +3025,20 @@ ${barMarkerStyles}
 
       const display = this._decodeDataAttr(inlineValue.dataset.display || '');
       const unit = this._decodeDataAttr(inlineValue.dataset.unit || '');
-      topValue.dataset.display = inlineValue.dataset.display || '';
-      topValue.dataset.unit = inlineValue.dataset.unit || '';
-      topValue.dataset.hideUnit = 'false';
       const availableWidth = rowStack.getBoundingClientRect?.().width ?? topValue.getBoundingClientRect?.().width ?? topValue.clientWidth ?? 0;
       const fullValueWidth = display
         ? Math.ceil(this._measureValueMarkupWidth(topValue, display, unit, false) + 2)
         : 0;
       const hideUnit = !!unit && availableWidth > 0 && fullValueWidth > availableWidth;
-      topValue.dataset.hideUnit = hideUnit ? 'true' : 'false';
-      topValue.innerHTML = this._formatRightValueMarkup(display, unit, hideUnit);
+      if (setDatasetIfChanged(topValue, 'hideUnit', hideUnit ? 'true' : 'false')) {
+        topValue.innerHTML = this._formatRightValueMarkup(display, unit, hideUnit);
+      }
     });
   }
 
-  _applyLeftLabelUsefulness() {
-    if (!this.shadowRoot) return;
-    this.shadowRoot.querySelectorAll('.main-line.left-mode').forEach(mainLine => {
+  _applyLeftLabelUsefulness(root = this.shadowRoot) {
+    if (!root) return;
+    root.querySelectorAll('.main-line.left-mode').forEach(mainLine => {
       const labelWrap = mainLine.querySelector('.label-left');
       const labelText = mainLine.querySelector('.label-left-text');
       if (!labelWrap || !labelText) return;
@@ -3084,30 +3066,30 @@ ${barMarkerStyles}
     const generation = this._rowGeneration;
     requestAnimationFrame(() => {
       if (!this.isConnected || generation !== this._rowGeneration) return;
-      this._applyRowDensity();
-      this._applyLeftModeDensity();
-      this._applyAboveLabelDensity();
-      this._applyHeroValueFit();
-      this._applyInsideLabelDensity();
-      this._applyValueWidthReservation();
+      // Keep the measuring layer's temporary copies out of the live fitting pass.
+      const root = rows?.length === 1 ? rows[0] : this.shadowRoot.querySelector('.rows');
+      const targetRows = rows || root.querySelectorAll(LIVE_BAR_ROW_SELECTOR);
+      this._applyRowDensity(root);
+      this._applyLeftModeDensity(root);
+      this._applyAboveLabelDensity(root);
+      this._applyHeroValueFit(root);
+      this._applyInsideLabelDensity(root);
+      this._applyValueWidthReservation(root);
 
       // Hysteresis smooths changing widths, but a stable width must select the
       // same candidate regardless of the row's previous inline/top placement.
       const leftWidths = new Map(
-        [...(this.shadowRoot?.querySelectorAll('.main-line.left-mode') || [])]
+        [...root.querySelectorAll('.main-line.left-mode')]
           .map(mainLine => [mainLine, mainLine.getBoundingClientRect().width])
       );
 
       requestAnimationFrame(() => {
         if (!this.isConnected || generation !== this._rowGeneration) return;
-        this._applyAdaptiveRowHeight();
-        this._applyValueVisibility();
-        this._applyLeftLabelUsefulness();
-        this._applyTopRightValueLayout();
-        this._ensureMinimumBarShare(rows, leftWidths);
-        this._applyTopRightValueLayout();
-        this._applyLeftLabelUsefulness();
-        const targetRows = rows || this.shadowRoot?.querySelectorAll(LIVE_BAR_ROW_SELECTOR) || [];
+        this._applyAdaptiveRowHeight(targetRows);
+        this._applyValueVisibility(root);
+        this._ensureMinimumBarShare(targetRows, leftWidths);
+        this._applyTopRightValueLayout(root);
+        this._applyLeftLabelUsefulness(root);
         targetRows.forEach(row => this._positionRowMarkerLabels(row));
       });
     });
@@ -3345,7 +3327,7 @@ ${barMarkerStyles}
     if (fallback && typeof fallback.focus === 'function') fallback.focus({ preventScroll: true });
   }
 
-  _syncRowPresence(bars, previousHass = null) {
+  _syncRowPresence(bars) {
     const rowsEl = this.shadowRoot.querySelector('.rows');
     if (!rowsEl) return { replacedKeys: new Set(), focus: null, replaced: false };
     const focus = this._captureRowFocus();
@@ -3373,8 +3355,7 @@ ${barMarkerStyles}
       node.replaceWith(replacement);
       this._bindRowNode(bar, replacement);
       replacedKeys.add(bar.key);
-      if (bar.kind === 'stack') this._patchStackRow(replacement, bar, previousHass);
-      else if (stateObj) this._positionRowMarkerLabels(replacement);
+      if (bar.kind === 'stack' || stateObj) this._positionRowMarkerLabels(replacement);
     }
     if (this._markerHover
       && (this._markerHover.marker?.isConnected === false || this._markerHover.label?.isConnected === false)) {
@@ -3401,10 +3382,7 @@ ${barMarkerStyles}
     });
     const builtRows = rowsEl.querySelectorAll(LIVE_BAR_ROW_SELECTOR);
     builtRows.forEach((row) => {
-      const bar = this._descriptorForRow(row);
-      if (!bar) return;
-      if (bar.kind === 'stack') this._patchStackRow(row, bar);
-      else this._positionRowMarkerLabels(row);
+      if (this._descriptorForRow(row)) this._positionRowMarkerLabels(row);
     });
     return builtRows;
   }
@@ -3627,9 +3605,7 @@ ${barMarkerStyles}
     const genericValueLabels = markerModels
       .filter((marker) => marker.type === 'generic' && marker.labelVisible)
       .map((marker) => `
-      <div class="generic-value-label" data-marker-id="${escapeHtml(marker.id)}" data-lane="${marker.lane}" data-show-marker="${marker.showMarker === false ? 'false' : 'true'}" style="left:${Number.isFinite(marker.position) ? marker.position : 0}%;visibility:hidden;${this._getMarkerLabelColorStyle(marker)}">
-        ${marker.visible && marker.label?.text ? escapeHtml(marker.label.text) : ''}
-      </div>`)
+      <div class="generic-value-label" data-marker-id="${escapeHtml(marker.id)}" data-lane="${marker.lane}" data-show-marker="${marker.showMarker === false ? 'false' : 'true'}" style="left:${Number.isFinite(marker.position) ? marker.position : 0}%;visibility:hidden;${this._getMarkerLabelColorStyle(marker)}">${marker.visible && marker.label?.text ? escapeHtml(marker.label.text) : ''}</div>`)
       .join('');
 
     const aboveLabel = lp === 'above' ? `
@@ -3684,7 +3660,7 @@ ${barMarkerStyles}
             ${mainIcon}${iconGutter}
             ${leftLabel}
             <div class="bar-wrap">
-              ${barRenderer.renderBar(view.barModel, { insideContent: innerLabel })}
+              ${barRenderer.renderBar(view.barModel, { insideContent: innerLabel, revealDuration: 600 })}
               ${targetValueLabels}
               ${genericValueLabels}
             </div>
@@ -3694,7 +3670,57 @@ ${barMarkerStyles}
       </div>`;
   }
 
-  _patchStackRow(row, bar, previousHass = null) {
+  _patchRowValue(row, display, unit, name, layout) {
+    // The mounted presentation retains the full reading even when fitting hid its unit.
+    const encodedDisplay = this._encodeDataAttr(display);
+    const encodedUnit = this._encodeDataAttr(unit);
+    const valueEl = row.querySelector('.value-right');
+    const current = valueEl || row.querySelector('.inside-value, .hero-value, .above-bar-label-value');
+    const label = valueEl ? null : row.querySelector('.hero-label, .above-bar-label-name');
+    if (current && current.dataset.display === encodedDisplay && current.dataset.unit === encodedUnit
+      && (!label || label.textContent === name)) return false;
+
+    if (valueEl) {
+      const markup = this._formatRightValueMarkup(display, unit, false);
+      for (const copy of [valueEl, row.querySelector('.top-right-value')]) {
+        if (!copy) continue;
+        copy.dataset.display = encodedDisplay;
+        copy.dataset.unit = encodedUnit;
+        copy.dataset.hideUnit = 'false';
+        copy.innerHTML = markup;
+      }
+      return true;
+    }
+    const innerLabel = row.querySelector('.bar-inner-label');
+    if (innerLabel) {
+      const valueSpan = innerLabel.querySelector('.inside-value');
+      if (valueSpan) {
+        valueSpan.dataset.display = encodedDisplay;
+        valueSpan.dataset.unit = encodedUnit;
+        valueSpan.dataset.hideUnit = 'false';
+        valueSpan.dataset.hideValue = 'false';
+        valueSpan.innerHTML = this._formatInsideValueMarkup(display, unit, false);
+      }
+      return true;
+    }
+    const heroHeader = row.querySelector('.hero-header');
+    if (heroHeader) {
+      const heroLine = row.querySelector('.hero-line');
+      setStyleIfChanged(
+        heroLine,
+        '--sbcp-hero-base-size',
+        Number.isFinite(layout?.hero?.value_size) ? `${layout.hero.value_size}px` : null
+      );
+      heroHeader.innerHTML = `<span class="hero-label label-left-text">${escapeHtml(name)}</span><span class="hero-value" data-display="${encodedDisplay}" data-unit="${encodedUnit}">${this._formatRightValueMarkup(display, unit, false)}</span>`;
+    }
+    const aboveLabel = heroHeader ? null : row.querySelector('.above-bar-label');
+    if (aboveLabel) {
+      aboveLabel.innerHTML = `<span class="above-bar-label-name label-left-text">${escapeHtml(name)}</span>${this._formatAboveValueMarkup(display, unit, false)}`;
+    }
+    return true;
+  }
+
+  _patchStackRow(row, bar) {
     if (!row) return;
     const view = this._buildStackViewModel(bar, { reuse: true });
     if (!view) return;
@@ -3715,45 +3741,7 @@ ${barMarkerStyles}
     setDatasetIfChanged(row, 'stackOverflow', stackOverflowState(view.geometry.overflow ?? view.model.overflow));
     setDatasetIfChanged(row, 'stackClipped', stackClippedState(view.geometry.clipped));
 
-    const valueEl = row.querySelector('.value-right');
-    if (valueEl) {
-      valueEl.dataset.display = this._encodeDataAttr(display);
-      valueEl.dataset.unit = this._encodeDataAttr(unit);
-      valueEl.dataset.hideUnit = 'false';
-      valueEl.innerHTML = this._formatRightValueMarkup(display, unit, false);
-    }
-    const topValueEl = row.querySelector('.top-right-value');
-    if (topValueEl) {
-      topValueEl.dataset.display = this._encodeDataAttr(display);
-      topValueEl.dataset.unit = this._encodeDataAttr(unit);
-      topValueEl.dataset.hideUnit = 'false';
-      topValueEl.innerHTML = this._formatRightValueMarkup(display, unit, false);
-    }
-    const innerLabel = row.querySelector('.bar-inner-label');
-    if (innerLabel) {
-      const valueSpan = innerLabel.querySelector('.inside-value');
-      if (valueSpan) {
-        valueSpan.dataset.display = this._encodeDataAttr(display);
-        valueSpan.dataset.unit = this._encodeDataAttr(unit);
-        valueSpan.dataset.hideUnit = 'false';
-        valueSpan.dataset.hideValue = 'false';
-        valueSpan.innerHTML = this._formatInsideValueMarkup(display, unit, false);
-      }
-    }
-    const heroHeader = row.querySelector('.hero-header');
-    if (heroHeader) {
-      const heroLine = row.querySelector('.hero-line');
-      setStyleIfChanged(
-        heroLine,
-        '--sbcp-hero-base-size',
-        Number.isFinite(view.layout?.hero?.value_size) ? `${view.layout.hero.value_size}px` : null
-      );
-      heroHeader.innerHTML = `<span class="hero-label label-left-text">${escapeHtml(view.name)}</span><span class="hero-value" data-display="${this._encodeDataAttr(display)}" data-unit="${this._encodeDataAttr(unit)}">${this._formatRightValueMarkup(display, unit, false)}</span>`;
-    }
-    const aboveLabel = heroHeader ? null : row.querySelector('.above-bar-label');
-    if (aboveLabel) {
-      aboveLabel.innerHTML = `<span class="above-bar-label-name label-left-text">${escapeHtml(view.name)}</span>${this._formatAboveValueMarkup(display, unit, false)}`;
-    }
+    const needsFit = this._patchRowValue(row, display, unit, view.name, view.layout);
 
     (row.querySelectorAll?.('.generic-marker[data-marker-id]') ?? []).forEach((markerEl) => {
       const markerId = markerEl.dataset.markerId;
@@ -3775,6 +3763,7 @@ ${barMarkerStyles}
       this._positionTargetLabel(row);
       this._positionGenericMarkerLabels(row);
     }
+    return needsFit;
   }
 
   _patchRow(row, entityCfg, stateObj, previousHass = null) {
@@ -3805,45 +3794,7 @@ ${barMarkerStyles}
     setDatasetIfChanged(row, 'heightExplicit', rowViewModel.attributes.heightExplicit ? 'true' : 'false');
     setDatasetIfChanged(row, 'barAnimated', rowViewModel.attributes.barAnimated ? 'true' : 'false');
 
-    const valueEl = row.querySelector('.value-right');
-    if (valueEl) {
-      valueEl.dataset.display = this._encodeDataAttr(display);
-      valueEl.dataset.unit = this._encodeDataAttr(displayUnit);
-      valueEl.dataset.hideUnit = 'false';
-      valueEl.innerHTML = this._formatRightValueMarkup(display, displayUnit, false);
-    }
-    const topValueEl = row.querySelector('.top-right-value');
-    if (topValueEl) {
-      topValueEl.dataset.display = this._encodeDataAttr(display);
-      topValueEl.dataset.unit = this._encodeDataAttr(displayUnit);
-      topValueEl.dataset.hideUnit = 'false';
-      topValueEl.innerHTML = this._formatRightValueMarkup(display, displayUnit, false);
-    }
-    const innerLabel = row.querySelector('.bar-inner-label');
-    if (innerLabel) {
-      const valueSpan = innerLabel.querySelector('.inside-value');
-      if (valueSpan) {
-        valueSpan.dataset.display = this._encodeDataAttr(display);
-        valueSpan.dataset.unit = this._encodeDataAttr(displayUnit);
-        valueSpan.dataset.hideUnit = 'false';
-        valueSpan.dataset.hideValue = 'false';
-        valueSpan.innerHTML = this._formatInsideValueMarkup(display, displayUnit, false);
-      }
-    }
-    const heroHeader = row.querySelector('.hero-header');
-    if (heroHeader) {
-      const heroLine = row.querySelector('.hero-line');
-      setStyleIfChanged(
-        heroLine,
-        '--sbcp-hero-base-size',
-        Number.isFinite(ecfg.layout.hero.value_size) ? `${ecfg.layout.hero.value_size}px` : null
-      );
-      heroHeader.innerHTML = `<span class="hero-label label-left-text">${escapeHtml(rowViewModel.name)}</span><span class="hero-value" data-display="${this._encodeDataAttr(display)}" data-unit="${this._encodeDataAttr(displayUnit)}">${this._formatRightValueMarkup(display, displayUnit, false)}</span>`;
-    }
-    const aboveLabel = heroHeader ? null : row.querySelector('.above-bar-label');
-    if (aboveLabel) {
-      aboveLabel.innerHTML = `<span class="above-bar-label-name label-left-text">${escapeHtml(rowViewModel.name)}</span>${this._formatAboveValueMarkup(display, displayUnit, false)}`;
-    }
+    const needsFit = this._patchRowValue(row, display, displayUnit, rowViewModel.name, ecfg.layout);
 
     const peakLabelEl = row.querySelector('.peak-value-label');
     const floorLabelEl = row.querySelector('.floor-value-label');
@@ -3879,6 +3830,7 @@ ${barMarkerStyles}
     patchValueLabel(floorLabelEl, 'floor');
 
     this._positionRowMarkerLabels(row);
+    return needsFit;
   }
 
   _positionRowMarkerLabels(row) {
@@ -3914,12 +3866,9 @@ ${barMarkerStyles}
     const patchAll = dirty === null || dirty.size === 0;
     const shouldPatch = (bar) => patchAll || dirty.has(bar.key);
     const patchBarRow = (row, bar) => {
-      if (bar.kind === 'stack') {
-        this._patchStackRow(row, bar, previousHass);
-        return;
-      }
+      if (bar.kind === 'stack') return this._patchStackRow(row, bar);
       const stateObj = getKnownState(this._hass.states, bar.config.entity);
-      if (stateObj) this._patchRow(row, bar.config, stateObj, previousHass);
+      if (stateObj) return this._patchRow(row, bar.config, stateObj, previousHass);
     };
 
     // First render: build the ordered bar list from descriptors.
@@ -3941,7 +3890,7 @@ ${barMarkerStyles}
     if (presenceChanged) {
       this._rowGeneration += 1;
       this._rowPresence = presence;
-      const result = this._syncRowPresence(bars, previousHass);
+      const result = this._syncRowPresence(bars);
       const rebuiltAll = !result.replaced;
       const liveRows = rebuiltAll
         ? this._renderAllBars(rowsEl, bars)
@@ -3967,13 +3916,15 @@ ${barMarkerStyles}
 
     // Subsequent renders: patch only bars whose compiled dependencies changed,
     // preserving DOM for smooth transitions and unrelated row work.
-    for (const row of rowsEl.querySelectorAll(LIVE_BAR_ROW_SELECTOR)) {
+    const liveRows = rowsEl.querySelectorAll(LIVE_BAR_ROW_SELECTOR);
+    const changed = [];
+    for (const row of liveRows) {
       const bar = this._descriptorForRow(row);
-      if (!bar || !shouldPatch(bar)) continue;
-      patchBarRow(row, bar);
+      if (bar && shouldPatch(bar) && patchBarRow(row, bar)) changed.push(row);
     }
-    this._reconcileIconGutters(rowsEl.querySelectorAll(LIVE_BAR_ROW_SELECTOR));
-    this._runPostLayoutPasses(rowsEl.querySelectorAll(LIVE_BAR_ROW_SELECTOR));
+    const guttersChanged = this._config.stacks?.length && this._reconcileIconGutters(liveRows);
+    if (guttersChanged || localeChanged || changed.length > 1) this._runPostLayoutPasses(liveRows);
+    else if (changed.length) this._runPostLayoutPasses(changed);
     this._syncUniversalMessages();
   }
 }

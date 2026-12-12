@@ -3768,7 +3768,7 @@ describe('Sensor Bar Card Plus logic', () => {
     card.shadowRoot = {
       querySelectorAll: (selector) => {
         if (selector === '.above-line, .hero-line') return [aboveLine];
-        if (selector === '.value-right, .top-right-value, .above-bar-label-value') return [valueEl];
+        if (selector === '.value-right, .above-bar-label-value') return [valueEl];
         if (selector === '.inside-value') return [];
         return [];
       },
@@ -4682,6 +4682,7 @@ describe('Sensor Bar Card Plus logic', () => {
     };
 
     try {
+      row.querySelectorAll = selector => selector === '.main-line.left-mode' ? [mainLine] : [];
       card._runPostLayoutPasses([row]);
     } finally {
       globalThis.requestAnimationFrame = originalRaf;
@@ -4769,6 +4770,7 @@ describe('Sensor Bar Card Plus logic', () => {
     };
 
     try {
+      row.querySelectorAll = selector => selector === '.main-line.left-mode' ? [mainLine] : [];
       card._runPostLayoutPasses([row]);
     } finally {
       globalThis.requestAnimationFrame = originalRaf;
@@ -4854,6 +4856,7 @@ describe('Sensor Bar Card Plus logic', () => {
     };
 
     try {
+      row.querySelectorAll = selector => selector === '.main-line.left-mode' ? [mainLine] : [];
       card._runPostLayoutPasses([row]);
     } finally {
       globalThis.requestAnimationFrame = originalRaf;
@@ -4881,7 +4884,7 @@ describe('Sensor Bar Card Plus logic', () => {
 
     card.shadowRoot = {
       querySelectorAll: (selector) => {
-        if (selector === '.value-right, .top-right-value, .above-bar-label-value') return [valueEl];
+        if (selector === '.value-right, .above-bar-label-value') return [valueEl];
         if (selector === '.inside-value') return [];
         return [];
       },
@@ -4926,7 +4929,7 @@ describe('Sensor Bar Card Plus logic', () => {
 
     card.shadowRoot = {
       querySelectorAll: (selector) => {
-        if (selector === '.value-right, .top-right-value, .above-bar-label-value') return [valueEl];
+        if (selector === '.value-right, .above-bar-label-value') return [valueEl];
         if (selector === '.inside-value') return [];
         return [];
       },
