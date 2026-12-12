@@ -121,6 +121,18 @@ for (const source of ['src', 'dist']) test(`Reference identity ${source} standal
   const row = list.locator('.generic-marker-item').nth(1), value = field(row, 'fixed');
   const id = await row.getAttribute('data-marker-ui-id');
   await row.evaluate(el => window.__identityRow = el);
+  // Equal rows still have distinct editing identities. Moving one changes no YAML.
+  const before = await saved(editor);
+  expect(before.entities[0].markers[1]).toEqual(before.entities[0].markers[0]);
+  const count = await page.evaluate(() => window.__identityEvents.length);
+  await row.getByRole('button', { name: 'Move marker up' }).press('Enter');
+  const moved = list.locator('.generic-marker-item').first();
+  expect(await moved.getAttribute('data-marker-ui-id')).toBe(id);
+  await expect(moved).toHaveAttribute('data-expanded', 'true');
+  await field(moved, 'fixed').fill('65');
+  before.entities[0].markers[0].at = { fixed: 65 };
+  expect(await page.evaluate(n => window.__identityEvents.slice(n), count)).toEqual([before]);
+  await moved.getByRole('button', { name: 'Move marker down' }).press('Enter');
   await value.focus(); await value.fill('75%');
   await expect(value).toBeFocused(); await expect(value).toHaveValue('75%');
   await expect(row).toHaveAttribute('data-marker-ui-id', id);

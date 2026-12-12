@@ -1200,6 +1200,11 @@ test.describe('shared bar infrastructure', () => {
       await expect(attribute).toHaveCount(0);
       expect(await preview.locator('[data-marker-id="generic-0"]').evaluate(node => node.style.left)).toBe('10%');
       expect(await firstMarker.locator('.generic-marker-summary').textContent()).toBe('Below · Circle · 10');
+      await markerGroup.getByRole('button', { name: 'Add reference marker' }).click();
+      const added = structuredClone(cleared);
+      added.stacks[0].markers.push({ at: { fixed: 50 } });
+      expect(await page.evaluate(count => window.__barEvents.slice(count + 3), count)).toEqual([added]);
+      expect(await markerGroup.locator('.override-group-summary').textContent()).toBe('5 reference markers');
 
       await editor.evaluate((el, raw) => {
         const { markers, ...stack } = raw.stacks[0];
