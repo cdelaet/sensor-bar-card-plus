@@ -104,10 +104,12 @@ for (const source of ['src', 'dist']) for (const scenario of scenarios) {
 
     if (scenario.name === 'Label width') {
       await entityControl.fill(scenario.value);
+      await expect(editor.locator(scenario.provenance)).not.toBeChecked();
       expect(await editor.evaluate(el => el._draftConfig.entities[0].layout.label.width)).toBe(Number(scenario.value));
       await cardControl.fill('150');
       await expect(entityControl).toHaveValue(scenario.value);
       await entityControl.fill('');
+      await expect(editor.locator(scenario.provenance)).toBeChecked();
       expect(await editor.evaluate(el => el._draftConfig.entities[0])).toEqual({ entity: 'sensor.a' });
       await expectInherited(entityControl, '150');
       await cardControl.fill(scenario.value);

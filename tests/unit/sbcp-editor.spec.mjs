@@ -6717,7 +6717,8 @@ describe('Sensor Bar Card Plus editor', () => {
   });
 
   it('editing per-entity layout height disables layout inherit', async () => {
-    const editor = await createEditor();
+    const { editor } = await createDomEditorFixture();
+    const events = trackConfigEvents(editor);
 
     editor.setConfig({
       layout: { height: 38 },
@@ -6729,6 +6730,10 @@ describe('Sensor Bar Card Plus editor', () => {
     dispatchInput(editor.shadowRoot.querySelector('#entity-0-height'), '42');
 
     expect(editor.shadowRoot.querySelector('#entity-0-layout-inherit').checked).toBe(false);
+    expect(events.map(event => event.detail.config)).toEqual([{
+      layout: { height: 38 },
+      entities: [{ entity: 'sensor.one', name: 'One', layout: { height: 42 } }],
+    }]);
   });
 
   it('editing per-entity label position disables layout inherit', async () => {
@@ -6747,7 +6752,8 @@ describe('Sensor Bar Card Plus editor', () => {
   });
 
   it('editing per-entity label width disables layout inherit', async () => {
-    const editor = await createEditor();
+    const { editor } = await createDomEditorFixture();
+    const events = trackConfigEvents(editor);
 
     editor.setConfig({
       layout: { label: { width: 100 } },
@@ -6759,6 +6765,10 @@ describe('Sensor Bar Card Plus editor', () => {
     dispatchInput(editor.shadowRoot.querySelector('#entity-0-label-width'), '120');
 
     expect(editor.shadowRoot.querySelector('#entity-0-layout-inherit').checked).toBe(false);
+    expect(events.map(event => event.detail.config)).toEqual([{
+      layout: { label: { width: 100 } },
+      entities: [{ entity: 'sensor.one', name: 'One', layout: { label: { width: 120 } } }],
+    }]);
   });
 
   it('per-entity layout inherit removes only managed keys and preserves unrelated layout keys', async () => {
