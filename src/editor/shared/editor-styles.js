@@ -552,10 +552,14 @@ export const editorStyles = `
 	          border-color: color-mix(in srgb, var(--accent-color, var(--primary-color, #03a9f4)) 40%, transparent);
 	          box-shadow: inset 3px 0 0 color-mix(in srgb, var(--accent-color, var(--primary-color, #03a9f4)) 70%, transparent);
 	        }
+	        /* Nested override padding shares the available width. Leave room
+	           for focus outlines and retain the normal insets on wide forms. */
+	        .override-panel .paint-editor-body { padding-inline: clamp(4px, 3%, 10px); }
+	        .override-panel .override-group-body { padding-inline: clamp(4px, 3%, 12px); }
 	        .override-panel {
 	          display: grid;
 	          gap: 12px;
-	          padding: 12px 14px;
+	          padding: 12px clamp(4px, 3%, 14px);
 	          min-width: 0;
 	          border-radius: 12px;
 	          border: 1px solid color-mix(in srgb, var(--divider-color, #888) 28%, transparent);
@@ -904,11 +908,11 @@ export const editorStyles = `
 	            grid-template-columns: minmax(0, 1fr);
 	          }
 	          .entity-shell,
-	          .entity-main,
-	          .override-panel {
+	          .entity-main {
 	            padding-left: 10px;
 	            padding-right: 10px;
 	          }
+	          .override-panel { padding-inline: clamp(4px, 3%, 10px); }
 	          .entity-header {
 	            grid-template-columns: minmax(0, 1fr);
 	          }
