@@ -56,6 +56,11 @@ describe('resolveEntitySource', () => {
   });
 
   it('accepts supported numeric scalars and treats unusable fixed or attribute values as absent', () => {
+    let reads = 0;
+    const snapshot = { get states() { reads += 1; return {}; } };
+    expect(getNumericValue(snapshot, 0)).toBe(0);
+    expect(getNormalizedResolvableNumericValue(snapshot, { fixed: 'bad', percent: 25 }, -20, 60)).toBe(0);
+    expect(reads).toBe(0);
     for (const [value, expected] of [[0, 0], ['0', 0], [' 2.5e1 ', 25], ['12.5 W', 12.5]]) {
       expect(getNumericValue(null, value)).toBe(expected);
     }

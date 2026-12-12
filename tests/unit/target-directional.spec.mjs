@@ -5,6 +5,7 @@ import { buildRowViewModel } from '../../src/view-model/row-view-model.js';
 import { buildBarRenderModel } from '../../src/view-model/bar-render-model.js';
 import { createMarkerLabelPresentation } from '../../src/utils/format.js';
 import { getTargetSourceEntities } from '../../src/config/directional-targets.js';
+import { resolveDirectionalTargets } from '../../src/view-model/directional-targets.js';
 
 const entity = 'sensor.power';
 function fixture(target = {}, local, states = {}, options = {}) {
@@ -49,6 +50,11 @@ describe('Stage 3 directional source contract', () => {
     expect(result.appearance.target_directions.above.source).toEqual({ entity: 'sensor.local', fixed: null });
     expect(result.row.markers[0].visible).toBe(false);
     expect(result.row.markerLaneOccupancy.below).toBe(true);
+    let reads = 0;
+    const hass = { states: { get 'sensor.local'() { reads += 1; return { state: '0' }; } } };
+    const targets = resolveDirectionalTargets(result.appearance, hass, 0, 100);
+    expect([targets.above.value, targets.below.value]).toEqual([0, 0]);
+    expect(reads).toBe(1);
   });
 
   it('reserves a slot only for usable fixed thresholds or configured dynamic sources', () => {

@@ -332,6 +332,7 @@ export class SensorBarCard extends HTMLElement {
   }
 
   _reconcileRowHistory(previousRows) {
+    if (!previousRows.length) return;
     // Compare normalized behavior, not retained raw aliases. Scale provenance
     // must be explicit here because it changes unavailable-source fallback.
     const canonical = (value, key = '') => {

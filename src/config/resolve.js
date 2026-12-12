@@ -38,6 +38,7 @@ function parseNumericReading(value) {
 }
 
 export function getEntityNumericValue(hass, entityId, attribute = null) {
+  if (!entityId) return null;
   const source = resolveEntitySource(hass, entityId, attribute);
   if (!source.found || !source.available || !source.attributeFound) return null;
   return parseNumericReading(source.value);
