@@ -96,14 +96,24 @@ describe('dynamic historical marker windows', () => {
   });
 
   it('recovers from fallback when the selected helper option becomes valid', () => {
-    const config = rows({ peak: { enabled: true, window: 'today', window_entity: helper('history_window') } });
-    const fallback = historicalMarkerResults({ getResult: () => null }, config[0], hassWith({
-      [helper('history_window')]: state('unavailable'),
-    }));
-    const recovered = historicalMarkerConsumers(config, hassWith({ [helper('history_window')]: state('7d') }));
+    const config = rows({
+      peak: { enabled: true, window: 'today', window_entity: helper('history_window') },
+      floor: { enabled: false, window_entity: helper('disabled') },
+    });
+    let disabledReads = 0;
+    const snapshot = value => hassWith({
+      [helper('history_window')]: state(value),
+      get [helper('disabled')]() { disabledReads += 1; return state('1h'); },
+    });
+    const lookups = [];
+    const fallback = historicalMarkerResults({ getResult(id) { lookups.push(JSON.parse(id)[2]); } },
+      config[0], snapshot('unavailable'));
+    const recovered = historicalMarkerConsumers(config, snapshot('7d'));
 
     expect(fallback.peak.windowHelperIssue).toBeTruthy();
     expect(windows(recovered)).toEqual({ peak: parseHistoricalWindow('7d') });
+    expect(disabledReads).toBe(0);
+    expect(lookups).toEqual(['peak']);
   });
 
   it('preserves legacy static windows when no helper is configured', () => {
