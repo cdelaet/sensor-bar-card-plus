@@ -23,7 +23,7 @@ function createHass(window, color) {
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
   };
-  return { states: {}, connection, stops, callbacks };
+  return { states: {}, connection, stops, callbacks, dashboard };
 }
 
 it('shares runtime subscriptions while preserving Card master and entity eligibility', async () => {
@@ -77,15 +77,25 @@ it('shares runtime subscriptions while preserving Card master and entity eligibi
   // Seasonal dashboard-setting inheritance keeps the shared registry attached
   // even when Paint preset usage is removed.
   expect(card._paintPresetRegistry).toBe(ready);
+  const localPaint = card._paintState;
+  card._update.mockClear();
+  hass.dashboard.views[0].cards[0].dashboard_settings = window.JSON.parse('{"easter_eggs":"never"}');
+  hass.callbacks[0]({ event_type: 'lovelace_updated' });
+  await settle();
+  expect(card._paintPresetRegistry.dashboardSettings.easter_eggs).toBe('never');
+  expect(card._paintState).toBe(localPaint);
+  expect(card._update).not.toHaveBeenCalled();
   expect(hass.stops[0]).not.toHaveBeenCalled();
   feature.setConfig({ entity });
   expect(feature._paintPresetRegistry.status).toBe('loading');
   expect(hass.stops[0]).not.toHaveBeenCalled();
   // An explicit seasonal opt-out releases the Card's shared consumer.
+  resolvePaint.mockClear();
   card.setConfig({ entity, easter_eggs: 'never' });
   expect(hass.stops[0]).toHaveBeenCalledOnce();
   expect(hass.connection.removeEventListener).toHaveBeenCalledTimes(2);
   card.remove();
+  expect(resolvePaint).toHaveBeenCalledOnce();
   feature.remove();
 });
 

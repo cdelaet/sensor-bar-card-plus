@@ -82,6 +82,23 @@ for (const source of ['src', 'dist']) {
     await expect(messages(0).locator('.sbcp-message')).toHaveCount(0);
     await expect(messages(1).locator('.sbcp-message')).toHaveCount(0);
     await expect(messages(0)).toBeHidden();
+
+    // The settings-only Card must keep its own runtime warning across registry release and rejoin.
+    await card(2).evaluate(element => element.setConfig({
+      entity: 'sensor.power',
+      target: { when_above: { at: 'sensor.power' }, when_below: { at: 50 } },
+    }));
+    await expect(messages(2)).toContainText('Lower Target threshold is greater');
+    await card(2).evaluate(element => {
+      const parent = element.parentNode;
+      element.remove();
+      parent.append(element);
+    });
+    await expect(messages(2)).toContainText('Lower Target threshold is greater');
+    await card(2).evaluate(element => {
+      element.hass = { ...element._hass, states: { 'sensor.power': window.__sbcpCreateState(70) } };
+    });
+    await expect(messages(2).locator('.sbcp-message')).toHaveCount(0);
   });
 }
 
