@@ -2,6 +2,8 @@ import { createConfigEditor } from '../editor-loader.js';
 import { looksLikeEntityId, normalizeCardConfig, normalizeEntityConfig } from '../config/normalize.js';
 import { resolveEntitySource } from '../config/resolve.js';
 import { validateNormalizedConfig } from '../config/validate.js';
+import { buildBarDescriptors } from '../view-model/bar-descriptor.js';
+import { compileBarDependencies, dirtyBarKeys } from '../view-model/dependency-set.js';
 import { buildRowViewModel } from '../view-model/row-view-model.js';
 import { buildBarRenderModel, getRevealTransitionDuration, getEffectiveMarkerColor } from '../view-model/bar-render-model.js';
 import { renderBar, patchBar } from '../render/bar-renderer.js';
@@ -98,12 +100,14 @@ export class SensorBarCardPlusFeature extends HTMLElement {
   }
 
   set hass(value) {
+    const previous = this._hass;
     this._hass = value;
     this._syncPaintPresetRegistry();
     const rows = this._normalized?.entities ?? [];
     const hasWindowHelper = rows.some(row => row.peak_marker?.window_entity || row.floor_marker?.window_entity);
     this._historicalRuntime.setHass(value, hasWindowHelper ? historicalMarkerConsumers(rows, value) : null, () => this._requestUpdate());
-    this._requestUpdate();
+    // A queued reconciliation reads the latest snapshot, including source replacements.
+    if (!this._updateScheduled && dirtyBarKeys(this._dependencySet, previous, value)) this._requestUpdate();
   }
   get hass() { return this._hass; }
   set context(value) {
@@ -168,6 +172,7 @@ export class SensorBarCardPlusFeature extends HTMLElement {
         this._normalized.entities = entity ? [normalizeEntityConfig({
           entity, ...(attribute !== undefined ? { attribute } : {}),
         }, this._normalized)] : [];
+        this._dependencySet = compileBarDependencies(buildBarDescriptors(this._normalized));
       }
       this._baseDiagnostics = addUnsupportedFeatureDiagnostics(
         validateNormalizedConfig(this._normalized, this._paintInventory),

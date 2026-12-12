@@ -557,6 +557,20 @@ describe('unavailable states and recovery', () => {
     element.hass = hass(42, { 'sensor.other': sensor(70) });
     await element.updateComplete;
     expect(element._row).toMatchObject({ entityId: 'sensor.other', percent: 70 });
+
+    const reconcile = vi.spyOn(element, '_reconcile');
+    const retained = element.hass.states['sensor.other'];
+    element.hass = hass(43, { 'sensor.other': retained });
+    await element.updateComplete;
+    expect(reconcile).not.toHaveBeenCalled();
+
+    element.hass = hass(43, { 'sensor.other': sensor(71) });
+    const latest = hass(43, { 'sensor.other': sensor(72) });
+    element.hass = latest;
+    await element.updateComplete;
+    expect(reconcile).toHaveBeenCalledTimes(1);
+    expect(element.hass).toBe(latest);
+    expect(element._row).toMatchObject({ entityId: 'sensor.other', percent: 72 });
   });
 });
 
