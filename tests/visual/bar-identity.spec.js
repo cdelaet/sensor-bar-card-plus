@@ -670,7 +670,7 @@ scenario('a double tap spanning a presence change dispatches once', async ({ pag
   expect(events[0].config.double_tap_action.navigation_path).toBe('/b-double');
 });
 
-scenario('a release outside cancels hold and a hold spanning a presence change dispatches once', async ({ page, source }) => {
+scenario('outside and embedded-frame releases cancel hold, while a deliberate hold dispatches once', async ({ page, source }) => {
   await mountGestureCard(page, source);
   const row = page.locator('[data-bar-key="entity:1"]');
   const box = await row.boundingBox();
@@ -694,6 +694,45 @@ scenario('a release outside cancels hold and a hold spanning a presence change d
   expect(release.duration).toBeLessThan(500);
   await page.waitForTimeout(550);
   expect(await page.evaluate(() => window.__events)).toEqual([]);
+
+  await row.evaluate(node => {
+    const frame = document.createElement('iframe');
+    frame.style.cssText = 'display:block;width:320px;height:110px;border:0;margin-top:8px';
+    frame.setAttribute('sandbox', 'allow-scripts');
+    frame.srcdoc = '<body>Adjacent pane</body>';
+    document.querySelector('#mount').append(frame);
+    const trace = window.__framePress = { parentReleases: [] };
+    node.addEventListener('pointerdown', () => { trace.started = performance.now(); }, { once: true });
+    node.addEventListener('pointerleave', event => {
+      trace.left = { trusted: event.isTrusted, ms: Math.round(performance.now() - trace.started) };
+    }, { once: true });
+    document.addEventListener('pointerup', event => trace.parentReleases.push(event.isTrusted), { capture: true, once: true });
+    window.__card.addEventListener('hass-action', () => {
+      trace.actionMs = Math.round(performance.now() - trace.started);
+    }, { once: true });
+  });
+  const frame = page.frameLocator('iframe').locator('body');
+  await expect(frame).toHaveText('Adjacent pane');
+  await frame.evaluate(body => body.ownerDocument.addEventListener('pointerup', event => {
+    window.__frameRelease = { trusted: event.isTrusted, pointerType: event.pointerType };
+  }, { capture: true, once: true }));
+  const target = await page.locator('iframe').boundingBox();
+  const x = Math.max(box.x, target.x) + 35;
+  await page.mouse.move(x, center[1]);
+  await page.mouse.down();
+  await page.mouse.move(x, target.y + 28, { steps: 4 });
+  await page.mouse.up();
+  const releaseByMs = await page.evaluate(() => Math.round(performance.now() - window.__framePress.started));
+  expect(releaseByMs).toBeLessThan(500);
+  expect(await frame.evaluate(() => window.__frameRelease)).toEqual({ trusted: true, pointerType: 'mouse' });
+  await page.waitForTimeout(550);
+  const framePress = await page.evaluate(() => ({
+    ...window.__framePress, actions: window.__events.map(event => event.action),
+  }));
+  expect(framePress.parentReleases).toEqual([]);
+  expect(framePress.left).toMatchObject({ trusted: true, ms: expect.any(Number) });
+  expect(framePress.left.ms).toBeLessThanOrEqual(releaseByMs);
+  expect(framePress.actions, JSON.stringify({ ...framePress, releaseByMs })).toEqual([]);
 
   const events = await page.evaluate(async () => {
     const card = window.__card;
