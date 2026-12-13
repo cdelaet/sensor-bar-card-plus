@@ -40,6 +40,66 @@ async function rowBox(editor, key) {
 
 test.describe('shared bar infrastructure', () => {
   for (const source of ['src', 'dist']) {
+    test(`clearing and reselecting a shorthand Entity preserves its Attribute (${source})`, async ({ page }) => {
+      const config = {
+        entity: 'sensor.first', name: ' Power ', attribute: 'watts', icon: false,
+        target: { enabled: false, value: 74 }, future: { keep: [1, false] },
+      };
+      const editor = await mount(page, source, config);
+      const row = editor.locator('.entity-shell');
+      const fallback = row.locator('input[data-kind="entity-input"]');
+      const attribute = row.locator('input[data-kind="entity-attribute"]');
+      const emitted = () => page.evaluate(() => window.__barEvents);
+      const reading = payload => page.evaluate(async config => {
+        const card = document.createElement('sensor-bar-card-plus');
+        card.setConfig(config);
+        card.hass = { states: {
+          'sensor.first': { state: '3', attributes: { watts: 31 } },
+          'sensor.second': { state: '9', attributes: { watts: 92 } },
+        } };
+        document.querySelector('#mount').append(card);
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const value = card.shadowRoot.querySelector('.row[data-entity] .value-right-number')?.textContent;
+        card.remove();
+        return value ?? null;
+      }, payload);
+
+      const blank = { ...config, entity: '' };
+      const selected = { ...config, entity: 'sensor.second' };
+      expect(await reading(config)).toBe('31');
+      await fallback.fill('');
+      expect(await emitted()).toEqual([blank]);
+      await fallback.press('Tab');
+      await fallback.fill('sensor.second');
+      await fallback.press('Tab');
+      const fallbackEvents = await emitted();
+      expect.soft(fallbackEvents).toEqual([blank, selected]);
+      expect.soft(await reading(fallbackEvents.at(-1))).toBe('92');
+
+      // Start a native-style picker session with delayed acknowledgement.
+      await page.addInitScript(() => customElements.define('ha-entity-picker', class extends HTMLElement {}));
+      await mount(page, source, config);
+      await page.evaluate(() => { window.__echoBarConfig = false; });
+      const picker = row.locator('ha-entity-picker[data-kind="entity-picker"]');
+      const pickerNode = await picker.elementHandle();
+      const select = (node, value) => node.dispatchEvent(new CustomEvent('value-changed', { detail: { value } }));
+      await picker.evaluate(select, '');
+      await expect(row.locator('.entity-subtitle')).toHaveText('Configure entity');
+      await picker.evaluate(select, 'sensor.second');
+      const pickerEvents = await emitted();
+      expect.soft(pickerEvents).toEqual([blank, selected]);
+      expect.soft(await reading(pickerEvents.at(-1))).toBe('92');
+      await editor.evaluate((node, [older, newer]) => {
+        node.setConfig(older);
+        node.setConfig(newer);
+      }, [blank, selected]);
+      expect(await picker.evaluate((node, old) => node === old, pickerNode)).toBe(true);
+      expect(await picker.evaluate(node => node.value)).toBe('sensor.second');
+      await expect(attribute).toHaveValue('watts');
+      await picker.evaluate(select, 'sensor.second');
+      expect(await emitted()).toEqual([blank, selected]);
+    });
+
     test(`mouse drag reorders a mixed list once (${source})`, async ({ page }) => {
       await page.addInitScript(() => customElements.define('ha-entity-picker', class extends HTMLElement {}));
       const editor = await mount(page, source, {

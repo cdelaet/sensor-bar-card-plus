@@ -670,8 +670,31 @@ scenario('a double tap spanning a presence change dispatches once', async ({ pag
   expect(events[0].config.double_tap_action.navigation_path).toBe('/b-double');
 });
 
-scenario('a hold spanning a presence change dispatches once', async ({ page, source }) => {
+scenario('a release outside cancels hold and a hold spanning a presence change dispatches once', async ({ page, source }) => {
   await mountGestureCard(page, source);
+  const row = page.locator('[data-bar-key="entity:1"]');
+  const box = await row.boundingBox();
+  const center = [box.x + box.width / 2, box.y + box.height / 2];
+  await row.evaluate(node => {
+    node.addEventListener('pointerdown', event => { window.__pressStart = event.timeStamp; }, { once: true });
+    document.addEventListener('pointerup', event => {
+      window.__outsideRelease = {
+        trusted: event.isTrusted,
+        outside: !event.composedPath().includes(node),
+        duration: event.timeStamp - window.__pressStart,
+      };
+    }, { capture: true, once: true });
+  });
+  await page.mouse.move(...center);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height + 16);
+  await page.mouse.up();
+  const release = await page.evaluate(() => window.__outsideRelease);
+  expect(release).toMatchObject({ trusted: true, outside: true });
+  expect(release.duration).toBeLessThan(500);
+  await page.waitForTimeout(550);
+  expect(await page.evaluate(() => window.__events)).toEqual([]);
+
   const events = await page.evaluate(async () => {
     const card = window.__card;
     const rowB = card.shadowRoot.querySelector('[data-bar-key="entity:1"]');

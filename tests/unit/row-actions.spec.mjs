@@ -97,10 +97,13 @@ describe('standalone row actions', () => {
 
   it('clears delayed gestures when the row is removed or reconfigured', () => {
     vi.useFakeTimers();
-    const { row, calls, cleanup } = fixture({ double_tap_action: { action: 'navigate' } });
+    const { row, calls, cleanup } = fixture({
+      double_tap_action: { action: 'navigate' }, hold_action: { action: 'more-info' },
+    });
     row.dispatchEvent(pointer('pointerdown')); row.dispatchEvent(pointer('pointerup'));
+    row.dispatchEvent(pointer('pointerdown', 2));
     cleanup();
-    vi.advanceTimersByTime(300);
+    vi.advanceTimersByTime(500);
     expect(calls).toHaveLength(0);
   });
 
@@ -236,12 +239,13 @@ describe('standalone row actions', () => {
     expect(calls).toEqual([{ config: actionConfig, action: 'tap' }]);
   });
 
-  it('cancels an interrupted pointer gesture', () => {
+  it.each(['pointercancel', 'lostpointercapture'])('cancels an interrupted pointer gesture on %s', (type) => {
     vi.useFakeTimers();
-    const { row, calls } = fixture();
+    const { row, calls } = fixture({ hold_action: { action: 'more-info' } });
     row.dispatchEvent(pointer('pointerdown'));
-    row.dispatchEvent(pointer('pointercancel'));
+    row.dispatchEvent(pointer(type));
     row.dispatchEvent(pointer('pointerup'));
+    vi.advanceTimersByTime(500);
     expect(calls).toHaveLength(0);
   });
 

@@ -1059,21 +1059,26 @@ scenario('explicit stack actions dispatch while implicit more-info stays disable
   expect(result.inert).toBeNull();
 });
 
-scenario('stack Target and generic label entity changes patch immediately', async ({ page, source }) => {
+scenario('Target and independent reference labels patch immediately through source loss and recovery', async ({ page, source }) => {
+  const markers = [{
+    at: { entity: { id: 'sensor.marker', attribute: 'limit' } },
+    lane: 'above', show_marker: false,
+    label: { show: true, text: 'Low', entity: 'sensor.label' },
+  }, {
+    at: 55, lane: 'below', label: { show: true, entity: 'sensor.label' },
+  }];
   await mountCard(page, source, {
+    entities: [{ entity: 'sensor.row', markers }],
     stacks: [{
       name: 'Markers', mode: 'actual',
       scale: { direction: 'reverse' },
       capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
       target: { when_above: { at: { entity: { id: 'sensor.target', attribute: 'limit' } } } },
-      markers: [{
-        at: { entity: { id: 'sensor.marker', attribute: 'limit' } },
-        lane: 'above', show_marker: false,
-        label: { show: true, text: 'Low', entity: 'sensor.label' },
-      }],
+      markers,
       components: [{ name: 'A', value: { fixed: 20 } }],
     }],
   }, {
+    'sensor.row': state(36),
     'sensor.target': state('ready', { limit: 60 }),
     'sensor.marker': state('ready', { limit: 25 }),
     'sensor.label': state(10),
@@ -1082,6 +1087,15 @@ scenario('stack Target and generic label entity changes patch immediately', asyn
     const card = window.__card;
     const stack = () => card.shadowRoot.querySelector('[data-bar-key="stack:0"]');
     const row = stack();
+    const labels = current => [...current.querySelectorAll('.generic-value-label')];
+    const rows = [...card.shadowRoot.querySelectorAll('.row[data-bar-key]')];
+    const initialLabels = rows.map(labels);
+    const readLabels = () => rows.map((current, index) => labels(current).map((label, labelIndex) => ({
+      text: label.textContent.trim(),
+      visibility: getComputedStyle(label).visibility,
+      sameNode: label.isConnected && label === initialLabels[index][labelIndex],
+      hovered: label.dataset.markerHovered ?? null,
+    })));
     const read = () => {
       const current = stack();
       const line = current.querySelector('.main-line');
@@ -1102,8 +1116,10 @@ scenario('stack Target and generic label entity changes patch immediately', asyn
         topMargin: getComputedStyle(line).marginTop,
       };
     };
-    const update = async changes => {
-      card.hass = { states: { ...card._hass.states, ...changes } };
+    const update = async (changes, absentEntity) => {
+      const states = { ...card._hass.states, ...changes };
+      if (absentEntity) delete states[absentEntity];
+      card.hass = { states };
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       return read();
     };
@@ -1112,17 +1128,45 @@ scenario('stack Target and generic label entity changes patch immediately', asyn
     const missing = await update({ 'sensor.marker': { state: 'ready', attributes: {} } });
     const recovered = await update({ 'sensor.marker': { state: 'ready', attributes: { limit: 35 } } });
     const afterLabel = await update({ 'sensor.label': { state: '30', attributes: { unit_of_measurement: 'u' } } });
-    return { first, afterTarget, missing, recovered, afterLabel };
+    rows[0].querySelector('.generic-marker[data-marker-id="generic-1"]').dispatchEvent(
+      new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' })
+    );
+    const hovered = readLabels();
+    await update({ 'sensor.label': { state: 'unavailable', attributes: {} } });
+    const unavailable = readLabels();
+    const track = row.querySelector('.bar-track');
+    const previousWidth = track.getBoundingClientRect().width;
+    card.style.width = '280px';
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const narrowed = track.getBoundingClientRect().width < previousWidth;
+    const afterResize = readLabels();
+    await update({}, 'sensor.label');
+    const absent = readLabels();
+    await update({ 'sensor.label': { state: '0', attributes: { unit_of_measurement: 'u' } } });
+    const zero = readLabels();
+    return { first, afterTarget, missing, recovered, afterLabel, hovered, unavailable, narrowed, afterResize, absent, zero };
   });
   expect(result.first).toMatchObject({ target: '40%', label: 'Low 10', labelPercent: 75, labelVisibility: 'visible' });
   expect(result.afterTarget).toEqual({ ...result.first, target: '20%' });
   expect(result.missing.labelVisibility).toBe('hidden');
   expect(result.recovered).toMatchObject({ label: 'Low 10', labelPercent: 65, labelVisibility: 'visible' });
   expect(result.afterLabel).toEqual({ ...result.recovered, label: 'Low 30 u' });
-  for (const step of Object.values(result)) {
+  for (const step of [result.first, result.afterTarget, result.missing, result.recovered, result.afterLabel]) {
     expect(step).toMatchObject({ sameRow: true, above: 'true', below: 'true', labelAbove: 'true',
       glyphDisplay: 'none', topMargin: '12px' });
   }
+  const label = (text, visibility = 'visible', hovered = null) => ({ text, visibility, hovered, sameNode: true });
+  expect(result.hovered).toEqual([
+    [label('Low 30 u'), label('30 u', 'visible', 'true')],
+    [label('Low 30 u'), label('30 u')],
+  ]);
+  const noReading = [label('Low'), label('', 'hidden')];
+  expect.soft(result.unavailable).toEqual([noReading, noReading]);
+  expect(result.narrowed).toBe(true);
+  expect.soft(result.afterResize).toEqual([noReading, noReading]);
+  expect.soft(result.absent).toEqual([noReading, noReading]);
+  const recoveredZero = [label('Low 0 u'), label('0 u')];
+  expect(result.zero).toEqual([recoveredZero, recoveredZero]);
 });
 
 scenario('a one-source change patches only the affected bars', async ({ page, source }) => {
