@@ -193,6 +193,7 @@ export function attachRowActionHandlers(row, { resolveAction, dispatchAction, la
 
   row.addEventListener('pointerdown', onPointerDown);
   row.addEventListener('pointerup', onPointerUp);
+  row.addEventListener('pointerleave', onPointerCancel);
   row.addEventListener('pointercancel', onPointerCancel);
   row.addEventListener('lostpointercapture', onPointerCancel);
   row.addEventListener('keydown', onKeyDown);
@@ -204,6 +205,7 @@ export function attachRowActionHandlers(row, { resolveAction, dispatchAction, la
     clearCompletedPointerClick();
     row.removeEventListener('pointerdown', onPointerDown);
     row.removeEventListener('pointerup', onPointerUp);
+    row.removeEventListener('pointerleave', onPointerCancel);
     row.removeEventListener('pointercancel', onPointerCancel);
     row.removeEventListener('lostpointercapture', onPointerCancel);
     row.removeEventListener('keydown', onKeyDown);
