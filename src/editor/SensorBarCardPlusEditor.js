@@ -1020,9 +1020,9 @@ export class SensorBarCardPlusEditor extends HTMLElement {
           }
       ));
     }
-    if (this._draftConfig.entity) {
+    if (this._draftConfig.entity !== undefined) {
       return [{
-        entity: this._draftConfig.entity,
+        entity: this._draftConfig.entity ?? '',
         name: this._draftConfig.name ?? '',
         icon: this._draftConfig.icon ?? '',
         attribute: this._draftConfig.attribute ?? '',
@@ -1053,77 +1053,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   _syncBarSession(config = this._draftConfig) {
     this._barSession.sync(this._rawEntityList(config), this._rawStackList(config));
     return this._barSession;
-  }
-
-  _buildEntityConfigEntries(entities) {
-    const usesShorthand = !Array.isArray(this._draftConfig.entities) && this._draftConfig.entity !== undefined;
-    const source = Array.isArray(this._draftConfig.entities)
-      ? this._draftConfig.entities
-      : this._draftConfig.entity !== undefined
-        ? [{
-          entity: this._draftConfig.entity,
-          ...(this._draftConfig.name !== undefined ? { name: this._draftConfig.name } : {}),
-          ...(this._draftConfig.icon !== undefined ? { icon: this._draftConfig.icon } : {}),
-          ...(this._draftConfig.attribute !== undefined ? { attribute: this._draftConfig.attribute } : {}),
-        }]
-        : [];
-
-    const entries = entities.map((entry, index) => {
-      const rawEntry = source[index];
-      if (isObject(rawEntry)) {
-        const mergedEntry = {
-          ...rawEntry,
-          entity: entry.entity,
-        };
-        const normalizedName = normalizeTextValue(entry.name).trim();
-        if (normalizedName) {
-          mergedEntry.name = normalizedName;
-        } else {
-          delete mergedEntry.name;
-        }
-        const rawIconValue = entry?.icon;
-        const normalizedIcon = typeof rawIconValue === 'string'
-          ? rawIconValue.trim()
-          : rawIconValue;
-        if (normalizedIcon === false) {
-          mergedEntry.icon = false;
-        } else if (typeof normalizedIcon === 'string' && normalizedIcon) {
-          mergedEntry.icon = normalizedIcon;
-        } else if (rawEntry.icon === false) {
-          mergedEntry.icon = false;
-        } else {
-          delete mergedEntry.icon;
-        }
-        return mergedEntry;
-      }
-      const nextEntry = {
-        entity: entry.entity,
-      };
-      const normalizedName = normalizeTextValue(entry.name).trim();
-      if (normalizedName) {
-        nextEntry.name = normalizedName;
-      }
-      const normalizedIcon = typeof entry?.icon === 'string'
-        ? entry.icon.trim()
-        : entry?.icon;
-      if (normalizedIcon === false) {
-        nextEntry.icon = false;
-      } else if (typeof normalizedIcon === 'string' && normalizedIcon) {
-        nextEntry.icon = normalizedIcon;
-      }
-      return nextEntry;
-    });
-
-    if (!usesShorthand) {
-      return entries.map((entry) => {
-        if (isObject(entry) && Object.keys(entry).length === 1 && entry.entity !== undefined) {
-          return entry.entity;
-        }
-        return entry;
-      });
-    }
-
-    return entries;
   }
 
   _updateConfig(nextConfig) {
@@ -4504,20 +4433,9 @@ ${this._renderFormattingSection({ type: 'card' })}
     if (kind === 'entity-picker' || kind === 'entity-input') {
       const selectedEntity = normalizeTextValue(value);
       if (Array.isArray(this._draftConfig.entities)) {
-        this._applyScopedMutation({ type: 'entity', index: entityIndex }, entry => {
-          entry.entity = selectedEntity;
-          return entry;
-        }, { entitySelection: true });
-      } else {
-        const nextEntities = this._getEntitiesValue().map((entry, entryIndex) => (
-          entryIndex === entityIndex ? { ...entry, entity: selectedEntity } : entry
-        ));
-        const nextEntries = this._buildEntityConfigEntries(nextEntities);
-        if (nextEntries.length > 1 || !this._draftConfig.entity) {
-          this._setValueAtPath(['entities'], nextEntries, { entitySelection: true });
-        } else {
-          this._setValueAtPath(['entity'], nextEntities[0]?.entity ?? '', { entitySelection: true });
-        }
+        this._setScopedValue({ type: 'entity', index: entityIndex }, 'entity', selectedEntity, { entitySelection: true });
+      } else if (entityIndex === 0 && this._draftConfig.entity !== undefined) {
+        this._setValueAtPath(['entity'], selectedEntity, { entitySelection: true });
       }
       const entity = this._getEntitiesValue()[entityIndex]?.entity ?? '';
       const row = owned?.row ?? this.shadowRoot.querySelector(`.entity-shell[data-entity-shell-index="${entityIndex}"]`);
