@@ -3155,6 +3155,22 @@ ${barMarkerStyles}
     }
   }
 
+  _patchGenericMarkerLabels(row, markers) {
+    for (const label of row.querySelectorAll('.generic-value-label[data-marker-id]')) {
+      const marker = this._getMarkerModel(markers, label.dataset.markerId);
+      const text = marker?.labelVisible && marker.visible ? marker.label?.text ?? '' : '';
+      setDatasetIfChanged(label, 'showMarker', marker?.showMarker === false ? 'false' : 'true');
+      this._patchMarkerLabelAppearance(label, marker);
+      this._setTextIfChanged(label, text);
+      if (text) {
+        setStyleIfChanged(label, 'left', `${Number.isFinite(marker.position) ? marker.position : 0}%`);
+      } else {
+        setStyleIfChanged(label, 'visibility', 'hidden');
+        if (this._markerHover?.label === label) this._clearMarkerHover();
+      }
+    }
+  }
+
   _patchMarkerLabelAppearance(labelEl, marker) {
     if (!labelEl || !marker) return;
     const markerColor = safeCssColor(barRenderModel.getEffectiveMarkerColor(marker), '#888888');
@@ -3735,21 +3751,7 @@ ${barMarkerStyles}
 
     const needsFit = this._patchRowValue(row, display, unit, view.name, view.layout);
 
-    (row.querySelectorAll?.('.generic-marker[data-marker-id]') ?? []).forEach((markerEl) => {
-      const markerId = markerEl.dataset.markerId;
-      const marker = this._getMarkerModel(view.markers, markerId);
-      const labelEl = [...(row.querySelectorAll?.('.generic-value-label[data-marker-id]') ?? [])]
-        .find((label) => label.dataset.markerId === markerId);
-      if (!labelEl) return;
-      setDatasetIfChanged(labelEl, 'showMarker', marker?.showMarker === false ? 'false' : 'true');
-      this._patchMarkerLabelAppearance(labelEl, marker);
-      if (marker?.labelVisible && marker.visible && marker.label?.text) {
-        this._setTextIfChanged(labelEl, marker.label?.text ?? null);
-        setStyleIfChanged(labelEl, 'left', `${Number.isFinite(marker.position) ? marker.position : 0}%`);
-      } else {
-        setStyleIfChanged(labelEl, 'visibility', 'hidden');
-      }
-    });
+    this._patchGenericMarkerLabels(row, view.markers);
     this._reconcileTargetLabels(row, view.markers);
     if (row.querySelector('.bar-track')) {
       this._positionTargetLabel(row);
@@ -3791,21 +3793,7 @@ ${barMarkerStyles}
     const peakLabelEl = row.querySelector('.peak-value-label');
     const floorLabelEl = row.querySelector('.floor-value-label');
     const markerModels = rowViewModel.markers ?? [];
-    (row.querySelectorAll?.('.generic-marker[data-marker-id]') ?? []).forEach((markerEl) => {
-      const markerId = markerEl.dataset.markerId;
-      const marker = this._getMarkerModel(markerModels, markerId);
-      const labelEl = [...(row.querySelectorAll?.('.generic-value-label[data-marker-id]') ?? [])]
-        .find((label) => label.dataset.markerId === markerId);
-      if (!labelEl) return;
-      setDatasetIfChanged(labelEl, 'showMarker', marker?.showMarker === false ? 'false' : 'true');
-      this._patchMarkerLabelAppearance(labelEl, marker);
-      if (marker?.labelVisible && marker.visible && marker.label?.text) {
-        this._setTextIfChanged(labelEl, marker.label?.text ?? null);
-        setStyleIfChanged(labelEl, 'left', `${Number.isFinite(marker.position) ? marker.position : 0}%`);
-      } else {
-        setStyleIfChanged(labelEl, 'visibility', 'hidden');
-      }
-    });
+    this._patchGenericMarkerLabels(row, markerModels);
     this._reconcileTargetLabels(row, markerModels);
     const patchValueLabel = (labelEl, markerType) => {
       if (!labelEl) return;
