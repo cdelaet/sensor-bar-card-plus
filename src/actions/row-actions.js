@@ -80,6 +80,15 @@ export function attachRowActionHandlers(row, { resolveAction, dispatchAction, la
     if (holdTimer !== null) clearTimeout(holdTimer);
     holdTimer = null;
   };
+  const ownerDocument = row.ownerDocument;
+  const matchesActivePointer = (event) => activePointer
+    && (activePointer.id === undefined || event.pointerId === activePointer.id);
+  const endPointer = () => {
+    activePointer = null;
+    clearHold();
+    ownerDocument?.removeEventListener('pointerup', onOutsidePointerEnd, true);
+    ownerDocument?.removeEventListener('pointercancel', onOutsidePointerEnd, true);
+  };
   const clearPendingTap = () => {
     if (pendingTapTimer !== null) clearTimeout(pendingTapTimer);
     pendingTapTimer = null;
@@ -109,6 +118,8 @@ export function attachRowActionHandlers(row, { resolveAction, dispatchAction, la
     clearCompletedPointerClick();
     activePointer = { id: event.pointerId, held: false, startedAt: event.timeStamp };
     clearHold();
+    ownerDocument?.addEventListener('pointerup', onOutsidePointerEnd, true);
+    ownerDocument?.addEventListener('pointercancel', onOutsidePointerEnd, true);
     // Classify the physical gesture independently of whether its hold action
     // is enabled. `fire` suppresses the configured `none` consequence.
     holdTimer = setTimeout(() => {
@@ -120,7 +131,7 @@ export function attachRowActionHandlers(row, { resolveAction, dispatchAction, la
   };
 
   const onPointerUp = (event) => {
-    if (!activePointer || (activePointer.id !== undefined && event.pointerId !== activePointer.id)) return;
+    if (!matchesActivePointer(event)) return;
     const pointer = activePointer;
     const holdThresholdReached = event.timeStamp - pointer.startedAt >= HOLD_DELAY_MS;
     if (holdThresholdReached && !pointer.held) {
@@ -128,8 +139,7 @@ export function attachRowActionHandlers(row, { resolveAction, dispatchAction, la
       clearPendingTap();
       fire('hold_action');
     }
-    activePointer = null;
-    clearHold();
+    endPointer();
     consumePointerClick();
     if (pointer.held || isInteractivePath(event, row)) return;
     if (enabled('double_tap_action')) {
@@ -149,10 +159,16 @@ export function attachRowActionHandlers(row, { resolveAction, dispatchAction, la
     fire('tap_action');
   };
 
-  const onPointerCancel = () => {
-    if (activePointer?.held) consumePointerClick();
-    activePointer = null;
-    clearHold();
+  const onPointerCancel = (event) => {
+    if (!matchesActivePointer(event)) return;
+    if (activePointer.held) consumePointerClick();
+    endPointer();
+  };
+
+  const onOutsidePointerEnd = (event) => {
+    // Uncaptured releases can miss the row. In-row and captured events still
+    // follow the row's normal handlers, including native touch capture.
+    if (!event.composedPath().includes(row)) onPointerCancel(event);
   };
 
   const onKeyDown = (event) => {
@@ -183,7 +199,7 @@ export function attachRowActionHandlers(row, { resolveAction, dispatchAction, la
   row.addEventListener('click', onClick);
 
   return () => {
-    clearHold();
+    endPointer();
     clearPendingTap();
     clearCompletedPointerClick();
     row.removeEventListener('pointerdown', onPointerDown);
