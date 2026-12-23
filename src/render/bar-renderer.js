@@ -83,9 +83,9 @@ function layerPaintStyle(layer) {
   return `z-index:${layer.zIndex};${layer.paintStyle}`;
 }
 
-export function getStackTransitions(container, properties = ['clip-path']) {
+export function getStackTransitions(container) {
   return container?.getAnimations?.({ subtree: true })
-    .filter(animation => animation.playState !== 'finished' && properties.includes(animation.transitionProperty)) ?? [];
+    .filter(animation => animation.playState !== 'finished' && animation.transitionProperty === 'clip-path') ?? [];
 }
 
 function canAnimateStack(container, { stackArrangement, paintLayers }) {

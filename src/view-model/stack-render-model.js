@@ -186,7 +186,7 @@ export function buildStackRenderModel({
   }
 
   const ranges = buildRangeLayers({
-    config: stackConfig, hass, scale, unit: model.effectiveUnit, paintState, resolveColor, path,
+    config: stackConfig, hass, scale, unit: model.effectiveUnit, paintState, resolveColor, path, showLegend,
   });
   const paintInfo = new Map();
   const segmentPaintInfo = new Map();
@@ -347,6 +347,7 @@ export function buildStackRenderModel({
       segmentLabels.push({ id, start: info.segment.startPct, end: info.segment.endPct, candidates, ...appearance });
     }
   }
+  if (ranges?.legendEntries) legendEntries.push(...ranges.legendEntries);
   const overflow = geometry.overflow ?? model.overflow;
   const physicalOrder = [...paintedSegments].sort((a, b) => a.startPct - b.startPct);
   const arrangement = physicalOrder.map((segment, index) => [

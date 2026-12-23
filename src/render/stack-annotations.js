@@ -31,7 +31,7 @@ export const stackAnnotationStyles = `
   .sbcp-stack-legend-copy { display: flex; flex-wrap: wrap; column-gap: 5px; min-width: 0; }
   .sbcp-stack-legend-copy > * { min-width: 0; overflow-wrap: anywhere; }
   .sbcp-stack-legend-value { color: var(--secondary-text-color, inherit); font-variant-numeric: tabular-nums; }
-  .sbcp-stack-legend-swatch { flex: 0 0 9px; height: 9px; border-radius: 2px; overflow: hidden;
+  .sbcp-stack-legend-swatch { flex: 0 0 9px; height: 9px; border-radius: 2px; overflow: hidden; outline-offset: -1px;
     box-shadow: inset 0 0 0 1px var(--divider-color, currentColor); }
   .sbcp-stack-legend-swatch > span { width: 100%; height: 100%; }
   .sbcp-stack-labels { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
@@ -40,10 +40,6 @@ export const stackAnnotationStyles = `
     font-variant-numeric: tabular-nums; white-space: nowrap; }
   .measure-layer .sbcp-stack-segment-label { position: static; display: inline-block; transform: none; }
 `;
-
-export function stackLabelTransitions(track) {
-  return getStackTransitions(track, ['clip-path', 'left']);
-}
 
 // Reconcile the non-interactive children of the disclosure and track by stable id.
 function patchChildren(parent, items, make, patch) {
@@ -73,13 +69,15 @@ function setText(node, value) {
 
 const swatchMarkup = '<span class="sbcp-stack-legend-swatch" aria-hidden="true"><span></span></span>';
 
-function patchSwatch(swatch, paintStyle) {
+function patchSwatch(swatch, { paintStyle, outline }) {
+  // The Range outline is independent of fill opacity, including a hollow swatch at zero.
+  if (outline) setStyleIfChanged(swatch, 'outline', `1px solid ${outline}`);
   if (swatch.firstElementChild.getAttribute('style') !== paintStyle) {
     swatch.firstElementChild.setAttribute('style', paintStyle);
   }
 }
 
-export function syncStackLegend(anchor, mode, groups, measureWidth) {
+export function syncLegend(anchor, mode, groups, measureWidth) {
   let root = anchor.parentElement.querySelector('.sbcp-stack-legend');
   if (!groups.length) {
     root?.remove();
@@ -95,7 +93,7 @@ export function syncStackLegend(anchor, mode, groups, measureWidth) {
     root = anchor.previousElementSibling;
     root.dataset.mode = mode;
     initializeDisclosure(root, expanded => {
-      if (!expanded) fitStackLegendPreview(root, measureWidth);
+      if (!expanded) fitLegendPreview(root, measureWidth);
     });
     root._sbcpDisclosureButton.setAttribute('aria-label', 'Legend');
   }
@@ -118,7 +116,7 @@ export function syncStackLegend(anchor, mode, groups, measureWidth) {
       return item;
     }, (item, entry) => {
       const [swatch, copy] = item.children;
-      patchSwatch(swatch, entry.paintStyle);
+      patchSwatch(swatch, entry);
       setText(copy.firstElementChild, entry.name);
       setText(copy.lastElementChild, entry.value);
     });
@@ -131,7 +129,7 @@ export function syncStackLegend(anchor, mode, groups, measureWidth) {
     node.innerHTML = `${swatchMarkup}<span></span>`;
     return node;
   }, (node, { entry }) => {
-    patchSwatch(node.firstElementChild, entry.paintStyle);
+    patchSwatch(node.firstElementChild, entry);
     return setText(node.lastElementChild, entry.name);
   });
   if (changed) {
@@ -141,7 +139,7 @@ export function syncStackLegend(anchor, mode, groups, measureWidth) {
   return changed && !root._sbcpDisclosureExpanded;
 }
 
-export function fitStackLegendPreview(root, measureWidth) {
+export function fitLegendPreview(root, measureWidth) {
   if (!root || root._sbcpDisclosureExpanded) return;
   const preview = root.querySelector('.sbcp-stack-legend-preview');
   const style = getComputedStyle(preview);
@@ -184,12 +182,12 @@ export function fitStackLabels(row, labels, measureWidth) {
     layer?.remove();
     return;
   }
-  if (stackLabelTransitions(track).length) {
+  if (getStackTransitions(track).length) {
     hideStackLabels(row);
     return;
   }
-  const bounds = track.getBoundingClientRect();
-  if (track.offsetHeight < 20 || bounds.width <= 0 || !track.offsetWidth) {
+  const trackWidth = track.offsetWidth;
+  if (track.offsetHeight < 20 || !trackWidth) {
     hideStackLabels(row);
     return;
   }
@@ -199,11 +197,6 @@ export function fitStackLabels(row, labels, measureWidth) {
     layer.setAttribute('aria-hidden', 'true');
     track.append(layer);
   }
-  const markerBoxes = [...track.querySelectorAll('.marker-shape-svg, .target-inset, .peak-inset, .floor-inset')]
-    .map(node => node.getBoundingClientRect()).filter(box => box.width && box.height);
-  const midY = bounds.top + bounds.height / 2;
-  const scaleX = bounds.width / track.offsetWidth;
-  const halfHeight = 8 * bounds.height / track.offsetHeight;
   const clearance = row.dataset.stackOverflow === 'none' ? 4 : 7;
   patchChildren(layer, labels, document => {
     const label = document.createElement('span');
@@ -211,14 +204,8 @@ export function fitStackLabels(row, labels, measureWidth) {
     return label;
   }, (label, item) => {
     const position = (item.start + item.end) / 2;
-    const available = track.offsetWidth * (item.end - item.start) / 100 - 2 * clearance;
-    const center = bounds.left + bounds.width * position / 100;
-    const text = available > 0 && item.candidates.find(candidate => {
-      const width = measureWidth(label, candidate) + 1;
-      const halfWidth = width * scaleX / 2;
-      return width <= available && !markerBoxes.some(box => box.left < center + halfWidth
-        && box.right > center - halfWidth && box.top < midY + halfHeight && box.bottom > midY - halfHeight);
-    });
+    const available = trackWidth * (item.end - item.start) / 100 - 2 * clearance;
+    const text = available > 0 && item.candidates.find(candidate => measureWidth(label, candidate) + 1 <= available);
     if (label.hidden !== !text) label.hidden = !text;
     if (!text) return;
     setText(label, text);

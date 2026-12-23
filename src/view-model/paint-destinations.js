@@ -89,7 +89,7 @@ export function createPaintInventory(config, { feature = false } = {}) {
   if (!feature) {
     const addRanges = (owner, prefix) => {
       for (const range of owner.range_definitions ?? []) {
-        if (!range.start || !range.end) continue;
+        // Even an invalid endpoint keeps its authored Paint in the Legend.
         const path = `${prefix}.ranges[${range.index}]`;
         scopes.push(createScope({ type: 'range', config: range, destinations: [RANGE_PAINT],
           validationPath: path, runtimePath: path }));

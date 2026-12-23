@@ -11,63 +11,83 @@ function readEndpoint(hass, source, min, max) {
   return { parsed: source.fixed ?? resolvePercentValue(source.percent, min, max) };
 }
 
+function resolveRange(range, hass, { minValue: min, maxValue: max, scaleDirection }, barUnit, warn) {
+  // Shape errors are diagnosed once at the authored scope.
+  if (!range.start || !range.end) return { status: 'Invalid endpoint' };
+  const start = readEndpoint(hass, range.start, min, max);
+  const end = readEndpoint(hass, range.end, min, max);
+  if (!Number.isFinite(start.parsed) || !Number.isFinite(end.parsed)) {
+    warn('unavailable', `The ${Number.isFinite(start.parsed) ? 'end' : 'start'} is unavailable or nonnumeric.`);
+    return { status: 'Unavailable' };
+  }
+  const units = new Set([barUnit, start.unit, end.unit].filter(Boolean));
+  if (units.size > 1) {
+    warn('unit_incompatible', `Incompatible units (${[...units].join(', ')}).`);
+    return { status: 'Incompatible units' };
+  }
+  if (start.parsed >= end.parsed) {
+    warn('invalid_order', 'Start must be less than end.');
+    return { status: 'Invalid order' };
+  }
+
+  // Keep the semantic pair even when the visible intersection is empty.
+  const resolved = { start: start.parsed, end: end.parsed, unit: barUnit || start.unit || end.unit };
+  const low = Math.max(min, resolved.start);
+  const high = Math.min(max, resolved.end);
+  if (high <= low) return resolved;
+  const from = toScalePct(low, min, max);
+  const to = toScalePct(high, min, max);
+  const interval = projectScaleInterval(from, to, scaleDirection);
+  if (!interval || interval.end <= interval.start || !Number.isFinite(max - min)) {
+    warn('invalid_projection', 'The interval cannot be displayed on this Scale.');
+    return { status: 'Invalid Scale' };
+  }
+  return { ...resolved, interval, samplePercent: (from + to) / 2 };
+}
+
 /** Resolve independently of the primary reading, reveal and Stack composition. */
-export function buildRangeLayers({ config, hass, scale, unit, paintState, resolveColor, path }) {
+export function buildRangeLayers({ config, hass, scale, unit, paintState, resolveColor, path, showLegend }) {
   if (!config.range_definitions?.length) return null;
-  const { minValue: min, maxValue: max, scaleDirection } = scale;
   const barUnit = typeof unit === 'string' ? unit.trim() : '';
   const fills = [];
   const outlines = [];
   const diagnostics = [];
+  const legendEntries = showLegend ? [] : null;
+  const format = (value, unit) => createNumericPresentation(value, unit, config.formatting?.decimal, hass?.locale);
   for (const range of config.range_definitions) {
-    if (!range.start || !range.end) continue; // Already diagnosed at the authored scope.
-    const start = readEndpoint(hass, range.start, min, max);
-    const end = readEndpoint(hass, range.end, min, max);
+    const id = `range:${range.index}`;
     const name = range.name || `Range ${range.index + 1}`;
-    const warn = (code, message) => diagnostics.push({
+    const resolved = resolveRange(range, hass, scale, barUnit, (code, message) => diagnostics.push({
       code: `ranges.${code}`, path: `${path}.ranges[${range.index}]`, entity: config.entity,
       message: `${name} is hidden. ${message}`,
-    });
-    if (!Number.isFinite(start.parsed) || !Number.isFinite(end.parsed)) {
-      warn('unavailable', `The ${Number.isFinite(start.parsed) ? 'end' : 'start'} is unavailable or nonnumeric.`);
-      continue;
-    }
-    const units = new Set([barUnit, start.unit, end.unit].filter(Boolean));
-    if (units.size > 1) {
-      warn('unit_incompatible', `Incompatible units (${[...units].join(', ')}).`);
-      continue;
-    }
-    if (start.parsed >= end.parsed) {
-      warn('invalid_order', 'Start must be less than end.');
-      continue;
-    }
-    const low = Math.max(min, start.parsed);
-    const high = Math.min(max, end.parsed);
-    if (high <= low) continue;
-    const from = toScalePct(low, min, max);
-    const to = toScalePct(high, min, max);
-    const interval = projectScaleInterval(from, to, scaleDirection);
-    if (!interval || interval.end <= interval.start || !Number.isFinite(max - min)) {
-      warn('invalid_projection', 'The interval cannot be displayed on this Scale.');
-      continue;
-    }
+    }));
+    const { interval, status } = resolved;
+    if (!interval && !showLegend) continue;
 
     const { paint } = paintState.scopes.get(range).records.get(RANGE_PAINT.id);
-    const options = { ...scale, samplePercent: (from + to) / 2, resolveColor };
+    const options = { ...scale, samplePercent: resolved.samplePercent ?? 50, resolveColor };
     const sampled = sampleCompiledPaint(paint, options);
-    const { gradient } = compilePaintLayer(paint, { ...options, color: sampled });
+    const { gradient, paintStyle } = compilePaintLayer(paint, { ...options, color: sampled });
     const rgb = concreteColorToRgba(sampled ?? DEFAULT_PAINT_FALLBACK_COLOR, resolveColor);
     const color = rgb ? rgbToCss({ ...rgb, alpha: 1 }) : DEFAULT_PAINT_FALLBACK_COLOR;
+    const start = !status && format(resolved.start, resolved.unit);
+    const end = !status && format(resolved.end, resolved.unit);
+    const width = interval ? interval.end - interval.start : 100;
+    // The track and swatch crop the same full-Scale Paint. Without a visible
+    // intersection, show the full Paint as the entry's representative sample.
+    const offset = -100 * (interval?.start ?? 0) / width;
+    const fullWidth = 10000 / width;
+    if (showLegend) {
+      legendEntries.push({ id, name, value: status || `${start.number}–${end.text}`, outline: color,
+        paintStyle: `${paintStyle}position:relative;left:${offset}%;width:${fullWidth}%;` });
+    }
+    if (!interval) continue;
     const keyline = useLightForeground(rgb) ? '#fff' : '#000';
-    const width = interval.end - interval.start;
-    const revealStyle = `left:${interval.start}%;width:${width}%;`;
-    const layer = { id: `range:${range.index}`, zIndex: 0, revealStyle };
-    // The clipped box is interval-sized. Its pseudo-element spans the full Scale.
+    const layer = { id, zIndex: 0, revealStyle: `left:${interval.start}%;width:${width}%;` };
     fills.push({ ...layer, paintStyle: `--range-paint:${gradient};opacity:${paintOpacityFraction(paint.opacity)};`
-      + `--range-offset:${-100 * interval.start / width}%;--range-width:${10000 / width}%;` });
-    const format = value => createNumericPresentation(value, barUnit, config.formatting?.decimal, hass?.locale).text;
-    outlines.push({ ...layer, label: `${name}, ${format(start.parsed)} – ${format(end.parsed)}`,
+      + `--range-offset:${offset}%;--range-width:${fullWidth}%;` });
+    outlines.push({ ...layer, label: `${name}, ${start.text} – ${end.text}`,
       paintStyle: `--range-color:${color};--range-keyline:${keyline};` });
   }
-  return { fills, outlines, diagnostics };
+  return { fills, outlines, diagnostics, legendEntries };
 }
