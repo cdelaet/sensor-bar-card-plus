@@ -676,6 +676,34 @@ describe('S3 actual stack render model', () => {
     expect(stackLegendSummary(overflow.model)).toEqual([
       { id: 'capacity', value: '0' }, { id: 'available', value: '0' }, { id: 'utilization', value: 'overflow' },
     ]);
+
+    const bipolar = (positive, negative, load) => build({
+      mode: 'actual', scale: { min: -4500, max: 4500 }, capacity: { positive, negative },
+      display: { quantity: 'utilization' }, formatting: { decimal: 0, unit: 'W' },
+      components: [{ value: load }],
+    });
+    const grid = bipolar(4500, 4500, 1850);
+    expect(grid.primary.text).toBe('41%');
+    expect(grid.model.sortKeys.utilization).toBeCloseTo(41.111);
+    expect.soft(stackLegendSummary(grid.model, 0, { number_format: 'comma_decimal' })).toEqual([
+      { id: 'capacity', value: '9,000 W', positive: '4,500 W', negative: '4,500 W' },
+      { id: 'available', value: '7,150 W', positive: '2,650 W', negative: '4,500 W' },
+      { id: 'utilization', value: '21%', positive: '41%', negative: '0%' },
+    ]);
+    for (const [positive, negative, load, overall, pos, neg] of [
+      [100, 50, -75, '50%', '0%', '150%'],
+      [100, 50, 180, '120%', '180%', '0%'],
+      [0, 100, 12, '12%', 'overflow', '0%'],
+      [0, 0, 0, '0%', '0%', '0%'],
+      [0, 0, 12, 'overflow', 'overflow', '0%'],
+      ['sensor.missing', 100, -12, '? %', '? %', '12%'],
+      [100, 100, 'sensor.missing', '? %', '? %', '? %'],
+    ]) {
+      const { model } = bipolar(positive, negative, load);
+      expect.soft(stackLegendSummary(model, 0)[2]).toEqual({
+        id: 'utilization', value: overall, positive: pos, negative: neg,
+      });
+    }
   });
 
   it('presents the model’s independent side quantities and keeps individual readings when composition is suppressed', () => {
@@ -695,7 +723,7 @@ describe('S3 actual stack render model', () => {
     expect(stackLegendSummary(view('W', [2]).model)).toEqual([
       { id: 'capacity', value: '150 W', positive: '100 W', negative: '50 W' },
       { id: 'available', value: '120 W', positive: '90 W', negative: '30 W' },
-      { id: 'utilization', value: '40%', positive: '10%', negative: '40%' },
+      { id: 'utilization', value: '20%', positive: '10%', negative: '40%' },
     ]);
     const recovered = view('kW', [1, 2]);
     expect(recovered.legendEntries[1].value).toBe('-20 kW');

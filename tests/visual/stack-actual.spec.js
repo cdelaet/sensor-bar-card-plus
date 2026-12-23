@@ -430,7 +430,8 @@ test.describe('Expanded Legend on touch', () => {
     await expect(primary(1)).toHaveText('20W');
     await expect(summary(0)).toContainText('150 W');
     await expect(summary(0)).toContainText('90 W');
-    await expect(summary(0)).toContainText('50%');
+    const utilization = summary(0).locator('td[data-label="Utilization"]');
+    await expect(utilization).toHaveText(['40%', '50%', '20%']);
     await expect(entry(0, 3)).toContainText('-40 W');
     await expect(entry(1, 3)).toContainText('-20 W · Not applicable');
     await expect(layer(1, 'available:3')).toHaveCount(0);
@@ -456,11 +457,13 @@ test.describe('Expanded Legend on touch', () => {
     await toggle.tap();
     await expect(select).toHaveAttribute('aria-pressed', 'true');
     await expect(select).toContainText('-20 W');
+    await expect(utilization).toHaveText(['40%', '30%', '60%']);
     await expect(entry(0, 3)).toContainText('-20 W');
     await expect(layer(0, 'component:0')).toHaveCount(0);
     const hidden = await clip(0, 'component:2');
     await grid.tap();
     await expect(grid).toHaveAccessibleName('Excluded. Show Grid');
+    await expect(utilization).toHaveText(['26,67%', '30%', '20%']);
     await expect(primary(0)).toHaveText('20W');
     await expect(entry(0, 3)).toContainText('-40 W');
     expect(await clip(0, 'component:2')).not.toBe(hidden);
@@ -1928,8 +1931,8 @@ scenario('a one-source change patches only the affected bars', async ({ page, so
     legend: { mode: 'expanded' },
     entities: [{ entity: 'sensor.row' }],
     stacks: [
-      { name: 'Watched', mode: 'actual',
-        capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
+      { name: 'Watched', mode: 'actual', scale: { min: -4500, max: 4500 },
+        display: { quantity: 'utilization' }, formatting: { decimal: 0 },
         components: [{ name: 'A', value: { entity: 'sensor.a' } }] },
       { name: 'Fixed', mode: 'actual',
         capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
@@ -1937,8 +1940,12 @@ scenario('a one-source change patches only the affected bars', async ({ page, so
     ],
   }, {
     'sensor.row': state(50),
-    'sensor.a': state(30),
+    'sensor.a': state(1850),
   });
+  const utilization = page.locator('.sbcp-stack-legend-group[data-key="stack:0"] td[data-label="Utilization"]');
+  const primary = page.locator('[data-bar-key="stack:0"] .above-bar-label-value');
+  await expect(primary).toHaveText('41%');
+  await expect(utilization).toHaveText(['21%', '41%', '0%']);
   const result = await page.evaluate(async () => {
     const card = window.__card;
     const rowState = card._hass.states['sensor.row'];
@@ -1954,7 +1961,7 @@ scenario('a one-source change patches only the affected bars', async ({ page, so
       return patchRow(row, config, ...rest);
     };
     const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    const aStateUpdated = { state: '40', attributes: {} };
+    const aStateUpdated = { state: '-900', attributes: {} };
     const untouched = card.shadowRoot.querySelector('.sbcp-stack-legend-group[data-key="stack:1"]');
     const observer = new MutationObserver(() => {});
     observer.observe(untouched, { subtree: true, attributes: true, childList: true, characterData: true });
@@ -1977,6 +1984,8 @@ scenario('a one-source change patches only the affected bars', async ({ page, so
     return { afterStack, entityAfterStack, afterEntity: { ...counts.stack }, entityAfterEntity: counts.entity, legendWrites };
   });
   expect(result.legendWrites).toBe(0);
+  await expect(primary).toHaveText('20%');
+  await expect(utilization).toHaveText(['10%', '0%', '20%']);
   expect(result.afterStack).toEqual({ 'stack:0': 1 });
   expect(result.entityAfterStack).toBe(0);
   expect(result.afterEntity).toEqual({});
