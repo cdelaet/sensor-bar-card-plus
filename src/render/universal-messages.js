@@ -239,7 +239,7 @@ export function renderDisclosure({ id, className = '', title = '', heading = tit
   </section>`;
 }
 
-export function initializeDisclosure(root) {
+export function initializeDisclosure(root, onToggle) {
   if (!root || root._sbcpDisclosureButton) return;
   const button = root.querySelector('.sbcp-disclosure-toggle');
   const panel = root.querySelector('.sbcp-disclosure-panel');
@@ -252,6 +252,7 @@ export function initializeDisclosure(root) {
     button.setAttribute('aria-expanded', String(root._sbcpDisclosureExpanded));
     button._sbcpDisclosureLabel?.(root._sbcpDisclosureExpanded);
     panel.hidden = !root._sbcpDisclosureExpanded;
+    onToggle?.(root._sbcpDisclosureExpanded);
   });
 }
 

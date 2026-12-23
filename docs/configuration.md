@@ -292,7 +292,7 @@ Stack runtime warnings in Messages identify the Stack by name. When an actual St
 
 ### Stack Legend and in-segment labels
 
-On standalone Cards, the Compact Legend appears beneath the bars when a Stack has Components. Its **Legend** button collapses or reopens it during live updates. Entries show the Component Paint, name and current reading with its unit. Multiple Stacks are grouped by name. Use `legend.mode: collapsed` to start closed, `compact` to start open or `off` to hide the Legend. Without a mode, Compact activates automatically on Cards with Stacks. An authored `expanded` mode currently renders Compact.
+On standalone Cards, the Compact Legend appears beneath the bars when a Stack has Components. Open entries show the Component Paint, name and current reading with its unit. Multiple Stacks are grouped by name. The closed disclosure shows complete Component swatches and names on one line, with `+N` for the entries that did not fit. Use the chevron to reopen the Legend. Use `legend.mode: collapsed` to start closed, `compact` to start open or `off` to hide the Legend. Without a mode, Compact activates automatically on Cards with Stacks. An authored `expanded` mode currently renders Compact.
 
 Configure `segment_labels` at Card scope in **Layout → Stack presentation**, or per Stack in **In-segment labels**. Each field inherits independently. Defaults are `show_value: true`, `show_name: false` and `show_unit: false`.
 

@@ -3,7 +3,7 @@ import { ALL_BARS, compileBarDependencies, dirtyBarKeys, compileHistoryDependenc
 import { createConfigEditor } from '../editor-loader.js';
 import { barTrackStyles, barMarkerStyles, getBarAnimationStyles } from '../render/bar-styles.js';
 import { initializeUniversalMessageArea, renderUniversalMessageArea, syncUniversalMessageArea, universalMessageStyles } from '../render/universal-messages.js';
-import { fitStackLabels, hideStackLabels, stackAnnotationStyles, stackLabelTransitions, syncStackLegend } from '../render/stack-annotations.js';
+import { fitStackLabels, fitStackLegendPreview, hideStackLabels, stackAnnotationStyles, stackLabelTransitions, syncStackLegend } from '../render/stack-annotations.js';
 import { normalizeLegendMode } from '../config/stack-presentation.js';
 import { attachTooltips } from '../render/tooltip-controller.js';
 import {
@@ -1641,7 +1641,9 @@ ${barMarkerStyles}
         const view = this._stackViewCache.get(bar.config)?.view;
         return view?.legendEntries.length ? [{ id: bar.key, name: view.name, entries: view.legendEntries }] : [];
       });
-      syncStackLegend(area, this._stackLegendMode, groups);
+      if (syncStackLegend(area, this._stackLegendMode, groups, (label, text) => this._measureTextWidthWithStyles(label, text))) {
+        this._schedulePostLayoutDensityPass();
+      }
     }
     syncUniversalMessageArea(area, diagnostics);
   }
@@ -1724,6 +1726,7 @@ ${barMarkerStyles}
       if (!this.isConnected || this._resizeObserver !== observer) return;
       this._repositionAllTargetLabels();
       this._applyCompactTier();
+      this._fitStackLegendPreview();
       this._schedulePostLayoutDensityPass();
     });
     this._resizeObserver = observer;
@@ -3103,8 +3106,16 @@ ${barMarkerStyles}
             this._fitStackLabels(row, this._stackViewCache.get(config)?.view);
           }
         });
+        this._fitStackLegendPreview();
       });
     });
+  }
+
+  _fitStackLegendPreview() {
+    if (this._stackLegendMode && this._stackLegendMode !== 'off') {
+      fitStackLegendPreview(this.shadowRoot.querySelector('.sbcp-stack-legend'),
+        (label, text) => this._measureTextWidthWithStyles(label, text));
+    }
   }
 
   _encodeDataAttr(value) {
