@@ -264,6 +264,9 @@ scenario('Marker-only Legend follows resolved instances through Target deduplica
   await expect(legend.locator('.sbcp-stack-legend-heading')).toHaveText(['Room', 'Room']);
   await expect(legend.locator('.sbcp-stack-legend-value')).toHaveText(['30 °C', '10 °C', '20 °C', '50 %']);
   await expect(legend.locator('li .marker-shape-svg[data-shape="pin"]')).toHaveCount(2);
+  // All three glyphs, names and readings fit together at the harness width.
+  expect(await groups.first().locator('li').evaluateAll(items =>
+    new Set(items.map(item => item.offsetTop)).size)).toBe(1);
   await legend.locator('[data-command="details"]').click();
   const cycle = id => groups.first().locator(`li[data-key="${id}"] [data-command="cycle"]`);
   const reference = cycle('generic-0');
@@ -326,6 +329,8 @@ scenario('Compact Stack Legend groups signed readings and keeps disclosure and e
   await expect(preview).toBeHidden();
   await expect(legend.locator('.sbcp-stack-legend-heading')).toHaveText(['Grid phases', 'Energy today']);
   await expect(legend.locator('.sbcp-stack-legend-value')).toHaveText(['-20 W', '0 W', 'Unavailable', '20,5 kWh']);
+  expect.soft(await legend.locator('.sbcp-stack-legend-copy').evaluateAll(entries =>
+    entries.every(copy => copy.firstElementChild.offsetTop === copy.lastElementChild.offsetTop))).toBe(true);
   await toggle.press('Enter');
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await expect(title).toBeHidden();
@@ -362,7 +367,8 @@ scenario('Compact Stack Legend groups signed readings and keeps disclosure and e
       .filter(el => el.checkVisibility({ visibilityProperty: true }))
       .every(el => {
         const bounds = el.getBoundingClientRect();
-        return bounds.left >= box.left && bounds.right <= box.right && Math.abs(bounds.top - box.top) < 1;
+        return bounds.left >= box.left && bounds.right <= box.right && Math.abs(bounds.top - box.top) < 1
+          && el.scrollWidth <= el.clientWidth + 1;
       });
   })).toBe(true);
   await resize(88);
