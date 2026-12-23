@@ -111,7 +111,7 @@ scenario('Card Ranges stay keyed outside the reveal through clipping, source los
   await expect(page.locator('.bar-range-outlines [data-layer="range:1"]')).toHaveCSS('box-shadow', /rgb\(0, 255, 0\)/);
   const legend = page.locator('.sbcp-stack-legend');
   const values = legend.locator('.sbcp-stack-legend-value');
-  expect(await values.allTextContents()).toEqual(['-10–30 W', '40 W', '-10–30 W', '-10–25 W']);
+  expect(await values.allTextContents()).toEqual(['-10–30 W', '40 W', '-10–30 W', '-10–25 W', '35 W']);
   await expect(legend.locator('.sbcp-stack-legend-heading')).toHaveText(['sensor.row', 'Grid']);
   const reserve = legend.locator('li[data-key="range:1"] .sbcp-stack-legend-swatch');
   await expect(reserve).toHaveCSS('outline-color', 'rgb(0, 255, 0)');

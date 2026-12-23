@@ -79,6 +79,13 @@ describe('S3 actual stack render model', () => {
     const names = build({ ...raw, segment_labels: { show_name: true, show_value: false, show_unit: false } });
     expect(names.legendEntries).toEqual([]);
     expect(names.segmentLabels.map(label => label.candidates)).toEqual([['Export'], ['Import']]);
+
+    // A unit inferred from another source belongs to the Stack. D27 applies
+    // even while the independent negative-side capacity is unavailable.
+    const mixed = build({ mode: 'proportional', capacity: { negative: 'sensor.limit' }, components: [
+      { value: 'sensor.a' }, { value: 'sensor.b' }, { available: true, side: 'negative' },
+    ] }, { showLegend: true, states: { 'sensor.a': state(10, { unit_of_measurement: 'W' }), 'sensor.b': state(5) } });
+    expect(mixed.legendEntries.map(entry => entry.value)).toEqual(['10 W', '5', 'Unavailable · Not applicable']);
   });
   it('builds keyed component layers and the primary value', () => {
     const view = build({
