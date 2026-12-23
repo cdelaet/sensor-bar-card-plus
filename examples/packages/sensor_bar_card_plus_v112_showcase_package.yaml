@@ -1,4 +1,4 @@
-# Assignment 228. Self-contained demo inputs for the v1.12 showcase.
+# Assignments 228 and 230. Self-contained demo inputs for the v1.12 showcase.
 # Like the Playground, the cards read template sensors and the dashboard
 # edits input_number helpers. Explicit initial values restore the scenario
 # when Home Assistant restarts.
@@ -133,6 +133,25 @@ input_number:
     mode: slider
     initial: 310
 
+  sbcp_v112_animation_load:
+    name: Overall load
+    icon: mdi:flash-outline
+    unit_of_measurement: W
+    min: 0
+    max: 1000
+    step: 20
+    mode: slider
+    initial: 600
+  sbcp_v112_animation_distribution:
+    name: Load distribution
+    icon: mdi:scale-balance
+    unit_of_measurement: '%'
+    min: 0
+    max: 100
+    step: 5
+    mode: slider
+    initial: 50
+
 template:
   - sensor:
       - name: Showcase Heat Pump
@@ -219,3 +238,21 @@ template:
         default_entity_id: sensor.sbcp_v112_nas_media
         unit_of_measurement: GB
         state: "{{ states('input_number.sbcp_v112_nas_media') | float(none) }}"
+
+      - name: Showcase Animation Load
+        unique_id: sbcp_v112_animation_load
+        default_entity_id: sensor.sbcp_v112_animation_load
+        unit_of_measurement: W
+        availability: >-
+          {{ has_value('input_number.sbcp_v112_animation_load')
+            and has_value('input_number.sbcp_v112_animation_distribution') }}
+        state: "{{ states('input_number.sbcp_v112_animation_load') | float(none) }}"
+        attributes:
+          load_a: >-
+            {% set total = states('input_number.sbcp_v112_animation_load') | float(0) %}
+            {% set share = states('input_number.sbcp_v112_animation_distribution') | float(0) %}
+            {{ total * share / 100 }}
+          load_b: >-
+            {% set total = states('input_number.sbcp_v112_animation_load') | float(0) %}
+            {% set share = states('input_number.sbcp_v112_animation_distribution') | float(0) %}
+            {{ total - total * share / 100 }}

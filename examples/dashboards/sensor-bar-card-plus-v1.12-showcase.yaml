@@ -191,3 +191,40 @@ views:
               - input_number.sbcp_v112_nas_backups
               - input_number.sbcp_v112_nas_photos
               - input_number.sbcp_v112_nas_media
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Stack animation
+            icon: mdi:chart-bar-stacked
+
+          - type: custom:sensor-bar-card-plus
+            grid_options: {columns: full}
+            bar: {animated: true}
+            layout:
+              height: 30
+              label: {position: above}
+            stacks:
+              - name: Combined load
+                mode: actual
+                scale: {min: 0, max: 1000}
+                capacity:
+                  positive: {fixed: 1000}
+                display: {quantity: value_capacity}
+                formatting: {unit: W, decimal: 0}
+                components:
+                  - name: Load A
+                    value: {entity: {id: sensor.sbcp_v112_animation_load, attribute: load_a}}
+                    paint: {color: '#597cd2'}
+                  - name: Load B
+                    value: {entity: {id: sensor.sbcp_v112_animation_load, attribute: load_b}}
+                    paint: {color: '#23a292'}
+                  - name: Available
+                    available: true
+                    paint: {color: '#94a3b8', opacity: 48}
+
+          - type: entities
+            show_header_toggle: false
+            entities:
+              - input_number.sbcp_v112_animation_load
+              - input_number.sbcp_v112_animation_distribution

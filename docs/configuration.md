@@ -286,6 +286,8 @@ The Scale must have a minimum below its maximum. Two dynamic bounds are resolved
 | `bar.gradient_stops[].pos` | required | number or percentage string | Semantic percentage from Scale minimum (`0`) to maximum (`100`): `50` and `50%` both mean the midpoint. Unlike Segment boundaries, bare numbers are not Scale values. Scale Direction determines physical placement. | Yes |
 | `bar.gradient_stops[].color` | — | hex color | Color at the gradient stop; interpolation requires supported hex colors. | Yes |
 
+With `bar.animated: true`, actual and proportional Stacks animate compatible compositions from rest. If a Component appears, disappears or changes side, or a new update interrupts a transition, the Stack applies the complete new composition immediately. Changes to Paint or cues tied to the composition can also make an update immediate.
+
 ### Universal Paint
 
 Paint describes fill appearance independently of the region that uses it. The canonical six-property contract is `fill_style`, `color`, `solid_fill`, `segments`, `gradient_stops`, and `opacity`. A Paint object can also contain the `preset` reference described below; `preset` selects a definition and is not a seventh fill property.

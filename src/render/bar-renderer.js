@@ -79,6 +79,27 @@ export function patchMarker(markerEl, marker) {
   setStyleIfChanged(markerEl, '--marker-contrast-color', getMarkerContrastColor(markerColor));
 }
 
+function layerPaintStyle(layer) {
+  return `z-index:${layer.zIndex};${layer.paintStyle}`;
+}
+
+function canAnimateStack(container, { stackArrangement, paintLayers }) {
+  if (!container.isConnected || container.dataset.stackArrangement !== stackArrangement
+    || !container.getAnimations || container.children.length !== paintLayers.length) return false;
+  for (const [index, layer] of paintLayers.entries()) {
+    const node = container.children[index];
+    if (node.dataset.layer !== layer.id || !node.getAttribute('style')?.startsWith(layerPaintStyle(layer))) {
+      return false;
+    }
+  }
+
+  // Resolve pending styles before changing the transition rule. This commits any
+  // preceding immediate geometry and exposes transitions started in the same task.
+  const firstLayer = container.firstElementChild;
+  return firstLayer && getComputedStyle(firstLayer).clipPath !== 'none'
+    && !container.getAnimations({ subtree: true }).some(animation => animation.transitionProperty === 'clip-path');
+}
+
 function reconcilePaintLayers(container, layers) {
   const existing = new Map([...container.children]
     .filter(node => node.matches('.bar-paint-layer[data-layer]'))
@@ -96,7 +117,7 @@ function reconcilePaintLayers(container, layers) {
       node.className = 'bar-paint-layer';
       node.dataset.layer = layer.id;
     }
-    const style = `z-index:${layer.zIndex};${layer.paintStyle}${layer.revealStyle}`;
+    const style = layerPaintStyle(layer) + layer.revealStyle;
     // Compare the authored attribute; CSSOM serializes cssText differently.
     if (node.getAttribute('style') !== style) node.setAttribute('style', style);
     if (node !== nextNode) container.insertBefore(node, nextNode);
@@ -132,8 +153,11 @@ export function patchBar(root, model, { revealDuration = 600 } = {}) {
   const fillReveal = root.querySelector('.bar-fill-reveal');
   let baselineIndicator = root.querySelector('.baseline-indicator');
   if (fillReveal) {
+    const stack = model.fill.stackArrangement !== undefined;
+    const animated = model.animated && (!stack || canAnimateStack(fillReveal, model.fill));
+    setClassNameIfChanged(fillReveal, `bar-fill-reveal${model.fill.needleMode ? ' needle-mode' : ''}${animated ? '' : ' no-anim'}`);
+    if (stack) setDatasetIfChanged(fillReveal, 'stackArrangement', model.fill.stackArrangement);
     setStyleTextIfChanged(fillReveal, `${model.fill.revealStyle};--sbcp-reveal-duration:${revealDuration}ms`);
-    setClassNameIfChanged(fillReveal, `bar-fill-reveal${model.fill.needleMode ? ' needle-mode' : ''}${model.animated ? '' : ' no-anim'}`);
     reconcilePaintLayers(fillReveal, model.fill.paintLayers);
   }
   if (!model.baseline.configured) {
@@ -192,6 +216,8 @@ export function renderBar(model, { insideContent = '', revealDuration } = {}) {
   const fillState = model.fill;
   const timing = Number.isFinite(revealDuration) ? `;--sbcp-reveal-duration:${revealDuration}ms` : '';
   const needleState = model.needle;
+  const arrangement = fillState.stackArrangement === undefined ? ''
+    : ` data-stack-arrangement="${escapeHtml(fillState.stackArrangement)}"`;
   const baselineIndicator = renderSeparator(model.baseline);
   const getMarker = (type) => model.markers.find(marker => marker.id === type || marker.type === type) ?? null;
   const peakMarker = renderMarker(getMarker('peak'));
@@ -200,12 +226,12 @@ export function renderBar(model, { insideContent = '', revealDuration } = {}) {
   const genericMarkers = model.markers.filter(marker => marker.type === 'generic').map(renderMarker).join('');
   const needleMarker = renderNeedle(needleState);
   const paintLayers = fillState.paintLayers.map(layer => {
-    const style = escapeHtml(`z-index:${layer.zIndex};${layer.paintStyle}${layer.revealStyle}`);
+    const style = escapeHtml(layerPaintStyle(layer) + layer.revealStyle);
     return `
                   <div class="bar-paint-layer" data-layer="${layer.id}" style="${style}"></div>`;
   }).join('');
   return `<div class="bar-track">
-                <div class="bar-fill-reveal${fillState.needleMode ? ' needle-mode' : ''}${model.animated ? '' : ' no-anim'}" style="${escapeHtml(fillState.revealStyle)}${timing}">
+                <div class="bar-fill-reveal${fillState.needleMode ? ' needle-mode' : ''}${model.animated ? '' : ' no-anim'}"${arrangement} style="${escapeHtml(fillState.revealStyle)}${timing}">
 ${paintLayers}
                 </div>
                 ${baselineIndicator}

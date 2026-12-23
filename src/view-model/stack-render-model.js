@@ -297,6 +297,15 @@ export function buildStackRenderModel({
   const state = proportional ? resolveCompositionState(model, geometry) : null;
   const animated = cardConfig?.bar?.animated !== false;
   const layout = stackConfig.layout ?? cardConfig?.layout ?? {};
+  const overflow = geometry.overflow ?? model.overflow;
+  const physicalOrder = [...paintedSegments].sort((a, b) => a.startPct - b.startPct);
+  const arrangement = physicalOrder.map((segment, index) => [
+    segment.id,
+    segment.side,
+    samePercent(segment.startPct, physicalOrder[index - 1]?.endPct),
+    samePercent(segment.startPct, paintedStart),
+    samePercent(segment.endPct, paintedEnd),
+  ]);
 
   return {
     model,
@@ -312,6 +321,10 @@ export function buildStackRenderModel({
       animated,
       fill: {
         needleMode: false,
+        stackArrangement: JSON.stringify([
+          direction, state, overflow?.positive === true, overflow?.negative === true,
+          zeroSeparator, arrangement,
+        ]),
         paintLayers,
         paintStyle: paintLayers[0]?.paintStyle ?? 'display:none;',
         revealStyle: 'display:block;',

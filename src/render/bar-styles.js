@@ -88,6 +88,9 @@ export const barTrackStyles = `
           transition: left ${markerTransition};
           z-index: 3;
         }
+        .bar-fill-reveal.no-anim ~ .baseline-indicator[data-separator-kind="zero"] {
+          transition: none;
+        }
 `;
 
 export const barMarkerStyles = `
