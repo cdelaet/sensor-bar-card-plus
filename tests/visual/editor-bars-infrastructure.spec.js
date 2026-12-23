@@ -76,6 +76,186 @@ test.describe('shared bar infrastructure', () => {
       });
     });
 
+    test(`Range authoring keeps local lists, endpoint sources and Paint independent through preview and reopen (${source})`, async ({ page }) => {
+      const config = {
+        entities: ['sensor.room'],
+        stacks: [{ mode: 'actual', name: 'Storage', components: [{ value: 30 }] },
+          { mode: 'proportional', ranges: [{ future: true }], components: [{ value: 70 }] }],
+        future: { preserve: true },
+      };
+      const editor = await mount(page, source, config);
+      const errors = [];
+      page.on('pageerror', error => errors.push(error.message));
+      await editor.evaluate((el, raw) => {
+        const card = document.createElement('sensor-bar-card-plus');
+        card.setConfig(raw);
+        el.hass = card.hass = { states: { 'sensor.room': { state: '35', attributes: { high: 65, unit_of_measurement: 'W' } } } };
+        document.body.append(card);
+        el.addEventListener('config-changed', event => card.setConfig(event.detail.config));
+        el._paintPresetRegistry = { status: 'ready', presets: { ocean: { fill_style: 'solid', color: '#008080' } } };
+      }, config);
+      const payload = () => page.evaluate(() => window.__barEvents.at(-1));
+      const entity = editor.locator('.entity-shell');
+      const stack = editor.locator('.stack-shell').first();
+      const card = editor.locator('#card-ranges');
+      const panel = entity.locator('.range-panel');
+      const row = panel.locator('[data-range-key]').first();
+      const button = (root, action) => root.locator(`[data-action="range-${action}"]`);
+      const control = (root, kind) => root.locator(`[data-kind="range-${kind}"]`);
+      const disclose = async locator => {
+        if (await locator.getAttribute('aria-expanded') === 'false') await locator.click();
+      };
+      await disclose(entity.locator('[data-action="toggle-entity-overrides"]'));
+      await disclose(entity.locator('button[data-group="ranges"]'));
+      await button(panel, 'add').press('Enter');
+      const bar = { needle: { show: true }, paint: { fill_style: 'solid', opacity: 0 } };
+      expect(await page.evaluate(() => window.__barEvents)).toEqual([{ ...config,
+        entities: [{ entity: 'sensor.room', bar, ranges: [{ start: '25%', end: '75%' }] }] }]);
+      await expect(row.locator('button.override-group-toggle').first()).toBeFocused();
+      const track = page.locator('sensor-bar-card-plus .bar-track').first();
+      const fill = track.locator('.bar-range-fills > div');
+      await expect(track.locator('.needle-marker')).toHaveCount(1);
+      await expect(fill).toHaveCSS('opacity', '1');
+      const name = control(row, 'name');
+      await name.fill('Comfort');
+      await expect(name).toBeFocused();
+      await expect(page.locator('sensor-bar-card-plus .sbcp-stack-legend')).toContainText('Comfort');
+      await name.fill('');
+      expect((await payload()).entities[0].ranges[0]).not.toHaveProperty('name');
+      const start = control(row, 'start-value');
+      await start.fill('-');
+      await expect(start).toBeFocused();
+      expect((await payload()).entities[0].ranges[0].start).toBe('25%');
+      await start.fill('80');
+      await expect(fill).toHaveCount(0);
+      await start.fill('');
+      expect((await payload()).entities[0].ranges[0]).not.toHaveProperty('start');
+      await expect(panel.locator('.range-diagnostics')).toContainText('start');
+      await start.fill('10%');
+      await expect(fill).toHaveCount(1);
+      await control(row, 'end-entity').fill('sensor.room');
+      await expect(control(row, 'end-value')).toHaveValue('');
+      await control(row, 'end-attribute').fill('high');
+      expect(await fill.evaluate(node => node.style.width)).toBe('55%');
+      const paint = row.locator('.paint-editor');
+      await paint.locator('summary').click();
+      await control(row, 'paint-preset').selectOption('ocean');
+      await control(row, 'paint-opacity').fill('45');
+      await expect(fill).toHaveCSS('opacity', '0.45');
+      expect((await payload()).entities[0]).toEqual({ entity: 'sensor.room', bar, ranges: [
+        { start: { percent: 10 }, end: { entity: { id: 'sensor.room', attribute: 'high' } }, paint: { preset: 'ocean', opacity: 45 } },
+      ] });
+      await page.evaluate(() => { window.__mount.style.width = '240px'; });
+      expect(await panel.evaluate(node => {
+        const { left, right } = node.getBoundingClientRect();
+        return [...node.querySelectorAll('input, select, button')].filter(el => el.checkVisibility())
+          .filter(el => el.getBoundingClientRect().right > right + 1 || el.getBoundingClientRect().left < left - 1)
+          .map(el => el.id || el.dataset.action);
+      })).toEqual([]);
+      await page.evaluate(() => { window.__mount.style.width = '360px'; });
+      await button(panel, 'add').click();
+      const first = await name.elementHandle();
+      await button(row, 'down').click();
+      expect(await first.evaluate(el => el.isConnected)).toBe(true);
+      expect((await payload()).entities[0].ranges[1].paint.preset).toBe('ocean');
+      await button(row, 'remove').click();
+      await button(row, 'remove').click();
+      expect((await payload()).entities[0]).toEqual({ entity: 'sensor.room', bar, ranges: [] });
+      await disclose(editor.locator('#card-group-ranges'));
+      await button(card, 'add').click();
+      await control(card, 'name').fill('Shared');
+      await expect(fill).toHaveCount(0);
+      await button(panel, 'inherit').click();
+      await expect(fill).toHaveCount(1);
+      await expect(panel.locator('[data-range-key]')).toHaveCount(0);
+      await button(panel, 'override').click();
+      await disclose(row.locator('button.override-group-toggle').first());
+      await control(row, 'name').fill('Local');
+      await disclose(stack.locator('[data-action="toggle-bar"]'));
+      await disclose(stack.locator('button[data-group="ranges"]'));
+      await button(stack, 'clear').click();
+      expect((await payload()).stacks[0].ranges).toEqual([]);
+      await button(stack, 'add').click();
+      await control(stack, 'start-value').fill('15');
+      await control(stack, 'name').fill('Reserve');
+      await stack.locator('[data-paint-destination="range"] summary').click();
+      await control(stack, 'paint-opacity').fill('36');
+      await expect(editor.locator('.stack-shell').last().locator('.range-panel')).toHaveCount(0);
+      const saved = await payload();
+      expect(saved).toEqual({ ...config, ranges: [{ name: 'Shared', start: '25%', end: '75%' }],
+        entities: [{ entity: 'sensor.room', bar, ranges: [{ name: 'Local', start: '25%', end: '75%' }] }],
+        stacks: [{ ...config.stacks[0], ranges: [{ name: 'Reserve', start: { fixed: 15 }, end: '75%', paint: { opacity: 36 } }] }, config.stacks[1]],
+      });
+      await control(stack, 'name').fill('Discard');
+      await editor.evaluate((el, raw) => el.setConfig(raw), saved);
+      await expect(control(stack, 'name')).toHaveValue('Reserve');
+      const reopened = await mount(page, source, saved);
+      await expect(control(reopened.locator('#card-ranges'), 'name')).toHaveValue('Shared');
+      expect(await page.evaluate(() => window.__barEvents)).toEqual([]);
+      expect(errors).toEqual([]);
+    });
+
+    test(`Range authoring retains picker context and calibrated Paint coordinates when an Entity moves (${source})`, async ({ page }) => {
+      const segments = [{ from: 0, to: 40, color: '#ff0000' }, { from: 40, to: 100, color: '#00ff00' }];
+      const gradient_stops = [{ pos: 0, color: '#000000' }, { pos: 90, color: '#ffffff' }];
+      const config = { ranges: [{ start: '5%', end: 42, paint: { opacity: 30 } }], entities: [
+        { entity: 'sensor.a', ranges: [
+          { start: { value: 5 }, end: 'sensor.b', paint: { fill_style: 'bands', segments }, extra: 'keep' },
+          { start: 8, end: { percent: 60 }, paint: { fill_style: 'gradient', gradient_stops } },
+        ] }, { entity: 'sensor.b', ranges: [] },
+      ] };
+      const editor = await mount(page, source, config);
+      const key = (await keys(editor)).entities[0];
+      const owner = editor.locator(`[data-item-key="${key}"]`);
+      await owner.locator('[data-action="toggle-entity-overrides"]').click();
+      await owner.locator('button[data-group="ranges"]').click();
+      const rows = owner.locator('[data-range-key]');
+      for (const row of await rows.all()) {
+        await row.locator('.override-group-toggle').first().click();
+        await row.locator('.paint-editor summary').click();
+      }
+      await page.evaluate(() => {
+        for (const tag of ['ha-entity-picker', 'ha-entity-attribute-picker']) {
+          customElements.define(tag, class extends HTMLElement {});
+        }
+      });
+      const picker = rows.first().locator('ha-entity-picker[data-kind="range-end-entity"]');
+      const select = (el, value) => {
+        el.value = value;
+        el.dispatchEvent(new CustomEvent('value-changed', { detail: { value }, bubbles: el.localName !== 'ha-entity-picker' }));
+      };
+      expect(await picker.evaluate(el => el.value)).toBe('sensor.b');
+      await picker.evaluate(select, 'sensor.limit');
+      const attribute = rows.first().locator('ha-entity-attribute-picker');
+      expect(await attribute.evaluate(el => [el.entityId, !!el.hass])).toEqual(['sensor.limit', true]);
+      await attribute.evaluate(select, 'high');
+      const handle = owner.locator('[data-action="drag-bar"]');
+      await handle.press('Space');
+      await handle.press('ArrowDown');
+      await handle.press('Enter');
+      const segment = rows.first().locator('[data-kind="segment-to"]').first();
+      const stop = rows.last().locator('[data-kind="gradient-pos"]').last();
+      await segment.fill('35');
+      await segment.press('Enter');
+      await stop.fill('95');
+      await stop.press('Enter');
+      const result = await page.evaluate(() => window.__barEvents.at(-1));
+      expect(result.entities[1].ranges).toEqual([
+        { start: { value: 5 }, end: { entity: { id: 'sensor.limit', attribute: 'high' } }, extra: 'keep',
+          paint: { fill_style: 'bands', segments: [{ ...segments[0], to: 35 }, segments[1]] } },
+        { start: 8, end: { percent: 60 }, paint: { fill_style: 'gradient', gradient_stops: [gradient_stops[0], { ...gradient_stops[1], pos: 95 }] } },
+      ]);
+      expect(result.ranges).toEqual(config.ranges);
+      await editor.locator('#card-group-ranges').click();
+      const defaults = editor.locator('#card-ranges');
+      await defaults.locator('button.override-group-toggle').first().click();
+      await defaults.locator('summary').click();
+      await defaults.locator('[data-paint-property="opacity"]').fill('20');
+      expect(await page.evaluate(() => window.__barEvents.at(-1))).toEqual({
+        ...result, ranges: [{ start: '5%', end: 42, paint: { opacity: 20 } }],
+      });
+    });
+
     test(`Legend edits preview, echo and reopen without changing unrelated bar settings (${source})`, async ({ page }) => {
       const config = {
         entities: [{ entity: 'sensor.room', name: 'Room', bar: { needle: true }, target: { at: 21 }, extra: [true, 5] }],

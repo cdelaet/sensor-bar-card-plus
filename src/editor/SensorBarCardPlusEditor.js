@@ -721,7 +721,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _rangePanelId(owner) {
-    return `${owner.type === 'card' ? 'card' : owner.key ?? this._barSession.keyAt(owner.type, owner.index)}-ranges`;
+    return owner.type === 'card' ? 'card-ranges' : `ranges-for-${owner.key ?? this._barSession.keyAt(owner.type, owner.index)}-panel`;
   }
 
   _rangeListState(owner) {
@@ -759,7 +759,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _rangeDiagnostics(owner) {
-    const path = owner.type === 'card' ? 'card' : `${owner.type}s[${owner.index}]`;
+    const path = owner.type === 'card' ? 'card' : `${owner.type === 'entity' ? 'entities' : 'stacks'}[${owner.index}]`;
     return renderDiagnosticNotes(this._getValidationDiagnostics().filter(issue =>
       issue.path === `${path}.ranges` || issue.path?.startsWith(`${path}.ranges[`)));
   }
@@ -1942,6 +1942,8 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     if (oldIndex === nextIndex) return;
     const replace = value => String(value).replace(new RegExp(`entity-${oldIndex}(?=\\b|$)`, 'g'), `entity-${nextIndex}`);
     for (const node of [row, ...row.querySelectorAll('*')]) {
+      // Range IDs follow the session key. Their palette indices address stops or segments.
+      if (node.closest?.('.range-panel')) continue;
       for (const attribute of ['id', 'for', 'list', 'name', 'aria-label']) {
         const value = node.getAttribute?.(attribute);
         if (value) node.setAttribute(attribute, replace(value));
