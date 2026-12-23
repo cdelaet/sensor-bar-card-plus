@@ -60,24 +60,66 @@ scenario('Compact Stack Legend groups signed readings and keeps disclosure and e
   await mountCard(page, source, config, { 'sensor.export': state(-20), 'sensor.row': state(50), 'sensor.offline': state('unavailable') });
   const legend = page.locator('.sbcp-stack-legend');
   const toggle = legend.getByRole('button', { name: 'Legend' });
+  const title = toggle.locator('.sbcp-stack-legend-title');
+  const preview = toggle.locator('.sbcp-stack-legend-preview');
+  const chips = preview.locator('.sbcp-stack-legend-preview-entry:visible');
+  const remaining = preview.locator('.sbcp-stack-legend-more');
+  const names = ['Export', 'Standby', 'Offline', 'Rooftop solar with a long name'];
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(title).toBeVisible();
+  await expect(preview).toBeHidden();
   await expect(legend.locator('.sbcp-stack-legend-heading')).toHaveText(['Grid phases', 'Energy today']);
   await expect(legend.locator('.sbcp-stack-legend-value')).toHaveText(['-20 W', '0 W', 'Unavailable', '20,5 kWh']);
   await toggle.press('Enter');
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(title).toBeHidden();
+  await expect(chips).toHaveText(names);
+  await expect(remaining).toBeHidden();
+  await expect(toggle.locator('.sbcp-disclosure-chevron')).toBeVisible();
+  await expect(chips.first().locator('.sbcp-stack-legend-swatch > span')).toHaveCSS('background-image', /rgb\(56, 56, 130\)/);
   const result = await page.evaluate(() => {
     const card = window.__card;
     const root = card.shadowRoot;
     const node = root.querySelector('.sbcp-stack-legend li');
+    const preview = root.querySelector('.sbcp-stack-legend-preview-entry');
     card.hass = { ...card._hass, states: { ...card._hass.states, 'sensor.export': { state: '-25', attributes: {} } } };
-    return { retained: node === root.querySelector('.sbcp-stack-legend li'), value: node.lastElementChild.lastElementChild.textContent };
+    return { retained: node === root.querySelector('.sbcp-stack-legend li'),
+      previewRetained: preview === root.querySelector('.sbcp-stack-legend-preview-entry'),
+      value: node.lastElementChild.lastElementChild.textContent };
   });
-  expect(result).toEqual({ retained: true, value: '-25 W' });
+  expect(result).toEqual({ retained: true, previewRetained: true, value: '-25 W' });
   await expect(toggle).toBeFocused();
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+  const resize = width => page.evaluate(width => { document.querySelector('#mount').style.width = `${width}px`; }, width);
+  await resize(205);
+  await expect(remaining).toBeVisible();
+  const shown = await chips.allTextContents();
+  expect(shown.length).toBeGreaterThan(0);
+  expect(shown.length).toBeLessThan(names.length);
+  expect(shown).toEqual(names.slice(0, shown.length));
+  await expect(remaining).toHaveText(`+${names.length - shown.length}`);
+  expect(await preview.evaluate(node => {
+    const box = node.getBoundingClientRect();
+    return [...node.querySelectorAll('.sbcp-stack-legend-preview-entry, .sbcp-stack-legend-more')]
+      .filter(el => el.checkVisibility({ visibilityProperty: true }))
+      .every(el => {
+        const bounds = el.getBoundingClientRect();
+        return bounds.left >= box.left && bounds.right <= box.right && Math.abs(bounds.top - box.top) < 1;
+      });
+  })).toBe(true);
+  await resize(88);
+  await expect(remaining).toHaveText('+4');
+  await expect(chips).toHaveCount(0);
+  await resize(720);
+  await expect(chips).toHaveText(names);
+  await expect(remaining).toBeHidden();
   await toggle.press('Space');
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  await page.evaluate(() => { document.querySelector('#mount').style.width = '125px'; });
+  await expect(title).toBeVisible();
+  await expect(preview).toBeHidden();
+  await expect(legend.locator('.sbcp-stack-legend-value').first()).toHaveText('-25 W');
+  await resize(125);
   await expect.poll(() => legend.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
 
   for (const [next, count] of [[{ ...config, legend: { mode: 'off' } }, 0], [{ entities: config.entities }, 0],
@@ -86,6 +128,8 @@ scenario('Compact Stack Legend groups signed readings and keeps disclosure and e
     await expect(legend).toHaveCount(count);
   }
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(title).toBeHidden();
+  await expect(remaining).toHaveText('+1');
   await expect(legend.locator('.sbcp-stack-legend-heading')).toBeHidden();
 });
 
@@ -112,6 +156,7 @@ scenario('in-segment labels fit whole candidates, contrast with Paint, and retur
     mount.style.setProperty('--secondary-background-color', '#f0f0f0');
   });
   const labels = page.locator('.sbcp-stack-segment-label:visible');
+  await expect(labels.first()).toHaveCSS('font-weight', '400', { timeout: 1000 });
   await expect(labels).toHaveText(['Backups 1.100 GB', '480 GB', '360']);
   await expect(labels.first()).toHaveCSS('color', 'rgb(255, 255, 255)');
   await expect(labels.nth(1)).toHaveCSS('color', 'rgb(0, 0, 0)');
