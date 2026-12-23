@@ -299,7 +299,9 @@ Stack runtime warnings in Messages identify the Stack by name. When an actual St
 
 ### Stack Legend and in-segment labels
 
-On standalone Cards, the Compact Legend appears beneath the bars when a Stack has Components. Open entries show the Component Paint, name and current reading with its unit. Multiple Stacks are grouped by name. The closed disclosure shows complete Component swatches and names on one line, with `+N` for the entries that did not fit. Use the chevron to reopen the Legend. Use `legend.mode: collapsed` to start closed, `compact` to start open or `off` to hide the Legend. Without a mode, Compact activates automatically on Cards with Stacks. An authored `expanded` mode currently renders Compact.
+The Compact Legend opens automatically beneath the bars on standalone Cards with Stack Components or Ranges. Each entry shows a Paint swatch, name and current reading or interval. If multiple bars contribute entries, the Legend groups them by bar name. Within a Stack, Components precede Ranges.
+
+Collapse the Legend to see a single line of complete swatches and names, with `+N` for any remaining entries. Live updates preserve the open or closed state. Set `legend.mode` to `collapsed` to start closed, `compact` to start open or `off` to hide the Legend while retaining the Ranges and segment labels. An authored `expanded` mode currently renders Compact.
 
 Configure `segment_labels` at Card scope in **Layout → Stack presentation**, or per Stack in **In-segment labels**. Each field inherits independently. Defaults are `show_value: true`, `show_name: false` and `show_unit: false`.
 
@@ -311,7 +313,7 @@ segment_labels:
   show_unit: true
 ```
 
-A segment displays the first fitting label in this order, using only enabled fields. Try name + value + unit, then value + unit, then value. A name can also appear on its own. If the label cannot fit, the Legend still carries the reading. Segment labels reserve space for markers, yield to an Inside primary label, and hide during motion. The Legend remains current while the clips move.
+A segment displays the first fitting label in this order, using only enabled fields. Try name + value + unit, then value + unit, then value. A name can also appear on its own. If the label cannot fit, the Legend still carries the reading. Labels stay centred in their Component. Markers draw over them and can move without hiding them. Labels yield to an Inside primary label and hide during Stack clip animation. The Legend remains current while the clips move.
 
 ### Card Ranges
 
@@ -330,7 +332,9 @@ Use finite numbers or numeric strings. An unavailable source also invalidates it
 
 Each interval follows Scale Direction, clips at the Scale edges and crosses zero continuously. Bar Direction and the primary reading do not move it. An unavailable reading keeps its track, while an absent primary entity still uses the missing-entity placeholder. Intervals entirely outside the Scale draw nothing.
 
-Range Paint defaults to the solid accent colour at 100% opacity. Gradients use the whole Scale. The fill sits behind the reading and the opaque outline sits above it. Set `paint.opacity` to `0` for an outline alone. Later entries draw over earlier entries, including coincident outlines. Ranges consume no marker slots and have no actions. Use YAML for this stage. Range controls and Legend entries are pending. [Example](examples.md#comfort-band)
+Range Paint defaults to the solid accent colour at 100% opacity. Gradients use the whole Scale. The fill sits behind the reading and the opaque outline sits above it. Set `paint.opacity` to `0` for an outline alone. Later entries draw over earlier entries, including coincident outlines. Ranges consume no marker slots and have no actions. Configure Ranges in YAML.
+
+The Legend lists each Range separately, including coincident intervals. It shows the resolved start and end in the bar’s number format, even when part or all of the interval falls outside the Scale. An outline-only Range has a hollow swatch. If resolution fails, the entry shows a status such as **Unavailable**, **Invalid order** or **Incompatible units** until the source recovers. [Example](examples.md#comfort-band)
 
 ### Universal Paint
 

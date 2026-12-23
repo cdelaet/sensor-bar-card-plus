@@ -172,7 +172,7 @@ Baseline does not change the scale or the meaning of its values. Its full field 
 
 ## Card Ranges
 
-Show a comfort band or operating window on an Entity bar or actual Stack with [Ranges](docs/configuration.md#card-ranges). Set its endpoints from fixed values, Scale percentages, live entities or attributes. The outline stays visible over the reading. Use zero Paint opacity for an outline alone. Try the [interactive showcase](examples/dashboards/sensor-bar-card-plus-v1.12-showcase.md#evaluate-card-ranges).
+Show a comfort band or operating window on an Entity bar or actual Stack with [Ranges](docs/configuration.md#card-ranges). Set its endpoints from fixed values, Scale percentages, live entities or attributes. The outline stays visible over the reading. Use zero Paint opacity for an outline alone. The Legend opens automatically and shows the live limits even when the Scale clips the band. Try the [interactive showcase](examples/dashboards/sensor-bar-card-plus-v1.12-showcase.md#evaluate-card-ranges).
 
 ## Markers: targets, extrema and references
 

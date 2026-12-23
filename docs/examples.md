@@ -636,7 +636,7 @@ entities:
         paint: {color: '#b28cff', opacity: 0}
 ```
 
-For overlapping bands and a reversed grid-flow Stack, see the [interactive showcase](../examples/dashboards/sensor-bar-card-plus-v1.12-showcase.md#evaluate-card-ranges).
+The Legend shows the live heating limits and a hollow Night comfort swatch. To compare the same limits on a filled bar and a Needle, see the [interactive showcase](../examples/dashboards/sensor-bar-card-plus-v1.12-showcase.md#evaluate-card-ranges).
 
 ## Generic references
 

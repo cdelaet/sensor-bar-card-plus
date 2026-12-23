@@ -1,6 +1,6 @@
 # Stacked Bars and Ranges Interactive Showcase
 
-Assignment 228 introduced the showcase. Assignment 230 added the Stack animation section, and Assignment 234 added the Compact Legend and in-segment labels. Assignment 237 adds the Ranges view.
+Assignment 228 introduced the showcase. Assignment 230 added the Stack animation section, and Assignment 234 added the Compact Legend and in-segment labels. Assignment 237 added the Ranges view. Assignment 238 adds the Needle comparison and live Range entries in the Legend.
 
 ## Install on development Home Assistant
 
@@ -10,17 +10,18 @@ Assignment 228 introduced the showcase. Assignment 230 added the Stack animation
 
 ## Evaluate Card Ranges
 
-For an existing showcase, update the [package](../packages/sensor_bar_card_plus_v112_showcase_package.yaml) and [three bundles](../../dist/) as above. If you have local package edits, merge the three new `input_number` helpers ending in `room_temperature`, `heating_low` and `heating_high` and the **Showcase Room Temperature** template sensor. Check the configuration and restart development HA. In the dashboard's raw configuration editor append the [Ranges view](sensor-bar-card-plus-v1.12-showcase.yaml) from `- title: Ranges` to the end of the file under `views:`, alongside Overview. Save and reload. The phase controls are shared with Overview.
+**Updating the Assignment 237 showcase** takes two changes. Install the matching [three bundles](../../dist/) as above. In the dashboard’s raw configuration editor, replace the existing final `- title: Ranges` view with the [updated Ranges view](sensor-bar-card-plus-v1.12-showcase.yaml) through the end of the file. Save and reload. The package is unchanged.
+
+For an earlier showcase, update the [package](../packages/sensor_bar_card_plus_v112_showcase_package.yaml) first. If you have local package edits, merge the three `input_number` helpers ending in `room_temperature`, `heating_low` and `heating_high` and the **Showcase Room Temperature** template sensor. Check the configuration and restart development HA. Append the Ranges view alongside Overview. The phase controls are shared with Overview.
 
 | Try this in Ranges | Expected result |
 | --- | --- |
-| Start at 18 °C, then move Living room to 24 °C | All three readings move together. The teal heating interval stays at 19–23 °C. Its outline remains visible as blue covers the fill. |
-| Set Lower limit to 23 °C, then 25 °C | The heating interval disappears and Messages explains the invalid order. Day and night bands remain. |
-| Set Lower limit to 20 °C and Upper limit to 26 °C | The heating interval returns at the new limits. Its start reads a helper and its end reads a sensor Attribute. |
-| Compare the other two bars | The daytime bands overlap from 22 to 23 °C. The purple 16–20 °C night outline leaves the underlying colours visible. |
-| Set all three phases to 0 W, then move L2 to −600 W | The continuous gold band stays on both tracks across zero. The reversed Scale puts export on the right. Only the phase Components appear in the Legend. |
-
-The examples are authored in YAML. Range editing and Range Legend entries are separate stages.
+| Start at 18 °C with limits of 19 and 23 °C. Move Living room to 24 °C. | The blue fill and the Needle cross the same teal outline. Both Heating limits entries remain at 19–23 °C. All four readings agree. |
+| Set Lower limit to 23 °C, then 25 °C. | Both heating bands disappear. Their Legend entries say **Invalid order**. Messages explains the warnings. The day and night bands remain. |
+| Collapse the Legend. Set Lower limit to 20 °C and Upper limit to 26 °C. Reopen it. | The preview stays closed as both outlines return. Both entries now show 20–26 °C from the helper and the sensor Attribute. |
+| Compare the other two bars. | The daytime bands overlap from 22 to 23 °C. The purple 16–20 °C night outline has a hollow swatch. |
+| Set all three phases to 0 W, then move L2 to −600 W. | The gold band spans zero on both tracks. Export sits on the right. **Near balance** appears under both bar names, after the three Components in the Stack group. |
+| Set L1 to 1,100 W, L2 to 900 W and L3 to 1,000 W. Allow the Stack to settle. | The 2,500 W guide sits over the centre of L3. At a Card width around 484 px the value fits beneath it. Narrow the Card to see values drop out when they no longer fit. |
 
 ## Add Stack animation to an existing showcase
 
@@ -36,7 +37,7 @@ Use the matching candidate bundles from [dist](../../dist/) with the existing A2
 | --- | --- |
 | Collapse **Legend** on Household electricity, then move an appliance slider | It stays collapsed. Reopening shows the current Component values grouped under their Stack names. |
 | Open the Energy Legend and lower Battery discharge to a very small reading | The complete value and unit stay in the Legend even when the segment has no room for a label. At zero its Legend entry remains. |
-| Narrow **Home server** or change a slider | Segment labels step down through the enabled fields as space changes. The 80% expansion guide keeps priority when it meets a label. |
+| Narrow **Home server** or change a slider | Segment labels step down through the enabled fields as space changes. The 80% expansion guide draws above any centred label it crosses. |
 | Move **Overall load** once and pause | The Legend updates immediately. In-segment labels return when the compatible clip transition settles. |
 | Set **NAS storage → In-segment labels** to Component name On, Component value Off and Unit Off in the Visual Editor | Only the names that fit appear in the track. Inherit restores the Card setting for each field. |
 
