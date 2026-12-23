@@ -1,0 +1,221 @@
+# Assignment 228. Self-contained demo inputs for the v1.12 showcase.
+# Like the Playground, the cards read template sensors and the dashboard
+# edits input_number helpers. Explicit initial values restore the scenario
+# when Home Assistant restarts.
+input_number:
+  sbcp_v112_heat_pump:
+    name: Heat pump
+    icon: mdi:heat-pump-outline
+    unit_of_measurement: W
+    min: 0
+    max: 2800
+    step: 50
+    mode: slider
+    initial: 1600
+  sbcp_v112_oven:
+    name: Oven
+    icon: mdi:stove
+    unit_of_measurement: W
+    min: 0
+    max: 2500
+    step: 50
+    mode: slider
+    initial: 1350
+  sbcp_v112_water_heater:
+    name: Water heater
+    icon: mdi:water-boiler
+    unit_of_measurement: W
+    min: 0
+    max: 2400
+    step: 50
+    mode: slider
+    initial: 800
+  sbcp_v112_always_on:
+    name: Always-on devices
+    icon: mdi:power-socket-eu
+    unit_of_measurement: W
+    min: 0
+    max: 600
+    step: 25
+    mode: slider
+    initial: 250
+
+  sbcp_v112_grid_l1:
+    name: Phase L1
+    icon: mdi:sine-wave
+    unit_of_measurement: W
+    min: -1500
+    max: 1500
+    step: 50
+    mode: slider
+    initial: 1100
+  sbcp_v112_grid_l2:
+    name: Phase L2
+    icon: mdi:sine-wave
+    unit_of_measurement: W
+    min: -1500
+    max: 1500
+    step: 50
+    mode: slider
+    initial: 900
+  sbcp_v112_grid_l3:
+    name: Phase L3
+    icon: mdi:sine-wave
+    unit_of_measurement: W
+    min: -1500
+    max: 1500
+    step: 50
+    mode: slider
+    initial: -1450
+
+  sbcp_v112_energy_solar:
+    name: Rooftop solar
+    icon: mdi:solar-power-variant-outline
+    unit_of_measurement: kWh
+    min: 0
+    max: 30
+    step: 0.1
+    mode: slider
+    initial: 12.6
+  sbcp_v112_energy_grid:
+    name: Grid import
+    icon: mdi:transmission-tower
+    unit_of_measurement: kWh
+    min: 0
+    max: 30
+    step: 0.1
+    mode: slider
+    initial: 5.4
+  sbcp_v112_energy_battery:
+    name: Battery discharge
+    icon: mdi:battery-arrow-down-outline
+    unit_of_measurement: kWh
+    min: 0
+    max: 20
+    step: 0.1
+    mode: slider
+    initial: 2.0
+
+  sbcp_v112_nas_capacity:
+    name: NAS capacity
+    icon: mdi:nas
+    unit_of_measurement: GB
+    min: 800
+    max: 4000
+    step: 50
+    mode: slider
+    initial: 2000
+  sbcp_v112_nas_backups:
+    name: Backups
+    icon: mdi:backup-restore
+    unit_of_measurement: GB
+    min: 0
+    max: 1200
+    step: 10
+    mode: slider
+    initial: 620
+  sbcp_v112_nas_photos:
+    name: Photos
+    icon: mdi:image-multiple-outline
+    unit_of_measurement: GB
+    min: 0
+    max: 1000
+    step: 10
+    mode: slider
+    initial: 420
+  sbcp_v112_nas_media:
+    name: Media
+    icon: mdi:play-box-multiple-outline
+    unit_of_measurement: GB
+    min: 0
+    max: 1400
+    step: 10
+    mode: slider
+    initial: 310
+
+template:
+  - sensor:
+      - name: Showcase Heat Pump
+        unique_id: sbcp_v112_heat_pump
+        default_entity_id: sensor.sbcp_v112_heat_pump
+        unit_of_measurement: W
+        state: "{{ states('input_number.sbcp_v112_heat_pump') | float(none) }}"
+      - name: Showcase Oven
+        unique_id: sbcp_v112_oven
+        default_entity_id: sensor.sbcp_v112_oven
+        unit_of_measurement: W
+        state: "{{ states('input_number.sbcp_v112_oven') | float(none) }}"
+      - name: Showcase Water Heater
+        unique_id: sbcp_v112_water_heater
+        default_entity_id: sensor.sbcp_v112_water_heater
+        unit_of_measurement: W
+        state: "{{ states('input_number.sbcp_v112_water_heater') | float(none) }}"
+      - name: Showcase Always-on Devices
+        unique_id: sbcp_v112_always_on
+        default_entity_id: sensor.sbcp_v112_always_on
+        unit_of_measurement: W
+        state: "{{ states('input_number.sbcp_v112_always_on') | float(none) }}"
+
+      - name: Showcase Phase L1
+        unique_id: sbcp_v112_grid_l1
+        default_entity_id: sensor.sbcp_v112_grid_l1
+        unit_of_measurement: W
+        state: "{{ states('input_number.sbcp_v112_grid_l1') | float(none) }}"
+      - name: Showcase Phase L2
+        unique_id: sbcp_v112_grid_l2
+        default_entity_id: sensor.sbcp_v112_grid_l2
+        unit_of_measurement: W
+        state: "{{ states('input_number.sbcp_v112_grid_l2') | float(none) }}"
+      - name: Showcase Phase L3
+        unique_id: sbcp_v112_grid_l3
+        default_entity_id: sensor.sbcp_v112_grid_l3
+        unit_of_measurement: W
+        state: "{{ states('input_number.sbcp_v112_grid_l3') | float(none) }}"
+      - name: Showcase Net Grid Exchange
+        unique_id: sbcp_v112_grid_net
+        default_entity_id: sensor.sbcp_v112_grid_net
+        unit_of_measurement: W
+        state: >-
+          {% set phases = [
+            states('input_number.sbcp_v112_grid_l1') | float(none),
+            states('input_number.sbcp_v112_grid_l2') | float(none),
+            states('input_number.sbcp_v112_grid_l3') | float(none)
+          ] %}
+          {{ phases | sum if none not in phases else none }}
+
+      - name: Showcase Rooftop Solar Energy
+        unique_id: sbcp_v112_energy_solar
+        default_entity_id: sensor.sbcp_v112_energy_solar
+        unit_of_measurement: kWh
+        state: "{{ states('input_number.sbcp_v112_energy_solar') | float(none) }}"
+      - name: Showcase Grid Import Energy
+        unique_id: sbcp_v112_energy_grid
+        default_entity_id: sensor.sbcp_v112_energy_grid
+        unit_of_measurement: kWh
+        state: "{{ states('input_number.sbcp_v112_energy_grid') | float(none) }}"
+      - name: Showcase Battery Discharge Energy
+        unique_id: sbcp_v112_energy_battery
+        default_entity_id: sensor.sbcp_v112_energy_battery
+        unit_of_measurement: kWh
+        state: "{{ states('input_number.sbcp_v112_energy_battery') | float(none) }}"
+
+      - name: Showcase NAS Capacity
+        unique_id: sbcp_v112_nas_capacity
+        default_entity_id: sensor.sbcp_v112_nas_capacity
+        unit_of_measurement: GB
+        state: "{{ states('input_number.sbcp_v112_nas_capacity') | float(none) }}"
+      - name: Showcase NAS Backups
+        unique_id: sbcp_v112_nas_backups
+        default_entity_id: sensor.sbcp_v112_nas_backups
+        unit_of_measurement: GB
+        state: "{{ states('input_number.sbcp_v112_nas_backups') | float(none) }}"
+      - name: Showcase NAS Photos
+        unique_id: sbcp_v112_nas_photos
+        default_entity_id: sensor.sbcp_v112_nas_photos
+        unit_of_measurement: GB
+        state: "{{ states('input_number.sbcp_v112_nas_photos') | float(none) }}"
+      - name: Showcase NAS Media
+        unique_id: sbcp_v112_nas_media
+        default_entity_id: sensor.sbcp_v112_nas_media
+        unit_of_measurement: GB
+        state: "{{ states('input_number.sbcp_v112_nas_media') | float(none) }}"

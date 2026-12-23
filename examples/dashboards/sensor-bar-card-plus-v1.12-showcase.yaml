@@ -1,0 +1,187 @@
+title: Home Energy & Storage
+views:
+  - title: Overview
+    path: overview
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Power now
+            icon: mdi:flash-outline
+
+          - type: custom:sensor-bar-card-plus
+            title: Household electricity
+            grid_options: {columns: full}
+            layout:
+              height: 24
+              label: {position: above}
+            formatting: {decimal: 0}
+            entities:
+              - entity: sensor.sbcp_v112_heat_pump
+                name: Heat pump
+                icon: mdi:heat-pump-outline
+                order: 200
+                scale: {min: 0, max: 2800}
+                layout: {height: 12}
+                bar:
+                  paint:
+                    fill_style: gradient
+                    gradient_stops:
+                      - {pos: 0, color: '#119c93'}
+                      - {pos: 100, color: '#65c9ae'}
+              - entity: sensor.sbcp_v112_grid_net
+                name: Net grid exchange
+                icon: mdi:transmission-tower
+                order: 400
+                scale: {min: -4500, max: 4500, direction: reverse}
+                baseline: {at: 0}
+                layout: {height: 12}
+                bar: {paint: {color: '#557fd6'}}
+            stacks:
+              - name: Appliance demand
+                icon: mdi:home-lightning-bolt-outline
+                order: 100
+                mode: actual
+                scale: {min: 0, max: 8000}
+                formatting: {unit: W}
+                target:
+                  at: 5500
+                  color: '#c4783e'
+                  label: {show: true, text: Demand guide, show_value: true, show_unit: true}
+                components:
+                  - name: Heat pump
+                    value: {entity: sensor.sbcp_v112_heat_pump}
+                    paint: {color: '#149c91'}
+                  - name: Oven
+                    value: {entity: sensor.sbcp_v112_oven}
+                    paint: {color: '#d79145'}
+                  - name: Water heater
+                    value: {entity: sensor.sbcp_v112_water_heater}
+                    paint: {color: '#5877c7'}
+                  - name: Always-on devices
+                    value: {entity: sensor.sbcp_v112_always_on}
+                    paint: {color: '#8772bc'}
+              - name: Grid exchange by phase
+                icon: mdi:transmission-tower
+                order: 300
+                mode: actual
+                scale: {min: -4500, max: 4500, direction: reverse}
+                formatting: {unit: W}
+                markers:
+                  - at: 2500
+                    color: '#557fd6'
+                    label: {show: true, text: Import guide, show_value: false}
+                components:
+                  - name: Phase L1
+                    value: {entity: sensor.sbcp_v112_grid_l1}
+                    paint: {color: '#557fd6'}
+                  - name: Phase L2
+                    value: {entity: sensor.sbcp_v112_grid_l2}
+                    paint: {color: '#8097df'}
+                  - name: Phase L3
+                    value: {entity: sensor.sbcp_v112_grid_l3}
+                    paint: {color: '#30a894'}
+
+          - type: markdown
+            content: |
+              Grid imports extend left from zero, exports extend right.
+              Move a phase below zero to switch it from import to export.
+
+          - type: entities
+            title: Appliance controls
+            show_header_toggle: false
+            entities:
+              - input_number.sbcp_v112_heat_pump
+              - input_number.sbcp_v112_oven
+              - input_number.sbcp_v112_water_heater
+              - input_number.sbcp_v112_always_on
+
+          - type: entities
+            title: Grid phase controls
+            show_header_toggle: false
+            entities:
+              - input_number.sbcp_v112_grid_l1
+              - input_number.sbcp_v112_grid_l2
+              - input_number.sbcp_v112_grid_l3
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Energy & storage
+            icon: mdi:chart-donut
+
+          - type: custom:sensor-bar-card-plus
+            title: Where today's energy came from
+            grid_options: {columns: full}
+            layout:
+              height: 30
+              label: {position: above}
+            stacks:
+              - name: Energy used today
+                icon: mdi:home-lightning-bolt-outline
+                mode: proportional
+                formatting: {unit: kWh, decimal: 1}
+                components:
+                  - name: Rooftop solar
+                    value: {entity: sensor.sbcp_v112_energy_solar}
+                    paint: {color: '#dfa742'}
+                  - name: Grid import
+                    value: {entity: sensor.sbcp_v112_energy_grid}
+                    paint: {color: '#5e7cc8'}
+                  - name: Battery discharge
+                    value: {entity: sensor.sbcp_v112_energy_battery}
+                    paint: {color: '#279f91'}
+
+          - type: custom:sensor-bar-card-plus
+            title: Home server
+            grid_options: {columns: full}
+            layout:
+              height: 30
+              label: {position: above}
+            stacks:
+              - name: NAS storage
+                icon: mdi:nas
+                mode: actual
+                scale:
+                  min: 0
+                  max: {entity: sensor.sbcp_v112_nas_capacity, fallback: 2000}
+                capacity:
+                  positive: {entity: sensor.sbcp_v112_nas_capacity}
+                display: {quantity: value_capacity}
+                formatting: {unit: GB, decimal: 0}
+                markers:
+                  - at: '80%'
+                    color: '#c4783e'
+                    label: {show: true, text: Plan expansion, show_value: false}
+                components:
+                  - name: Backups
+                    value: {entity: sensor.sbcp_v112_nas_backups}
+                    paint: {color: '#597cd2'}
+                  - name: Photos
+                    value: {entity: sensor.sbcp_v112_nas_photos}
+                    paint: {color: '#23a292'}
+                  - name: Media
+                    value: {entity: sensor.sbcp_v112_nas_media}
+                    paint: {color: '#9275c8'}
+                  - name: Available
+                    available: true
+                    paint: {color: '#94a3b8', opacity: 48}
+
+          - type: entities
+            title: Energy source controls
+            show_header_toggle: false
+            entities:
+              - input_number.sbcp_v112_energy_solar
+              - input_number.sbcp_v112_energy_grid
+              - input_number.sbcp_v112_energy_battery
+
+          - type: entities
+            title: Storage controls
+            show_header_toggle: false
+            entities:
+              - input_number.sbcp_v112_nas_capacity
+              - input_number.sbcp_v112_nas_backups
+              - input_number.sbcp_v112_nas_photos
+              - input_number.sbcp_v112_nas_media
