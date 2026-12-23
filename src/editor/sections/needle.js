@@ -1,9 +1,12 @@
+import { normalizeNeedleConfig } from '../../config/normalize.js';
 import { isObject, getPathValue, setPathValue, deletePathValue,
   pruneEmptyObjectsInTarget } from '../shared/editor-config.js';
 import { bindingAttributes, inheritedOption, syncInheritedChoice, normalizeEditorColorValue, renderColorInput } from '../shared/editor-controls.js';
 
-export function expandedNeedle(raw) {
-  return typeof raw === 'boolean' ? { show: raw } : isObject(raw) ? { ...raw } : {};
+export function expandedNeedle(raw, scope) {
+  // Entity shorthand owns all three fields. Only omitted object fields inherit.
+  if (typeof raw === 'boolean') return scope?.type === 'entity' ? normalizeNeedleConfig(raw) : { show: raw };
+  return isObject(raw) ? { ...raw } : {};
 }
 
 const extentLabel = value => value === 'value' ? 'To value' : 'Full';
@@ -65,7 +68,7 @@ export class NeedleSection {
         return pruneEmptyObjectsInTarget(deletePathValue(target, ['bar', 'needle']), ['bar']);
       }
       const raw = getPathValue(target, ['bar', 'needle']);
-      const needle = isObject(raw) ? { ...raw } : {};
+      const needle = expandedNeedle(raw, scope);
       if (mode === 'enabled') needle.show = true;
       else {
         delete needle.color;
@@ -81,9 +84,7 @@ export class NeedleSection {
     const normalizedValue = normalizeEditorColorValue(rawValue);
     return this.context.mutate(scope, (target) => {
       const raw = getPathValue(target, ['bar', 'needle']);
-      const needle = expandedNeedle(raw);
-      if (typeof raw === 'boolean' && scope.type === 'entity'
-        && this._getScopedNeedleConfig({ type: 'card' }).extent === 'value') needle.fill_extent = 'full';
+      const needle = expandedNeedle(raw, scope);
       if (normalizedValue && (scope.type === 'entity' || needle.show === true)) needle.color = normalizedValue;
       else delete needle.color;
       if (scope.type !== 'entity' && needle.show === false) delete needle.show;
@@ -159,10 +160,7 @@ export class NeedleSection {
       this.context.mutate(scope, target => {
         const path = ['bar', 'needle'];
         const raw = getPathValue(target, path);
-        const needle = expandedNeedle(raw);
-        // Shorthand uses white even when the Card supplies a custom colour.
-        if (typeof raw === 'boolean' && scope.type === 'entity'
-          && this._getScopedNeedleConfig({ type: 'card' }).color) needle.color = '#ffffff';
+        const needle = expandedNeedle(raw, scope);
         if (value === 'inherit') delete needle.fill_extent;
         else needle.fill_extent = value;
         return pruneEmptyObjectsInTarget(setPathValue(target, path, needle), path);
