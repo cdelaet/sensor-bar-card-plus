@@ -52,10 +52,11 @@ export const stackAnnotationStyles = `
   .sbcp-stack-legend-copy { display: flex; flex-wrap: wrap; column-gap: 5px; min-width: 0; }
   .sbcp-stack-legend-copy > * { min-width: 0; overflow-wrap: anywhere; }
   .sbcp-stack-legend-value { color: var(--secondary-text-color, inherit); font-variant-numeric: tabular-nums; }
-  .sbcp-stack-legend-swatch { position: relative; flex: 0 0 9px; height: 9px; border-radius: 2px; overflow: hidden; outline-offset: -1px;
+  /* Explicit widths include swatches and SVG glyphs in WebKit's intrinsic entry sizes. */
+  .sbcp-stack-legend-swatch { position: relative; flex: none; width: 9px; height: 9px; border-radius: 2px; overflow: hidden; outline-offset: -1px;
     box-shadow: inset 0 0 0 1px var(--divider-color, currentColor); }
   .sbcp-stack-legend-swatch > span { width: 100%; height: 100%; }
-  .sbcp-stack-legend-swatch[data-shape] { flex-basis: 13px; height: 13px; box-shadow: none; overflow: visible; }
+  .sbcp-stack-legend-swatch[data-shape] { width: 13px; height: 13px; box-shadow: none; overflow: visible; }
   .sbcp-stack-legend-swatch .marker-shape-svg {
     display: block; position: static; transform: none; width: 100%; height: 100%;
     filter: drop-shadow(0 0 .7px var(--marker-contrast-color));
