@@ -108,7 +108,8 @@ describe('S3 actual stack geometry', () => {
     expect(offScale.clipEdges).toEqual(['left']);
     expect(offScale.diagnostics.map((entry) => entry.code)).toContain('stacks.scale.off_scale');
     expect(offScale.diagnostics.find((entry) => entry.code === 'stacks.scale.off_scale'))
-      .toMatchObject({ path: 'stacks[0].scale', side: 'positive' });
+      .toMatchObject({ path: 'stacks[0].scale', side: 'positive',
+        message: 'The positive composition is entirely outside the visible Scale.' });
   });
 
   it('keeps a hidden component as an advancing gap and clips only at the Scale (E11/E22)', () => {
@@ -138,15 +139,36 @@ describe('S3 actual stack geometry', () => {
       mode: 'actual',
       scale: { min: 0, max: 100 },
       capacity: { positive: { fixed: 50 }, negative: { fixed: 0 } },
-      components: [{ name: 'App', value: { fixed: 120 } }],
+      components: [{ name: 'App', value: { fixed: 120 } }, { name: 'Off Scale', value: { fixed: 20 } }],
     }).geometry;
     expect(byId(clipped, 'component:0')).toMatchObject({ startPct: 0, endPct: 100, clipped: true });
     expect(clipped.clipped.positive).toBe(true);
     expect(clipped.clipEdges).toEqual(['right']);
     expect(clipped.overflow.positive).toBe(true);
-    expect(clipped.diagnostics.map((entry) => entry.code)).toEqual(expect.arrayContaining([
+    expect(clipped.diagnostics.map((entry) => entry.code)).toEqual([
       'stacks.scale.clipped', 'stacks.capacity.overflow',
-    ]));
+    ]);
+    expect(clipped.diagnostics[0].sharesCapacityLimit).toBeFalsy();
+  });
+
+  it('identifies clipping at a shared capacity edge without absorbing an independent Scale edge', () => {
+    const raw = {
+      mode: 'actual', scale: { min: -50, max: 100, direction: 'reverse' },
+      capacity: { positive: { fixed: 100 }, negative: { fixed: 60 } },
+      components: [{ value: { fixed: 150 } }, { value: { fixed: -55 } }],
+    };
+    expect(geometry(raw).geometry.diagnostics).toMatchObject([
+      { code: 'stacks.scale.clipped', side: 'positive', sharesCapacityLimit: true },
+      { code: 'stacks.scale.clipped', side: 'negative', sharesCapacityLimit: false },
+      { code: 'stacks.capacity.overflow', sides: ['positive'] },
+    ]);
+
+    raw.scale.min = 20;
+    expect(geometry(raw).geometry.diagnostics).toMatchObject([
+      { code: 'stacks.scale.clipped', side: 'positive', sharesCapacityLimit: false },
+      { code: 'stacks.scale.off_scale', side: 'negative' },
+      { code: 'stacks.capacity.overflow', sides: ['positive'] },
+    ]);
   });
 
   it('mirrors intervals under scale.direction reverse', () => {

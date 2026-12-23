@@ -253,9 +253,25 @@ scenario('actual stack geometry respects reverse, clipping, overflow, off-zero a
         scale: { min: 20, max: 100 },
         components: [{ name: 'Below', value: { fixed: 10 } }],
       },
+      {
+        name: 'NAS storage', mode: 'actual',
+        scale: { min: 0, max: { entity: 'sensor.nas_capacity', fallback: 2000 } },
+        capacity: { positive: { entity: 'sensor.nas_capacity' } },
+        display: { quantity: 'value_capacity' }, formatting: { unit: 'GB', decimal: 0 },
+        components: [
+          { value: { entity: 'sensor.nas_backups' } },
+          { value: { entity: 'sensor.nas_photos' } },
+          { value: { entity: 'sensor.nas_media' } },
+          { available: true },
+        ],
+      },
     ],
   }, {
     'sensor.row': state(50),
+    'sensor.nas_capacity': state(2000),
+    'sensor.nas_backups': state(1200),
+    'sensor.nas_photos': state(1000),
+    'sensor.nas_media': state(1400),
   });
   const result = await page.evaluate(() => {
     const card = window.__card;
@@ -263,6 +279,7 @@ scenario('actual stack geometry respects reverse, clipping, overflow, off-zero a
     const reverse = row('stack:0');
     const clip = row('stack:1');
     const offset = row('stack:2');
+    const nas = row('stack:3');
     return {
       reverseOverflow: reverse.dataset.stackOverflow,
       reverseLayers: [...reverse.querySelectorAll('.bar-paint-layer')].map(layer => layer.dataset.layer),
@@ -274,7 +291,14 @@ scenario('actual stack geometry respects reverse, clipping, overflow, off-zero a
       clipShadow: getComputedStyle(clip.querySelector('.bar-track'), '::after').boxShadow,
       offsetComponents: offset.querySelectorAll('[data-layer^="component:"]').length,
       offsetCue: !!offset.querySelector('[data-layer="clip-cue:left"]'),
-      messages: card.shadowRoot.querySelector('.sbcp-messages')?.textContent ?? '',
+      messages: [...card.shadowRoot.querySelectorAll('.sbcp-message')].map(message => ({
+        area: message.querySelector('.sbcp-message-area').textContent,
+        explanation: message.querySelector('.sbcp-message-explanation').textContent,
+      })),
+      nasDisplay: nas.querySelector('[data-display]').dataset.display.replace(/\D/g, ''),
+      nasLayers: [...nas.querySelectorAll('.bar-paint-layer')].map(layer => layer.dataset.layer),
+      nasOverflow: nas.dataset.stackOverflow,
+      nasClipped: nas.dataset.stackClipped,
     };
   });
   expect(result.reverseOverflow).toBe('positive');
@@ -289,7 +313,39 @@ scenario('actual stack geometry respects reverse, clipping, overflow, off-zero a
   expect(result.clipShadow).not.toBe('none');
   expect(result.offsetComponents).toBe(0);
   expect(result.offsetCue).toBe(true);
-  expect(result.messages).toContain('Scale-derived default');
+  expect(result.nasDisplay).toBe('36002000');
+  expect(result.nasLayers).toEqual(['component:0', 'component:1', 'clip-cue:right']);
+  expect(result.nasOverflow).toBe('positive');
+  expect(result.nasClipped).toBe('positive');
+  expect.soft(result.messages.filter(({ area }) => /^(NAS storage|stacks\[3\])/.test(area))).toEqual([
+    { area: 'NAS storage · capacity', explanation: 'Capacity exceeded on the positive side. Some Components are not fully visible on the Scale.' },
+  ]);
+  expect.soft(result.messages.filter(({ area }) => area.startsWith('Clip ·')).map(({ area }) => area))
+    .toEqual(['Clip · scale', 'Clip · capacity']);
+  expect.soft(result.messages.filter(({ area }) => area === 'Offset · scale').map(({ explanation }) => explanation))
+    .toEqual([expect.stringContaining('Scale-derived default'), 'The positive composition is entirely outside the visible Scale.']);
+  expect.soft(result.messages.filter(({ area }) => area.startsWith('Reverse ·')).map(({ area }) => area))
+    .toEqual(['Reverse · capacity']);
+
+  const updated = await page.evaluate(() => {
+    const card = window.__card;
+    const list = card.shadowRoot.querySelector('.sbcp-message-list');
+    const messages = [...list.children];
+    const warnings = [];
+    const originalWarn = console.warn;
+    console.warn = (...args) => warnings.push(args[0]);
+    try {
+      card.hass = { states: { ...card._hass.states, 'sensor.nas_media': { state: '1300', attributes: {} } } };
+    } finally {
+      console.warn = originalWarn;
+    }
+    return {
+      display: card.shadowRoot.querySelector('[data-bar-key="stack:3"] [data-display]').dataset.display.replace(/\D/g, ''),
+      sameMessages: messages.length === list.children.length && messages.every((node, index) => node === list.children[index]),
+      warnings,
+    };
+  });
+  expect(updated).toEqual({ display: '35002000', sameMessages: true, warnings: [] });
 });
 
 scenario('actual stack zero separator follows the Scale and adjacent backgrounds', async ({ page, source }) => {
@@ -2002,7 +2058,7 @@ scenario('proportional annotations create no work and the missing indicator stay
     await messages.locator('.sbcp-disclosure-toggle').click();
     const warning = messages.locator('.sbcp-message').filter({ hasText: 'Target markers are not applicable' });
     await expect(warning).toBeVisible();
-    await expect(warning.locator('.sbcp-message-area')).toHaveText('stacks[0] · target');
+    await expect(warning.locator('.sbcp-message-area')).toHaveText('Stack · target');
   });
 });
 
