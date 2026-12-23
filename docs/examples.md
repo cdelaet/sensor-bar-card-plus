@@ -614,6 +614,30 @@ The revealed portion above Target becomes vivid blue **#00B2FF**, distinct from 
 
 Use just `target`, `peak`, or `floor` when only one reference is needed. See [Target](configuration.md#target-marker), [Peak](configuration.md#peak-marker), [Floor](configuration.md#floor-marker), and [history windows](configuration.md#peak-and-floor-history-windows).
 
+## Comfort band
+
+The living room follows a helper and the thermostat's upper setpoint. The bedroom replaces that band with a fixed outline. Change the IDs to match your installation.
+
+```yaml
+type: custom:sensor-bar-card-plus
+scale: {min: 14, max: 30}
+ranges:
+  - name: Heating limits
+    start: {entity: input_number.heating_low}
+    end: {entity: {id: climate.living_room, attribute: target_temp_high}}
+    paint: {color: '#14b8a6', opacity: 40}
+entities:
+  - sensor.living_room_temperature
+  - entity: sensor.bedroom_temperature
+    ranges:
+      - name: Night comfort
+        start: 16
+        end: 20
+        paint: {color: '#b28cff', opacity: 0}
+```
+
+For overlapping bands and a reversed grid-flow Stack, see the [interactive showcase](../examples/dashboards/sensor-bar-card-plus-v1.12-showcase.md#evaluate-card-ranges).
+
 ## Generic references
 
 Add this `markers` block to a power card or entity row. It separates a live inward Pin above the rail, a 75% outward Chevron below, and a label-only endpoint:

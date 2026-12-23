@@ -91,18 +91,21 @@ export function getStackTransitions(container, properties = ['clip-path']) {
 function canAnimateStack(container, { stackArrangement, paintLayers }) {
   if (!container.isConnected || container.dataset.stackArrangement !== stackArrangement
     || !container.getAnimations || container.children.length !== paintLayers.length) return false;
+  let retargeted = false;
   for (const [index, layer] of paintLayers.entries()) {
     const node = container.children[index];
-    if (node.dataset.layer !== layer.id || !node.getAttribute('style')?.startsWith(layerPaintStyle(layer))) {
-      return false;
-    }
+    const style = node.getAttribute('style');
+    const paint = layerPaintStyle(layer);
+    if (node.dataset.layer !== layer.id || !style?.startsWith(paint)) return false;
+    if (style !== paint + layer.revealStyle) retargeted = true;
   }
 
   // Resolve pending styles before changing the transition rule. This commits any
   // preceding immediate geometry and exposes transitions started in the same task.
   const firstLayer = container.firstElementChild;
   return firstLayer && getComputedStyle(firstLayer).clipPath !== 'none'
-    && !getStackTransitions(container).length;
+    // An annotation-only update leaves the current transition's destination intact.
+    && (!retargeted || !getStackTransitions(container).length);
 }
 
 function reconcilePaintLayers(container, layers) {

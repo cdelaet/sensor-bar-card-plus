@@ -1,6 +1,6 @@
-# Stacked Bars Interactive Showcase
+# Stacked Bars and Ranges Interactive Showcase
 
-Assignment 228 introduced the showcase. Assignment 230 added the Stack animation section, and Assignment 234 adds the Compact Legend and in-segment labels.
+Assignment 228 introduced the showcase. Assignment 230 added the Stack animation section, and Assignment 234 added the Compact Legend and in-segment labels. Assignment 237 adds the Ranges view.
 
 ## Install on development Home Assistant
 
@@ -8,10 +8,24 @@ Assignment 228 introduced the showcase. Assignment 230 added the Stack animation
 2. Use the existing development SBCP resource if it already serves the matching candidate. If the development instance needs the candidate, copy the three matching files from [dist](../../dist/) into its dedicated development resource directory, with both companions alongside the core. Register only `sensor-bar-card-plus.js` as a JavaScript module and reload the development page. Home Assistant loads dashboard resources across dashboards, so use an instance that can load the development core by itself. [SBCP development resource instructions](../../CONTRIBUTING.md#source-and-generated-bundles)
 3. In **Settings → Dashboards → Add dashboard → New dashboard from scratch**, create **Home Energy & Storage**. Open the new dashboard, choose **Edit dashboard → ⋮ → Raw configuration editor**, paste the entire [showcase dashboard YAML](sensor-bar-card-plus-v1.12-showcase.yaml), then save. A dashboard created this way supports saving Visual Editor changes. [Home Assistant dashboards](https://www.home-assistant.io/dashboards/dashboards/#creating-a-new-dashboard)
 
+## Evaluate Card Ranges
+
+For an existing showcase, update the [package](../packages/sensor_bar_card_plus_v112_showcase_package.yaml) and [three bundles](../../dist/) as above. If you have local package edits, merge the three new `input_number` helpers ending in `room_temperature`, `heating_low` and `heating_high` and the **Showcase Room Temperature** template sensor. Check the configuration and restart development HA. In the dashboard's raw configuration editor append the [Ranges view](sensor-bar-card-plus-v1.12-showcase.yaml) from `- title: Ranges` to the end of the file under `views:`, alongside Overview. Save and reload. The phase controls are shared with Overview.
+
+| Try this in Ranges | Expected result |
+| --- | --- |
+| Start at 18 °C, then move Living room to 24 °C | All three readings move together. The teal heating interval stays at 19–23 °C. Its outline remains visible as blue covers the fill. |
+| Set Lower limit to 23 °C, then 25 °C | The heating interval disappears and Messages explains the invalid order. Day and night bands remain. |
+| Set Lower limit to 20 °C and Upper limit to 26 °C | The heating interval returns at the new limits. Its start reads a helper and its end reads a sensor Attribute. |
+| Compare the other two bars | The daytime bands overlap from 22 to 23 °C. The purple 16–20 °C night outline leaves the underlying colours visible. |
+| Set all three phases to 0 W, then move L2 to −600 W | The continuous gold band stays on both tracks across zero. The reversed Scale puts export on the right. Only the phase Components appear in the Legend. |
+
+The examples are authored in YAML. Range editing and Range Legend entries are separate stages.
+
 ## Add Stack animation to an existing showcase
 
 1. Replace the installed showcase package with the [updated package](../packages/sensor_bar_card_plus_v112_showcase_package.yaml). If you have local package edits, merge the two `sbcp_v112_animation_*` entries under `input_number` and the **Showcase Animation Load** entry under `template`. Check the Home Assistant configuration and restart to load the new helpers. Use the three matching development bundles as described above.
-2. Open **Edit dashboard → ⋮ → Raw configuration editor** on your existing dashboard. From the [showcase YAML](sensor-bar-card-plus-v1.12-showcase.yaml), copy the final `- type: grid` block, from the **Stack animation** heading through both slider entities. Append that grid under the existing **Overview** view's `sections:`, at the same indentation as the other grids, then save. This adds only the new section to your saved layout.
+2. Open **Edit dashboard → ⋮ → Raw configuration editor** on your existing dashboard. From the [showcase YAML](sensor-bar-card-plus-v1.12-showcase.yaml), copy the last `- type: grid` block in Overview, from the **Stack animation** heading through both slider entities. Append that grid under the existing **Overview** view's `sections:`, at the same indentation as the other grids, then save. This adds only the new section to your saved layout.
 3. Start at **600 W** and **50%**. Set **Overall load** to **800 W**, then **400 W**, to grow and shrink both Components together. At **600 W**, move **Load distribution** to **75%** to get **450 W** in blue and **150 W** in green, with the combined reading still at **600 W**. At **0%** or **100%**, one Component disappears. At **0 W**, only Available remains. An isolated change that keeps the same arrangement can animate smoothly. Crossing zero or retargeting a moving Stack applies the new composition immediately.
 
 ## Evaluate Legend and in-segment labels

@@ -10,6 +10,7 @@ For focused, copyable configurations and visual comparisons, see the [Examples G
 - [Scope, inheritance, and replacement](#scope-inheritance-and-replacement)
 - [Configuration hierarchy](#configuration-tree)
 - [Property overview](#configuration-overview)
+- [Card Ranges](#card-ranges)
 - [Universal Paint](#universal-paint)
 - [Paint presets and shared libraries](#paint-presets-and-shared-libraries)
 - [Card-level options](#top-level-card-options)
@@ -44,9 +45,9 @@ The **Card Feature** column declares applicability: **Yes** means supported, **�
 
 ## Scope, inheritance, and replacement
 
-Standalone card configuration supplies defaults for the supported per-row settings: `layout`, `scale`, `bar`, `baseline`, `target`, `peak`, `floor`, `markers`, and `formatting`. Entity rows can override these groups for their own row. `title` is a card-level control; `name` and `icon` are row-specific values. The `entities` list accepts entity ID strings or entity objects.
+Standalone card configuration supplies defaults for the supported per-row settings: `layout`, `scale`, `bar`, `baseline`, `target`, `peak`, `floor`, `markers`, `ranges`, and `formatting`. Entity rows can override these groups for their own row. `title` is a card-level control; `name` and `icon` are row-specific values. The `entities` list accepts entity ID strings or entity objects.
 
-An omitted entity-level setting generally inherits the corresponding card-level setting, but inheritance is field-specific. Lists replace rather than merge: this applies to `markers`, `bar.segments`, and `bar.gradient_stops`. Generic markers are inherited from the card by default; an entity-level `markers` list replaces that list, and `markers: []` explicitly clears it. A supplied source object can replace the inherited source as a whole rather than merge its members. If a dynamic source needs a fallback, include both values explicitly, for example `{ entity: sensor.example, fixed: 10 }`. Legacy flat aliases listed in the entity options table are also accepted at entity scope where listed.
+An omitted entity-level setting generally inherits the corresponding card-level setting, but inheritance is field-specific. Lists replace rather than merge: this applies to `markers`, `ranges`, `bar.segments`, and `bar.gradient_stops`. Generic markers are inherited from the card by default; an entity-level `markers` list replaces that list, and `markers: []` explicitly clears it. A supplied source object can replace the inherited source as a whole rather than merge its members. Where a dynamic source supports a fallback, include both values explicitly, for example `{ entity: sensor.example, fixed: 10 }`. Legacy flat aliases listed in the entity options table are also accepted at entity scope where listed.
 
 Standalone row actions follow the same card-default and entity-override pattern: rows inherit card-level actions unless an entity specifies its own action for that gesture. An explicit `action: none` disables that action.
 
@@ -208,6 +209,12 @@ floor
     ├── precision
     └── decimal (compatibility alias)
 
+ranges[] (standalone Entity bars and actual Stacks)
+├── name
+├── start
+├── end
+└── paint
+
 markers[]
 ├── at (number, percentage string, or source object)
 │   ├── fixed
@@ -306,11 +313,30 @@ segment_labels:
 
 A segment displays the first fitting label in this order, using only enabled fields. Try name + value + unit, then value + unit, then value. A name can also appear on its own. If the label cannot fit, the Legend still carries the reading. Segment labels reserve space for markers, yield to an Inside primary label, and hide during motion. The Legend remains current while the clips move.
 
+### Card Ranges
+
+Use `ranges` on the standalone Card, on an `entities[]` row or on an actual `stacks[]` entry. Omit the list to inherit the Card list. A local list replaces it completely, including its Paints. Use `ranges: []` to clear it. A malformed local list produces a warning and leaves that bar without Ranges. Proportional Stacks and Tile Features do not support Ranges.
+
+Each item has an optional `name`, required `start` and `end`, and optional `paint`. Choose exactly one source per endpoint. The two endpoints can use different forms.
+
+| Source | Examples |
+| --- | --- |
+| Fixed Scale value | `18`, `{fixed: 18}`, `{value: 18}` |
+| Percentage of the entire resolved Scale, 0 to 100 inclusive | `'25%'`, `{percent: 25}` |
+| Entity state | `input_number.lower`, `{entity: input_number.lower}` |
+| Attribute | `{entity: {id: climate.hall, attribute: target_temp_high}}` |
+
+Use finite numbers or numeric strings. An unavailable source also invalidates its Attributes. Known units must agree with each other and the bar's effective unit after trimming, including case. Entity and Attribute sources use the source entity's `unit_of_measurement`. Missing metadata is allowed. No conversion or fallback occurs. Invalid, missing, equal, reversed or incompatible endpoints hide only the affected Range and produce a warning. A valid update restores it.
+
+Each interval follows Scale Direction, clips at the Scale edges and crosses zero continuously. Bar Direction and the primary reading do not move it. An unavailable reading keeps its track, while an absent primary entity still uses the missing-entity placeholder. Intervals entirely outside the Scale draw nothing.
+
+Range Paint defaults to the solid accent colour at 100% opacity. Gradients use the whole Scale. The fill sits behind the reading and the opaque outline sits above it. Set `paint.opacity` to `0` for an outline alone. Later entries draw over earlier entries, including coincident outlines. Ranges consume no marker slots and have no actions. Use YAML for this stage. Range controls and Legend entries are pending. [Example](examples.md#comfort-band)
+
 ### Universal Paint
 
 Paint describes fill appearance independently of the region that uses it. The canonical six-property contract is `fill_style`, `color`, `solid_fill`, `segments`, `gradient_stops`, and `opacity`. A Paint object can also contain the `preset` reference described below; `preset` selects a definition and is not a seventh fill property.
 
-The five destinations are `bar.paint`, `baseline.above.paint`, `baseline.below.paint`, `target.when_above.paint`, and `target.when_below.paint`. Card Feature supports the applicable destinations with the same syntax. Each destination inherits only from the same destination at card scope. Baseline and Target Paint do not inherit from ordinary Bar Paint or from the opposite direction.
+The standalone Card also supports `ranges[].paint` independently of Bar Paint. The five destinations shared with the Tile Feature are `bar.paint`, `baseline.above.paint`, `baseline.below.paint`, `target.when_above.paint`, and `target.when_below.paint`. Card Feature supports the applicable destinations with the same syntax. Each destination inherits only from the same destination at card scope. Baseline and Target Paint do not inherit from ordinary Bar Paint or from the opposite direction.
 
 ```yaml
 bar:
@@ -502,6 +528,7 @@ Legacy flat options are listed separately in the Legacy Compatibility and Migrat
 | `target` | number/object | disabled | Default Target marker; percentages go under `target.at` | Yes |
 | `peak` | object | disabled | Default structured Peak marker config | Yes |
 | `floor` | object | disabled | Default structured Floor marker config | Yes |
+| `ranges` | list | `[]` | [Default intervals](#card-ranges) on Entity bars and actual Stacks | — |
 | `markers` | list | `[]` | Generic reference markers inherited by entity rows unless replaced | Yes |
 | `formatting` | object | locale-aware numbers; entity unit | Default decimal precision and displayed unit text | Yes |
 | `tap_action` | object | `action: more-info` | Home Assistant action for tapping a standalone entity row. Entity rows inherit it unless overridden. | — |
@@ -551,6 +578,7 @@ Entity-level configuration supports the per-row groups and legacy aliases listed
 | `entities[].target` | object/number | inherits card Target | Per-row Target override; percentages go under `at` | — |
 | `entities[].peak` | object | inherits card Peak | Per-row Peak override | — |
 | `entities[].floor` | object | inherits card Floor | Per-row Floor override | — |
+| `entities[].ranges` | list | inherits Card Ranges | Replaces the full list. `[]` clears it. | — |
 | `entities[].markers` | list | inherits card marker list | Replaces the inherited list; `[]` clears it | — |
 | `entities[].baseline` | object/number/null | inherits card Baseline | Per-row Baseline override; percentages go under `at`; `null` disables it | — |
 | `entities[].formatting` | object | inherits card formatting, otherwise entity unit and locale-aware numbers | Per-row decimal precision and unit text override | — |
