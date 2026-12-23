@@ -1636,6 +1636,9 @@ ${barMarkerStyles}
       }
     }
     bar.legendGroup = entries?.length ? { id: bar.key, name: view.name, entries, primary: view.primary?.text } : null;
+    if (this._legendHighlight?.key === bar.key && !entries?.some(item => item.id === this._legendHighlight.id)) {
+      this._legendHighlight = null;
+    }
     this._legendDirty = true;
   }
 
@@ -1663,7 +1666,7 @@ ${barMarkerStyles}
       const selected = this._legendSelection;
       this._legendSelection = selected?.key === key && selected.id === id ? null : { key, id };
     }
-    this._syncLegend(this.shadowRoot.querySelector('.sbcp-messages'));
+    this._syncLegend(this.shadowRoot.querySelector('.sbcp-messages'), true);
   }
 
   _highlightLegendEntry() {
@@ -1686,7 +1689,7 @@ ${barMarkerStyles}
     for (const node of matches) node.toggleAttribute('data-legend-highlight', true);
   }
 
-  _syncLegend(area) {
+  _syncLegend(area, interaction = false) {
     this._legendDirty = false;
     const groups = [];
     for (const bar of this._renderBars) {
@@ -1702,7 +1705,7 @@ ${barMarkerStyles}
       this._legendDetails, this._legendSelection, (action, key, id) => this._legendAction(action, key, id))) {
       this._schedulePostLayoutDensityPass();
     }
-    if (this._legendHighlight || this._legendSelection) this._highlightLegendEntry();
+    if (interaction || this._legendHighlight || this._legendSelection) this._highlightLegendEntry();
   }
 
   _syncUniversalMessages() {

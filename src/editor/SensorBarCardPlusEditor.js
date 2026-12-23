@@ -1019,6 +1019,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
             name: entry?.name ?? '',
             icon: entry?.icon ?? '',
             attribute: entry?.attribute ?? '',
+            legend: entry?.legend,
           }
       ));
     }

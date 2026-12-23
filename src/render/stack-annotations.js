@@ -83,10 +83,17 @@ export const stackAnnotationStyles = `
 function patchChildren(parent, items, make, patch) {
   const existing = new Map([...parent.children].map(node => [node.dataset.key, node]));
   let changed = false;
+  // Remove obsolete siblings first. Moving a retained button past a vanished
+  // Target would detach it and discard keyboard focus.
+  const ids = new Set(items.map(item => item.id));
+  for (const [id, node] of existing) {
+    if (ids.has(id)) continue;
+    node.remove();
+    changed = true;
+  }
   let next = parent.firstElementChild;
   for (const item of items) {
     const node = existing.get(item.id) ?? make(parent.ownerDocument);
-    existing.delete(item.id);
     if (node.dataset.key !== item.id) node.dataset.key = item.id;
     if (patch(node, item)) changed = true;
     if (node !== next) {
@@ -95,8 +102,7 @@ function patchChildren(parent, items, make, patch) {
     }
     next = node.nextElementSibling;
   }
-  for (const node of existing.values()) node.remove();
-  return changed || existing.size > 0;
+  return changed;
 }
 
 function setText(node, value) {
