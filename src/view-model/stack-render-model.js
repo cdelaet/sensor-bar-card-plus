@@ -290,7 +290,7 @@ export function buildStackRenderModel({
       const ids = [first.componentIndex, second.componentIndex].sort((a, b) => a - b);
       paintLayers.push({
         id: `separator:${ids[0]}:${ids[1]}`,
-        zIndex: 2,
+        zIndex: 1,
         paintStyle: `display:block;left:${shared}%;right:auto;top:0;bottom:0;width:1px;background:var(--sbcp-stack-separator-color, color-mix(in srgb, var(--primary-text-color, #000) 25%, transparent));`,
         revealStyle: '',
       });

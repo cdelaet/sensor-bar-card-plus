@@ -257,7 +257,7 @@ export function getStaticLayerRevealStyle(geometry, cornerRadii = null) {
   return 'display:none;clip-path:inset(0 100% 0 0 round 0);';
 }
 
-export function getFillPaintLayers(geometry, h, ecfg, color, targetPct = null, baselinePct = null, minValue = 0, maxValue = 100, scaleDirection = 'normal', samplePercent = 0, needleActive = false, targetBelowPct = targetPct) {
+export function getFillPaintLayers(geometry, h, ecfg, color, targetPct = null, baselinePct = null, minValue = 0, maxValue = 100, scaleDirection = 'normal', samplePercent = 0, fullNeedle = false, targetBelowPct = targetPct) {
   const scale = { minValue, maxValue, scaleDirection, samplePercent };
   const bar = ecfg?.bar;
   const base = paintCompiler.compilePaintLayer(bar?.paint ?? bar, { ...scale, color, segmentSpace: bar?.segment_space ?? null });
@@ -284,7 +284,7 @@ export function getFillPaintLayers(geometry, h, ecfg, color, targetPct = null, b
   });
 
   const aboveTargetViolation = Number.isFinite(samplePercent) && samplePercent > targetPct;
-  const aboveTargetGeometry = needleActive
+  const aboveTargetGeometry = fullNeedle
     ? getNeedleTargetLayerGeometry(targetPct, samplePercent, 'above', scaleDirection)
     : getAboveTargetLayerGeometry(targetPct, scaleDirection);
   const target = ecfg?.target_above;
@@ -292,16 +292,16 @@ export function getFillPaintLayers(geometry, h, ecfg, color, targetPct = null, b
   // Canonical normalized Target state is authoritative; released aliases are
   // promoted into it by normalization before this render model runs.
   const active = !!aboveTargetGeometry && (paint
-    ? (needleActive ? aboveTargetViolation : target.legacy || aboveTargetViolation)
+    ? (fullNeedle ? aboveTargetViolation : target.legacy || aboveTargetViolation)
     : false);
-  const compiled = (active || needleActive && Number.isFinite(targetPct)) && paint
+  const compiled = (active || fullNeedle && Number.isFinite(targetPct)) && paint
     ? paintCompiler.compilePaintLayer(paint, scale) : null;
   const aboveTargetLayer = {
     id: 'above-target',
     zIndex: 2,
     visible: active,
     paintStyle: compiled?.paintStyle ?? 'display:none;',
-    revealStyle: needleActive && paint && Number.isFinite(targetPct)
+    revealStyle: fullNeedle && paint && Number.isFinite(targetPct)
       ? getNeedleTargetLayerRevealStyle(aboveTargetGeometry)
       : active ? getStaticLayerRevealStyle(aboveTargetGeometry)
         : getStaticLayerRevealStyle({ start: 0, end: 0, hidden: true }),
@@ -310,18 +310,18 @@ export function getFillPaintLayers(geometry, h, ecfg, color, targetPct = null, b
   const belowTarget = ecfg?.target_below;
   const belowPaint = belowTarget?.paint;
   const belowTargetViolation = Number.isFinite(samplePercent) && samplePercent < targetBelowPct;
-  const belowGeometry = needleActive
+  const belowGeometry = fullNeedle
     ? getNeedleTargetLayerGeometry(targetBelowPct, samplePercent, 'below', scaleDirection)
     : getBelowTargetLayerGeometry(targetBelowPct, scaleDirection);
   const belowActive = !!belowGeometry && !!belowPaint && belowTargetViolation;
-  const belowCompiled = (belowActive || needleActive && Number.isFinite(targetBelowPct)) && belowPaint
+  const belowCompiled = (belowActive || fullNeedle && Number.isFinite(targetBelowPct)) && belowPaint
     ? paintCompiler.compilePaintLayer(belowPaint, scale) : null;
   const belowTargetLayer = {
     id: 'below-target',
     zIndex: 2,
     visible: belowActive,
     paintStyle: belowCompiled?.paintStyle ?? 'display:none;',
-    revealStyle: needleActive && belowPaint && Number.isFinite(targetBelowPct)
+    revealStyle: fullNeedle && belowPaint && Number.isFinite(targetBelowPct)
       ? getNeedleTargetLayerRevealStyle(belowGeometry)
       : belowActive ? getStaticLayerRevealStyle(belowGeometry)
         : getStaticLayerRevealStyle({ start: 0, end: 0, hidden: true }),
@@ -339,8 +339,9 @@ export function getFillRenderState(
 ) {
   const valuePosition = projectScalePercent(scalePercent, scaleDirection);
   const baselinePosition = projectScalePercent(baselineScalePercent, scaleDirection);
+  const fullNeedle = needleActive && ecfg?.bar?.needle?.fill_extent !== 'value';
   let geometry;
-  if (needleActive) {
+  if (fullNeedle) {
     geometry = getNormalizedPercent(100, null);
   } else if (!Number.isFinite(scalePercent)) {
     geometry = {
@@ -381,14 +382,16 @@ export function getFillRenderState(
   }
   const paintLayers = getFillPaintLayers(
     geometry, h, ecfg, color, targetScalePercent, baselineScalePercent,
-    minValue, maxValue, scaleDirection, scalePercent, needleActive, targetBelowPct,
+    minValue, maxValue, scaleDirection, scalePercent, fullNeedle, targetBelowPct,
   );
   return {
     geometry,
-    needleMode: needleActive,
+    needleMode: fullNeedle,
     paintLayers,
     paintStyle: paintLayers[0]?.paintStyle ?? 'display:none;',
-    revealStyle: getRevealShapeStyle(geometry, h),
+    // Keep an empty tracking clip animatable at the origin. display:none would
+    // snap the reveal while the Needle is still travelling to or from the edge.
+    revealStyle: getRevealShapeStyle(needleActive && geometry.hidden ? { ...geometry, hidden: false } : geometry, h),
   };
 }
 

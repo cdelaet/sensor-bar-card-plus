@@ -788,29 +788,15 @@ export function normalizeGradientStops(input) {
 }
 
 export function normalizeNeedleConfig(input, inheritedNeedle = null) {
-  const base = inheritedNeedle
-    ? { show: inheritedNeedle.show ?? false, color: inheritedNeedle.color ?? '#ffffff' }
-    : { show: false, color: '#ffffff' };
-
-  if (input === undefined) {
-    return { ...base };
-  }
-
-  if (typeof input === 'boolean') {
-    return {
-      show: input,
-      color: '#ffffff',
-    };
-  }
-
-  if (input && typeof input === 'object' && !Array.isArray(input)) {
-    return {
-      show: input.show ?? base.show,
-      color: input.color ?? base.color,
-    };
-  }
-
-  return { ...base };
+  // Boolean shorthand is a complete setting. Expanded fields inherit independently.
+  if (typeof input === 'boolean') return { show: input, color: '#ffffff', fill_extent: 'full' };
+  const local = input && typeof input === 'object' && !Array.isArray(input) ? input : null;
+  const extent = local?.fill_extent ?? inheritedNeedle?.fill_extent;
+  return {
+    show: local?.show ?? inheritedNeedle?.show ?? false,
+    color: local?.color ?? inheritedNeedle?.color ?? '#ffffff',
+    fill_extent: extent === 'value' ? 'value' : 'full',
+  };
 }
 
 export function normalizeBarConfig(entityConfig, cardConfig, options = {}) {

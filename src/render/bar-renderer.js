@@ -150,11 +150,11 @@ function renderRangeGroup(kind, layers) {
   return layers?.length ? `<div class="bar-range-${kind}">${renderPaintLayers(layers)}</div>` : '';
 }
 
-function patchRangeGroup(reveal, kind, layers, position) {
+function patchRangeGroup(reveal, kind, layers) {
   const group = reveal.parentElement.querySelector(`.bar-range-${kind}`);
   if (!layers.length) group?.remove();
   else if (group) reconcilePaintLayers(group, layers);
-  else reveal.insertAdjacentHTML(position, renderRangeGroup(kind, layers));
+  else reveal.insertAdjacentHTML('afterend', renderRangeGroup(kind, layers));
 }
 
 function renderNeedle(needleState) {
@@ -192,8 +192,9 @@ export function patchBar(root, model, { revealDuration = 600 } = {}) {
     setStyleTextIfChanged(fillReveal, `${model.fill.revealStyle};--sbcp-reveal-duration:${revealDuration}ms`);
     reconcilePaintLayers(fillReveal, model.fill.paintLayers);
     if (model.ranges) {
-      patchRangeGroup(fillReveal, 'fills', model.ranges.fills, 'beforebegin');
-      patchRangeGroup(fillReveal, 'outlines', model.ranges.outlines, 'afterend');
+      // Both groups appear and disappear together. Insert the nearer sibling last.
+      patchRangeGroup(fillReveal, 'outlines', model.ranges.outlines);
+      patchRangeGroup(fillReveal, 'fills', model.ranges.fills);
     }
   }
   if (!model.baseline.configured) {
@@ -222,6 +223,7 @@ export function patchBar(root, model, { revealDuration = 600 } = {}) {
   }
   if (needleEl) {
     setStyleIfChanged(needleEl, 'display', model.needle.show ? 'block' : 'none');
+    setStyleIfChanged(needleEl, '--sbcp-reveal-duration', model.needle.show && !model.fill.needleMode ? `${revealDuration}ms` : '');
     setStyleIfChanged(needleEl, 'left', `${model.needle.pct ?? 0}%`);
     setStyleIfChanged(needleEl, '--needle-color', safeCssColor(model.needle.color, '#ffffff'));
     setStyleIfChanged(needleEl, '--needle-border-color', safeCssColor(model.needle.borderColor, '#f3f4f6'));
@@ -262,10 +264,10 @@ export function renderBar(model, { insideContent = '', revealDuration } = {}) {
   const floorMarker = renderMarker(getMarker('floor'));
   const genericMarkers = model.markers.filter(marker => marker.type === 'generic').map(renderMarker).join('');
   const needleMarker = renderNeedle(needleState);
-  return `<div class="bar-track">${renderRangeGroup('fills', model.ranges?.fills)}
+  return `<div class="bar-track">
                 <div class="bar-fill-reveal${fillState.needleMode ? ' needle-mode' : ''}${model.animated ? '' : ' no-anim'}"${arrangement} style="${escapeHtml(fillState.revealStyle)}${timing}">
 ${renderPaintLayers(fillState.paintLayers)}
-                </div>${renderRangeGroup('outlines', model.ranges?.outlines)}
+                </div>${renderRangeGroup('fills', model.ranges?.fills)}${renderRangeGroup('outlines', model.ranges?.outlines)}
                 ${baselineIndicator}
                 ${insideContent}
                 ${peakMarker}

@@ -18,7 +18,7 @@ export const barTrackStyles = `
           position: absolute;
           inset: 0;
           pointer-events: none;
-          z-index: 0;
+          z-index: 1;
           border-radius: inherit;
         }
         .bar-range-outlines {
@@ -46,6 +46,11 @@ export const barTrackStyles = `
           pointer-events: none;
           transition: clip-path var(--sbcp-reveal-duration, 600ms) cubic-bezier(0.4,0,0.2,1);
           z-index: 1;
+        }
+        /* Stack clips belong to individual Components. Let edge stripes
+           paint above Range siblings while Components stay below them. */
+        .bar-fill-reveal[data-stack-arrangement] {
+          z-index: auto;
         }
         .bar-paint-layer {
           position: absolute;
@@ -186,7 +191,7 @@ export const barMarkerStyles = `
           width: 6px;
           transform: translateX(-50%);
           pointer-events: none;
-          transition: left 0.6s cubic-bezier(0.4,0,0.2,1);
+          transition: left var(--sbcp-reveal-duration, 600ms) cubic-bezier(0.4,0,0.2,1);
           background: var(--needle-color, #ffffff);
           border-radius: 0;
           filter:

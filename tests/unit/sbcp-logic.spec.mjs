@@ -1275,8 +1275,8 @@ describe('Sensor Bar Card Plus logic', () => {
       entities: [{ entity: 'sensor.row' }],
     });
 
-    expect(cfg.bar.needle).toEqual({ show: false, color: '#ffffff' });
-    expect(cfg.entities[0].bar.needle).toEqual({ show: false, color: '#ffffff' });
+    expect(cfg.bar.needle).toEqual({ show: false, color: '#ffffff', fill_extent: 'full' });
+    expect(cfg.entities[0].bar.needle).toEqual({ show: false, color: '#ffffff', fill_extent: 'full' });
   });
 
   it('normalizes bar.needle true to show true and color "#ffffff"', () => {
@@ -1286,8 +1286,8 @@ describe('Sensor Bar Card Plus logic', () => {
       entities: [{ entity: 'sensor.row' }],
     });
 
-    expect(cfg.bar.needle).toEqual({ show: true, color: '#ffffff' });
-    expect(cfg.entities[0].bar.needle).toEqual({ show: true, color: '#ffffff' });
+    expect(cfg.bar.needle).toEqual({ show: true, color: '#ffffff', fill_extent: 'full' });
+    expect(cfg.entities[0].bar.needle).toEqual({ show: true, color: '#ffffff', fill_extent: 'full' });
   });
 
   it('normalizes bar.needle false to show false and color "#ffffff"', () => {
@@ -1297,8 +1297,8 @@ describe('Sensor Bar Card Plus logic', () => {
       entities: [{ entity: 'sensor.row' }],
     });
 
-    expect(cfg.bar.needle).toEqual({ show: false, color: '#ffffff' });
-    expect(cfg.entities[0].bar.needle).toEqual({ show: false, color: '#ffffff' });
+    expect(cfg.bar.needle).toEqual({ show: false, color: '#ffffff', fill_extent: 'full' });
+    expect(cfg.entities[0].bar.needle).toEqual({ show: false, color: '#ffffff', fill_extent: 'full' });
   });
 
   it('preserves full needle object form', () => {
@@ -1308,8 +1308,8 @@ describe('Sensor Bar Card Plus logic', () => {
       entities: [{ entity: 'sensor.row' }],
     });
 
-    expect(cfg.bar.needle).toEqual({ show: true, color: '#00ffcc' });
-    expect(cfg.entities[0].bar.needle).toEqual({ show: true, color: '#00ffcc' });
+    expect(cfg.bar.needle).toEqual({ show: true, color: '#00ffcc', fill_extent: 'full' });
+    expect(cfg.entities[0].bar.needle).toEqual({ show: true, color: '#00ffcc', fill_extent: 'full' });
   });
 
   it('lets entity-level needle override card-level needle', () => {
@@ -1322,8 +1322,8 @@ describe('Sensor Bar Card Plus logic', () => {
       }],
     });
 
-    expect(cfg.bar.needle).toEqual({ show: true, color: '#ffffff' });
-    expect(cfg.entities[0].bar.needle).toEqual({ show: false, color: '#ff00aa' });
+    expect(cfg.bar.needle).toEqual({ show: true, color: '#ffffff', fill_extent: 'full' });
+    expect(cfg.entities[0].bar.needle).toEqual({ show: false, color: '#ff00aa', fill_extent: 'full' });
   });
 
   it('inherits card-level needle when entity-level needle is omitted', () => {
@@ -1336,7 +1336,7 @@ describe('Sensor Bar Card Plus logic', () => {
       }],
     });
 
-    expect(cfg.entities[0].bar.needle).toEqual({ show: true, color: '#abcdef' });
+    expect(cfg.entities[0].bar.needle).toEqual({ show: true, color: '#abcdef', fill_extent: 'full' });
   });
 
   it('inherits card-level needle color for partial entity-level needle objects', () => {
@@ -1349,7 +1349,7 @@ describe('Sensor Bar Card Plus logic', () => {
       }],
     });
 
-    expect(cfg.entities[0].bar.needle).toEqual({ show: true, color: '#abcdef' });
+    expect(cfg.entities[0].bar.needle).toEqual({ show: true, color: '#abcdef', fill_extent: 'full' });
   });
 
   it('does not render a needle marker by default', () => {
