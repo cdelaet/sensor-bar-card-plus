@@ -3098,7 +3098,7 @@ ${barMarkerStyles}
         this._applyLeftLabelUsefulness(root);
         targetRows.forEach(row => {
           this._positionRowMarkerLabels(row);
-          if (row.dataset.barKind === 'stack') {
+          if (row.dataset?.barKind === 'stack') {
             const config = this._descriptorForRow(row)?.config;
             this._fitStackLabels(row, this._stackViewCache.get(config)?.view);
           }

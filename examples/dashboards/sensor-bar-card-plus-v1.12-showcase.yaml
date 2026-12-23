@@ -115,6 +115,7 @@ views:
           - type: custom:sensor-bar-card-plus
             title: Where today's energy came from
             grid_options: {columns: full}
+            legend: {mode: collapsed}
             layout:
               height: 30
               label: {position: above}
@@ -150,6 +151,7 @@ views:
               - name: NAS storage
                 icon: mdi:nas
                 mode: actual
+                segment_labels: {show_name: true, show_unit: true}
                 scale:
                   min: 0
                   max: {entity: sensor.sbcp_v112_nas_capacity, fallback: 2000}

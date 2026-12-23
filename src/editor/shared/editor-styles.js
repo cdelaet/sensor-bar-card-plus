@@ -830,6 +830,9 @@ export const editorStyles = `
 	          min-width: 0;
 	        }
             .stack-actual-only { display: contents; }
+            .stack-presentation-fields { display: none; min-width: 0; border: 0; margin: 12px 0 0; padding: 0; }
+            .editor:has(.bar-shell[data-bar-kind="stack"]) .stack-presentation-fields { display: block; }
+            .stack-presentation-fields legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
             [data-stack-inapplicable][hidden] { display: none; }
 	        .stack-component-toolbar {
 	          display: flex;

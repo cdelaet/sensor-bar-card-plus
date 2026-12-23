@@ -1,6 +1,6 @@
 # Stacked Bars Interactive Showcase
 
-Assignment 228 introduced the showcase. Assignment 230 adds the Stack animation section.
+Assignment 228 introduced the showcase. Assignment 230 added the Stack animation section, and Assignment 234 adds the Compact Legend and in-segment labels.
 
 ## Install on development Home Assistant
 
@@ -13,6 +13,18 @@ Assignment 228 introduced the showcase. Assignment 230 adds the Stack animation 
 1. Replace the installed showcase package with the [updated package](../packages/sensor_bar_card_plus_v112_showcase_package.yaml). If you have local package edits, merge the two `sbcp_v112_animation_*` entries under `input_number` and the **Showcase Animation Load** entry under `template`. Check the Home Assistant configuration and restart to load the new helpers. Use the three matching development bundles as described above.
 2. Open **Edit dashboard → ⋮ → Raw configuration editor** on your existing dashboard. From the [showcase YAML](sensor-bar-card-plus-v1.12-showcase.yaml), copy the final `- type: grid` block, from the **Stack animation** heading through both slider entities. Append that grid under the existing **Overview** view's `sections:`, at the same indentation as the other grids, then save. This adds only the new section to your saved layout.
 3. Start at **600 W** and **50%**. Set **Overall load** to **800 W**, then **400 W**, to grow and shrink both Components together. At **600 W**, move **Load distribution** to **75%** to get **450 W** in blue and **150 W** in green, with the combined reading still at **600 W**. At **0%** or **100%**, one Component disappears. At **0 W**, only Available remains. An isolated change that keeps the same arrangement can animate smoothly. Crossing zero or retargeting a moving Stack applies the new composition immediately.
+
+## Evaluate Legend and in-segment labels
+
+Use the matching candidate bundles from [dist](../../dist/) with the existing A230 showcase package. The default Legend and value labels appear after a resource reload. To add the two authored examples to an existing dashboard, set `legend: {mode: collapsed}` on **Where today's energy came from** and `segment_labels: {show_name: true, show_unit: true}` on the **NAS storage** Stack in **Home server**. Both settings are in the [showcase YAML](sensor-bar-card-plus-v1.12-showcase.yaml). A new installation can paste the complete dashboard as described above.
+
+| Try this | What you should see |
+| --- | --- |
+| Collapse **Legend** on Household electricity, then move an appliance slider | It stays collapsed. Reopening shows the current Component values grouped under their Stack names. |
+| Open the Energy Legend and lower Battery discharge to a very small reading | The complete value and unit stay in the Legend even when the segment has no room for a label. At zero its Legend entry remains. |
+| Narrow **Home server** or change a slider | Segment labels step down through the enabled fields as space changes. The 80% expansion guide keeps priority when it meets a label. |
+| Move **Overall load** once and pause | The Legend updates immediately. In-segment labels return when the compatible clip transition settles. |
+| Set **NAS storage → In-segment labels** to Component name On, Component value Off and Unit Off in the Visual Editor | Only the names that fit appear in the track. Inherit restores the Card setting for each field. |
 
 ## Explore the dashboard
 

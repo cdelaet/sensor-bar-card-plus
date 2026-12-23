@@ -3589,16 +3589,15 @@ ${this._renderDecorativeEffectsSection()}
           <div class="inline-row editor-grid">
             ${this._renderLayoutFields({ type: 'card' })}
           </div>
+          <fieldset class="stack-presentation-fields">
+            <legend>Stack presentation</legend>
+            <div class="inline-row editor-grid">
+              ${renderLegendMode(this._draftConfig.legend?.mode)}
+              ${renderSegmentLabelFields(this._draftConfig.segment_labels, null, 'card-segment')}
+            </div>
+          </fieldset>
         </div>
 ${this._renderScaleSection({ type: 'card' })}
-
-        <div class="section">
-          <div class="section-head"><h3>Stack presentation</h3></div>
-          <div class="inline-row editor-grid">
-            ${renderLegendMode(this._draftConfig.legend?.mode)}
-            ${renderSegmentLabelFields(this._draftConfig.segment_labels, null, 'card-segment')}
-          </div>
-        </div>
 
 ${renderBarAppearanceSection(this._createSectionContext(), { type: 'card' }, () => `${this._baselineSection.render({ type: 'card' }, options => this._renderCardGroup(options), { root: this.shadowRoot,
   registry: this._paintPresetRegistry, paletteValues: (paintScope, direction) => this._baselinePaintPaletteValues(paintScope, direction),

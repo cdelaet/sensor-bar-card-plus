@@ -215,6 +215,8 @@ Each lane holds up to four markers. Peak uses an above slot; Floor and Target us
 
 Actual Stacks share those four slots per lane between their Target and Reference Markers. Peak and Floor apply to Entity bars. Proportional Stacks suppress markers.
 
+Stack Cards include a collapsible Legend with Component Paint, names and readings. Segment labels show values by default where space permits. You can set the label fields for the Card or for an individual Stack. [Legend and label configuration](docs/configuration.md#stack-legend-and-in-segment-labels)
+
 ## Practical examples
 
 The [recipe catalogue](examples/recipes/README.md) contains copyable dashboard patterns with descriptions of when they fit. A few starting points:

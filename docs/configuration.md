@@ -290,6 +290,22 @@ With `bar.animated: true`, actual and proportional Stacks animate compatible com
 
 Stack runtime warnings in Messages identify the Stack by name. When an actual Stack exceeds capacity and the same limit clips its Components, one warning describes both effects. Independent capacity and Scale conditions have separate messages. Capacity compares readings with the configured capacity, while the Scale controls the visible intervals.
 
+### Stack Legend and in-segment labels
+
+On standalone Cards, the Compact Legend appears beneath the bars when a Stack has Components. Its **Legend** button collapses or reopens it during live updates. Entries show the Component Paint, name and current reading with its unit. Multiple Stacks are grouped by name. Use `legend.mode: collapsed` to start closed, `compact` to start open or `off` to hide the Legend. Without a mode, Compact activates automatically on Cards with Stacks. An authored `expanded` mode currently renders Compact.
+
+Configure `segment_labels` at Card scope in **Layout → Stack presentation**, or per Stack in **In-segment labels**. Each field inherits independently. Defaults are `show_value: true`, `show_name: false` and `show_unit: false`.
+
+```yaml
+legend:
+  mode: collapsed
+segment_labels:
+  show_name: true
+  show_unit: true
+```
+
+A segment displays the first fitting label in this order, using only enabled fields. Try name + value + unit, then value + unit, then value. A name can also appear on its own. If the label cannot fit, the Legend still carries the reading. Segment labels reserve space for markers, yield to an Inside primary label, and hide during motion. The Legend remains current while the clips move.
+
 ### Universal Paint
 
 Paint describes fill appearance independently of the region that uses it. The canonical six-property contract is `fill_style`, `color`, `solid_fill`, `segments`, `gradient_stops`, and `opacity`. A Paint object can also contain the `preset` reference described below; `preset` selects a definition and is not a seventh fill property.
