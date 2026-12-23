@@ -144,18 +144,24 @@ function resolveStackCapacity({ config, reads, scale, units, path, diagnostics }
   return { positive, negative, aggregate };
 }
 
+// Shared by the directional quantities and the Expanded Legend's combined reading.
+export function utilizationPercent(load, capacity) {
+  if (load === null || capacity === null) return null;
+  if (capacity === 0) return load > 0 ? UNDEFINED_OVERFLOW : 0;
+  const percent = (load / capacity) * 100;
+  return Number.isFinite(percent) ? percent : null;
+}
+
 function utilizationSide({ complete, sideCapacity, total, side, path, diagnostics }) {
   if (!complete || !sideCapacity.known) return null;
   // A non-finite side total is diagnosed once by the partial-sum check; a
   // utilization failure must not repeat it or null independent quantities.
   if (!total.finite) return null;
-  if (sideCapacity.value === 0) return total.value > 0 ? UNDEFINED_OVERFLOW : 0;
-  const percent = (total.value / sideCapacity.value) * 100;
-  if (!Number.isFinite(percent)) {
+  const percent = utilizationPercent(total.value, sideCapacity.value);
+  if (percent === null) {
     diagnostics.add('stacks.quantity.numeric_overflow', `${path}.utilization.${side}`,
       'Utilization division overflowed; the side is unavailable for this update.',
       { field: 'utilization', side });
-    return null;
   }
   return percent;
 }

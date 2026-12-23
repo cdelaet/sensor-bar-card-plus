@@ -331,7 +331,11 @@ Groups follow bar order. Identical bars remain independent and a single group ne
 | Component | **Visible → Hidden → Excluded → Visible**. Hidden leaves a gap and keeps the contribution in the calculation. Excluded closes the gap and removes the contribution. |
 | Range or Marker | **Visible → Hidden → Visible**. A hidden Marker still tracks its source. Hiding a Target leaves its Paint active. |
 
-The Stack summary reads capacity, remaining capacity (**Available**) and utilization from the same model as the primary reading. Bipolar Stacks show overall, positive and negative figures. Overall utilization is the higher side percentage. `?` marks an unresolved quantity and `overflow` indicates a nonzero load against zero capacity. Excluding an Available Component changes its representation and any proportional share allocation. It leaves consumption, capacity, calculated availability and utilization unchanged. Negative-side Available stays calculable on a proportional Stack and is marked **Not applicable** to its geometry.
+The Expanded Legend shows capacity, remaining capacity (**Available**) and utilization. On a bipolar Stack, **Overall** utilization divides the sum of the positive and negative load magnitudes by the combined capacity. Loads in opposite directions both count. With 4,500 W of capacity on each side and 1,850 W of positive load, Overall shows 21%, Positive 41% and Negative 0%. The configurable `display.quantity: utilization` reading uses the higher side percentage, 41% in this example.
+
+Each side still shows its own utilization and can exceed capacity even when Overall is below 100%. Percentages are uncapped. An unresolved reading shows `?`. Zero capacity with no load gives 0%, and zero capacity with a load gives `overflow`.
+
+Excluding an Available Component changes its representation and any proportional share allocation. It leaves consumption, capacity, calculated availability and utilization unchanged. Negative-side Available stays calculable on a proportional Stack and is marked **Not applicable** to its geometry.
 
 Use **Compact** to return to the short list. Press **Enter** or **Space** on a focused button to activate it and **Escape** inside the open Legend to collapse it. Readings keep updating in every presentation. Selection and visibility survive those updates and switching presentations. Editing or reloading the Card can reset them. These interactions never write to YAML. [Marker-only example](examples.md#marker-only-legend)
 

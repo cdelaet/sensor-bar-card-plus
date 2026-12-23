@@ -34,6 +34,7 @@ import {
   UNDEFINED_OVERFLOW,
   resolveStackModel,
   selectStackQuantity,
+  utilizationPercent,
 } from './stack-quantities.js';
 
 const COLOR_DISTANCE_THRESHOLD = 42;
@@ -121,18 +122,30 @@ function buildStackMarkers({ stackConfig, hass, model, decimal, legendEntries })
   };
 }
 
+function utilizationPresentation(value, decimal, locale) {
+  if (value === UNDEFINED_OVERFLOW) return createTextPresentation('overflow');
+  const presentation = createNumericPresentation(value, '%', decimal, locale);
+  if (value !== null) presentation.text = `${presentation.number}%`;
+  return presentation;
+}
+
 function quantityPresentation(model, decimal, locale, quantity = model.displayQuantity) {
   const value = selectStackQuantity(model, quantity);
-  if (value === UNDEFINED_OVERFLOW) return createTextPresentation('overflow');
-  const utilization = quantity.startsWith('utilization');
-  const presentation = createNumericPresentation(value, utilization ? '%' : model.effectiveUnit, decimal, locale);
-  if (utilization && value !== null) presentation.text = `${presentation.number}%`;
-  return presentation;
+  return quantity.startsWith('utilization')
+    ? utilizationPresentation(value, decimal, locale)
+    : createNumericPresentation(value, model.effectiveUnit, decimal, locale);
 }
 
 export function stackLegendSummary(model, decimal, locale) {
   const bipolar = model.scale.min < 0 && model.scale.max > 0;
-  const format = key => quantityPresentation(model, decimal, locale, key).text;
+  const format = key => {
+    // Only the bipolar Overall cell combines both sides. D17 still selects the higher side.
+    if (bipolar && key === 'utilization') {
+      const { magnitude, capacity } = model.quantities;
+      return utilizationPresentation(utilizationPercent(magnitude, capacity), decimal, locale).text;
+    }
+    return quantityPresentation(model, decimal, locale, key).text;
+  };
   return ['capacity', 'available', 'utilization'].map(key => ({
     id: key,
     value: format(key),
