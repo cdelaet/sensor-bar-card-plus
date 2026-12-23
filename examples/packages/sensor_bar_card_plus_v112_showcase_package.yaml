@@ -1,4 +1,4 @@
-# Assignments 228 and 230. Self-contained demo inputs for the v1.12 showcase.
+# Assignments 228, 230 and 237. Self-contained demo inputs for the v1.12 showcase.
 # Like the Playground, the cards read template sensors and the dashboard
 # edits input_number helpers. Explicit initial values restore the scenario
 # when Home Assistant restarts.
@@ -152,6 +152,34 @@ input_number:
     mode: slider
     initial: 50
 
+  sbcp_v112_room_temperature:
+    name: Living room
+    icon: mdi:thermometer
+    unit_of_measurement: '°C'
+    min: 14
+    max: 30
+    step: 0.5
+    mode: slider
+    initial: 18
+  sbcp_v112_heating_low:
+    name: Lower limit
+    icon: mdi:thermometer-low
+    unit_of_measurement: '°C'
+    min: 14
+    max: 30
+    step: 0.5
+    mode: slider
+    initial: 19
+  sbcp_v112_heating_high:
+    name: Upper limit
+    icon: mdi:thermometer-high
+    unit_of_measurement: '°C'
+    min: 14
+    max: 30
+    step: 0.5
+    mode: slider
+    initial: 23
+
 template:
   - sensor:
       - name: Showcase Heat Pump
@@ -256,3 +284,12 @@ template:
             {% set total = states('input_number.sbcp_v112_animation_load') | float(0) %}
             {% set share = states('input_number.sbcp_v112_animation_distribution') | float(0) %}
             {{ total - total * share / 100 }}
+
+
+      - name: Showcase Room Temperature
+        unique_id: sbcp_v112_room_temperature
+        default_entity_id: sensor.sbcp_v112_room_temperature
+        unit_of_measurement: '°C'
+        state: "{{ states('input_number.sbcp_v112_room_temperature') | float(none) }}"
+        attributes:
+          upper_limit: "{{ states('input_number.sbcp_v112_heating_high') | float(none) }}"

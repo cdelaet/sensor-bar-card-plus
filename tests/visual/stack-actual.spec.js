@@ -42,6 +42,73 @@ const stackConfig = (overrides = {}) => ({
   }],
 });
 
+scenario('Card Ranges stay keyed outside the reveal through clipping, source loss and recovery', async ({ page, source }) => {
+  const limits = { start: 'input_number.low', end: { entity: { id: 'sensor.limits', attribute: 'high' } } };
+  await mountCard(page, source, {
+    layout: { height: 32 }, formatting: { unit: 'W' },
+    ranges: [{ ...limits, name: 'Window', paint: { fill_style: 'gradient', opacity: 35,
+      gradient_stops: [{ pos: 0, color: '#000000' }, { pos: 100, color: '#ffffff' }] } }],
+    entities: [{ entity: 'sensor.row', bar: { direction: 'reverse' }, scale: { min: 0, max: 100 } }],
+    stacks: [{ name: 'Grid', mode: 'actual', scale: { min: -50, max: 50, direction: 'reverse' },
+      components: [{ name: 'Import', value: { entity: 'sensor.load' } }], markers: [{ at: 35 }],
+      ranges: [{ ...limits, paint: { color: '#4455ff' } }, { start: -10, end: 25, name: 'Reserve',
+        paint: { color: 'var(--reserve, #ffcc00)', opacity: 0 } }] }],
+  }, { 'sensor.row': state(0), 'sensor.load': state(20), 'input_number.low': state(-10), 'sensor.limits': state('on', { high: 25 }) });
+  const result = await page.evaluate(() => {
+    const card = window.__card;
+    const root = card.shadowRoot;
+    const [entity, stack] = root.querySelectorAll('.bar-track');
+    const fill = entity.querySelector('.bar-range-fills > div');
+    const [first, second] = stack.querySelectorAll('.bar-range-outlines > div');
+    const reveal = stack.querySelector('.bar-fill-reveal');
+    const update = changes => { card.hass = { ...card._hass, states: { ...card._hass.states, ...changes } }; };
+    const limits = (high, state = 'on', unit_of_measurement) => update({
+      'sensor.limits': { state, attributes: { high, unit_of_measurement } },
+    });
+    const data = {
+      order: [...stack.children].slice(0, 4).map(node => [node.classList[0], getComputedStyle(node).zIndex]),
+      fullWidth: Math.abs(parseFloat(getComputedStyle(fill, '::before').width) - entity.getBoundingClientRect().width) < 1,
+      gradient: getComputedStyle(fill, '::before').backgroundImage,
+      fill: [fill.style.left, fill.style.width, getComputedStyle(fill).opacity],
+      coincident: [first, second].map(node => [node.dataset.layer, node.style.left, node.style.width]),
+      opacity: [getComputedStyle(stack.querySelector('.bar-range-fills').lastElementChild).opacity,
+        getComputedStyle(second).opacity, getComputedStyle(second).pointerEvents],
+    };
+    update({ 'sensor.row': { state: 'unavailable', attributes: {} } });
+    limits(40);
+    data.retained = fill.isConnected && fill.style.width === '40%' && first.isConnected && first.style.left === '10%';
+    data.suppressed = [['unavailable', 40], ['on', -10], ['on', -11], ['on', 25, 'kW'], ['on', 'bad']]
+      .map(([state, high, unit]) => {
+        limits(high, state, unit);
+        return !entity.querySelector('.bar-range-fills, .bar-range-outlines')
+          && !first.isConnected && second.isConnected && stack.querySelectorAll('.bar-range-fills > div').length === 1
+          && card._diagnostics.warnings.filter(w => w.code.startsWith('ranges.')).length === 2;
+      });
+    limits(25);
+    data.recovered = entity.querySelector('.bar-range-outlines > div')?.getAttribute('aria-label');
+    data.stable = reveal.isConnected && second.previousElementSibling?.dataset.layer === 'range:0'
+      && !card._diagnostics.warnings.some(w => w.code.startsWith('ranges.'));
+    update({ 'sensor.load': { state: '40', attributes: {} } });
+    const transition = reveal.getAnimations({ subtree: true })[0];
+    transition.currentTime = 210;
+    limits(30);
+    data.motionPreserved = reveal.getAnimations({ subtree: true }).includes(transition);
+    card.style.setProperty('--reserve', '#00ff00');
+    return data;
+  });
+  expect(result).toEqual({
+    order: [['bar-range-fills', '0'], ['bar-fill-reveal', '1'], ['bar-range-outlines', '2'], ['baseline-indicator', '3']],
+    fullWidth: true, gradient: expect.stringContaining('linear-gradient'), fill: ['0%', '25%', '0.35'],
+    coincident: [['range:0', '25%', '35%'], ['range:1', '25%', '35%']], opacity: ['0', '1', 'none'],
+    retained: true, suppressed: [true, true, true, true, true], recovered: expect.stringContaining('Window'), stable: true,
+    motionPreserved: true,
+  });
+  await expect(page.locator('.bar-range-outlines [data-layer="range:1"]')).toHaveCSS('box-shadow', /rgb\(0, 255, 0\)/);
+  await expect(page.locator('.sbcp-stack-legend-value')).toHaveText(['40 W']);
+  await expect(page.locator('.sbcp-stack-segment-label:visible')).toHaveText(['40']);
+  await expect(page.locator('.generic-marker')).toBeAttached();
+});
+
 scenario('Compact Stack Legend groups signed readings and keeps disclosure and entries mounted', async ({ page, source }) => {
   const config = {
     entities: ['sensor.row'],

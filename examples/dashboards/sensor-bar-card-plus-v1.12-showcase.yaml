@@ -230,3 +230,125 @@ views:
             entities:
               - input_number.sbcp_v112_animation_load
               - input_number.sbcp_v112_animation_distribution
+
+  - title: Ranges
+    path: ranges
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Indoor climate
+            icon: mdi:home-thermometer-outline
+
+          - type: custom:sensor-bar-card-plus
+            title: Living room
+            grid_options: {columns: full}
+            layout: {height: 30, label: {position: above}}
+            scale: {min: 14, max: 30}
+            formatting: {decimal: 1}
+            bar: {paint: {color: '#577cba'}}
+            ranges:
+              - name: Heating limits
+                start: {entity: input_number.sbcp_v112_heating_low}
+                end: {entity: {id: sensor.sbcp_v112_room_temperature, attribute: upper_limit}}
+                paint: {color: '#14b8a6', opacity: 42}
+            entities:
+              - entity: sensor.sbcp_v112_room_temperature
+                icon: mdi:thermostat
+                name: Heating limits
+              - entity: sensor.sbcp_v112_room_temperature
+                icon: mdi:weather-sunny
+                name: Day comfort and afternoon warmth
+                ranges:
+                  - name: Day comfort
+                    start: 19
+                    end: 23
+                    paint: {color: '#14b8a6', opacity: 40}
+                  - name: Afternoon warmth
+                    start: 22
+                    end: '75%'
+                    paint:
+                      fill_style: gradient
+                      gradient_stops:
+                        - {pos: 0, color: '#ffda80'}
+                        - {pos: 100, color: '#ec692f'}
+                      opacity: 50
+              - entity: sensor.sbcp_v112_room_temperature
+                icon: mdi:weather-night
+                name: Night comfort
+                ranges:
+                  - name: Night comfort
+                    start: 16
+                    end: 20
+                    paint: {color: '#b28cff', opacity: 0}
+
+          - type: entities
+            title: Temperature and operating limits
+            show_header_toggle: false
+            entities:
+              - input_number.sbcp_v112_room_temperature
+              - input_number.sbcp_v112_heating_low
+              - input_number.sbcp_v112_heating_high
+
+          - type: markdown
+            content: |
+              All three bars show the same reading on a 14–30 °C Scale.
+              Move the limits to change the first band. Set them equal to hide it.
+              Daytime bands overlap at 22–23 °C. The night outline spans 16–20 °C.
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Power flow
+            icon: mdi:transmission-tower
+
+          - type: custom:sensor-bar-card-plus
+            title: Grid balancing
+            grid_options: {columns: full}
+            layout: {height: 32, label: {position: above}}
+            scale: {min: -4500, max: 4500, direction: reverse}
+            formatting: {unit: W, decimal: 0}
+            ranges:
+              - name: Near balance
+                start: -1000
+                end: 1500
+                paint: {color: '#e5ad35', opacity: 38}
+            entities:
+              - entity: sensor.sbcp_v112_grid_net
+                name: Net exchange
+                icon: mdi:transmission-tower
+                baseline: {at: 0}
+                bar: {paint: {color: '#557fd6'}}
+            stacks:
+              - name: Exchange by phase
+                icon: mdi:sine-wave
+                mode: actual
+                markers:
+                  - at: 2500
+                    color: '#557fd6'
+                    label: {show: true, text: Import guide, show_value: false, show_unit: false}
+                components:
+                  - name: Phase L1
+                    value: {entity: sensor.sbcp_v112_grid_l1}
+                    paint: {color: '#557fd6'}
+                  - name: Phase L2
+                    value: {entity: sensor.sbcp_v112_grid_l2}
+                    paint: {color: '#8097df'}
+                  - name: Phase L3
+                    value: {entity: sensor.sbcp_v112_grid_l3}
+                    paint: {color: '#30a894'}
+
+          - type: entities
+            title: Grid phase controls
+            show_header_toggle: false
+            entities:
+              - input_number.sbcp_v112_grid_l1
+              - input_number.sbcp_v112_grid_l2
+              - input_number.sbcp_v112_grid_l3
+
+          - type: markdown
+            content: |
+              The gold band spans 1,500 W import on the left through zero to 1,000 W export on the right.
+              Set all phases to zero to see the full band. These sliders also update Overview.
