@@ -104,9 +104,57 @@ scenario('Card Ranges stay keyed outside the reveal through clipping, source los
     motionPreserved: true,
   });
   await expect(page.locator('.bar-range-outlines [data-layer="range:1"]')).toHaveCSS('box-shadow', /rgb\(0, 255, 0\)/);
-  await expect(page.locator('.sbcp-stack-legend-value')).toHaveText(['40 W']);
+  const legend = page.locator('.sbcp-stack-legend');
+  const values = legend.locator('.sbcp-stack-legend-value');
+  expect(await values.allTextContents()).toEqual(['-10–30 W', '40 W', '-10–30 W', '-10–25 W']);
+  await expect(legend.locator('.sbcp-stack-legend-heading')).toHaveText(['sensor.row', 'Grid']);
+  const reserve = legend.locator('li[data-key="range:1"] .sbcp-stack-legend-swatch');
+  await expect(reserve).toHaveCSS('box-shadow', /rgb\(0, 255, 0\)/);
+  await expect(reserve.locator('span')).toHaveCSS('opacity', '0');
+  await expect(legend.locator('li').first().locator('.sbcp-stack-legend-swatch span')).toHaveCSS('opacity', '0.35');
   await expect(page.locator('.sbcp-stack-segment-label:visible')).toHaveText(['40']);
   await expect(page.locator('.generic-marker')).toBeAttached();
+});
+
+scenario('Range Legend activates on an ordinary Needle and updates semantic limits while collapsed', async ({ page, source }) => {
+  const config = {
+    entity: 'sensor.room', scale: { min: 14, max: 30 }, bar: { needle: true },
+    ranges: [{ name: 'Heating limits', start: 'input_number.low',
+      end: { entity: { id: 'sensor.room', attribute: 'high' } }, paint: { color: '#14b8a6', opacity: 42 } },
+      { name: 'Night', start: 19, end: 23, paint: { color: '#b28cff', opacity: 0 } }],
+  };
+  await mountCard(page, source, config, {
+    'sensor.room': state(18, { unit_of_measurement: '°C', high: 23 }), 'input_number.low': state(19),
+  });
+  const legend = page.locator('.sbcp-stack-legend');
+  const button = legend.getByRole('button', { name: 'Legend' });
+  const values = legend.locator('.sbcp-stack-legend-value');
+  expect(await values.allTextContents()).toEqual(['19–23 °C', '19–23 °C']);
+  await expect(page.locator('.needle-marker')).toBeVisible();
+  await expect(button).toHaveAttribute('aria-expanded', 'true');
+  await button.press('Enter');
+  await expect(legend.locator('.sbcp-stack-legend-preview-entry:visible')).toHaveText(['Heating limits', 'Night']);
+  await expect(legend.locator('.sbcp-stack-legend-preview-entry').last().locator('.sbcp-stack-legend-swatch span')).toHaveCSS('opacity', '0');
+  const updates = await page.evaluate(() => {
+    const card = window.__card;
+    const root = card.shadowRoot;
+    const first = root.querySelector('.sbcp-stack-legend li');
+    const second = first.nextElementSibling;
+    return ['unknown', 24, 23, 12.5].map(value => {
+      card.hass = { ...card._hass, states: { ...card._hass.states, 'input_number.low': { state: String(value) } } };
+      return [first.isConnected && first.nextElementSibling === second,
+        first.querySelector('.sbcp-stack-legend-value').textContent, root.querySelectorAll('.bar-range-outlines > div').length];
+    });
+  });
+  expect(updates).toEqual([[true, 'Unavailable', 1], [true, 'Invalid order', 1], [true, 'Invalid order', 1], [true, '12,5–23 °C', 2]]);
+  await expect(button).toBeFocused();
+  await expect(button).toHaveAttribute('aria-expanded', 'false');
+  await button.press('Space');
+  await expect(values.first()).toHaveText('12,5–23 °C');
+  await page.evaluate(config => window.__card.setConfig({ ...config, legend: { mode: 'off' } }), config);
+  await expect(legend).toHaveCount(0);
+  await expect(page.locator('.bar-range-outlines > div')).toHaveCount(2);
+  await expect(page.locator('.needle-marker')).toBeVisible();
 });
 
 scenario('Compact Stack Legend groups signed readings and keeps disclosure and entries mounted', async ({ page, source }) => {
@@ -232,11 +280,9 @@ scenario('in-segment labels fit whole candidates, contrast with Paint, and retur
     const root = window.__card.shadowRoot;
     const track = root.querySelector('.bar-track');
     const bounds = track.getBoundingClientRect();
-    const marker = track.querySelector('.marker-shape-svg').getBoundingClientRect();
     return [...track.querySelectorAll('.sbcp-stack-segment-label:not([hidden])')].every(label => {
       const box = label.getBoundingClientRect();
-      return box.left >= bounds.left && box.right <= bounds.right && box.top >= bounds.top && box.bottom <= bounds.bottom
-        && (box.right <= marker.left || box.left >= marker.right || box.bottom <= marker.top || box.top >= marker.bottom);
+      return box.left >= bounds.left && box.right <= bounds.right && box.top >= bounds.top && box.bottom <= bounds.bottom;
     });
   });
   expect(await measure()).toBe(true);
@@ -263,6 +309,37 @@ scenario('in-segment labels fit whole candidates, contrast with Paint, and retur
   await expect(labels.first()).toHaveText('Backups');
   await page.evaluate(() => { document.querySelector('#mount').style.width = '112px'; });
   await expect(labels).toHaveCount(0);
+});
+
+scenario('Phase L3 stays centered under the import guide during marker-only motion', async ({ page, source }) => {
+  await mountCard(page, source, {
+    layout: { height: 24 }, formatting: { unit: 'W', decimal: 0 },
+    stacks: [{ name: 'Grid', mode: 'actual', scale: { min: -4500, max: 4500, direction: 'reverse' },
+      components: [1100, 900, 1000].map((value, i) => ({ name: `Phase L${i + 1}`, value })),
+      markers: [{ at: { entity: 'sensor.guide' }, label: { show: true, text: 'Import guide' } }],
+    }],
+  }, { 'sensor.guide': state(2500) });
+  const result = await page.evaluate(() => {
+    const card = window.__card;
+    const root = card.shadowRoot;
+    const label = root.querySelector('.sbcp-stack-segment-label[data-key="component:2"]');
+    const marker = root.querySelector('.generic-marker');
+    const track = root.querySelector('.bar-track').getBoundingClientRect();
+    const box = label.getBoundingClientRect();
+    const data = {
+      text: label.textContent, fits: box.width > 0 && box.width <= track.width / 9,
+      centered: Math.abs(box.left + box.width / 2 - (track.left + track.width * 2 / 9)) < 1,
+      above: +getComputedStyle(marker).zIndex > +getComputedStyle(label.parentElement).zIndex,
+    };
+    card.hass = { states: { 'sensor.guide': { state: '500', attributes: {} } } };
+    const animation = marker.getAnimations().find(a => a.transitionProperty === 'left');
+    animation.pause();
+    animation.currentTime = 210;
+    data.visibleDuringMotion = label.getBoundingClientRect().width > 0;
+    animation.finish();
+    return data;
+  });
+  expect(result).toEqual({ text: '1.000', fits: true, centered: true, above: true, visibleDuringMotion: true });
 });
 
 scenario('actual stack renders keyed component layers and patches them without rebuilding', async ({ page, source }) => {

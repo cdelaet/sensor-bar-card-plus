@@ -29,7 +29,7 @@ describe('S3 actual stack render model', () => {
         { start: 80, end: 90 }, { start: -30, end: -20 }, { start: 7, end: 7 }, { start: 7, end: 6 },
         { start: 'sensor.low', end: { entity: { id: 'sensor.room', attribute: 'high' } } },
       ] };
-    const limits = (value, unit, high = 25) => build(raw, { states: {
+    const limits = (value, unit, high = 25) => build(raw, { showLegend: true, states: {
       'sensor.low': state(value, { unit_of_measurement: unit }), 'sensor.room': state('on', { high }),
     } });
     const view = limits(0, ' W ');
@@ -39,6 +39,13 @@ describe('S3 actual stack render model', () => {
       expect.stringContaining('left:55%;width:25%'),
     ]);
     expect(view.diagnostics.filter(d => d.code === 'ranges.invalid_order')).toHaveLength(2);
+    expect(view.legendEntries.slice(1).map(entry => entry.value)).toEqual([
+      '-40–5 W', '12,5–55 W', '80–90 W', '-30–-20 W', 'Invalid order', 'Invalid order', '0–25 W',
+    ]);
+    expect(limits(0, 'kW').legendEntries.at(-1).value).toBe('Incompatible units');
+    expect(build({ ...raw, ranges: [{ start: { fixed: 1, percent: 5 }, end: 30 }] },
+      { showLegend: true }).legendEntries.at(-1)).toMatchObject({ id: 'range:0', value: 'Invalid endpoint' });
+    expect(build(raw).legendEntries).toEqual([]);
     for (const [value, unit, high, code] of [[0, 'kW', 25, 'unit_incompatible'], ['unknown', 'W', 25, 'unavailable'],
       [0, null, '25 W', 'unavailable'], [0, null, null, 'unavailable']]) {
       const bad = limits(value, unit, high);
