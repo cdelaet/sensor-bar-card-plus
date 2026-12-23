@@ -29,6 +29,44 @@ describe('bar descriptors', () => {
     expect(bars[1].config.entity).toBe('sensor.a');
   });
 
+  it('resolves Card activation and each bar’s participation once per generation', () => {
+    const card = createCard();
+    const entity = { entity: 'sensor.a', markers: [{ at: 40 }] };
+    const stack = { mode: 'actual', components: [{ value: 10 }] };
+    const resolve = raw => {
+      card._config = normalized(raw);
+      card._syncBarDescriptors(raw);
+      return [card._legendMode, ...card._renderBars.filter(bar => bar.showLegend).map(bar => bar.key)];
+    };
+    const options = [undefined, true, false];
+    for (const mode of [undefined, 'off', 'collapsed', 'compact', 'expanded']) {
+      const legend = mode && { mode };
+      for (const first of options) {
+        const entities = [{ ...entity, legend: first }];
+        const active = mode !== 'off' && (mode || first === true);
+        expect(resolve({ legend, entities })).toEqual(active && first !== false ? [mode ?? 'compact', 'entity:0'] : ['off']);
+        for (const second of options) {
+          const participants = [first !== false && 'entity:0', second !== false && 'stack:0'].filter(Boolean);
+          expect(resolve({ legend, entities, stacks: [{ ...stack, legend: second }] })).toEqual(
+            mode !== 'off' && participants.length && (active || second !== false) ? [mode ?? 'compact', ...participants] : ['off']);
+        }
+      }
+      expect(resolve({ legend, entities: [{ entity: 'sensor.a', legend: true }] })).toEqual(['off']);
+    }
+    const range = { entity: 'sensor.b', ranges: [{ start: 5, end: 15 }] };
+    expect(resolve({ entities: [entity, range] })).toEqual(['compact', 'entity:0', 'entity:1']);
+    expect(resolve({ entities: [entity, { ...range, legend: false }] })).toEqual(['off']);
+    expect(resolve({ entities: [entity, { entity: 'sensor.b', legend: true }] })).toEqual(['compact', 'entity:0']);
+    expect(resolve({ legend: { mode: 'expanded' }, entities: [{ entity: 'sensor.b', target: { at: 20, enabled: false } }] }))
+      .toEqual(['off']);
+    expect(resolve({ legend: true, entities: [entity] })).toEqual(['off']);
+    expect(validateNormalizedConfig(card._config).warnings.map(w => w.code)).toContain('legend.invalid_structure');
+    expect(resolve({ legend: { mode: 'auto' }, entities: [{ ...entity, legend: 'off' }], stacks: [{ ...stack, legend: 0 }] }))
+      .toEqual(['compact', 'entity:0', 'stack:0']);
+    expect(validateNormalizedConfig(card._config).warnings.filter(w => w.code.startsWith('legend.')).map(w => w.path))
+      .toEqual(['card.legend.mode', 'entities[0].legend', 'stacks[0].legend']);
+  });
+
   it('retains the raw authoring entry for action resolution', () => {
     const raw = { entities: [{ entity: 'sensor.a', tap_action: { action: 'none' } }] };
     const bars = buildBarDescriptors(normalized(raw), raw);

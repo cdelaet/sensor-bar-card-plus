@@ -30,7 +30,7 @@ async function mountDelayedHistory(page, source) {
       mount.append(card);
       return card;
     };
-    const cardA = makeCard('sensor.history_a', config);
+    const cardA = makeCard('sensor.history_a', { ...config, legend: { mode: 'expanded' } });
     const cardB = makeCard('sensor.history_b', { peak: config.peak });
     const feature = document.createElement('sensor-bar-card-plus-feature');
     feature.setConfig({ ...config, entity: 'sensor.history_feature' });
@@ -93,6 +93,14 @@ for (const source of ['src', 'dist']) {
 
     const counts = await page.evaluate(() => window.__historyLoading.hosts.map(host => host._historicalRuntime.entries.size));
     expect(counts).toEqual([2, 1, 2]);
+    const legend = page.locator('.sbcp-stack-legend');
+    await expect(legend).toHaveCount(1);
+    await expect(legend.locator('.sbcp-stack-legend-value')).toHaveText(['Loading', 'Loading']);
+    await expect(legend.locator('.sbcp-stack-legend-detail')).toHaveText(['15m', '15m']);
+    const original = await page.evaluateHandle(() => [...window.__historyLoading.hosts[0]._historicalRuntime.entries.values()]);
+    const peak = legend.locator('li[data-key="peak"] [data-command="cycle"]');
+    await peak.press('Space');
+    await expect(peak).toHaveAccessibleName('Hidden. Show Peak');
 
     await resolveRecorderCalls(page);
     await page.waitForFunction(() => window.__historyLoading.hosts.every(host => [...host._historicalRuntime.entries.keys()]
@@ -109,6 +117,21 @@ for (const source of ['src', 'dist']) {
       expect(host.diagnostics).toBe(0);
       expect(host.height).toBe(host.initialHeight);
     }
+    await expect(legend.locator('.sbcp-stack-legend-value')).toHaveText(['75', '10']);
+    const card = page.locator('sensor-bar-card-plus').first();
+    await expect(card.locator('.peak-marker')).toHaveCSS('display', 'none');
+    await expect(card.locator('.floor-marker')).not.toHaveCSS('display', 'none');
+    await peak.press('Enter');
+    await expect(card.locator('.peak-marker')).not.toHaveCSS('display', 'none');
+    await legend.locator('[data-command="details"]').click();
+    await expect(legend.locator('.sbcp-stack-legend-detail')).toHaveCount(0);
+    await legend.locator('[data-command="details"]').click();
+    expect(await page.evaluate(original => {
+      const { hosts, calls } = window.__historyLoading;
+      const current = [...hosts[0]._historicalRuntime.entries.values()];
+      return !calls.length && current.length === original.length && current.every((entry, i) => entry === original[i]);
+    }, original)).toBe(true);
+    await original.dispose();
 
     await page.evaluate(() => {
       const host = window.__historyLoading.hosts[0];

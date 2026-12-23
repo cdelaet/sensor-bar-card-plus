@@ -145,6 +145,34 @@ scenario('Range Legend activates on an ordinary Needle and updates semantic limi
   expect(await values.allTextContents()).toEqual(['19–23 °C', '19–23 °C']);
   await expect(page.locator('.needle-marker')).toBeVisible();
   await expect(button).toHaveAttribute('aria-expanded', 'true');
+  const details = legend.locator('[data-command="details"]');
+  const firstRange = legend.locator('li[data-key="range:0"]');
+  const select = firstRange.locator('[data-command="select"]');
+  const cycle = firstRange.locator('[data-command="cycle"]');
+  const outline = page.locator('.bar-range-outlines [data-layer="range:0"]');
+  const fill = page.locator('.bar-range-fills [data-layer="range:0"]');
+  const original = await outline.getAttribute('style');
+  await details.press('Enter');
+  await expect(details).toHaveText('Compact');
+  await select.hover();
+  await expect(outline).toHaveCSS('z-index', '1');
+  await expect(fill).toHaveCSS('z-index', '0');
+  await button.hover();
+  await expect(outline).toHaveCSS('z-index', '0');
+  await details.press('Tab');
+  await expect(select).toBeFocused();
+  await expect(select).toHaveCSS('outline-style', 'solid');
+  await expect(outline).toHaveCSS('z-index', '1');
+  await select.press('Space');
+  await expect(select).toHaveAttribute('aria-pressed', 'true');
+  await cycle.press('Enter');
+  await expect(cycle).toHaveAccessibleName('Hidden. Show Heating limits');
+  await expect(outline).toHaveCount(0);
+  await expect(fill).toHaveCount(0);
+  await expect(page.locator('.bar-range-outlines > div')).toHaveCount(1);
+  await details.press('Enter');
+  await expect(firstRange).toContainText('Selected');
+  await expect(firstRange).toContainText('Hidden');
   await button.press('Enter');
   await expect(legend.locator('.sbcp-stack-legend-preview-entry:visible')).toHaveText(['Heating limits', 'Night']);
   await expect(legend.locator('.sbcp-stack-legend-preview-entry').last().locator('.sbcp-stack-legend-swatch span')).toHaveCSS('opacity', '0');
@@ -159,15 +187,97 @@ scenario('Range Legend activates on an ordinary Needle and updates semantic limi
         first.querySelector('.sbcp-stack-legend-value').textContent, root.querySelectorAll('.bar-range-outlines > div').length];
     });
   });
-  expect(updates).toEqual([[true, 'Unavailable', 1], [true, 'Invalid order', 1], [true, 'Invalid order', 1], [true, '12,5–23 °C', 2]]);
+  expect(updates).toEqual([[true, 'Unavailable', 1], [true, 'Invalid order', 1], [true, 'Invalid order', 1], [true, '12,5–23 °C', 1]]);
   await expect(button).toBeFocused();
   await expect(button).toHaveAttribute('aria-expanded', 'false');
   await button.press('Space');
   await expect(values.first()).toHaveText('12,5–23 °C');
+  await details.press('Space');
+  await expect(select).toHaveAttribute('aria-pressed', 'true');
+  await cycle.press('Space');
+  await expect(cycle).toHaveAccessibleName('Visible. Hide Heating limits');
+  await expect(outline).toHaveCSS('z-index', '1');
+  await page.evaluate(() => {
+    const card = window.__card;
+    card.hass = { ...card._hass, states: { ...card._hass.states, 'input_number.low': { state: '19' } } };
+  });
+  await expect(outline).toHaveAttribute('style', original);
+  await select.press('Enter');
+  await select.press('Escape');
+  await expect(button).toBeFocused();
+  await expect(outline).toHaveCSS('z-index', '0');
+  expect(await page.locator('.bar-range-outlines > div').evaluateAll(nodes => nodes.map(n => n.dataset.layer)))
+    .toEqual(['range:0', 'range:1']);
   await page.evaluate(config => window.__card.setConfig({ ...config, legend: { mode: 'off' } }), config);
   await expect(legend).toHaveCount(0);
   await expect(page.locator('.bar-range-outlines > div')).toHaveCount(2);
   await expect(page.locator('.needle-marker')).toBeVisible();
+});
+
+scenario('Marker-only Legend follows resolved instances through Target deduplication and source loss', async ({ page, source }) => {
+  const config = {
+    bar: { animated: false },
+    markers: [{ at: '50%', lane: 'above', shape: 'pin', color: '#2367b3', label: { show: true, text: 'Midpoint' } }],
+    entities: [
+      { entity: 'sensor.a', name: 'Room', scale: { min: 0, max: 40 },
+        target: { when_above: { at: 30, paint: { color: '#f97316' } }, when_below: { at: 'sensor.limit' } } },
+      { entity: 'sensor.b', name: 'Room', scale: { min: 0, max: 100 } },
+      { entity: 'sensor.b', name: 'Room', legend: false },
+    ],
+  };
+  await mountCard(page, source, config, {
+    'sensor.a': state(36, { unit_of_measurement: '°C' }), 'sensor.b': state(48, { unit_of_measurement: '%' }),
+    'sensor.limit': state(10),
+  });
+  const legend = page.locator('.sbcp-stack-legend');
+  await expect(legend).toHaveCount(0);
+  const groups = legend.locator('.sbcp-stack-legend-group');
+  const a = page.locator('[data-bar-key="entity:0"]');
+  const before = await a.locator('.bar-fill-reveal').innerHTML();
+  const apply = mode => page.evaluate(({ config, mode }) => {
+    config.entities[0].legend = true;
+    window.__card.setConfig({ ...config, legend: mode && { mode } });
+  }, { config, mode });
+  await apply('off');
+  await expect(legend).toHaveCount(0);
+  await apply();
+  await expect(groups).toHaveCount(2);
+  await expect(page.locator('.generic-marker')).toHaveCount(3);
+  await expect(legend.locator('.sbcp-stack-legend-heading')).toHaveText(['Room', 'Room']);
+  await expect(legend.locator('.sbcp-stack-legend-value')).toHaveText(['30 °C', '10 °C', '20 °C', '50 %']);
+  await expect(legend.locator('li .marker-shape-svg[data-shape="pin"]')).toHaveCount(2);
+  await legend.locator('[data-command="details"]').click();
+  const cycle = id => groups.first().locator(`li[data-key="${id}"] [data-command="cycle"]`);
+  const reference = cycle('generic-0');
+  const target = cycle('target');
+  await target.press('Space');
+  await expect(a.locator('.target-marker[data-marker-id="target"]')).toHaveCSS('display', 'none');
+  expect(await a.locator('.bar-fill-reveal').innerHTML()).toBe(before);
+  await cycle('target-below').press('Enter');
+  await reference.press('Enter');
+  await expect(a.locator('.generic-marker')).toHaveCSS('display', 'none');
+  await expect(a.locator('.generic-value-label')).toHaveCSS('visibility', 'hidden');
+  await expect(page.locator('[data-bar-key="entity:1"] .generic-marker')).not.toHaveCSS('display', 'none');
+  const limit = value => page.evaluate(value => {
+    const card = window.__card;
+    card.hass = { ...card._hass, states: { ...card._hass.states, 'sensor.limit': { state: String(value) } } };
+  }, value);
+  await limit(30);
+  await expect(groups.first().locator('li')).toHaveCount(2);
+  await expect(reference).toBeFocused();
+  await limit('unknown');
+  await expect(groups.first().locator('li[data-key="target-below"]')).toContainText('Unavailable');
+  await limit(15);
+  await expect(cycle('target-below')).toHaveAccessibleName('Hidden. Show Lower Target');
+  await expect(groups.first().locator('li[data-key="target-below"]')).toContainText('15 °C');
+  await cycle('target-below').press('Enter');
+  await expect(a.locator('.target-marker[data-marker-id="target-below"]')).not.toHaveCSS('display', 'none');
+  await limit(30);
+  await expect(legend.getByRole('button', { name: 'Legend' })).toBeFocused();
+  await expect(page.locator('[data-legend-highlight]')).toHaveCount(0);
+  await apply('off');
+  await expect(legend).toHaveCount(0);
+  await expect(a.locator('.generic-marker')).not.toHaveCSS('display', 'none');
 });
 
 scenario('Compact Stack Legend groups signed readings and keeps disclosure and entries mounted', async ({ page, source }) => {
@@ -259,6 +369,108 @@ scenario('Compact Stack Legend groups signed readings and keeps disclosure and e
   await expect(title).toBeHidden();
   await expect(remaining).toHaveText('+1');
   await expect(legend.locator('.sbcp-stack-legend-heading')).toBeHidden();
+});
+
+test.describe('Expanded Legend on touch', () => {
+  test.use({ hasTouch: true });
+  scenario('Component cycles preserve signed membership, Available quantities and selection', async ({ page, source }) => {
+    const config = {
+      bar: { animated: false }, formatting: { unit: 'W' }, legend: { mode: 'expanded' },
+      stacks: [
+        { name: 'Power', mode: 'actual', scale: { min: -50, max: 100 }, components: [
+          { name: 'Grid', value: 'sensor.grid' }, { name: 'Load', value: 30 }, { name: 'Export', value: -10 },
+          { available: true, side: 'negative' },
+        ] },
+        { name: 'Power', mode: 'proportional', capacity: { positive: 100, negative: 20 },
+          display: { quantity: 'available.negative' }, components: [
+            { name: 'Kitchen', value: 30 }, { name: 'Office', value: 20 },
+            { available: true, side: 'positive' }, { available: true, side: 'negative' },
+          ] },
+      ],
+    };
+    await mountCard(page, source, config, { 'sensor.grid': state(20) });
+    const legend = page.locator('.sbcp-stack-legend');
+    const group = index => legend.locator(`.sbcp-stack-legend-group[data-key="stack:${index}"]`);
+    const row = index => page.locator(`[data-bar-key="stack:${index}"]`);
+    const entry = (index, slot) => group(index).locator(`li[data-key="component:${slot}"]`);
+    const layer = (index, id) => row(index).locator(`.bar-fill-reveal [data-layer="${id}"]`);
+    const clip = (index, id) => layer(index, id).evaluate(node => node.style.clipPath);
+    const primary = index => row(index).locator('.above-bar-label-value, .value-right');
+    const summary = index => group(index).locator('.sbcp-stack-legend-summary');
+    const grid = entry(0, 0).locator('[data-command="cycle"]');
+    const select = entry(0, 0).locator('[data-command="select"]');
+    const toggle = legend.getByRole('button', { name: 'Legend' });
+
+    await expect(primary(0)).toHaveText('40W');
+    await expect(primary(1)).toHaveText('20W');
+    await expect(summary(0)).toContainText('150 W');
+    await expect(summary(0)).toContainText('90 W');
+    await expect(summary(0)).toContainText('50%');
+    await expect(entry(0, 3)).toContainText('-40 W');
+    await expect(entry(1, 3)).toContainText('-20 W · Not applicable');
+    await expect(layer(1, 'available:3')).toHaveCount(0);
+    const fixed = await clip(0, 'component:1');
+    await select.tap();
+    await expect(select).toHaveAttribute('aria-pressed', 'true');
+    await expect(layer(0, 'component:0')).toHaveAttribute('data-legend-highlight', '');
+    await select.tap();
+    await expect(select).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('[data-legend-highlight]')).toHaveCount(0);
+    await select.tap();
+    await grid.tap();
+    await expect(grid).toHaveAccessibleName('Hidden. Exclude Grid');
+    await expect(layer(0, 'component:0')).toHaveCount(0);
+    expect(await clip(0, 'component:1')).toBe(fixed);
+    await expect(primary(0)).toHaveText('40W');
+    await toggle.tap();
+    await page.evaluate(() => {
+      const card = window.__card;
+      card.hass = { ...card._hass, states: { 'sensor.grid': { state: '-20', attributes: {} } } };
+    });
+    await expect(primary(0)).toHaveText('0W');
+    await toggle.tap();
+    await expect(select).toHaveAttribute('aria-pressed', 'true');
+    await expect(select).toContainText('-20 W');
+    await expect(entry(0, 3)).toContainText('-20 W');
+    await expect(layer(0, 'component:0')).toHaveCount(0);
+    const hidden = await clip(0, 'component:2');
+    await grid.tap();
+    await expect(grid).toHaveAccessibleName('Excluded. Show Grid');
+    await expect(primary(0)).toHaveText('20W');
+    await expect(entry(0, 3)).toContainText('-40 W');
+    expect(await clip(0, 'component:2')).not.toBe(hidden);
+    await grid.tap();
+    await expect(primary(0)).toHaveText('0W');
+    await expect(layer(0, 'component:0')).toHaveAttribute('data-legend-highlight', '');
+
+    const free = entry(1, 2).locator('[data-command="cycle"]');
+    const original = await summary(1).textContent();
+    const allocated = await clip(1, 'component:0');
+    await free.tap();
+    await expect(layer(1, 'available:2')).toHaveCount(0);
+    expect(await clip(1, 'component:0')).toBe(allocated);
+    await free.tap();
+    await expect(free).toContainText('Excluded');
+    expect(await clip(1, 'component:0')).not.toBe(allocated);
+    expect(await summary(1).textContent()).toBe(original);
+    await expect(primary(1)).toHaveText('20W');
+    await free.tap();
+    expect(await clip(1, 'component:0')).toBe(allocated);
+    await expect(layer(1, 'available:2')).toHaveCount(1);
+    await page.evaluate(() => { document.querySelector('#mount').style.width = '200px'; });
+    await frame(page);
+    expect(await legend.evaluate(node => node.scrollWidth <= node.clientWidth && [...node.querySelectorAll('button')]
+      .every(button => button.offsetHeight >= 44 && button.offsetWidth >= 44))).toBe(true);
+    await page.evaluate(config => {
+      config.stacks[0].legend = false;
+      window.__card.setConfig(config);
+    }, config);
+    await expect(group(0)).toHaveCount(0);
+    await expect(group(1)).toHaveCount(1);
+    await expect(primary(0)).toHaveText('0W');
+    await expect(layer(0, 'component:0')).toHaveCount(1);
+    await expect(page.locator('[data-legend-highlight]')).toHaveCount(0);
+  });
 });
 
 scenario('in-segment labels fit whole candidates, contrast with Paint, and return after motion', async ({ page, source }) => {

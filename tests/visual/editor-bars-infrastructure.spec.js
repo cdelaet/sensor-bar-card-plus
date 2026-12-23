@@ -70,6 +70,79 @@ test.describe('shared bar infrastructure', () => {
       await expect(mode).toHaveValue('collapsed');
       await expect(cardName).toHaveValue('true');
       await expect(unit).toHaveValue('configured');
+      await mode.selectOption('');
+      expect(await page.evaluate(() => window.__barEvents.at(-1))).toEqual({
+        ...outgoing, title: 'Reopened', legend: { future: { keep: true } },
+      });
+    });
+
+    test(`Legend edits preview, echo and reopen without changing unrelated bar settings (${source})`, async ({ page }) => {
+      const config = {
+        entities: [{ entity: 'sensor.room', name: 'Room', bar: { needle: true }, target: { at: 21 }, extra: [true, 5] }],
+        stacks: [{ name: 'Demand', mode: 'actual', components: [{ value: 30 }], segment_labels: { show_unit: true } }],
+        future: { keep: '  unchanged  ' },
+      };
+      const editor = await mount(page, source, config);
+      await editor.evaluate((el, raw) => {
+        const preview = document.createElement('sensor-bar-card-plus');
+        preview.setConfig(raw);
+        preview.hass = { states: { 'sensor.room': { state: '19', attributes: { unit_of_measurement: '°C' } } } };
+        document.body.append(preview);
+        el.addEventListener('config-changed', event => preview.setConfig(event.detail.config));
+      }, config);
+      const mode = editor.locator('[data-field="stack-legend-mode"]');
+      const entity = editor.locator('.entity-shell [data-kind="bar-legend"]');
+      const stack = editor.locator('[data-bar-kind="stack"] [data-kind="bar-legend"]');
+      const legend = page.locator('sensor-bar-card-plus .sbcp-stack-legend');
+      const groups = legend.locator('.sbcp-stack-legend-group');
+      const edits = [];
+      const choose = async (control, value, payload) => {
+        await control.focus();
+        await control.selectOption(value);
+        edits.push(payload);
+        expect(await page.evaluate(() => window.__barEvents)).toEqual(edits);
+        await expect(control).toBeFocused();
+        await expect(control).toHaveValue(value);
+      };
+      await expect(mode.locator('option')).toHaveText(['Automatic', 'Off', 'Collapsed', 'Compact', 'Expanded']);
+      await expect(entity.locator('option')).toHaveText(['Automatic', 'On', 'Off']);
+      await expect(groups).toHaveCount(2);
+      const on = { ...config, entities: [{ ...config.entities[0], legend: true }] };
+      await choose(entity, 'true', on);
+      const showStack = async () => {
+        const toggle = editor.locator('[data-bar-kind="stack"] [data-action="toggle-bar"]');
+        if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+      };
+      await showStack();
+      await expect(stack.locator('option')).toHaveText(['Automatic', 'On', 'Off']);
+      const onlyRoom = { ...on, stacks: [{ ...config.stacks[0], legend: false }] };
+      await choose(stack, 'false', onlyRoom);
+      await expect(groups).toHaveCount(1);
+      await expect(groups.first()).toHaveAttribute('data-key', 'entity:0');
+      await choose(mode, 'off', { ...onlyRoom, legend: { mode: 'off' } });
+      await expect(legend).toHaveCount(0);
+      await choose(mode, '', onlyRoom);
+      await expect(legend).toHaveAttribute('data-mode', 'compact');
+      await choose(stack, '', on);
+      await expect(groups).toHaveCount(2);
+      await choose(stack, 'true', { ...on, stacks: [{ ...config.stacks[0], legend: true }] });
+      await choose(stack, 'false', onlyRoom);
+      const saved = { ...onlyRoom, legend: { mode: 'expanded' } };
+      await choose(mode, 'expanded', saved);
+      await expect(legend).toHaveAttribute('data-details', '');
+      // Simulate Save with a fresh editor and Cancel by reloading its last saved payload.
+      await mount(page, source, await page.evaluate(() => window.__barEvents.at(-1)));
+      edits.length = 0;
+      await expect(mode).toHaveValue('expanded');
+      await expect(entity).toHaveValue('true');
+      const reset = { ...saved, entities: config.entities };
+      await choose(entity, '', reset);
+      await choose(entity, 'false', { ...reset, entities: [{ ...config.entities[0], legend: false }] });
+      await editor.evaluate((el, raw) => el.setConfig(raw), saved);
+      await expect(entity).toHaveValue('true');
+      await showStack();
+      await expect(stack).toHaveValue('false');
+      expect(await page.evaluate(() => window.__barEvents)).toEqual(edits);
     });
 
     test(`clearing and reselecting a shorthand Entity preserves its Attribute (${source})`, async ({ page }) => {

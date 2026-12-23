@@ -1,20 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeCardConfig } from '../../src/config/normalize.js';
-import { buildStackRenderModel } from '../../src/view-model/stack-render-model.js';
+import { buildStackRenderModel, stackLegendSummary } from '../../src/view-model/stack-render-model.js';
 import { buildStackPalette } from '../../src/view-model/stack-palette.js';
 import { validateNormalizedConfig } from '../../src/config/validate.js';
 import { createPaintInventory, preparePaintState } from '../../src/view-model/paint-destinations.js';
 
 const state = (value, attributes = {}) => ({ state: String(value), attributes });
 
-function build(raw, { card = {}, states = {}, host = null, paintRegistry = null, showLegend = false } = {}) {
+function build(raw, { card = {}, states = {}, host = null, paintRegistry = null, showLegend = false, legendStates } = {}) {
   const config = normalizeCardConfig({ ...card, stacks: [raw] });
   return buildStackRenderModel({
     hass: { states },
     stackConfig: config.stacks[0],
     cardConfig: config,
     host,
-    showLegend,
+    showLegend, legendStates,
     paintState: preparePaintState(createPaintInventory(config), paintRegistry),
   });
 }
@@ -87,6 +87,7 @@ describe('S3 actual stack render model', () => {
     ] }, { showLegend: true, states: { 'sensor.a': state(10, { unit_of_measurement: 'W' }), 'sensor.b': state(5) } });
     expect(mixed.legendEntries.map(entry => entry.value)).toEqual(['10 W', '5', 'Unavailable · Not applicable']);
   });
+
   it('builds keyed component layers and the primary value', () => {
     const view = build({
       name: 'Memory',
@@ -672,6 +673,35 @@ describe('S3 actual stack render model', () => {
       components: [{ name: 'App', value: { fixed: 12 } }],
     });
     expect(overflow.primary.text).toBe('overflow');
+    expect(stackLegendSummary(overflow.model)).toEqual([
+      { id: 'capacity', value: '0' }, { id: 'available', value: '0' }, { id: 'utilization', value: 'overflow' },
+    ]);
+  });
+
+  it('presents the model’s independent side quantities and keeps individual readings when composition is suppressed', () => {
+    const raw = { mode: 'actual', scale: { min: -50, max: 100 }, components: [
+      { value: 'sensor.a' }, { value: 'sensor.b' }, { value: 'sensor.missing' },
+    ] };
+    const view = (second, excluded = []) => build(raw, { showLegend: true, states: {
+      'sensor.a': state(10, { unit_of_measurement: 'W' }), 'sensor.b': state(-20, { unit_of_measurement: second }),
+    }, legendStates: new Map(excluded.map(index => [`component:${index}`, 'excluded'])) });
+    const incomplete = view('W');
+    expect(stackLegendSummary(incomplete.model).map(field => field.value)).toEqual(['150 W', '? W', '? %']);
+    const incompatible = view('kW', [2]);
+    expect(incompatible.legendEntries.map(entry => entry.value)).toEqual([
+      '10 W · Incompatible units', '-20 kW · Incompatible units', 'Unavailable',
+    ]);
+    expect(stackLegendSummary(incompatible.model).map(field => field.value)).toEqual(['150', '?', '? %']);
+    expect(stackLegendSummary(view('W', [2]).model)).toEqual([
+      { id: 'capacity', value: '150 W', positive: '100 W', negative: '50 W' },
+      { id: 'available', value: '120 W', positive: '90 W', negative: '30 W' },
+      { id: 'utilization', value: '40%', positive: '10%', negative: '40%' },
+    ]);
+    const recovered = view('kW', [1, 2]);
+    expect(recovered.legendEntries[1].value).toBe('-20 kW');
+    expect(recovered.primary.text).toBe('10 W');
+    const invalid = build({ ...raw, mode: 'proportional', components: [{ value: -5 }] }, { showLegend: true });
+    expect(invalid.legendEntries[0].value).toBe('-5 · Invalid contribution');
   });
 
   it('returns a render model for proportional stacks and none for invalid modes', () => {

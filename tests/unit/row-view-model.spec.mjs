@@ -205,21 +205,28 @@ describe('buildRowViewModel', () => {
       last_updated: '2026-01-01T10:07:00.000Z',
       attributes: { unit_of_measurement: 'W' },
     };
-    const results = { peak: { value: 80, status: 'partial' }, floor: { value: 20, status: 'partial' } };
+    const results = { peak: { value: 80, status: 'partial', configuredWindow: '15m' },
+      floor: { value: 20, status: 'stale', configuredWindow: 'this_week' } };
 
     for (const unavailableState of ['unavailable', 'unknown']) {
       state.state = unavailableState;
       state.last_updated = unavailableState === 'unavailable'
         ? '2026-01-01T10:09:00.000Z'
         : '2026-01-01T10:10:00.000Z';
+      const legendEntries = [];
       const row = buildRowViewModel({
         hass: { states: { 'sensor.power': state } },
         cardConfig: config,
         entityConfig,
         entityState: state,
         historicalExtrema: results,
+        legendEntries,
       });
 
+      expect(legendEntries).toMatchObject([
+        { id: 'peak', name: 'Peak', value: '80 W', detail: expect.stringContaining('15m'), glyph: { shape: 'triangle', lane: 'above' } },
+        { id: 'floor', name: 'Floor', value: '20 W', detail: expect.stringContaining('this week'), glyph: { shape: 'triangle', lane: 'below' } },
+      ]);
       expect(row.primaryPresentation.text).toBe('? W');
       expect(row.primaryPresentation.unit).toBe('W');
       expect(row.state).toBe(unavailableState);
@@ -467,9 +474,15 @@ describe('buildRowViewModel', () => {
       ],
       entities: [{ entity: 'sensor.power' }],
     });
-    const row = buildRowViewModel({ hass, entityConfig, entityState: hass.states['sensor.power'] });
+    const legendEntries = [];
+    const row = buildRowViewModel({ hass, entityConfig, entityState: hass.states['sensor.power'], legendEntries });
     const markers = row.markers.filter((marker) => marker.type === 'generic');
-
+    expect(legendEntries).toMatchObject([
+      { id: 'generic-0', name: 'Today', value: '80,0 W', detail: '12,4 kWh' },
+      { id: 'generic-1', name: 'Reference 2', value: '40,00 W', detail: 'Charging' },
+      { id: 'generic-2', value: '20,00 W', detail: 'kWh' },
+      { id: 'generic-3', name: 'Last report', value: '60,00 W', detail: undefined },
+    ]);
     expect(markers.map((marker) => marker.label?.text)).toEqual([
       'Today 12,4 kWh',
       'Charging',
