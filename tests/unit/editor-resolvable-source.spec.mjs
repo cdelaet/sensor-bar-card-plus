@@ -49,6 +49,22 @@ describe('shared resolvable source operations', () => {
     }
   });
 
+  it('keeps Range editing identities through successive renames and an equal-row move', () => {
+    const editor = new classes.editor();
+    editor.disconnectedCallback();
+    const range = name => ({ name, start: 5, end: 15 });
+    editor.setConfig({ entities: ['sensor.room'], ranges: [range('Day'), range('Night')] });
+    const [day, night] = editor._rangeScopes(cardRoot);
+    editor._editRangeField(day, 'name', null, 'Night');
+    editor._editRangeField(night, 'name', null, 'Day');
+    expect(editor._rangeScopes(cardRoot)).toEqual([day, night]);
+    editor._editRangeField(night, 'name', null, 'Night');
+    editor._editRangeList(cardRoot, 'down', day.key);
+    expect(editor._rangeScopes(cardRoot)).toEqual([night, day]);
+    editor._editRangeField(day, 'name', null, 'Morning');
+    expect(editor._draftConfig.ranges).toEqual([range('Night'), range('Morning')]);
+  });
+
   it('only seeds transparent Needle Paint on first Add without local or inherited Bar settings', () => {
     const editor = new classes.editor();
     editor.disconnectedCallback();

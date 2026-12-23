@@ -355,6 +355,12 @@ A segment displays the first fitting label in this order, using only enabled fie
 
 Use `ranges` on the standalone Card, on an `entities[]` row or on an actual `stacks[]` entry. Omit the list to inherit the Card list. A local list replaces it completely, including its Paints. Use `ranges: []` to clear it. A malformed local list produces a warning and leaves that bar without Ranges. Proportional Stacks and Tile Features do not support Ranges.
 
+**Visual Editor.** Open **Ranges** on the Card, under an Entity’s **Overrides**, or in an actual Stack. **Add Range** starts at 25% and ends at 75% of the Scale. Enter a number or a percentage including the `%` sign for each limit, or choose an Entity. Choosing an Entity replaces the number or percentage and reveals its optional Attribute. Entering a value replaces the Entity and Attribute. Open **Paint** inside the Range to choose a preset, adjust opacity or edit colours, Segments and Gradient Stops independently of Bar Paint. Use the arrows to change the drawing order.
+
+On an Entity or actual Stack, **Override** copies the Card list for local editing. **Add Range** while inheriting also copies that list before appending the new interval. **Clear** or removing the last local Range leaves an empty list. **Inherit** discards the local list and follows the Card again.
+
+When you add the first Range to an Entity with no local or inherited Bar settings, the editor enables the default white Needle and sets solid Bar Paint to 0% opacity in the same edit. This leaves the Range visible under the Needle. Removing the Range keeps these Bar settings. Loading YAML, inheriting a Range or adding one to the Card or a Stack leaves the Bar unchanged.
+
 Each item has an optional `name`, required `start` and `end`, and optional `paint`. Choose exactly one source per endpoint. The two endpoints can use different forms.
 
 | Source | Examples |
@@ -368,7 +374,7 @@ Use finite numbers or numeric strings. An unavailable source also invalidates it
 
 Each interval follows Scale Direction, clips at the Scale edges and crosses zero continuously. Bar Direction and the primary reading do not move it. An unavailable reading keeps its track, while an absent primary entity still uses the missing-entity placeholder. Intervals entirely outside the Scale draw nothing.
 
-Range Paint defaults to the solid accent colour at 100% opacity. Gradients use the whole Scale. Range fills paint over the Bar, including Target Paint, or the actual Stack. All opaque Range outlines draw above the fills. Labels, the Needle and Reference Markers stay in front. Ranges never enable a Needle. Use translucent Range Paint to keep the underlying reading visible. Set `paint.opacity` to `0` for an outline alone. Later entries draw over earlier entries, including coincident outlines. Ranges consume no marker slots and have no actions. Configure Ranges in YAML.
+Range Paint defaults to the solid accent colour at 100% opacity. Gradients use the whole Scale. Range fills paint over the Bar, including Target Paint, or the actual Stack. All opaque Range outlines draw above the fills. Labels, the Needle and Reference Markers stay in front. At runtime, the Needle follows the Bar settings. Use translucent Range Paint to keep the underlying reading visible. Set `paint.opacity` to `0` for an outline alone. Later entries draw over earlier entries, including coincident outlines. Ranges consume no marker slots and have no actions.
 
 The Legend lists each Range separately, including coincident intervals. It shows the resolved start and end in the bar’s number format, even when part or all of the interval falls outside the Scale. An outline-only Range has a hollow swatch. If resolution fails, the entry shows a status such as **Unavailable**, **Invalid order** or **Incompatible units** until the source recovers. [Example](examples.md#comfort-band)
 

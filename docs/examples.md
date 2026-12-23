@@ -649,6 +649,10 @@ entities:
         paint: {color: '#b28cff', opacity: 0}
 ```
 
+To build this example visually, set the Card Scale to 14–30 and add the two temperature Entities. Open **Ranges** on the Card and choose **Add Range**. Name it **Heating limits**. Select the lower helper as **Start entity** and the thermostat as **End entity**, then choose `target_temp_high` for **End attribute**. In the Range’s **Paint**, enter `#14b8a6` and 40% opacity.
+
+Open the bedroom’s **Overrides → Ranges → Override**. Edit the copied Range, rename it **Night comfort**, enter 16 and 20, and change its Paint to `#b28cff` at 0% opacity. The living room still follows the Card.
+
 The Legend shows the live heating limits and a hollow Night comfort swatch. To compare the same limits on a filled bar and a Needle, see the [interactive showcase](../examples/dashboards/sensor-bar-card-plus-v1.12-showcase.md#evaluate-card-ranges).
 
 ## Marker-only Legend

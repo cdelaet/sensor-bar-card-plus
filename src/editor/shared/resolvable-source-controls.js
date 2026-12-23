@@ -26,7 +26,8 @@ function attributeRow({ attribute, hass, labels = {} }, parts) {
 export function renderResolvableSourceControls(controls) {
   const { value, entity, labels = {} } = controls;
   const parts = presentation(controls);
-  const inputType = value?.type === 'number' ? 'type="number" step="any"' : 'type="text" inputmode="decimal" data-resolvable-source-value="true"';
+  const inputType = value?.type === 'number' ? 'type="number" step="any"'
+    : `type="text" inputmode="${value?.inputMode === 'text' ? 'text' : 'decimal'}" data-resolvable-source-value="true"`;
   const valueRow = value ? `<div class="field-row resolvable-source-value">
     <label for="${escapeAttribute(value.id)}">${escapeAttribute(labels.value || 'Value')}</label>
     <input id="${escapeAttribute(value.id)}" ${inputType} ${bindingAttributes(value)} ${authoredInput(parts.value, parts.valueHint)}>

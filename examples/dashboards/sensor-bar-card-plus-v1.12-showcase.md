@@ -33,6 +33,10 @@ For a showcase older than A237, load the [current package](../packages/sensor_ba
 
 ## Evaluate Card Ranges
 
+Try the Visual Editor on a copy of **Living room**. Open the Card’s **Ranges** and change the upper Attribute. Check the three heating bands in the preview. Under **Filled bar → Overrides → Ranges**, choose **Override**, then change that Range’s opacity. Only the first band should change. **Clear** hides it and **Inherit** restores the shared band. Cancel to leave the original settings intact.
+
+On a copy of **Grid balancing**, open **Exchange by phase → Ranges**. Override the list and change the endpoints of **Near balance**. Check that the Stack updates and **Net exchange** keeps both its original intervals. Save and reopen the copy to verify the local settings.
+
 | Try this in Ranges | Expected result |
 | --- | --- |
 | Start at 18 °C with limits of 19 and 23 °C. Move to 24 °C. | The same teal band stays visible on all three blue rows. Filled bar has no Needle. Full stays blue across the Scale. To value stops at the white Needle. |

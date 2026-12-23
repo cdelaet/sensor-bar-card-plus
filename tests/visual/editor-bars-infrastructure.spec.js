@@ -176,7 +176,12 @@ test.describe('shared bar infrastructure', () => {
       await button(stack, 'clear').click();
       expect((await payload()).stacks[0].ranges).toEqual([]);
       await button(stack, 'add').click();
+      await control(stack, 'start-value').fill('');
+      await stack.locator('[data-action="toggle-bar"]').click();
+      await stack.locator('[data-action="toggle-bar"]').click();
+      await expect(stack.locator('.stack-diagnostic').filter({ hasText: 'valid start' })).toHaveCount(1);
       await control(stack, 'start-value').fill('15');
+      await expect(stack.locator('.stack-diagnostic').filter({ hasText: 'valid start' })).toHaveCount(0);
       await control(stack, 'name').fill('Reserve');
       await stack.locator('[data-paint-destination="range"] summary').click();
       await control(stack, 'paint-opacity').fill('36');
@@ -225,6 +230,8 @@ test.describe('shared bar infrastructure', () => {
         el.dispatchEvent(new CustomEvent('value-changed', { detail: { value }, bubbles: el.localName !== 'ha-entity-picker' }));
       };
       expect(await picker.evaluate(el => el.value)).toBe('sensor.b');
+      await picker.evaluate(select, 'sensor.b');
+      expect(await page.evaluate(() => window.__barEvents.length)).toBe(0);
       await picker.evaluate(select, 'sensor.limit');
       const attribute = rows.first().locator('ha-entity-attribute-picker');
       expect(await attribute.evaluate(el => [el.entityId, !!el.hass])).toEqual(['sensor.limit', true]);

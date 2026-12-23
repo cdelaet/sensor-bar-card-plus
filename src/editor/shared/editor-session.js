@@ -138,6 +138,10 @@ export class EditorBarSession {
     return entries;
   }
 
+  updateRangeSnapshot(ownerKey, index, range) {
+    this.ranges.get(ownerKey)[index].snapshot = snapshot(range);
+  }
+
   syncComponents(stackKey, components) {
     if (!stackKey) return [];
     const previous = this.components.get(stackKey) ?? [];

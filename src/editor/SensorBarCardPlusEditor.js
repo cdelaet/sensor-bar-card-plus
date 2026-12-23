@@ -153,7 +153,7 @@ function repeatedPaintDestination(scope) {
   return scope.type === 'component' ? COMPONENT_PAINT : STACK_PAINT;
 }
 
-import { editRangeField, rangeSummary, renderRangeFields, syncRangeFields } from './sections/ranges.js';
+import { editRangeField, rangeSummary, renderRangeActions, renderRangeRow, syncRangeFields } from './sections/ranges.js';
 import { NeedleSection } from './sections/needle.js';
 import { BaselineSection } from './sections/baseline.js';
 import { TargetSection } from './sections/target.js';
@@ -574,6 +574,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     };
     if (targetScope?.type === 'range') {
       this._syncRepeatedPaintEditor(targetScope, colorOptions);
+      this._syncRangeDiagnostics(targetScope.owner);
       return;
     }
     if (targetScope?.type !== 'component') this._syncRangeEditors(targetScope, colorOptions);
@@ -735,45 +736,33 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return { list, inherited, summary: inherited ? `Inherited · ${label}` : label };
   }
 
-  _renderRangeActions(owner, { inherited, list }) {
-    const bar = owner.type !== 'card';
-    return `<div class="generic-marker-actions">
-      <button type="button" data-action="range-add">Add Range</button>
-      ${bar ? `<button type="button" data-action="range-${inherited ? 'override' : 'inherit'}">${inherited ? 'Override' : 'Inherit'}</button>` : ''}
-      <button type="button" data-action="range-clear"${!list.length && !inherited ? ' disabled' : ''}>Clear</button>
-    </div>`;
-  }
-
   _renderRangeRow(scope, index, count) {
     const row = this._getScopedValue(scope, []);
-    const actions = `<div class="generic-marker-actions">
-      <button type="button" data-action="range-up" aria-label="Move Range up"${index ? '' : ' disabled'}>↑</button>
-      <button type="button" data-action="range-down" aria-label="Move Range down"${index + 1 === count ? ' disabled' : ''}>↓</button>
-      <button type="button" data-action="range-remove">Remove</button>
-    </div>`;
-    return `<div data-range-key="${scope.key}">${this._renderCardGroup({
-      group: scope.key, title: `Range ${index + 1}`, summary: rangeSummary(row),
-      content: actions + renderRangeFields(scope.key, row, this._hass)
-        + (isObject(row) ? this._renderRepeatedPaintEditor(scope) : ''),
-    })}</div>`;
+    return renderRangeRow(scope.key, index, count, row, this._hass, options => this._renderCardGroup(options),
+      isObject(row) ? this._renderRepeatedPaintEditor(scope) : '');
   }
 
   _rangeDiagnostics(owner) {
-    const path = owner.type === 'card' ? 'card' : `${owner.type === 'entity' ? 'entities' : 'stacks'}[${owner.index}]`;
+    if (owner.type === 'stack' || this._getScopedValue(owner, ['ranges']) === undefined) return '';
+    const path = owner.type === 'card' ? 'card' : `entities[${owner.index}]`;
     return renderDiagnosticNotes(this._getValidationDiagnostics().filter(issue =>
       issue.path === `${path}.ranges` || issue.path?.startsWith(`${path}.ranges[`)));
   }
 
   _syncRangeDiagnostics(owner) {
+    if (owner.type === 'stack') return this._syncStackDiagnostics(owner.key, null, { rootOnly: true });
     const notes = this._getShadowElementById(this._rangePanelId(owner))?.querySelector('.range-diagnostics');
-    if (notes) notes.innerHTML = this._rangeDiagnostics(owner);
+    if (notes) {
+      const html = this._rangeDiagnostics(owner);
+      if (notes.innerHTML !== html) notes.innerHTML = html;
+    }
   }
 
   _renderRangeGroup(owner) {
     const state = this._rangeListState(owner);
     const scopes = this._rangeScopes(owner);
     const content = `<div id="${this._rangePanelId(owner)}" class="field-grid range-panel">
-      <div class="range-actions">${this._renderRangeActions(owner, state)}</div>
+      <div class="range-actions">${renderRangeActions(owner, state)}</div>
       <div class="range-diagnostics" role="status">${this._rangeDiagnostics(owner)}</div>
       <div class="field-grid range-list">${scopes.map((scope, i) => this._renderRangeRow(scope, i, scopes.length)).join('')}</div>
     </div>`;
@@ -783,6 +772,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _editRangeList(owner, action, rangeKey) {
+    if (owner.type !== 'card' && !owner.key) owner = { ...owner, key: this._barSession.keyAt(owner.type, owner.index) };
     if (owner.type === 'stack' && this._rawStackList()[owner.index]?.mode !== 'actual') return;
     const { list, inherited } = this._rangeListState(owner);
     const ranges = cloneDeep(list);
@@ -816,10 +806,15 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       return target;
     }, { skipPaintSync: !seed });
 
+    this._placeRangeRows(owner, action, scopes, focusKey);
+  }
+
+  _placeRangeRows(owner, action, scopes, focusKey) {
     const next = this._rangeScopes(owner);
     for (const scope of scopes) {
       if (!next.some(item => item.key === scope.key)) this._pruneRangeState(scope.key);
     }
+    if (!this._canPerformDomWork()) return;
     const panel = this._getShadowElementById(this._rangePanelId(owner));
     if (!panel) return;
     if (action === 'add') {
@@ -828,7 +823,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     }
     const container = panel.querySelector('.range-list');
     const rows = next.map((scope, i) => {
-      let row = keyedRow(container, scope.key, { keyAttribute: 'rangeKey' });
+      const row = keyedRow(container, scope.key, { keyAttribute: 'rangeKey' });
       if (!row) {
         const template = this.ownerDocument.createElement('template');
         template.innerHTML = this._renderRangeRow(scope, i, next.length);
@@ -843,11 +838,11 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     placeKeyedRows(container, rows, { keyAttribute: 'rangeKey' });
     this._syncRangeEditors(owner, { cssColorDrafts: this._cssColorDrafts });
     this._syncRangeDiagnostics(owner);
-    for (const element of this.shadowRoot.querySelectorAll('.range-panel')) {
+    for (const element of owner.type === 'card' ? this.shadowRoot.querySelectorAll('.range-panel') : [panel]) {
       const scope = this._resolveControlScope(element) ?? { type: 'card' };
       const state = this._rangeListState(scope);
       element.closest('.override-group').querySelector('.override-group-summary').textContent = state.summary;
-      if (element === panel) element.querySelector('.range-actions').innerHTML = this._renderRangeActions(owner, state);
+      if (element === panel) element.querySelector('.range-actions').innerHTML = renderRangeActions(owner, state);
     }
     const focus = focusKey ? this._getShadowElementById(`card-group-${focusKey}`) : panel.querySelector('[data-action="range-add"]');
     focus?.focus();
@@ -855,7 +850,9 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
   _pruneRangeState(key) {
     clearPaintSectionState(this._paintSections.range, { type: 'range', key });
-    this._expandedCardGroups.delete(key);
+    for (const group of this._expandedCardGroups) {
+      if (group === key || group.startsWith(`${key}-paint-`)) this._expandedCardGroups.delete(group);
+    }
     this._numericDrafts.pruneMatching(id => id.includes(`${key}-`));
     for (const id of this._cssColorDrafts.keys()) if (id.includes(`${key}-`)) this._cssColorDrafts.delete(id);
   }
@@ -1012,7 +1009,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   _hydrateRepeatedPaintPalette(scope) {
     const { key, componentKey } = scope;
     if (!key) return;
-    this._visitedStackKeys.add(key);
+    if (scope.type !== 'range') this._visitedStackKeys.add(key);
     if (componentKey) this._visitedComponentKeys.add(`${key}:${componentKey}`);
     const editorEl = this.shadowRoot?.querySelector(paintSectionSelector(repeatedPaintDestination(scope), scope));
     const placeholder = editorEl?.querySelector('.paint-palette-lazy');
@@ -1035,7 +1032,8 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       property, { id: `${prefix}-paint-${property.replace(/_/g, '-')}`, kind: `${scope.type}-paint-${property}` },
     ]));
     const selector = paintSectionSelector(dest, scope);
-    const visited = scope.type === 'range' || key === this._expandedBarKey || this._visitedStackKeys.has(key);
+    const visited = scope.type === 'range' ? this._isCardGroupExpanded(key)
+      : key === this._expandedBarKey || this._visitedStackKeys.has(key);
     const visitedComponent = componentKey
       && (this._expandedStackComponents.has(`${key}:${componentKey}`) || this._visitedComponentKeys.has(`${key}:${componentKey}`));
     const mountPalette = (visited && (!componentKey || visitedComponent))
@@ -1460,7 +1458,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     if (options.paintScope?.type === 'stack') {
       this._syncLayoutControls(options.paintScope);
       this._syncScaleAndBaselineControls(this._createSectionContext(), options.paintScope);
-    } else {
+    } else if (options.paintScope?.type !== 'range') {
       this._refreshCardDerivedUi();
       this._refreshEntityDerivedUi();
       this._syncActionSelectors();
@@ -2754,6 +2752,8 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       if (index < 0 || !isObject(this._getScopedValue(scope, []))) return false;
       return this._applyScopedMutation(scope.owner, target => {
         target.ranges[index] = mutator(target.ranges[index]);
+        // Keep local edits in place when two names or sources trade values.
+        this._barSession.updateRangeSnapshot(scope.owner.key ?? 'card', index, target.ranges[index]);
         return target;
       }, { ...options, paintScope: scope });
     }
@@ -3320,6 +3320,10 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   _toggleCardGroupExpanded(group) {
     const opening = !this._expandedCardGroups.has(group);
     setDisclosureExpanded(this.shadowRoot, this._expandedCardGroups, group, opening);
+    if (opening && group.startsWith('range-')) {
+      const scope = this._resolveControlScope(this._getShadowElementById(`card-group-${group}`));
+      if (scope?.type === 'range') this._hydrateRepeatedPaintPalette(scope);
+    }
     if (opening) this._applyParentContextualExpansion({ type: 'card' }, group);
     const expanded = this._isCardGroupExpanded(group);
     const button = this.shadowRoot.querySelector(`#card-group-${group}`);
