@@ -295,7 +295,7 @@ scenario('actual stack geometry respects reverse, clipping, overflow, off-zero a
         area: message.querySelector('.sbcp-message-area').textContent,
         explanation: message.querySelector('.sbcp-message-explanation').textContent,
       })),
-      nasDisplay: nas.querySelector('[data-display]').dataset.display.replace(/\D/g, ''),
+      nasDisplay: nas.querySelector('[data-display]').textContent.replace(/\D/g, ''),
       nasLayers: [...nas.querySelectorAll('.bar-paint-layer')].map(layer => layer.dataset.layer),
       nasOverflow: nas.dataset.stackOverflow,
       nasClipped: nas.dataset.stackClipped,
@@ -340,7 +340,7 @@ scenario('actual stack geometry respects reverse, clipping, overflow, off-zero a
       console.warn = originalWarn;
     }
     return {
-      display: card.shadowRoot.querySelector('[data-bar-key="stack:3"] [data-display]').dataset.display.replace(/\D/g, ''),
+      display: card.shadowRoot.querySelector('[data-bar-key="stack:3"] [data-display]').textContent.replace(/\D/g, ''),
       sameMessages: messages.length === list.children.length && messages.every((node, index) => node === list.children[index]),
       warnings,
     };
