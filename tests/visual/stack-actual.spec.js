@@ -208,6 +208,16 @@ scenario('Range Legend activates on an ordinary Needle and updates semantic limi
   await expect(outline).toHaveCSS('z-index', '0');
   expect(await page.locator('.bar-range-outlines > div').evaluateAll(nodes => nodes.map(n => n.dataset.layer)))
     .toEqual(['range:0', 'range:1']);
+  const presence = await page.evaluate(() => {
+    const card = window.__card;
+    const original = card._hass;
+    card.hass = { ...original, states: {} };
+    const absent = !card.shadowRoot.querySelector('.sbcp-stack-legend');
+    card.hass = original;
+    const restored = card.shadowRoot.querySelector('.sbcp-stack-legend');
+    return [absent, restored?.querySelector('button').getAttribute('aria-expanded'), restored?.hasAttribute('data-details')];
+  });
+  expect(presence).toEqual([true, 'false', true]);
   await page.evaluate(config => window.__card.setConfig({ ...config, legend: { mode: 'off' } }), config);
   await expect(legend).toHaveCount(0);
   await expect(page.locator('.bar-range-outlines > div')).toHaveCount(2);
@@ -1901,6 +1911,7 @@ scenario('Target and independent reference labels patch immediately through sour
 
 scenario('a one-source change patches only the affected bars', async ({ page, source }) => {
   await mountCard(page, source, {
+    legend: { mode: 'expanded' },
     entities: [{ entity: 'sensor.row' }],
     stacks: [
       { name: 'Watched', mode: 'actual',
@@ -1930,10 +1941,15 @@ scenario('a one-source change patches only the affected bars', async ({ page, so
     };
     const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const aStateUpdated = { state: '40', attributes: {} };
+    const untouched = card.shadowRoot.querySelector('.sbcp-stack-legend-group[data-key="stack:1"]');
+    const observer = new MutationObserver(() => {});
+    observer.observe(untouched, { subtree: true, attributes: true, childList: true, characterData: true });
     card.hass = { states: {
       'sensor.row': rowState,
       'sensor.a': aStateUpdated,
     } };
+    const legendWrites = observer.takeRecords().length;
+    observer.disconnect();
     await frame();
     const afterStack = { ...counts.stack };
     const entityAfterStack = counts.entity;
@@ -1944,8 +1960,9 @@ scenario('a one-source change patches only the affected bars', async ({ page, so
       'sensor.a': aStateUpdated,
     } };
     await frame();
-    return { afterStack, entityAfterStack, afterEntity: { ...counts.stack }, entityAfterEntity: counts.entity };
+    return { afterStack, entityAfterStack, afterEntity: { ...counts.stack }, entityAfterEntity: counts.entity, legendWrites };
   });
+  expect(result.legendWrites).toBe(0);
   expect(result.afterStack).toEqual({ 'stack:0': 1 });
   expect(result.entityAfterStack).toBe(0);
   expect(result.afterEntity).toEqual({});
