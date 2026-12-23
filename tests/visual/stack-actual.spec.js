@@ -145,6 +145,31 @@ scenario('Range Legend activates on an ordinary Needle and updates semantic limi
   expect(await values.allTextContents()).toEqual(['19–23 °C', '19–23 °C']);
   await expect(page.locator('.needle-marker')).toBeVisible();
   await expect(button).toHaveAttribute('aria-expanded', 'true');
+  await button.press('Enter');
+  await expect(legend.locator('.sbcp-stack-legend-preview-entry:visible')).toHaveText(['Heating limits', 'Night']);
+  await expect(legend.locator('.sbcp-stack-legend-preview-entry').last().locator('.sbcp-stack-legend-swatch span')).toHaveCSS('opacity', '0');
+  const updates = await page.evaluate(() => {
+    const card = window.__card;
+    const root = card.shadowRoot;
+    const first = root.querySelector('.sbcp-stack-legend li');
+    const second = first.nextElementSibling;
+    return ['unknown', 24, 23, 12.5].map(value => {
+      card.hass = { ...card._hass, states: { ...card._hass.states, 'input_number.low': { state: String(value) } } };
+      return [first.isConnected && first.nextElementSibling === second,
+        first.querySelector('.sbcp-stack-legend-value').textContent, root.querySelectorAll('.bar-range-outlines > div').length];
+    });
+  });
+  expect(updates).toEqual([[true, 'Unavailable', 1], [true, 'Invalid order', 1], [true, 'Invalid order', 1], [true, '12,5–23 °C', 2]]);
+  await expect(button).toBeFocused();
+  await expect(button).toHaveAttribute('aria-expanded', 'false');
+  await button.press('Space');
+  await expect(values.first()).toHaveText('12,5–23 °C');
+
+  const setLow = value => page.evaluate(value => {
+    const card = window.__card;
+    card.hass = { ...card._hass, states: { ...card._hass.states, 'input_number.low': { state: String(value) } } };
+  }, value);
+  await setLow(19);
   const details = legend.locator('[data-command="details"]');
   const firstRange = legend.locator('li[data-key="range:0"]');
   const select = firstRange.locator('[data-command="select"]');
@@ -174,22 +199,8 @@ scenario('Range Legend activates on an ordinary Needle and updates semantic limi
   await expect(firstRange).toContainText('Selected');
   await expect(firstRange).toContainText('Hidden');
   await button.press('Enter');
-  await expect(legend.locator('.sbcp-stack-legend-preview-entry:visible')).toHaveText(['Heating limits', 'Night']);
-  await expect(legend.locator('.sbcp-stack-legend-preview-entry').last().locator('.sbcp-stack-legend-swatch span')).toHaveCSS('opacity', '0');
-  const updates = await page.evaluate(() => {
-    const card = window.__card;
-    const root = card.shadowRoot;
-    const first = root.querySelector('.sbcp-stack-legend li');
-    const second = first.nextElementSibling;
-    return ['unknown', 24, 23, 12.5].map(value => {
-      card.hass = { ...card._hass, states: { ...card._hass.states, 'input_number.low': { state: String(value) } } };
-      return [first.isConnected && first.nextElementSibling === second,
-        first.querySelector('.sbcp-stack-legend-value').textContent, root.querySelectorAll('.bar-range-outlines > div').length];
-    });
-  });
-  expect(updates).toEqual([[true, 'Unavailable', 1], [true, 'Invalid order', 1], [true, 'Invalid order', 1], [true, '12,5–23 °C', 1]]);
-  await expect(button).toBeFocused();
-  await expect(button).toHaveAttribute('aria-expanded', 'false');
+  await setLow(12.5);
+  await expect(outline).toHaveCount(0);
   await button.press('Space');
   await expect(values.first()).toHaveText('12,5–23 °C');
   await details.press('Space');
@@ -197,10 +208,7 @@ scenario('Range Legend activates on an ordinary Needle and updates semantic limi
   await cycle.press('Space');
   await expect(cycle).toHaveAccessibleName('Visible. Hide Heating limits');
   await expect(outline).toHaveCSS('z-index', '1');
-  await page.evaluate(() => {
-    const card = window.__card;
-    card.hass = { ...card._hass, states: { ...card._hass.states, 'input_number.low': { state: '19' } } };
-  });
+  await setLow(19);
   await expect(outline).toHaveAttribute('style', original);
   await select.press('Enter');
   await select.press('Escape');

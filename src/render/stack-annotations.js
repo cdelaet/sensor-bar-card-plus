@@ -131,6 +131,10 @@ function setText(node, value) {
   return true;
 }
 
+function setAttribute(node, name, value) {
+  if (node.getAttribute(name) !== value) node.setAttribute(name, value);
+}
+
 const swatchMarkup = '<span class="sbcp-stack-legend-swatch" aria-hidden="true"><span></span></span>';
 
 function patchSwatch(swatch, { paintStyle, outline, glyph }) {
@@ -141,9 +145,7 @@ function patchSwatch(swatch, { paintStyle, outline, glyph }) {
   }
   // The Range outline is independent of fill opacity, including a hollow swatch at zero.
   if (outline) setStyleIfChanged(swatch, 'outline', `1px solid ${outline}`);
-  if (swatch.firstElementChild.getAttribute('style') !== paintStyle) {
-    swatch.firstElementChild.setAttribute('style', paintStyle);
-  }
+  setAttribute(swatch.firstElementChild, 'style', paintStyle);
 }
 
 function bindLegend(root, measureWidth, onAction) {
@@ -210,11 +212,11 @@ function patchEntry(item, entry, details, selected) {
     setText(node, text);
   }
   if (!details) return;
-  content.setAttribute('aria-pressed', String(selected));
+  setAttribute(content, 'aria-pressed', String(selected));
   const cycle = item.lastElementChild;
   const next = !state ? 'Hide' : state === 'hidden' && kind === 'component' ? 'Exclude' : 'Show';
   setText(cycle.firstElementChild, status);
-  cycle.setAttribute('aria-label', `${status.slice(2)}. ${next} ${entry.name}`);
+  setAttribute(cycle, 'aria-label', `${status.slice(2)}. ${next} ${entry.name}`);
 }
 
 function patchSummary(group, summary) {
@@ -247,7 +249,13 @@ function patchSummary(group, summary) {
 export function syncLegend(anchor, { mode, groups, measureWidth, details, selection, onAction }) {
   let root = anchor.parentElement.querySelector('.sbcp-stack-legend');
   if (!groups.length) {
-    root?.remove();
+    if (!root) return;
+    // A missing primary entity may temporarily remove the last group. Keep
+    // the disclosure choice without retaining an empty or detached panel.
+    const open = root._sbcpDisclosureExpanded;
+    if (root.contains(root.getRootNode().activeElement)) root.closest('ha-card')?.focus({ preventScroll: true });
+    root.remove();
+    if (mode !== 'off') return { resumeMode: open ? (details ? 'expanded' : 'compact') : 'collapsed' };
     return;
   }
   if (root?.dataset.mode !== mode) {
@@ -275,11 +283,11 @@ export function syncLegend(anchor, { mode, groups, measureWidth, details, select
     return group;
   }, (group, { id, name, entries, primary, summary }) => {
     const [heading, reading, list] = group.children;
-    heading.hidden = groups.length === 1;
+    heading.toggleAttribute('hidden', groups.length === 1);
     setText(heading, groups.length > 1 ? name : '');
     const repeat = entries.length === 1 && entries[0].value === primary;
     setText(reading, !details && groups.length > 1 && primary && !repeat ? primary : '');
-    list.setAttribute('aria-label', name);
+    setAttribute(list, 'aria-label', name);
     patchChildren(list, entries, document => document.createElement('li'), (item, entry) =>
       patchEntry(item, entry, details, selection?.key === id && selection.id === entry.id));
     patchSummary(group, details && summary);
@@ -300,7 +308,7 @@ export function syncLegend(anchor, { mode, groups, measureWidth, details, select
     preview.removeAttribute('data-fitted');
     preview._sbcpPreviewWidth = null;
   }
-  return changed && !root._sbcpDisclosureExpanded;
+  if (changed && !root._sbcpDisclosureExpanded) return { fitPreview: true };
 }
 
 export function fitLegendPreview(root, measureWidth) {
