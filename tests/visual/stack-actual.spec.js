@@ -48,7 +48,7 @@ scenario('Card Ranges stay keyed outside the reveal through clipping, source los
     layout: { height: 32 }, formatting: { unit: 'W' },
     ranges: [{ ...limits, name: 'Window', paint: { fill_style: 'gradient', opacity: 35,
       gradient_stops: [{ pos: 0, color: '#000000' }, { pos: 100, color: '#ffffff' }] } }],
-    entities: [{ entity: 'sensor.row', bar: { direction: 'reverse' }, scale: { min: 0, max: 100 } }],
+    entities: [{ entity: 'sensor.row', bar: { direction: 'reverse', needle: false }, scale: { min: 0, max: 100 } }],
     stacks: [{ name: 'Grid', mode: 'actual', scale: { min: -50, max: 50, direction: 'reverse' },
       components: [{ name: 'Import', value: { entity: 'sensor.load' } }], markers: [{ at: 35 }],
       ranges: [{ ...limits, paint: { color: '#4455ff' } }, { start: -10, end: 25, name: 'Reserve',
@@ -65,7 +65,9 @@ scenario('Card Ranges stay keyed outside the reveal through clipping, source los
     const limits = (high, state = 'on', unit_of_measurement) => update({
       'sensor.limits': { state, attributes: { high, unit_of_measurement } },
     });
+    const layers = track => [...track.children].slice(0, 3).map(node => node.classList[0]);
     const data = {
+      ordinary: layers(entity), needles: root.querySelectorAll('.needle-marker').length,
       order: [...stack.children].slice(0, 4).map(node => [node.classList[0], getComputedStyle(node).zIndex]),
       fullWidth: Math.abs(parseFloat(getComputedStyle(fill, '::before').width) - entity.getBoundingClientRect().width) < 1,
       gradient: getComputedStyle(fill, '::before').backgroundImage,
@@ -85,6 +87,7 @@ scenario('Card Ranges stay keyed outside the reveal through clipping, source los
           && card._diagnostics.warnings.filter(w => w.code.startsWith('ranges.')).length === 2;
       });
     limits(25);
+    data.restoredOrder = layers(entity);
     data.recovered = entity.querySelector('.bar-range-outlines > div')?.getAttribute('aria-label');
     data.stable = reveal.isConnected && second.previousElementSibling?.dataset.layer === 'range:0'
       && !card._diagnostics.warnings.some(w => w.code.startsWith('ranges.'));
@@ -97,7 +100,9 @@ scenario('Card Ranges stay keyed outside the reveal through clipping, source los
     return data;
   });
   expect(result).toEqual({
-    order: [['bar-range-fills', '0'], ['bar-fill-reveal', '1'], ['bar-range-outlines', '2'], ['baseline-indicator', '3']],
+    ordinary: ['bar-fill-reveal', 'bar-range-fills', 'bar-range-outlines'], needles: 0,
+    restoredOrder: ['bar-fill-reveal', 'bar-range-fills', 'bar-range-outlines'],
+    order: [['bar-fill-reveal', 'auto'], ['bar-range-fills', '1'], ['bar-range-outlines', '2'], ['baseline-indicator', '3']],
     fullWidth: true, gradient: expect.stringContaining('linear-gradient'), fill: ['0%', '25%', '0.35'],
     coincident: [['range:0', '25%', '35%'], ['range:1', '25%', '35%']], opacity: ['0', '1', 'none'],
     retained: true, suppressed: [true, true, true, true, true], recovered: expect.stringContaining('Window'), stable: true,
