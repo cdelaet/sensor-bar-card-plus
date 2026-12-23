@@ -1418,6 +1418,7 @@ export function normalizeEntityConfig(entityConfig, cardConfig) {
 export function normalizeStackConfig(stackConfig, cardConfig, index) {
   const normalized = {
     ...normalizeStackShape(stackConfig),
+    legend: stackConfig.legend,
     _normalized: true,
     stack_index: index,
   };

@@ -46,7 +46,7 @@ function resolveRange(range, hass, { minValue: min, maxValue: max, scaleDirectio
 }
 
 /** Resolve independently of the primary reading, reveal and Stack composition. */
-export function buildRangeLayers({ config, hass, scale, unit, paintState, resolveColor, path, showLegend }) {
+export function buildRangeLayers({ config, hass, scale, unit, paintState, resolveColor, path, showLegend, legendStates }) {
   if (!config.range_definitions?.length) return null;
   const barUnit = typeof unit === 'string' ? unit.trim() : '';
   const fills = [];
@@ -78,8 +78,9 @@ export function buildRangeLayers({ config, hass, scale, unit, paintState, resolv
     const offset = -100 * (interval?.start ?? 0) / width;
     const fullWidth = 10000 / width;
     if (showLegend) {
-      legendEntries.push({ id, name, value: status || `${start.number}–${end.text}`, outline: color,
+      legendEntries.push({ id, kind: 'range', name, value: status || `${start.number}–${end.text}`, outline: color,
         paintStyle: `${paintStyle}position:absolute;right:auto;left:${offset}%;width:${fullWidth}%;` });
+      if (legendStates?.get(id) === 'hidden') continue;
     }
     if (!interval) continue;
     const keyline = useLightForeground(rgb) ? '#fff' : '#000';

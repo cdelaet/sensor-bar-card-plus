@@ -8,6 +8,7 @@ import {
   createTextPresentation,
 } from '../utils/format.js';
 import {
+  addMarkerLegendEntry,
   buildGenericMarkerModels,
   buildMarkerModels,
   buildTargetMarkerModels,
@@ -141,6 +142,7 @@ export function buildRowViewModel(options) {
   const targets = resolveDirectionalTargets(entityConfig, hass, safeMin, safeMax);
   const markerPresentation = {
     min: safeMin, max: safeMax, direction: scaleDirection, unit: targetUnit, decimal, locale: numberLocale,
+    legendEntries: options.legendEntries,
   };
   const targetMarkers = buildTargetMarkerModels(targets, markerPresentation);
   const firstTarget = targetMarkers[0];
@@ -205,6 +207,16 @@ export function buildRowViewModel(options) {
     floorStatus: floorState.status,
     floorReason: floorState.reason,
   }).filter(marker => marker.type !== 'target');
+  if (options.legendEntries) {
+    for (const [type, name, state, precision] of [['peak', 'Peak', peakState, peakLabelPrecision],
+      ['floor', 'Floor', floorState, floorLabelPrecision]]) {
+      if (!state.enabled) continue;
+      const marker = extremaMarkers.find(item => item.type === type);
+      const window = typeof state.window === 'string' ? state.window.replaceAll('_', ' ') : '';
+      const detail = [window, state.status === 'pending' ? '' : state.reason].filter(Boolean).join(' · ');
+      addMarkerLegendEntry(markerPresentation, marker, entityConfig[`${type}_marker`].label_text || name, precision, detail);
+    }
+  }
   const markers = [
     ...targetMarkers,
     ...extremaMarkers,

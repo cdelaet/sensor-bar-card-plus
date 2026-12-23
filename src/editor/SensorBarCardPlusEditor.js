@@ -65,7 +65,7 @@ import {
   renderStackComponentRow,
   resolveAvailableConversionSide,
 } from './sections/stack.js';
-import { editStackPresentation, renderLegendMode, renderSegmentLabelFields, syncInheritedSegmentLabelOptions } from './sections/stack-presentation.js';
+import { editStackPresentation, legendControlValue, renderLegendMode, renderSegmentLabelFields, syncInheritedSegmentLabelOptions } from './sections/stack-presentation.js';
 import { createDestinationBindings, getDestinationEditorState, handlePaintAction, handlePaintPresetControl, handlePaintPropertyControl, paintSourceSignature } from './shared/paint-destination.js';
 import {
   createPaintSectionPair, paintSectionSelector, scopePaintSectionUi, readPaintPalette, readDirectionalPaintPalettes,
@@ -2854,6 +2854,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     if (width !== '') parts.push(`Width ${width}`);
     return {
       prefix, parent, labelPosition, effectivePosition, hero, inherited,
+      legend: legendControlValue(card ? raw.legend?.mode : raw.legend, !card),
       summary: parts.join(' • ') || 'Inherited',
       height, heightHint: String(parent?.height ?? 38),
       width, widthHint: String(parent?.label.width ?? 100),
@@ -2863,7 +2864,8 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _syncLayoutControls(scope) {
-    const { prefix, height, heightHint, width, widthHint, inherited, summary, hero, maximum, parent } = this._getLayoutControlState(scope);
+    const { prefix, height, heightHint, width, widthHint, inherited, summary, hero, maximum, parent, legend } = this._getLayoutControlState(scope);
+    this._setElementValue(scope.type === 'card' ? 'stack-legend-mode' : `${prefix}-legend`, legend);
     this._numericDrafts.sync(this._getShadowElementById(`${prefix}-height`), height, heightHint);
     this._numericDrafts.sync(this._getShadowElementById(`${prefix}-label-width`), width, widthHint);
     if (hero) {
@@ -3396,6 +3398,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
                           <label>Attribute</label>
                           ${renderEntityAttributeInput('entity-attribute', index, entry.attribute, entry.entity, this._hass)}
                         </div>
+                        ${renderLegendMode(entry.legend, `entity-${index}`)}
                         ${(() => {
                           const iconMode = this._getEntityIconMode(entry, index);
                           const iconPicker = customElements.get?.('ha-icon-picker')
@@ -3589,11 +3592,11 @@ ${this._renderDecorativeEffectsSection()}
           <div class="section-head"><h3>Layout</h3></div>
           <div class="inline-row editor-grid">
             ${this._renderLayoutFields({ type: 'card' })}
+            ${renderLegendMode(this._draftConfig.legend?.mode)}
           </div>
           <fieldset class="stack-presentation-fields">
             <legend>Stack presentation</legend>
             <div class="inline-row editor-grid">
-              ${renderLegendMode(this._draftConfig.legend?.mode)}
               ${renderSegmentLabelFields(this._draftConfig.segment_labels, null, 'card-segment')}
             </div>
           </fieldset>
@@ -4316,8 +4319,9 @@ ${this._renderFormattingSection({ type: 'card' })}
     const entityIndex = owned?.kind === 'entity' ? owned.index : Number(target?.dataset?.index);
     const controlIndex = owned ? owned.index : target?.dataset?.index;
 
-    if (field === 'stack-legend-mode' || field === 'segment-label' || (kind === 'stack-segment-label' && owned?.kind === 'stack')) {
-      const option = field === 'stack-legend-mode' ? 'legend' : target.dataset.segmentLabel;
+    if (field === 'stack-legend-mode' || field === 'segment-label' || (kind === 'bar-legend' && owned)
+      || (kind === 'stack-segment-label' && owned?.kind === 'stack')) {
+      const option = field === 'stack-legend-mode' ? 'legend' : kind === 'bar-legend' ? kind : target.dataset.segmentLabel;
       const scope = field ? { type: 'card' } : barScope;
       if (this._applyScopedMutation(scope, config => editStackPresentation(config, option, value))) {
         target.querySelector('option:disabled')?.remove();

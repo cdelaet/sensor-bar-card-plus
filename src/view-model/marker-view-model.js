@@ -1,7 +1,7 @@
-import { getConfiguredTargetMarkers } from '../config/directional-targets.js';
+import { getConfiguredTargetMarkers, hasTargetSource } from '../config/directional-targets.js';
 import { getNormalizedResolvableNumericValue, resolveEntitySource } from '../config/resolve.js';
 import { getFiniteNumber } from '../config/values.js';
-import { createMarkerLabelPresentation } from '../utils/format.js';
+import { createMarkerLabelPresentation, createNumericPresentation } from '../utils/format.js';
 import { projectScalePercent, toScalePct } from './scale-projection.js';
 
 const MARKER_SHAPES = new Set(['circle', 'diamond', 'triangle', 'chevron', 'arrow', 'pin']);
@@ -46,13 +46,25 @@ export function hasMarkerLabelContent(label) {
     || label?.showUnit !== false;
 }
 
-export function buildTargetMarkerModels(targets, { min, max, direction, unit, decimal, locale }) {
+// The Legend describes the resolved anchor, even when the track label hides
+// its value or reads independent content from a second entity.
+export function addMarkerLegendEntry({ legendEntries, unit, decimal, locale }, marker, name, precision, detail) {
+  const { id, shape, lane, direction, color } = marker;
+  const value = Number.isFinite(marker.value)
+    ? createNumericPresentation(marker.value, unit, precision ?? decimal, locale).text
+    : marker.historyStatus === 'pending' ? 'Loading' : 'Unavailable';
+  legendEntries.push({ id, kind: 'marker', name, value, glyph: { shape, lane, direction, color },
+    detail: detail && detail !== value ? detail : undefined });
+}
+
+export function buildTargetMarkerModels(targets, presentation) {
+  const { min, max, direction, unit, decimal, locale, legendEntries } = presentation;
   return targets.markerSides.map(side => {
     const { marker, value } = targets[side];
     const enabled = marker?.enabled !== false;
     const visible = Number.isFinite(value);
     const options = { text: marker?.label_text, showValue: marker?.label_show_value, showUnit: marker?.label_show_unit };
-    return createMarkerModel({
+    const model = createMarkerModel({
       id: side === 'above' ? 'target' : 'target-below',
       type: 'target',
       value,
@@ -66,10 +78,17 @@ export function buildTargetMarkerModels(targets, { min, max, direction, unit, de
         marker?.label_precision ?? marker?.label_decimal ?? decimal, options, locale) : null,
       labelVisible: enabled && marker?.show_label === true && hasMarkerLabelContent(options),
     });
+    // The renderer retains a hidden placeholder when there is no Target.
+    if (legendEntries && enabled && hasTargetSource(targets[side].source)) {
+      const fallback = targets.markerSides.length === 1 ? 'Target' : side === 'above' ? 'Upper Target' : 'Lower Target';
+      addMarkerLegendEntry(presentation, model, options.text || fallback, marker?.label_precision ?? marker?.label_decimal);
+    }
+    return model;
   });
 }
 
-export function buildGenericMarkerModels(markers, hass, { min, max, direction, unit, decimal, locale }) {
+export function buildGenericMarkerModels(markers, hass, presentation) {
+  const { min, max, direction, unit, decimal, locale, legendEntries } = presentation;
   return (markers ?? []).filter(marker => marker.accepted).map(marker => {
     const value = getNormalizedResolvableNumericValue(hass, marker.source, min, max);
     const options = marker.label;
@@ -88,7 +107,7 @@ export function buildGenericMarkerModels(markers, hass, { min, max, direction, u
     const label = options.show
       ? createMarkerLabelPresentation(labelValue, labelUnit, options.precision ?? decimal, options, locale)
       : null;
-    return createMarkerModel({
+    const model = createMarkerModel({
       ...marker,
       type: 'generic',
       value,
@@ -97,6 +116,11 @@ export function buildGenericMarkerModels(markers, hass, { min, max, direction, u
       label,
       labelVisible: options.show && hasMarkerLabelContent(label),
     });
+    if (legendEntries) {
+      const content = options.entity && label ? [label.number, label.unit].filter(Boolean).join(' ') : '';
+      addMarkerLegendEntry(presentation, model, options.text || `Reference ${marker.index + 1}`, options.precision, content);
+    }
+    return model;
   });
 }
 

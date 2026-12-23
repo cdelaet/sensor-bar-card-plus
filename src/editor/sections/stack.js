@@ -16,6 +16,7 @@ import {
   pruneEmptyObjectsInTarget,
   setPathValue,
 } from '../shared/editor-config.js';
+import { renderLegendMode } from './stack-presentation.js';
 
 // CONTRACT §10.2: exact presentation order and labels for Stack display.quantity.
 export const STACK_DISPLAY_QUANTITY_OPTIONS = Object.freeze([
@@ -479,6 +480,7 @@ export function renderStackBody({
             ${!hasKnownQuantity && rawQuantity ? `<option value="${escapeAttribute(rawQuantity)}" selected>${escapeAttribute(rawQuantity)} (invalid)</option>` : ''}
           </select>
         </div>
+        ${renderLegendMode(stack?.legend, `stack-${stackKey}`)}
         <div class="entity-icon-field">
           <label>Icon</label>
           <div class="entity-icon-modes" role="radiogroup" aria-label="Stack ${stackIndex + 1} icon mode">

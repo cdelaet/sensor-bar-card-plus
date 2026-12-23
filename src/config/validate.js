@@ -1,4 +1,5 @@
 import { getTargetDirections } from './directional-targets.js';
+import { normalizeLegendMode } from './stack-presentation.js';
 import { BAR_PAINT, TARGET_BELOW_PAINT, createPaintInventory } from '../view-model/paint-destinations.js';
 import {
   getFiniteNumber, looksLikeEntityId, UNSUPPORTED_EXTREMA_ALIASES, BAR_PAINT_DIAGNOSTICS,
@@ -573,6 +574,13 @@ function validateOrderUniqueness(diagnostics, entries) {
   }
 }
 
+function validateBarLegend(diagnostics, { legend, entity }, path) {
+  if (legend !== undefined && typeof legend !== 'boolean') {
+    addWarning(diagnostics, 'legend.invalid_participation',
+      'Use true or false for this bar’s Legend setting. Using Automatic.', `${path}.legend`, entity);
+  }
+}
+
 export function validateNormalizedConfig(config, paintInventory = createPaintInventory(config)) {
   const diagnostics = {
     warnings: [],
@@ -583,6 +591,11 @@ export function validateNormalizedConfig(config, paintInventory = createPaintInv
     return diagnostics;
   }
 
+  if (config.legend !== undefined && (!config.legend || typeof config.legend !== 'object' || Array.isArray(config.legend))) {
+    addWarning(diagnostics, 'legend.invalid_structure', 'Use a Legend mapping with an optional mode. Using Automatic.', 'card.legend');
+  } else if (config.legend?.mode !== undefined && !normalizeLegendMode(config.legend.mode)) {
+    addWarning(diagnostics, 'legend.invalid_mode', 'Use off, collapsed, compact or expanded. Using Automatic.', 'card.legend.mode');
+  }
   if (config.entities_invalid === true) {
     addWarning(diagnostics, 'entities.invalid_structure',
       'Entities must be a list; no entity rows were loaded.', 'entities', null);
@@ -609,6 +622,7 @@ export function validateNormalizedConfig(config, paintInventory = createPaintInv
     const entityId = entityConfig?.entity ?? null;
     const path = `entities[${index}]`;
     validateUnsupportedExtremaAliases(diagnostics, entityConfig, path, entityId);
+    validateBarLegend(diagnostics, entityConfig, path);
 
     if (!entityId) {
       addWarning(diagnostics, 'entities.missing_entity', 'Entity row is missing an entity id.', path, null);
@@ -658,6 +672,7 @@ export function validateNormalizedConfig(config, paintInventory = createPaintInv
   }
   const stacks = Array.isArray(config.stacks) ? config.stacks : [];
   for (const stack of stacks) {
+    validateBarLegend(diagnostics, stack, `stacks[${stack.stack_index}]`);
     validateStackConfig(diagnostics, stack, `stacks[${stack.stack_index}]`, config);
   }
 

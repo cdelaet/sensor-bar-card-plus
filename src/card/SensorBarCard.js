@@ -4,7 +4,7 @@ import { createConfigEditor } from '../editor-loader.js';
 import { barTrackStyles, barMarkerStyles, getBarAnimationStyles } from '../render/bar-styles.js';
 import { initializeUniversalMessageArea, renderUniversalMessageArea, syncUniversalMessageArea, universalMessageStyles } from '../render/universal-messages.js';
 import { fitStackLabels, fitLegendPreview, hideStackLabels, stackAnnotationStyles, syncLegend } from '../render/stack-annotations.js';
-import { normalizeLegendMode } from '../config/stack-presentation.js';
+import { resolveLegendMode } from '../config/stack-presentation.js';
 import { attachTooltips } from '../render/tooltip-controller.js';
 import {
   clampSupportedRowHeight,
@@ -30,7 +30,8 @@ import {
 import { getNumericValue } from '../config/resolve.js';
 import { validateNormalizedConfig } from '../config/validate.js';
 import { buildRowViewModel, getDefaultEntityIcon, resolveRowGeometry } from '../view-model/row-view-model.js';
-import { buildStackRenderModel } from '../view-model/stack-render-model.js';
+import { buildStackRenderModel, stackLegendSummary } from '../view-model/stack-render-model.js';
+import { getMarkerLaneOccupancy } from '../view-model/marker-view-model.js';
 import { escapeHtml, setStyleIfChanged, setDatasetIfChanged } from '../utils/dom.js';
 import { buildRangeLayers } from '../view-model/range-layers.js';
 import { createPaintColorResolver, resolveConcreteColor, safeCssColor } from '../utils/css-values.js';
@@ -1625,10 +1626,83 @@ ${barMarkerStyles}
     this._schedulePostLayoutDensityPass();
   }
 
-  _setLegendGroup(bar, name, entries) {
-    if (this._legendMode === 'off') return;
-    bar.legendGroup = entries?.length ? { id: bar.key, name, entries } : null;
+  _setLegendGroup(bar, view, entries) {
+    if (bar.legendStates && view) {
+      for (const entry of entries) entry.state = bar.legendStates.get(entry.id);
+      // Hide the glyph and its external label after resolving the anchor.
+      // Target Paint, reserved lanes and Recorder consumers are independent.
+      for (const marker of view.markers) {
+        if (bar.legendStates.get(marker.id) === 'hidden') marker.visible = false;
+      }
+    }
+    bar.legendGroup = entries?.length ? { id: bar.key, name: view.name, entries, primary: view.primary?.text } : null;
     this._legendDirty = true;
+  }
+
+  _legendAction(action, key, id) {
+    if (action === 'details') {
+      this._legendDetails = !this._legendDetails;
+      this._legendHighlight = null;
+    } else if (action === 'highlight') {
+      this._legendHighlight = key ? { key, id } : null;
+      this._highlightLegendEntry();
+      return;
+    } else {
+      const bar = this._barsByKey.get(key);
+      const entry = bar?.legendGroup?.entries.find(item => item.id === id);
+      if (!entry) return;
+      if (action === 'cycle') {
+        const next = !entry.state ? 'hidden' : entry.state === 'hidden' && entry.kind === 'component' ? 'excluded' : null;
+        const states = new Map(bar.legendStates);
+        if (next) states.set(id, next);
+        else states.delete(id);
+        bar.legendStates = states.size ? states : undefined;
+        this._update(null, new Set([key]));
+        return;
+      }
+      const selected = this._legendSelection;
+      this._legendSelection = selected?.key === key && selected.id === id ? null : { key, id };
+    }
+    this._syncLegend(this.shadowRoot.querySelector('.sbcp-messages'));
+  }
+
+  _highlightLegendEntry() {
+    const active = this._legendHighlight ?? this._legendSelection;
+    const bar = this._barsByKey.get(active?.key);
+    const entry = bar?.legendGroup?.entries.find(item => item.id === active.id);
+    const row = this._rowNodes.get(active?.key);
+    let matches = [];
+    if (entry && this._isOwnedNode(bar, row)) {
+      // All selectors use internal declaration keys, never authored names.
+      const selector = entry.id === 'peak' || entry.id === 'floor' ? `.${entry.id}-marker, .${entry.id}-value-label`
+        : entry.kind === 'marker' ? `[data-marker-id="${entry.id}"]`
+        : entry.kind === 'range' ? `.bar-range-outlines [data-layer="${entry.id}"]`
+        : `[data-layer="${entry.layerId}"]`;
+      matches = [...row.querySelectorAll(selector)];
+    }
+    for (const node of this.shadowRoot.querySelectorAll('[data-legend-highlight]')) {
+      if (!matches.includes(node)) node.removeAttribute('data-legend-highlight');
+    }
+    for (const node of matches) node.toggleAttribute('data-legend-highlight', true);
+  }
+
+  _syncLegend(area) {
+    this._legendDirty = false;
+    const groups = [];
+    for (const bar of this._renderBars) {
+      const group = bar.legendGroup;
+      if (!group) continue;
+      if (this._legendDetails && bar.kind === 'stack' && !group.summary) {
+        const { model } = this._stackViewCache.get(bar.config).view;
+        group.summary = stackLegendSummary(model, bar.config.formatting.decimal, this._hass.locale);
+      }
+      groups.push(group);
+    }
+    if (syncLegend(area, this._legendMode, groups, (label, text) => this._measureTextWidthWithStyles(label, text),
+      this._legendDetails, this._legendSelection, (action, key, id) => this._legendAction(action, key, id))) {
+      this._schedulePostLayoutDensityPass();
+    }
+    if (this._legendHighlight || this._legendSelection) this._highlightLegendEntry();
   }
 
   _syncUniversalMessages() {
@@ -1641,13 +1715,7 @@ ${barMarkerStyles}
       ],
     };
     const area = this.shadowRoot.querySelector('.sbcp-messages');
-    if (area && this._legendDirty) {
-      this._legendDirty = false;
-      const groups = this._legendMode === 'off' ? [] : this._renderBars.flatMap(bar => bar.legendGroup ?? []);
-      if (syncLegend(area, this._legendMode, groups, (label, text) => this._measureTextWidthWithStyles(label, text))) {
-        this._schedulePostLayoutDensityPass();
-      }
-    }
+    if (area && this._legendDirty) this._syncLegend(area);
     syncUniversalMessageArea(area, diagnostics);
   }
 
@@ -3221,10 +3289,24 @@ ${barMarkerStyles}
     // delivered by the quantity and geometry stages.
     this._renderBars = this._bars.filter((bar) => bar.renderable !== false);
     const hadLegend = this._legendMode && this._legendMode !== 'off';
-    this._legendMode = this._renderBars.some(bar => bar.config.range_definitions?.length
-      || (bar.kind === 'stack' && bar.config.components.length))
-      ? normalizeLegendMode(this._config.legend?.mode) ?? 'compact' : 'off';
-    this._legendDirty = hadLegend || this._legendMode !== 'off';
+    const mode = resolveLegendMode(this._config.legend?.mode, this._renderBars);
+    this._legendMode = 'off';
+    if (mode !== 'off') {
+      for (const bar of this._renderBars) {
+        const { config } = bar;
+        if (config.legend === false) continue;
+        if (!config.range_definitions?.length && !(bar.kind === 'stack' && config.components.length)) {
+          if (bar.kind === 'stack' && config.mode === 'proportional') continue;
+          const lanes = getMarkerLaneOccupancy(config);
+          if (!lanes.above && !lanes.below) continue;
+        }
+        bar.showLegend = true;
+        this._legendMode = mode;
+      }
+    }
+    this._legendDetails = this._legendMode === 'expanded';
+    this._legendSelection = this._legendHighlight = null;
+    this._legendDirty = hadLegend;
     this._barsByKey = new Map(this._bars.map((bar) => [bar.key, bar]));
     this._dependencySet = compileBarDependencies(this._bars);
     this._stackViewCache = new WeakMap();
@@ -3441,30 +3523,34 @@ ${barMarkerStyles}
   }
 
   _buildRowViewModel(entityCfg, ecfg, stateObj) {
+    const entityIndex = this._config?.entities?.indexOf(entityCfg) ?? -1;
+    const bar = this._legendMode !== 'off' && this._barsByKey?.get(entityBarKey(entityIndex));
+    const legendEntries = bar?.showLegend ? [] : null;
     const rowViewModel = buildRowViewModel({
       hass: this._hass,
       entityConfig: ecfg,
       entityState: stateObj,
       historicalExtrema: historicalMarkerResults(this._historicalRuntime, ecfg, this._hass),
       previousScale: this._rowScales.get(entityCfg),
+      legendEntries,
     });
     this._rowScales.set(entityCfg, { min: rowViewModel.min, max: rowViewModel.max });
     this._rowDiagnostics ??= new Map();
     this._historyDiagnostics.set(entityCfg, rowViewModel.historyDiagnostics);
-    const entityIndex = this._config?.entities?.indexOf(entityCfg) ?? -1;
     if (entityIndex >= 0) {
       const path = `entities[${entityIndex}]`;
       if (ecfg.range_definitions?.length) {
         const { themeReads, resolveColor } = createPaintColorResolver(this);
         rowViewModel.ranges = buildRangeLayers({
           config: ecfg, hass: this._hass, paintState: this._paintState, path, resolveColor,
-          showLegend: this._legendMode !== 'off',
+          showLegend: bar?.showLegend, legendStates: bar?.legendStates,
           unit: ecfg.formatting.unit || rowViewModel.rawUnit,
           scale: { minValue: rowViewModel.min, maxValue: rowViewModel.max, scaleDirection: ecfg.scale.direction },
         });
         this._recordBarThemeReads(entityCfg, [...themeReads], this.isConnected);
-        this._setLegendGroup(this._barsByKey.get(entityBarKey(entityIndex)), rowViewModel.name, rowViewModel.ranges.legendEntries);
+        if (legendEntries) legendEntries.unshift(...rowViewModel.ranges.legendEntries);
       }
+      if (legendEntries) this._setLegendGroup(bar, rowViewModel, legendEntries);
       const issues = [
         ...rowViewModel.targetDiagnostics.map(issue => ({ ...issue, path: `${path}.target` })),
         ...(rowViewModel.ranges?.diagnostics ?? []),
@@ -3610,7 +3696,8 @@ ${barMarkerStyles}
     const attached = this.isConnected;
     const cachedView = this._stackViewCache.get(bar.config);
     const cached = cachedView?.attached === attached ? cachedView : null;
-    if (reuse && cached && cached.hass === this._hass && cached.config === this._config) return cached.view;
+    if (reuse && cached && cached.hass === this._hass && cached.config === this._config
+      && cached.legendStates === bar.legendStates) return cached.view;
     const view = buildStackRenderModel({
       hass: this._hass,
       stackConfig: bar.config,
@@ -3619,11 +3706,11 @@ ${barMarkerStyles}
       host: this,
       paintState: this._paintState,
       previousPalette: cached?.view.palette,
-      showLegend: this._legendMode !== 'off',
+      showLegend: bar.showLegend, legendStates: bar.legendStates,
     });
     if (!view) return null;
-    this._stackViewCache.set(bar.config, { hass: this._hass, config: this._config, attached, view });
-    this._setLegendGroup(bar, view.name, view.legendEntries);
+    this._stackViewCache.set(bar.config, { hass: this._hass, config: this._config, attached, view, legendStates: bar.legendStates });
+    if (bar.showLegend) this._setLegendGroup(bar, view, view.legendEntries);
     this._rowScales.set(bar.config, { min: view.scale.min, max: view.scale.max });
     this._recordBarThemeReads(bar.config, view.themeReads, attached);
     const prefix = `stacks[${bar.config.stack_index ?? 0}]`;

@@ -5,6 +5,19 @@ import { safeCssColor } from '../utils/css-values.js';
 
 // Operates inside the adapter's existing DOM. No entity, history or layout state.
 
+// The rail keeps its paired CSS triangles. Inline symbols use the same SVG
+// orientation rules and a single triangle inside the shared view box.
+export function renderMarkerGlyph({ shape, lane, direction }, inline = false) {
+  const shapePaths = `<g class="marker-shape-paths">${inline ? '<path data-shape="triangle" d="M1 2H15L8 13Z"></path>' : ''}
+    <path data-shape="circle" d="M8 1A7 7 0 1 0 8 15A7 7 0 1 0 8 1Z"></path>
+    <path data-shape="diamond" d="M8 1L15 8L8 15L1 8Z"></path>
+    <path data-shape="chevron" d="M2 2L8 8L14 2 M2 8L8 14L14 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+    <path data-shape="arrow" d="M8 15 L3 3 H6 L8 7 L10 3 H13 Z"></path>
+    <path data-shape="pin" fill-rule="evenodd" d="M8 15.5 C7.1 14 3 9.7 3 6 A5 5 0 1 1 13 6 C13 9.7 8.9 14 8 15.5 Z M8 4.2 A1.8 1.8 0 1 0 8 7.8 A1.8 1.8 0 1 0 8 4.2 Z"></path>
+  </g>`;
+  return `<svg class="marker-shape-svg" data-shape="${shape}" data-lane="${lane}" data-direction="${direction ?? 'inward'}" viewBox="0 0 16 16" aria-hidden="true" focusable="false">${shapePaths}</svg>`;
+}
+
 export function renderMarker(marker) {
   if (!marker) return '';
   const position = Number.isFinite(marker.position) ? marker.position : 0;
@@ -14,13 +27,7 @@ export function renderMarker(marker) {
   const defaultShape = marker.type === 'target' ? 'diamond' : marker.type === 'generic' ? 'circle' : 'triangle';
   const shape = normalizeMarkerShape(marker.shape, defaultShape);
   const lane = marker.lane ?? (marker.type === 'peak' ? 'above' : 'below');
-  const shapePaths = `<g class="marker-shape-paths">
-    <path data-shape="circle" d="M8 1A7 7 0 1 0 8 15A7 7 0 1 0 8 1Z"></path>
-    <path data-shape="diamond" d="M8 1L15 8L8 15L1 8Z"></path>
-    <path data-shape="chevron" d="M2 2L8 8L14 2 M2 8L8 14L14 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
-    <path data-shape="arrow" d="M8 15 L3 3 H6 L8 7 L10 3 H13 Z"></path>
-    <path data-shape="pin" fill-rule="evenodd" d="M8 15.5 C7.1 14 3 9.7 3 6 A5 5 0 1 1 13 6 C13 9.7 8.9 14 8 15.5 Z M8 4.2 A1.8 1.8 0 1 0 8 7.8 A1.8 1.8 0 1 0 8 4.2 Z"></path>
-  </g>`;
+  const glyph = renderMarkerGlyph({ shape, lane, direction: marker.direction });
 
   if (marker.type === 'generic') {
     const triangleClasses = lane === 'above'
@@ -30,7 +37,7 @@ export function renderMarker(marker) {
     <div class="generic-marker" data-marker-id="${escapeHtml(marker.id)}" data-shape="${shape}" data-lane="${lane}" data-direction="${marker.direction ?? 'inward'}" data-show-marker="${marker.showMarker === false ? 'false' : 'true'}" style="left:${position}%;--marker-color:${color};--marker-contrast-color:${contrastColor};display:${display};">
       <div class="${triangleClasses[0]}"></div>
       <div class="${triangleClasses[1]}"></div>
-      <svg class="marker-shape-svg" data-shape="${shape}" data-lane="${lane}" data-direction="${marker.direction ?? 'inward'}" viewBox="0 0 16 16" aria-hidden="true" focusable="false">${shapePaths}</svg>
+      ${glyph}
     </div>`;
   }
 
@@ -40,7 +47,7 @@ export function renderMarker(marker) {
     <div class="${markerClass}" data-marker-id="${escapeHtml(marker.id)}" data-shape="${shape}" data-lane="${lane}" data-direction="${marker.direction ?? 'inward'}" style="left:${position}%;--marker-color:${color};--marker-contrast-color:${contrastColor};display:${display};">
       <div class="${marker.type}-inset"></div>
       <div class="${marker.type}-outset"></div>
-      <svg class="marker-shape-svg" data-shape="${shape}" data-lane="${lane}" data-direction="${marker.direction ?? 'inward'}" viewBox="0 0 16 16" aria-hidden="true" focusable="false">${shapePaths}</svg>
+      ${glyph}
     </div>`;
   }
 
@@ -48,7 +55,7 @@ export function renderMarker(marker) {
     <div class="peak-marker" data-shape="${shape}" data-lane="${lane}" data-direction="${marker.direction ?? 'inward'}" style="left:${position}%;--marker-color:${color};--marker-contrast-color:${contrastColor};display:${display};">
       <div class="peak-outset"></div>
       <div class="peak-inset"></div>
-      <svg class="marker-shape-svg" data-shape="${shape}" data-lane="${lane}" data-direction="${marker.direction ?? 'inward'}" viewBox="0 0 16 16" aria-hidden="true" focusable="false">${shapePaths}</svg>
+      ${glyph}
     </div>`;
 }
 

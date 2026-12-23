@@ -39,6 +39,7 @@ import {
 const COLOR_DISTANCE_THRESHOLD = 42;
 const ZERO_EDGE_SAMPLE_EPSILON = 1e-4;
 const TRACK_BACKGROUND_EXPRESSION = 'var(--secondary-background-color, #e8e8e8)';
+const NO_LEGEND_ENTRIES = Object.freeze([]);
 
 function buildStripedCueLayer(id, positionPercent) {
   return {
@@ -97,7 +98,7 @@ function colorDistance(first, second) {
   return Math.hypot(first.r - second.r, first.g - second.g, first.b - second.b);
 }
 
-function buildStackMarkers({ stackConfig, hass, model, decimal }) {
+function buildStackMarkers({ stackConfig, hass, model, decimal, legendEntries }) {
   const { min, max, direction } = model.scale;
   const targets = resolveDirectionalTargets(stackConfig, hass, min, max);
   const presentation = {
@@ -105,6 +106,7 @@ function buildStackMarkers({ stackConfig, hass, model, decimal }) {
     unit: model.effectiveUnit ?? '',
     decimal,
     locale: hass?.locale ?? null,
+    legendEntries,
   };
   return {
     markers: [
@@ -119,13 +121,23 @@ function buildStackMarkers({ stackConfig, hass, model, decimal }) {
   };
 }
 
-function primaryPresentation(model, decimal, locale) {
-  const value = selectStackQuantity(model);
+function quantityPresentation(model, decimal, locale, quantity = model.displayQuantity) {
+  const value = selectStackQuantity(model, quantity);
   if (value === UNDEFINED_OVERFLOW) return createTextPresentation('overflow');
-  const utilization = model.displayQuantity.startsWith('utilization');
+  const utilization = quantity.startsWith('utilization');
   const presentation = createNumericPresentation(value, utilization ? '%' : model.effectiveUnit, decimal, locale);
   if (utilization && value !== null) presentation.text = `${presentation.number}%`;
   return presentation;
+}
+
+export function stackLegendSummary(model, decimal, locale) {
+  const bipolar = model.scale.min < 0 && model.scale.max > 0;
+  const format = key => quantityPresentation(model, decimal, locale, key).text;
+  return ['capacity', 'available', 'utilization'].map(key => ({
+    id: key,
+    value: format(key),
+    ...(bipolar ? { positive: format(`${key}.positive`), negative: format(`${key}.negative`) } : {}),
+  }));
 }
 
 function resolveCompositionState(model, geometry) {
@@ -149,11 +161,13 @@ export function buildStackRenderModel({
   paintState,
   previousPalette = null,
   showLegend = false,
+  legendStates,
 } = {}) {
   const model = resolveStackModel({
     hass,
     config: stackConfig,
     previousScale,
+    componentStates: legendStates,
   });
   if (!model) return null;
 
@@ -186,7 +200,7 @@ export function buildStackRenderModel({
   }
 
   const ranges = buildRangeLayers({
-    config: stackConfig, hass, scale, unit: model.effectiveUnit, paintState, resolveColor, path, showLegend,
+    config: stackConfig, hass, scale, unit: model.effectiveUnit, paintState, resolveColor, path, showLegend, legendStates,
   });
   const paintInfo = new Map();
   const segmentPaintInfo = new Map();
@@ -305,18 +319,14 @@ export function buildStackRenderModel({
     paintLayers.push(buildStripedCueLayer(`clip-cue:${edge}`, edge === 'left' ? 0 : 100));
   }
 
-  const primary = primaryPresentation(model, stackConfig.formatting?.decimal, hass?.locale ?? null);
-  const markerView = proportional
-    ? { markers: [], markerLaneOccupancy: {}, markerLabelLaneOccupancy: {}, diagnostics: [] }
-    : buildStackMarkers({ stackConfig, hass, model,
-      decimal: stackConfig.formatting?.decimal ?? cardConfig?.formatting?.decimal ?? null });
+  const primary = quantityPresentation(model, stackConfig.formatting?.decimal, hass?.locale ?? null);
   const state = proportional ? resolveCompositionState(model, geometry) : null;
   const animated = cardConfig?.bar?.animated !== false;
   const layout = stackConfig.layout ?? cardConfig?.layout ?? {};
   const fields = stackConfig.segment_labels;
   const showLabels = layout.label?.position !== 'inside' && fields
     && (fields.show_name || fields.show_value || fields.show_unit);
-  const legendEntries = [];
+  const legendEntries = showLegend ? [] : NO_LEGEND_ENTRIES;
   const segmentLabels = [];
   if (showLegend || showLabels) {
     for (const component of model.components) {
@@ -325,15 +335,19 @@ export function buildStackRenderModel({
       if (!showLegend && !info) continue;
       const name = component.name ?? (component.available
         ? (component.configuredSide === 'negative' ? 'Available (negative)' : 'Available') : null);
-      const reading = createNumericPresentation(component.signedValue, component.unit ?? model.effectiveUnit,
+      const reading = createNumericPresentation(component.signedValue, component.unit ?? model.declaredUnit,
         stackConfig.formatting?.decimal, hass?.locale);
       if (showLegend) {
         const record = componentPaints.get(component.index);
         const paint = record.authored ? record.paint : palette.paints[component.index];
         const paintStyle = info?.paintStyle ?? compilePaintLayer(paint, { ...scale, resolveColor }).paintStyle;
+        const status = !component.geometryApplicable ? 'Not applicable'
+          : component.known && !component.modeValid ? 'Invalid contribution'
+          : !model.geometryEligible && component.included && component.unit ? 'Incompatible units' : '';
         const value = component.known ? reading.text : 'Unavailable';
-        legendEntries.push({ id, name: name ?? component.entityId ?? `Component ${component.index + 1}`, paintStyle, value: component.known && (!component.modeValid || !component.geometryApplicable)
-          ? `${value} · Not applicable` : value });
+        legendEntries.push({ id: component.key, kind: 'component', layerId: id,
+          name: name ?? component.entityId ?? `Component ${component.index + 1}`, paintStyle,
+          value: status ? `${value} · ${status}` : value });
       }
       if (!showLabels || !info) continue;
       const candidates = segmentLabelCandidates(fields, name, reading);
@@ -348,6 +362,10 @@ export function buildStackRenderModel({
     }
   }
   if (ranges?.legendEntries) legendEntries.push(...ranges.legendEntries);
+  const markerView = proportional
+    ? { markers: [], markerLaneOccupancy: {}, markerLabelLaneOccupancy: {}, diagnostics: [] }
+    : buildStackMarkers({ stackConfig, hass, model, legendEntries: showLegend ? legendEntries : null,
+      decimal: stackConfig.formatting?.decimal ?? cardConfig?.formatting?.decimal ?? null });
   const overflow = geometry.overflow ?? model.overflow;
   const physicalOrder = [...paintedSegments].sort((a, b) => a.startPct - b.startPct);
   const arrangement = physicalOrder.map((segment, index) => [

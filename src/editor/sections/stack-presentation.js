@@ -1,4 +1,4 @@
-import { normalizeLegendMode, resolveSegmentLabels, SEGMENT_LABEL_DEFAULTS } from '../../config/stack-presentation.js';
+import { LEGEND_MODES, normalizeLegendMode, resolveSegmentLabels, SEGMENT_LABEL_DEFAULTS } from '../../config/stack-presentation.js';
 import { deletePathValue, pruneEmptyObjectsInTarget, setPathValue } from '../shared/editor-config.js';
 
 const FIELDS = { show_name: 'Component name', show_value: 'Component value', show_unit: 'Unit' };
@@ -25,13 +25,21 @@ export function renderSegmentLabelFields(local, parent, prefix) {
   }).join('');
 }
 
-export function renderLegendMode(raw) {
-  const mode = normalizeLegendMode(raw);
-  return `<div class="field-row"><label for="stack-legend-mode">Legend</label>
-    <select id="stack-legend-mode" data-field="stack-legend-mode">
-      ${[['', 'Automatic'], ['compact', 'Compact'], ['collapsed', 'Collapsed'], ['off', 'Off']]
-    .map(([value, name]) => `<option value="${value}"${(mode ?? '') === value ? ' selected' : ''}>${name}</option>`).join('')}
-      ${mode === 'expanded' ? '<option value="expanded" selected disabled>Expanded (shown as Compact)</option>' : ''}
+export function legendControlValue(raw, bar) {
+  if (raw === undefined) return '';
+  return bar ? (typeof raw === 'boolean' ? String(raw) : 'configured') : normalizeLegendMode(raw) ?? 'configured';
+}
+
+export function renderLegendMode(raw, prefix) {
+  const id = prefix ? `${prefix}-legend` : 'stack-legend-mode';
+  const current = legendControlValue(raw, prefix);
+  const options = prefix ? [['true', 'On'], ['false', 'Off']]
+    : LEGEND_MODES.map(mode => [mode, mode[0].toUpperCase() + mode.slice(1)]);
+  return `<div class="field-row"><label for="${id}">Legend</label>
+    <select id="${id}" ${prefix ? 'data-kind="bar-legend"' : 'data-field="stack-legend-mode"'}>
+      <option value="">Automatic</option>
+      ${options.map(([value, name]) => `<option value="${value}"${current === value ? ' selected' : ''}>${name}</option>`).join('')}
+      ${current === 'configured' ? '<option value="configured" disabled selected>Configured (Automatic)</option>' : ''}
     </select></div>`;
 }
 
@@ -43,10 +51,14 @@ function writeOption(config, group, key, value) {
 
 export function editStackPresentation(config, field, value) {
   if (field === 'legend') {
-    if (value !== '' && !['compact', 'collapsed', 'off'].includes(value)) return config;
+    if (value !== '' && !normalizeLegendMode(value)) return config;
     return writeOption(config, 'legend', 'mode', value || undefined);
   }
-  if (!Object.hasOwn(SEGMENT_LABEL_DEFAULTS, field) || !['', 'true', 'false'].includes(value)) return config;
+  if (!['', 'true', 'false'].includes(value)) return config;
+  if (field === 'bar-legend') {
+    return value === '' ? deletePathValue(config, ['legend']) : setPathValue(config, ['legend'], value === 'true');
+  }
+  if (!Object.hasOwn(SEGMENT_LABEL_DEFAULTS, field)) return config;
   return writeOption(config, 'segment_labels', field, value === '' ? undefined : value === 'true');
 }
 

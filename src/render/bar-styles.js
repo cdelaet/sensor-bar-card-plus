@@ -369,6 +369,7 @@ export const barMarkerStyles = `
         .marker-shape-svg path[data-shape] {
           pointer-events: visiblePainted;
         }
+        .marker-shape-svg[data-shape="triangle"] path[data-shape="triangle"],
         .marker-shape-svg[data-shape="circle"] path[data-shape="circle"],
         .marker-shape-svg[data-shape="diamond"] path[data-shape="diamond"],
         .marker-shape-svg[data-shape="chevron"] path[data-shape="chevron"],
@@ -379,9 +380,11 @@ export const barMarkerStyles = `
         .marker-shape-svg[data-shape="chevron"] path[data-shape="chevron"] {
           fill: none;
         }
+        .marker-shape-svg[data-shape="triangle"][data-lane="below"][data-direction="inward"] .marker-shape-paths,
         .marker-shape-svg[data-shape="chevron"][data-lane="below"][data-direction="inward"] .marker-shape-paths,
         .marker-shape-svg[data-shape="arrow"][data-lane="below"][data-direction="inward"] .marker-shape-paths,
         .marker-shape-svg[data-shape="pin"][data-lane="below"][data-direction="inward"] .marker-shape-paths,
+        .marker-shape-svg[data-shape="triangle"][data-lane="above"][data-direction="outward"] .marker-shape-paths,
         .marker-shape-svg[data-shape="chevron"][data-lane="above"][data-direction="outward"] .marker-shape-paths,
         .marker-shape-svg[data-shape="arrow"][data-lane="above"][data-direction="outward"] .marker-shape-paths,
         .marker-shape-svg[data-shape="pin"][data-lane="above"][data-direction="outward"] .marker-shape-paths {

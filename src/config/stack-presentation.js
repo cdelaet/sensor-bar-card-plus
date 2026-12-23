@@ -6,6 +6,15 @@ export function resolveSegmentLabels(local, parent = SEGMENT_LABEL_DEFAULTS) {
   ]));
 }
 
+export const LEGEND_MODES = Object.freeze(['off', 'collapsed', 'compact', 'expanded']);
+
 export function normalizeLegendMode(value) {
-  return ['off', 'collapsed', 'compact', 'expanded'].includes(value) ? value : null;
+  return LEGEND_MODES.includes(value) ? value : null;
+}
+
+export function resolveLegendMode(value, bars) {
+  const explicit = normalizeLegendMode(value);
+  if (explicit) return explicit;
+  return bars.some(({ kind, config }) => config.legend !== false
+    && (config.legend === true || kind === 'stack' || config.range_definitions?.length)) ? 'compact' : 'off';
 }

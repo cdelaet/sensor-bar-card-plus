@@ -27,7 +27,7 @@ export function signOf(value) {
 
 /**
  * Normalise the optional temporary Legend state per component. Configuration
- * never carries this state; the Legend stage supplies it later.
+ * never carries this state. The live bar owns it for one configuration.
  */
 export function normalizeComponentStates(config, input) {
   const states = new Map();

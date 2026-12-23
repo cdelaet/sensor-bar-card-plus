@@ -1,4 +1,4 @@
-import { getStackTransitions } from './bar-renderer.js';
+import { getStackTransitions, patchMarker, renderMarkerGlyph } from './bar-renderer.js';
 import { initializeDisclosure, renderDisclosure } from './universal-messages.js';
 import { setStyleIfChanged } from '../utils/dom.js';
 
@@ -6,10 +6,26 @@ export const stackAnnotationStyles = `
   .sbcp-stack-legend {
     border-top: 1px solid var(--divider-color, color-mix(in srgb, currentColor 20%, transparent));
     margin-top: 12px; padding-top: 3px; font-size: 12px; line-height: 1.45;
+    display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; overflow-wrap: anywhere;
   }
-  .sbcp-stack-legend .sbcp-disclosure-toggle { background: transparent; padding: 5px 2px; min-height: 28px; font-weight: 650; }
+  .sbcp-stack-legend .sbcp-disclosure-panel { flex: 1 0 100%; }
+  .sbcp-stack-legend .sbcp-disclosure-toggle {
+    background: transparent; padding: 5px 2px; min-height: 28px; font-weight: 650; flex: 1 1 64px;
+  }
+  .sbcp-stack-legend button[data-command] {
+    border: 0; border-radius: 6px; padding: 4px; background: transparent; font: inherit; color: inherit;
+    display: flex; gap: 6px; align-items: center; justify-content: center;
+    min-width: 44px; min-height: 44px; max-width: 100%; box-sizing: border-box; cursor: pointer;
+  }
+  .sbcp-stack-legend button[data-command="details"] { min-height: 32px; font-weight: 600; }
+  .sbcp-stack-legend[data-details] > button { min-height: 44px; }
+  .sbcp-stack-legend button[data-command]:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+  .sbcp-stack-legend button[data-command]:is(:hover, [aria-pressed="true"]) {
+    background: color-mix(in srgb, currentColor 9%, transparent);
+  }
   .sbcp-stack-legend:has(> button[aria-expanded="false"]) { padding-top: 0; }
   .sbcp-stack-legend > button[aria-expanded="false"] { flex-wrap: nowrap; padding-block: 2px; min-height: 24px; }
+  .sbcp-stack-legend > button[aria-expanded="false"] + button,
   .sbcp-stack-legend > button[aria-expanded="false"] .sbcp-stack-legend-title,
   .sbcp-stack-legend > button[aria-expanded="true"] .sbcp-stack-legend-preview { display: none; }
   .sbcp-stack-legend-preview {
@@ -34,6 +50,28 @@ export const stackAnnotationStyles = `
   .sbcp-stack-legend-swatch { position: relative; flex: 0 0 9px; height: 9px; border-radius: 2px; overflow: hidden; outline-offset: -1px;
     box-shadow: inset 0 0 0 1px var(--divider-color, currentColor); }
   .sbcp-stack-legend-swatch > span { width: 100%; height: 100%; }
+  .sbcp-stack-legend-swatch[data-shape] { flex-basis: 13px; height: 13px; box-shadow: none; overflow: visible; }
+  .sbcp-stack-legend-swatch .marker-shape-svg { display: block; position: static; transform: none; width: 100%; height: 100%; }
+  .sbcp-stack-legend-swatch .marker-shape-svg path[data-shape] { pointer-events: none; }
+  .sbcp-stack-legend[data-details] ul { gap: 2px; }
+  .sbcp-stack-legend[data-details] li { width: 100%; flex-wrap: wrap; gap: 0 4px; align-items: center; }
+  .sbcp-stack-legend [data-command="select"] { flex: 1 1 120px; justify-content: start; text-align: start; }
+  .sbcp-stack-legend [data-command="cycle"] { flex: 0 1 86px; flex-wrap: wrap; gap: 3px; }
+  .sbcp-stack-legend-flag { font-weight: 600; }
+  .sbcp-stack-legend-detail { width: 100%; color: var(--secondary-text-color, inherit); }
+  .sbcp-stack-legend-summary {
+    display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 4px 0 8px;
+    padding-block: 6px; border-block: 1px solid var(--divider-color, currentColor);
+  }
+  .sbcp-stack-legend-summary > div { flex: 1 1 80px; min-width: 0; font-variant-numeric: tabular-nums; }
+  .sbcp-stack-legend-summary strong, .sbcp-stack-legend-summary span { display: block; }
+  .sbcp-stack-legend-summary span { color: var(--secondary-text-color, inherit); }
+  .bar-range-outlines [data-legend-highlight] {
+    z-index: 1 !important; box-shadow: inset 0 0 0 2px var(--range-color), inset 0 0 0 3px var(--range-keyline);
+  }
+  .bar-fill-reveal [data-legend-highlight] { filter: brightness(1.25) saturate(1.45); }
+  .bar-track > [data-legend-highlight] { z-index: 8; filter: drop-shadow(0 0 2px currentColor); }
+  .bar-wrap > [data-legend-highlight] { z-index: 10; font-weight: bold; }
   .sbcp-stack-labels { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
   .sbcp-stack-segment-label { position: absolute; top: 50%; transform: translate(-50%, -50%);
     padding: 0 3px; border-radius: 3px; font-size: 12px; line-height: 16px; font-weight: normal;
@@ -41,7 +79,7 @@ export const stackAnnotationStyles = `
   .measure-layer .sbcp-stack-segment-label { position: static; display: inline-block; transform: none; }
 `;
 
-// Reconcile the non-interactive children of the disclosure and track by stable id.
+// Reconcile the children of the disclosure and track by stable id.
 function patchChildren(parent, items, make, patch) {
   const existing = new Map([...parent.children].map(node => [node.dataset.key, node]));
   let changed = false;
@@ -69,7 +107,12 @@ function setText(node, value) {
 
 const swatchMarkup = '<span class="sbcp-stack-legend-swatch" aria-hidden="true"><span></span></span>';
 
-function patchSwatch(swatch, { paintStyle, outline }) {
+function patchSwatch(swatch, { paintStyle, outline, glyph }) {
+  if (glyph) {
+    if (!swatch.dataset.shape) swatch.innerHTML = renderMarkerGlyph(glyph, true);
+    patchMarker(swatch, { ...glyph, visible: true });
+    return;
+  }
   // The Range outline is independent of fill opacity, including a hollow swatch at zero.
   if (outline) setStyleIfChanged(swatch, 'outline', `1px solid ${outline}`);
   if (swatch.firstElementChild.getAttribute('style') !== paintStyle) {
@@ -77,7 +120,104 @@ function patchSwatch(swatch, { paintStyle, outline }) {
   }
 }
 
-export function syncLegend(anchor, mode, groups, measureWidth) {
+function bindLegend(root, measureWidth, onAction) {
+  initializeDisclosure(root, expanded => {
+    if (expanded) return;
+    root._sbcpDisclosureButton.focus({ preventScroll: true });
+    onAction('highlight');
+    fitLegendPreview(root, measureWidth);
+  });
+  const toggle = root._sbcpDisclosureButton;
+  toggle.setAttribute('aria-label', 'Legend');
+  toggle.insertAdjacentHTML('afterend', '<button type="button" data-command="details" aria-controls="sbcp-stack-legend-panel"></button>');
+  const dispatch = (command, item) => onAction(command, item?.closest('.sbcp-stack-legend-group').dataset.key, item?.dataset.key);
+  root.addEventListener('click', event => {
+    const button = event.target.closest('button[data-command]');
+    if (button) dispatch(button.dataset.command, button.closest('li'));
+  });
+  root.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !root._sbcpDisclosureExpanded) return;
+    event.stopPropagation();
+    toggle.click();
+  });
+  const highlight = event => {
+    if (!root.hasAttribute('data-details') || event.pointerType === 'touch') return;
+    const leaving = event.type === 'pointerout' || event.type === 'focusout';
+    const from = event.target.closest('li');
+    const to = event.relatedTarget?.closest?.('li');
+    if (!from || from === to || event.type === 'focusin' && !event.target.matches(':focus-visible')) return;
+    if (leaving && to && root.contains(to)) return;
+    dispatch('highlight', leaving ? null : from);
+  };
+  for (const type of ['pointerover', 'pointerout', 'focusin', 'focusout']) root.addEventListener(type, highlight);
+}
+
+const entryMarkup = swatchMarkup
+  + '<span class="sbcp-stack-legend-copy"><span></span><span class="sbcp-stack-legend-value"></span></span>';
+const expandedMarkup = `<button type="button" data-command="select">${entryMarkup}</button>`
+  + '<button type="button" data-command="cycle"></button>';
+
+function patchEntry(item, entry, details, selected) {
+  if (!item.firstChild || details !== (item.firstElementChild.tagName === 'BUTTON')) {
+    item.innerHTML = details ? expandedMarkup : entryMarkup;
+  }
+  const content = details ? item.firstElementChild : item;
+  const [swatch, copy] = content.children;
+  patchSwatch(swatch, entry);
+  setText(copy.firstElementChild, entry.name);
+  setText(copy.children[1], entry.value);
+  const { state, kind } = entry;
+  const status = state === 'excluded' ? '⊖ Excluded' : state === 'hidden' ? '⊘ Hidden' : '◉ Visible';
+  const flag = [selected && '✓ Selected', !details && state && status].filter(Boolean).join(' · ');
+  for (const [part, text] of [['flag', flag], ['detail', details && entry.detail]]) {
+    const name = `sbcp-stack-legend-${part}`;
+    let node = copy.querySelector(`.${name}`);
+    if (!text) {
+      node?.remove();
+      continue;
+    }
+    if (!node) {
+      node = copy.ownerDocument.createElement('span');
+      node.className = name;
+      copy.append(node);
+    }
+    setText(node, text);
+  }
+  if (!details) return;
+  content.setAttribute('aria-pressed', String(selected));
+  const cycle = item.lastElementChild;
+  const next = !state ? 'Hide' : state === 'hidden' && kind === 'component' ? 'Exclude' : 'Show';
+  setText(cycle, status);
+  cycle.setAttribute('aria-label', `${status.slice(2)}. ${next} ${entry.name}`);
+}
+
+function patchSummary(group, summary) {
+  let box = group.querySelector('.sbcp-stack-legend-summary');
+  if (!summary) {
+    box?.remove();
+    return;
+  }
+  if (!box) {
+    box = group.ownerDocument.createElement('div');
+    box.className = 'sbcp-stack-legend-summary';
+    group.append(box);
+  }
+  patchChildren(box, summary, document => document.createElement('div'), (column, field) => {
+    const sides = field.positive !== undefined;
+    if (column.childElementCount !== (sides ? 4 : 2)) {
+      column.innerHTML = '<strong></strong><div></div>' + (sides ? '<span></span><span></span>' : '');
+    }
+    const [label, value, positive, negative] = column.children;
+    setText(label, field.id[0].toUpperCase() + field.id.slice(1));
+    setText(value, field.value);
+    if (sides) {
+      setText(positive, `Positive ${field.positive}`);
+      setText(negative, `Negative ${field.negative}`);
+    }
+  });
+}
+
+export function syncLegend(anchor, mode, groups, measureWidth, details, selection, onAction) {
   let root = anchor.parentElement.querySelector('.sbcp-stack-legend');
   if (!groups.length) {
     root?.remove();
@@ -92,35 +232,31 @@ export function syncLegend(anchor, mode, groups, measureWidth) {
         + '<span class="sbcp-stack-legend-more" hidden></span></span>' }));
     root = anchor.previousElementSibling;
     root.dataset.mode = mode;
-    initializeDisclosure(root, expanded => {
-      if (!expanded) fitLegendPreview(root, measureWidth);
-    });
-    root._sbcpDisclosureButton.setAttribute('aria-label', 'Legend');
+    bindLegend(root, measureWidth, onAction);
   }
-  const signature = JSON.stringify(groups);
+  const signature = JSON.stringify([groups, details, selection]);
   if (root._sbcpLegendSignature === signature) return;
   root._sbcpLegendSignature = signature;
+  root.toggleAttribute('data-details', details);
+  setText(root._sbcpDisclosureButton.nextElementSibling, details ? 'Compact' : 'Details');
+  const focused = root.getRootNode().activeElement;
+  const restoreFocus = focused && root._sbcpDisclosurePanel.contains(focused);
   patchChildren(root._sbcpDisclosurePanel, groups, document => {
     const group = document.createElement('div');
     group.className = 'sbcp-stack-legend-group';
-    group.innerHTML = '<div class="sbcp-stack-legend-heading"></div><ul role="list"></ul>';
+    group.innerHTML = '<div class="sbcp-stack-legend-heading"></div><span class="sbcp-stack-legend-primary"></span><ul role="list"></ul>';
     return group;
-  }, (group, { name, entries }) => {
-    const [heading, list] = group.children;
+  }, (group, { id, name, entries, primary, summary }) => {
+    const [heading, reading, list] = group.children;
     heading.hidden = groups.length === 1;
     setText(heading, groups.length > 1 ? name : '');
-    patchChildren(list, entries, document => {
-      const item = document.createElement('li');
-      item.innerHTML = swatchMarkup
-        + '<span class="sbcp-stack-legend-copy"><span></span><span class="sbcp-stack-legend-value"></span></span>';
-      return item;
-    }, (item, entry) => {
-      const [swatch, copy] = item.children;
-      patchSwatch(swatch, entry);
-      setText(copy.firstElementChild, entry.name);
-      setText(copy.lastElementChild, entry.value);
-    });
+    setText(reading, !details && groups.length > 1 && primary && entries.length > 1 ? primary : '');
+    list.setAttribute('aria-label', name);
+    patchChildren(list, entries, document => document.createElement('li'), (item, entry) =>
+      patchEntry(item, entry, details, selection?.key === id && selection.id === entry.id));
+    patchSummary(group, details && summary);
   });
+  if (restoreFocus && !focused.isConnected) root._sbcpDisclosureButton.focus({ preventScroll: true });
   const preview = root.querySelector('.sbcp-stack-legend-preview');
   const entries = groups.flatMap(group => group.entries.map(entry => ({ id: `${group.id}/${entry.id}`, entry })));
   const changed = patchChildren(preview.firstElementChild, entries, document => {
