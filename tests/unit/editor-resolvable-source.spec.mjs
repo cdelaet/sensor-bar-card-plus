@@ -23,6 +23,52 @@ function editFeatureReference(config, field, value) {
 }
 
 describe('shared resolvable source operations', () => {
+  it('authors all Range endpoint pairs without introducing fallback sources or editing the other endpoint', () => {
+    const editor = new classes.editor();
+    const forms = [
+      ['value', '0', { fixed: 0 }], ['value', '75%', { percent: 75 }],
+      ['entity', 'sensor.high', { entity: 'sensor.high' }],
+      ['attribute', 'high', { entity: { id: 'sensor.high', attribute: 'high' } }],
+    ];
+    for (const start of forms) for (const end of forms) {
+      const row = { start: 'sensor.low', end: { value: 19 }, future: true };
+      editor.setConfig({ entities: ['sensor.room'], ranges: [row] });
+      const [scope] = editor._rangeScopes(cardRoot);
+      for (const [field, [part, value, expected]] of [['start', start], ['end', end]]) {
+        if (part === 'attribute') editor._editRangeField(scope, field, 'entity', 'sensor.high');
+        editor._editRangeField(scope, field, part, value);
+        expect(editor._draftConfig.ranges[0]).toEqual({ ...row, [field]: expected });
+        row[field] = expected;
+      }
+      editor._editRangeField(scope, 'start', 'value', '101%');
+      expect(editor._draftConfig.ranges[0]).toEqual(row);
+      editor._editRangeField(scope, 'end', 'value', '12');
+      editor._editRangeField(scope, 'end', 'value', '');
+      expect(editor._draftConfig.ranges[0]).toEqual({ start: start[2], future: true });
+    }
+  });
+
+  it('only seeds transparent Needle Paint on first Add without local or inherited Bar settings', () => {
+    const editor = new classes.editor();
+    for (const settings of [{ bar: { needle: false } }, { bar: { paint: { opacity: 0 } } },
+      { bar: { future: 1 } }, { animated: false }, { color: 'green' }, { severity: [] }]) {
+      for (const inherited of [true, false]) {
+        const entity = { entity: 'sensor.room', ...(inherited ? {} : settings) };
+        const config = { ...(inherited ? settings : {}), entities: [entity] };
+        editor.setConfig(config);
+        editor._editRangeList(cardEntity, 'add');
+        expect(editor._draftConfig).toEqual({ ...config, entities: [{ ...entity, ranges: [{ start: '25%', end: '75%' }] }] });
+      }
+    }
+    const original = { start: 5, end: 9 };
+    for (const inherited of [true, false]) {
+      editor.setConfig({ ...(inherited ? { ranges: [original] } : {}),
+        entities: [{ entity: 'sensor.room', ...(inherited ? {} : { ranges: [original] }) }] });
+      editor._editRangeList(cardEntity, 'add');
+      expect(editor._draftConfig.entities[0]).toEqual({ entity: 'sensor.room', ranges: [original, { start: '25%', end: '75%' }] });
+    }
+  });
+
   it('reads scalar, alias, percentage, entity/attribute and unknown source properties', () => {
     expect(readResolvableSourceParts('25%')).toMatchObject({ percent: 25 });
     expect(readResolvableSourceParts(0)).toMatchObject({ fixed: 0 });
