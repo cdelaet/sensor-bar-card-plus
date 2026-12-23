@@ -114,7 +114,7 @@ Reveal fill runs from its fill origin to the current value. By default, the bar 
 
 ### Needle
 
-Needle mode keeps the full track visible and places a moving indicator at the current value. Use it when the full scale and its color regions should remain visible, even at low readings. Needle and Baseline are distinct rendering models; Needle cannot be combined with Baseline fill geometry.
+A Needle marks the current value. By default the full track stays painted, even at low readings. Choose **Fill extent → To value** in the Card or Tile Feature editor to move the fill edge with the Needle. A resolved Baseline suppresses the Needle. [Needle configuration](docs/configuration.md#needle)
 
 ### Fill styles
 
@@ -172,7 +172,7 @@ Baseline does not change the scale or the meaning of its values. Its full field 
 
 ## Card Ranges
 
-Show a comfort band or operating window on an Entity bar or actual Stack with [Ranges](docs/configuration.md#card-ranges). Set its endpoints from fixed values, Scale percentages, live entities or attributes. The outline stays visible over the reading. Use zero Paint opacity for an outline alone. The Legend opens automatically and shows the live limits even when the Scale clips the band. Try the [interactive showcase](examples/dashboards/sensor-bar-card-plus-v1.12-showcase.md#evaluate-card-ranges).
+Show a comfort band or operating window on an Entity bar or actual Stack with [Ranges](docs/configuration.md#card-ranges). Set its endpoints from fixed values, Scale percentages, live entities or attributes. The Range paints over the Bar or Stack. Use a translucent Range to see both colours or zero Range opacity for an outline alone. The Legend opens automatically and shows the live limits even when the Scale clips the band. Try the [interactive showcase](examples/dashboards/sensor-bar-card-plus-v1.12-showcase.md#evaluate-card-ranges).
 
 ## Markers: targets, extrema and references
 

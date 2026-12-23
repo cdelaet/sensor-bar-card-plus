@@ -257,20 +257,39 @@ views:
             entities:
               - entity: sensor.sbcp_v112_room_temperature
                 icon: mdi:thermostat
-                name: Heating limits
+                name: Filled bar
+                bar: {needle: false}
               - entity: sensor.sbcp_v112_room_temperature
                 icon: mdi:gauge
-                name: Heating limits · Needle
+                name: Needle · Full
+                bar: {needle: true}
+              - entity: sensor.sbcp_v112_room_temperature
+                icon: mdi:gauge
+                name: Needle · To value
+                bar: {needle: {show: true, fill_extent: value}}
+              - entity: sensor.sbcp_v112_room_temperature
+                icon: mdi:gradient-horizontal
+                name: Transparent · Gradient
                 bar:
                   needle: true
-                  paint:
-                    fill_style: gradient
-                    gradient_stops:
-                      - {pos: 0, color: '#577cba'}
-                      - {pos: 100, color: '#ea8152'}
+                  paint: {fill_style: solid, opacity: 0}
+                ranges:
+                  - name: Comfort gradient
+                    start: 16
+                    end: 28
+                    paint:
+                      fill_style: gradient
+                      gradient_stops:
+                        - {pos: 0, color: '#3562be'}
+                        - {pos: 40, color: '#19bcaa'}
+                        - {pos: 65, color: '#efb638'}
+                        - {pos: 100, color: '#d95746'}
               - entity: sensor.sbcp_v112_room_temperature
                 icon: mdi:weather-sunny
-                name: Day comfort and afternoon warmth
+                name: Transparent · Overlap
+                bar:
+                  needle: true
+                  paint: {fill_style: solid, opacity: 0}
                 ranges:
                   - name: Day comfort
                     start: 19
@@ -293,6 +312,13 @@ views:
                     start: 16
                     end: 20
                     paint: {color: '#b28cff', opacity: 0}
+              - entity: sensor.sbcp_v112_room_temperature
+                icon: mdi:thermometer
+                name: Tracking · No Ranges
+                ranges: []
+                bar:
+                  needle: {show: true, fill_extent: value, color: '#ffce36'}
+                  paint: {fill_style: solid, color: '#65717e'}
 
           - type: entities
             title: Temperature and operating limits
@@ -304,10 +330,8 @@ views:
 
           - type: markdown
             content: |
-              Compare the filled bar and Needle on the same 14–30 °C Scale.
-              Move either limit to update both outlines and their Legend readings.
-              Set the limits equal to hide both bands and see the status.
-              Daytime bands overlap at 22–23 °C. The night outline spans 16–20 °C.
+              Move the temperature through the first three heating bands.
+              Change either limit, then set them equal to check the Legend.
 
       - type: grid
         cards:

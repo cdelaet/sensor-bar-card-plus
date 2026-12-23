@@ -270,7 +270,7 @@ The Scale must have a minimum below its maximum. Two dynamic bounds are resolved
 
 | Path | Default | Values | Description | Card Feature |
 |---|---:|---|---|---|
-| `bar.direction` | `normal` | `normal`, `reverse` | Chooses whether reveal fill starts at the left or right physical edge. It does not move Scale values or Paint. An active Baseline supplies the fill origin; Needle mode has no reveal origin. | Yes |
+| `bar.direction` | `normal` | `normal`, `reverse` | Chooses whether reveal fill starts at the left or right physical edge. It does not move Scale values or Paint. An active Baseline supplies the fill origin. A full-extent Needle has no reveal origin. | Yes |
 | `bar.paint.fill_style` | `bands` | `solid`, `gradient`, `bands`, `soft_bands`, `band_gradient` | Canonical Paint style. | Yes |
 | `bar.paint.color` | `#4a9eff` | CSS color | Base or fallback Paint color. | Yes |
 | `bar.paint.solid_fill` | `false` | boolean | Samples the current-value color uniformly across the revealed fill. | Yes |
@@ -283,8 +283,9 @@ The Scale must have a minimum below its maximum. Two dynamic bounds are resolved
 | `bar.color` | `#4a9eff` | CSS color | Solid or fallback fill color. A color configured alone selects a solid bar unless an explicit fill style or palette is inherited. | Yes |
 | `bar.solid_fill` | `false` | boolean | Samples the active color and renders the revealed fill as one solid color. | Yes |
 | `bar.animated` | `true` | boolean | Enables or disables value-change animations for the revealed fill and related visual elements. | Yes |
-| `bar.needle` | `false` | boolean or object | Enables needle mode using `true`, or accepts the expanded `{ show, color }` configuration. | Yes |
+| `bar.needle` | `false` | boolean or object | Use `true` for a white Needle with full Paint or configure `{ show, color, fill_extent }`. | Yes |
 | `bar.needle.show` | `false` | boolean | Explicitly enables or disables needle mode in expanded configuration. | Yes |
+| `bar.needle.fill_extent` | `full` | `full`, `value` | Paints the entire Scale or tracks the current value while the Needle is visible. | Yes |
 | `bar.needle.color` | `#ffffff` | CSS color | Needle body and glow color; a light or dark edge is added based on that color. | Yes |
 | `bar.segments` | default bands | list | Segment definitions for `bands`, `soft_bands`, and `band_gradient`. Each item has `from`, optional `to`, and `color`; boundaries use value or percentage coordinates independently. | Yes |
 | `bar.segments[].from` / `bar.segments[].to` | — | number or percentage string | Start/end boundary. A number is an active-scale value; a `%` string is a semantic percentage from Scale minimum (`0%`) to maximum (`100%`). Scale Direction determines the physical placement of both forms. `to` may be omitted to end at the next segment start or the end of the scale. | Yes |
@@ -332,7 +333,7 @@ Use finite numbers or numeric strings. An unavailable source also invalidates it
 
 Each interval follows Scale Direction, clips at the Scale edges and crosses zero continuously. Bar Direction and the primary reading do not move it. An unavailable reading keeps its track, while an absent primary entity still uses the missing-entity placeholder. Intervals entirely outside the Scale draw nothing.
 
-Range Paint defaults to the solid accent colour at 100% opacity. Gradients use the whole Scale. The fill sits behind the reading and the opaque outline sits above it. Set `paint.opacity` to `0` for an outline alone. Later entries draw over earlier entries, including coincident outlines. Ranges consume no marker slots and have no actions. Configure Ranges in YAML.
+Range Paint defaults to the solid accent colour at 100% opacity. Gradients use the whole Scale. Range fills paint over the Bar, including Target Paint, or the actual Stack. All opaque Range outlines draw above the fills. Labels, the Needle and Reference Markers stay in front. Ranges never enable a Needle. Use translucent Range Paint to keep the underlying reading visible. Set `paint.opacity` to `0` for an outline alone. Later entries draw over earlier entries, including coincident outlines. Ranges consume no marker slots and have no actions. Configure Ranges in YAML.
 
 The Legend lists each Range separately, including coincident intervals. It shows the resolved start and end in the bar’s number format, even when part or all of the interval falls outside the Scale. An outline-only Range has a hollow swatch. If resolution fails, the entry shows a status such as **Unavailable**, **Invalid order** or **Incompatible units** until the source recovers. [Example](examples.md#comfort-band)
 
@@ -792,7 +793,7 @@ bar:
 
 `normal` Scale Direction places the minimum on the left and maximum on the right. `reverse` places the maximum on the left and minimum on the right. The numeric meanings of `min` and `max` stay the same. Current values, Baseline, Target, Peak, Floor, Reference Markers, Needle and Paint coordinates follow Scale Direction. Baseline `above`/`below` colors and Target-above Paint describe semantic value regions, so an above region can appear physically to the left on a reversed Scale.
 
-With `bar.direction: normal`, reveal fill starts at the physical left edge and runs toward the current value. With `reverse`, it starts at the physical right edge and runs toward the current value. Bar Direction does not move values, markers, the Scale or Paint definitions. A resolved Baseline supplies the reveal origin instead, so Bar Direction does not change Baseline reveal geometry. In Needle mode the full Paint rail is visible and Bar Direction has no reveal effect.
+With `bar.direction: normal`, reveal fill starts at the physical left edge and runs toward the current value. With `reverse`, it starts at the physical right edge and runs toward the current value. Bar Direction does not move values, markers, the Scale or Paint definitions. A resolved Baseline supplies the reveal origin instead, so Bar Direction does not change Baseline reveal geometry. Bar Direction also applies to a tracking Needle. It has no effect on a full-extent Needle.
 
 For a Scale from 0 to 100 and a value of 30:
 
@@ -988,7 +989,7 @@ All five fill styles apply to both presentations. Segment coordinates and automa
 
 ### Fill style details
 
-Paint is laid out across the full semantic Scale and follows Scale Direction. Reveal fill runs from its configured origin to the current value: Bar Direction chooses the physical left or right edge when no resolved Baseline is active, while Baseline supplies a semantic origin when active. Needle shows the full colored rail instead. Legacy `color_mode` aliases are listed under [compatibility](#legacy-compatibility-and-migration).
+Paint is laid out across the full semantic Scale and follows Scale Direction. Reveal fill runs from its configured origin to the current value: Bar Direction chooses the physical left or right edge when no resolved Baseline is active, while Baseline supplies a semantic origin when active. A Needle shows the full colored rail by default. Choose `bar.needle.fill_extent: value` to keep the reveal. Legacy `color_mode` aliases are listed under [compatibility](#legacy-compatibility-and-migration).
 
 #### `gradient`
 
@@ -1303,26 +1304,22 @@ bar:
   needle: true
 ```
 
-Expanded form:
+For a tracking fill, enable **Needle** and choose **Fill extent → To value** in the Card, Entity or Tile Feature editor.
 
 ```yaml
 bar:
   needle:
     show: true
+    fill_extent: value
     color: '#ffffff'
 ```
 
-Notes:
-
-- `bar.needle: true` is the preferred simple syntax
-- `bar.needle.show` explicitly enables or disables the needle in structured form
-- `bar.needle.color` sets the body and glow color; the card adds a light or dark edge chosen from that color to help distinguish it from the fill, without guaranteeing perfect contrast against every fill
-- the bar switches to full-scale paint mode when the needle is shown
-- the current value is represented by the needle position
-- Scale Direction changes the Needle position along with other Scale-bound values; Bar Direction has no reveal effect in Needle mode.
-- the needle works with `solid`, `gradient`, `bands`, `soft_bands`, `band_gradient`, and `solid_fill`
-- the needle is suppressed while a Baseline successfully resolves
-- an unresolved dynamic Baseline without a usable fixed fallback does not suppress the Needle
+- **Full** (`full`, default) paints the entire Scale. Only the Needle moves. This preserves existing gauges.
+- **To value** (`value`) uses the ordinary fill edge and Target Paint rules. The Needle follows the edge through updates. Bar Direction selects the physical origin. Scale Direction determines the reading’s position in both modes.
+- `needle: true` selects white and Full. `needle: false` keeps ordinary fill without a Needle. Expanded Entity settings inherit omitted fields from the Card independently. **Inherit** on Fill extent clears just that override. **Inherit card settings** clears the local Needle group.
+- `color` sets the Needle body and glow. The card adds a light or dark edge. Check contrast against the chosen Paint.
+- Both modes support `solid`, `gradient`, `bands`, `soft_bands`, `band_gradient` and `solid_fill`. Bar opacity does not fade the Needle.
+- A resolved Baseline suppresses the Needle. An unresolved dynamic Baseline without a usable fallback allows it to appear.
 
 ## Baseline
 
@@ -1481,7 +1478,7 @@ entities:
 
 ### Target and baseline interaction
 
-Target uses the same Scale and does not move the fill origin. Canonical Target Paint activates only when the reading strictly violates the corresponding directional threshold. In Fill mode, an activated Above layer paints the revealed intersection above its threshold; Below does the same below its threshold. Target Paint appears above ordinary Bar and Baseline layers. Legacy `target.when_exceeded.fill_color` retains its established Fill-mode behavior without the violation gate: if a Baseline-to-value interval includes positions above Target, that portion receives the legacy upper color even when the reading remains below Target. Needle mode uses strict gating for canonical and legacy Target Paint alike, with color clipped to the threshold-to-reading interval. See [Directional Paint behavior](#directional-paint-behavior).
+Target uses the same Scale and does not move the fill origin. Canonical Target Paint activates only when the reading strictly violates the corresponding directional threshold. In Fill mode, an activated Above layer paints the revealed intersection above its threshold; Below does the same below its threshold. Target Paint appears above ordinary Bar and Baseline layers. Legacy `target.when_exceeded.fill_color` retains its established Fill-mode behavior without the violation gate: if a Baseline-to-value interval includes positions above Target, that portion receives the legacy upper color even when the reading remains below Target. A full-extent Needle uses strict gating for canonical and legacy Target Paint alike, with color clipped to the threshold-to-reading interval. See [Directional Paint behavior](#directional-paint-behavior).
 
 ```yaml
 type: custom:sensor-bar-card-plus
@@ -1552,14 +1549,14 @@ The directional `marker` objects configure each marker independently using the e
 
 ### Directional Paint behavior
 
-Canonical Above and Below Paint uses a strict threshold violation. In Fill mode, the activated paint is clipped to the intersection of occupied/revealed fill and the corresponding permanent Scale region. In Needle mode, it is clipped to the threshold-to-current-reading interval. Equality activates neither direction. Invalid lower/upper ordering suppresses both directional Target layers.
+The Fill rules below also apply to a tracking Needle. Canonical Above and Below Paint uses a strict threshold violation. In Fill mode, the activated paint is clipped to the intersection of occupied/revealed fill and the corresponding permanent Scale region. With a full-extent Needle, it is clipped to the threshold-to-current-reading interval. Equality activates neither direction. Invalid lower/upper ordering suppresses both directional Target layers.
 
 | Input and mode | When Paint activates | Painted region |
 |---|---|---|
 | Canonical Above/Below Paint, Fill | Above only when current value is strictly above the upper threshold; Below only when strictly below the lower threshold. | Intersection of revealed fill with threshold-to-Scale-edge region. |
-| Canonical Above/Below Paint, Needle | Above only strictly above; Below only strictly below. | Only the interval between threshold and current value. |
+| Canonical Above/Below Paint, full-extent Needle | Above only strictly above; Below only strictly below. | Only the interval between threshold and current value. |
 | Legacy upper Target overlay, Fill | Retains the released behavior without a current-value violation gate. | Revealed portion above Target, including where a Baseline-origin reveal extends above Target while the reading is below it. |
-| Legacy upper Target overlay, Needle | Strict violation gate, same as canonical Above Paint; equality does not activate it. | Only the interval from Target to current reading while above Target. |
+| Legacy upper Target overlay, full-extent Needle | Strict violation gate, same as canonical Above Paint; equality does not activate it. | Only the interval from Target to current reading while above Target. |
 
 Legacy Fill-mode compatibility applies to released `target.when_exceeded.fill_color` and `above_target_color` forms. Existing YAML does not need migration to retain that behavior. New configuration should use `target.when_above.paint` / `target.when_below.paint`. `target.color` remains marker color.
 
@@ -1612,7 +1609,7 @@ Supported Target configuration includes:
 - A shared `target.at` threshold, or independent `target.when_above.at` and `target.when_below.at` sources. Sources can be fixed, percentage, or entity-backed with configured fallbacks.
 - Independent `target.when_above.marker` and `target.when_below.marker` appearance and visibility settings. Shared or coincident thresholds can show one marker; distinct thresholds can show two. Target markers support Diamond (default) and Triangle shapes.
 - Canonical `target.when_above.paint` and `target.when_below.paint`. Each side activates only on a strict threshold violation; equality activates neither. Invalid lower/upper ordering is diagnosed, suppresses both Target Paint layers, and retains normally visible markers.
-- Legacy `target.when_exceeded.fill_color` / `above_target_color` compatibility. Fill mode retains its released upper-overlay behavior; Needle mode applies strict violation gating to legacy and canonical Target Paint.
+- Legacy `target.when_exceeded.fill_color` / `above_target_color` compatibility. Fill mode retains its released upper-overlay behavior; a full-extent Needle applies strict violation gating to legacy and canonical Target Paint.
 - Optional Target labels using text, value, and unit components.
 
 The Visual Editors organize these controls as **Shared Target**, **Above Target**, and **Below Target**. Shared settings supply threshold and marker defaults, while directional sections expose their optional threshold, independent marker settings, and Paint. At Entity scope, omitted settings inherit from the Card until edited.
@@ -1635,7 +1632,7 @@ target:
     precision: 1
 ~~~
 
-`target.when_exceeded.fill_color` is a legacy upper-Target color input. Its Fill-mode reveal behavior remains compatible, including Baseline-origin fills; Needle mode follows strict violation gating. New configuration should use `target.when_above.paint`. See [Directional Paint behavior](#directional-paint-behavior).
+`target.when_exceeded.fill_color` is a legacy upper-Target color input. Its Fill-mode reveal behavior remains compatible, including Baseline-origin fills; a full-extent Needle follows strict violation gating. New configuration should use `target.when_above.paint`. See [Directional Paint behavior](#directional-paint-behavior).
 
 ~~~yaml
 target:

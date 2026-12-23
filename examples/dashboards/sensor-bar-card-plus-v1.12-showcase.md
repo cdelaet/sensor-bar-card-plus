@@ -1,6 +1,6 @@
 # Stacked Bars and Ranges Interactive Showcase
 
-Assignment 228 introduced the showcase. Assignment 230 added the Stack animation section, and Assignment 234 added the Compact Legend and in-segment labels. Assignment 237 added the Ranges view. Assignment 238 adds the Needle comparison and live Range entries in the Legend.
+Assignment 228 introduced the showcase. Assignment 230 added the Stack animation section, and Assignment 234 added the Compact Legend and in-segment labels. Assignment 237 added the Ranges view. Assignment 238 added live Range entries to the Legend. Assignment 239 compares full, tracking and transparent Bar Paint with a Needle.
 
 ## Install on development Home Assistant
 
@@ -10,16 +10,21 @@ Assignment 228 introduced the showcase. Assignment 230 added the Stack animation
 
 ## Evaluate Card Ranges
 
-**Updating the Assignment 237 showcase** takes two changes. Install the matching [three bundles](../../dist/) as above. In the dashboard’s raw configuration editor, replace the existing final `- title: Ranges` view with the [updated Ranges view](sensor-bar-card-plus-v1.12-showcase.yaml) through the end of the file. Save and reload. The package is unchanged.
+### Update an existing UI-managed A237 or A238 dashboard
+
+1. Keep the existing package and helper values. In the development resource directory, replace `sensor-bar-card-plus-editor.js` and `sensor-bar-card-plus-seasonal.js` first, then `sensor-bar-card-plus.js`, all from the same [dist directory](../../dist/). Keep the existing core module registration. Refresh the browser cache for the resource and reload HA.
+2. Open **Home Energy & Storage → Edit dashboard → ⋮ → Raw configuration editor**. Under `views:`, replace only the **Ranges** item, starting at `- title: Ranges` and ending before the next view or the end of the dashboard. Copy the final view from the [showcase YAML](sensor-bar-card-plus-v1.12-showcase.yaml) at the same indentation as Overview. Keep Overview and any other local views.
+3. Save, exit edit mode and open **Ranges**. Expect seven Living room rows and the existing Grid balancing Card. No package restart is needed for this update.
 
 For an earlier showcase, update the [package](../packages/sensor_bar_card_plus_v112_showcase_package.yaml) first. If you have local package edits, merge the three `input_number` helpers ending in `room_temperature`, `heating_low` and `heating_high` and the **Showcase Room Temperature** template sensor. Check the configuration and restart development HA. Append the Ranges view alongside Overview. The phase controls are shared with Overview.
 
 | Try this in Ranges | Expected result |
 | --- | --- |
-| Start at 18 °C with limits of 19 and 23 °C. Move Living room to 24 °C. | The blue fill and the Needle cross the same teal outline. Both Heating limits entries remain at 19–23 °C. All four readings agree. |
-| Set Lower limit to 23 °C, then 25 °C. | Both heating bands disappear. Their Legend entries say **Invalid order**. Messages explains the warnings. The day and night bands remain. |
-| Collapse the Legend. Set Lower limit to 20 °C and Upper limit to 26 °C. Reopen it. | The preview stays closed as both outlines return. Both entries now show 20–26 °C from the helper and the sensor Attribute. |
-| Compare the other two bars. | The daytime bands overlap from 22 to 23 °C. The purple 16–20 °C night outline has a hollow swatch. |
+| Start at 18 °C with limits of 19 and 23 °C. Move to 24 °C. | The same teal band stays visible on all three blue rows. Filled bar has no Needle. Full stays blue across the Scale. To value stops at the white Needle. |
+| Move quickly from 24 to 18 to 21 °C. | The tracking edge and white Needle move together. The grey row follows its gold Needle without a Range. |
+| Compare the transparent rows. | The 16–28 °C gradient uses the whole 14–30 °C Scale for colour placement. The next row has two overlapping Ranges from 22 to 23 °C. Night comfort below shows only a purple outline over its blue fill. |
+| Set Lower limit to 23 °C, then 25 °C. | All three heating bands disappear. Their Legend entries say **Invalid order**. The other Ranges stay visible. |
+| Collapse the Legend. Set Lower limit to 20 °C and Upper limit to 26 °C. Reopen it. | The preview stays closed as the bands return. All three heating entries now show 20–26 °C from the helper and sensor Attribute. |
 | Set all three phases to 0 W, then move L2 to −600 W. | The gold band spans zero on both tracks. Export sits on the right. **Near balance** appears under both bar names, after the three Components in the Stack group. |
 | Set L1 to 1,100 W, L2 to 900 W and L3 to 1,000 W. Allow the Stack to settle. | The 2,500 W guide sits over the centre of L3. At a Card width around 484 px the value fits beneath it. Narrow the Card to see values drop out when they no longer fit. |
 

@@ -291,7 +291,7 @@ entities:
 - **Band Gradient** turns the Segment color sequence into a continuous gradient.
 - **Band Gradient + Solid Fill** samples that gradient at the current value and paints the entire Needle rail with the sampled color. The color changes as the value moves; `solid_fill` is a modifier, not a sixth `fill_style` value.
 
-At 7200 W the Needle sits at 72%. Remove `bar.needle` to use reveal fill from the selected Bar edge to the reading instead. See [Fill Styles Reference](configuration.md#fill-styles-reference) for exact color placement and modifiers.
+At 7200 W the Needle sits at 72%. Add `fill_extent: value` to the Needle object to reveal Paint from the selected Bar edge to the Needle. Remove `bar.needle` to use that fill alone. See [Fill Styles Reference](configuration.md#fill-styles-reference) for exact color placement and modifiers.
 
 ## Scale and Segment coordinates
 
@@ -613,6 +613,19 @@ floor:
 The revealed portion above Target becomes vivid blue **#00B2FF**, distinct from the magenta palette color. Moving the reading to 3000 W, then 9000 W, then 7200 W adds samples to the configured Recorder windows. Peak and Floor show the highest and lowest values in those windows, which may include earlier samples and are not reset when the card is recreated. Detected partial or stale history is reported in the shared **Messages** area.
 
 Use just `target`, `peak`, or `floor` when only one reference is needed. See [Target](configuration.md#target-marker), [Peak](configuration.md#peak-marker), [Floor](configuration.md#floor-marker), and [history windows](configuration.md#peak-and-floor-history-windows).
+
+## Tracking Needle
+
+Use the same Bar settings on an Entity or a Tile Feature. The gold Needle follows the grey fill without any Ranges.
+
+```yaml
+type: custom:sensor-bar-card-plus
+entity: sensor.living_room_temperature
+scale: {min: 14, max: 30}
+bar:
+  needle: {show: true, fill_extent: value, color: '#ffce36'}
+  paint: {fill_style: solid, color: '#65717e'}
+```
 
 ## Comfort band
 

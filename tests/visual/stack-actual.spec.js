@@ -1403,6 +1403,7 @@ scenario('clip and capacity-overflow cues stay visible over full fills', async (
       },
       {
         name: 'Clipped', mode: 'actual', scale: { min: 0, max: 100 },
+        ranges: [{ start: 0, end: 100, paint: { color: '#ffffff' } }],
         capacity: { positive: { fixed: 50 }, negative: { fixed: 0 } },
         components: [{ name: 'Big', value: { fixed: 120 } }],
       },
@@ -1463,7 +1464,15 @@ scenario('clip and capacity-overflow cues stay visible over full fills', async (
     };
     const clip = cue(clipped, 'clip-cue:right');
     const missing = cue(row('stack:7'), 'missing:1');
+    // Hit-test the actual paint order at the clipping stripe under an opaque Range.
+    const box = clip.getBoundingClientRect();
+    const layers = [clip, clipped.querySelector('.bar-range-outlines'), clipped.querySelector('.bar-range-fills'),
+      cue(clipped, 'component:0')];
+    for (const layer of layers) layer.style.pointerEvents = 'auto';
+    const hits = card.shadowRoot.elementsFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    for (const layer of layers) layer.style.removeProperty('pointer-events');
     return {
+      order: hits.filter(node => layers.includes(node)).map(node => layers.indexOf(node)),
       inlineAppearance: [clip, missing].map(node => [node.style.background, node.style.width, node.style.opacity]),
       clipAppearance: appearance(clip),
       missingAppearance: appearance(missing),
@@ -1490,6 +1499,7 @@ scenario('clip and capacity-overflow cues stay visible over full fills', async (
       bothEdgesReverseOverflow: bothEdgesReverse.dataset.stackOverflow,
     };
   });
+  expect(result.order).toEqual([0, 1, 2, 3]);
   expect(result.clipAppearance).toMatchObject({ width: '3px', opacity: '0.78' });
   expect(result.clipAppearance.backgroundImage).toContain('repeating-linear-gradient');
   expect(result.missingAppearance).toEqual(result.clipAppearance);
