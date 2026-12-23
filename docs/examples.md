@@ -651,6 +651,28 @@ entities:
 
 The Legend shows the live heating limits and a hollow Night comfort swatch. To compare the same limits on a filled bar and a Needle, see the [interactive showcase](../examples/dashboards/sensor-bar-card-plus-v1.12-showcase.md#evaluate-card-ranges).
 
+## Marker-only Legend
+
+Turn on the Legend for a battery gauge without adding a Stack or Range. The charge goal and reserve are fixed on the 0–100 Scale. Peak and Floor use today's Recorder history.
+
+```yaml
+type: custom:sensor-bar-card-plus
+entities:
+  - entity: sensor.battery_charge
+    name: Battery charge
+    legend: true
+    target: {at: 80, label: {text: Charge goal}}
+    markers:
+      - at: 20
+        shape: pin
+        lane: above
+        label: {text: Reserve}
+    peak: {enabled: true, window: today}
+    floor: {enabled: true, window: today}
+```
+
+Choose **Details** to see the history windows. Select **Reserve** to highlight the pin. Press **Visible** to hide it, then **Hidden** to restore it. To open directly in Details, set `legend: {mode: expanded}` at Card level. You can then omit the Entity's `legend: true`. [Playground recipe](../examples/recipes/markers/battery-charge-guides.yaml) · [All Legend settings](configuration.md#stack-legend-and-in-segment-labels)
+
 ## Generic references
 
 Add this `markers` block to a power card or entity row. It separates a live inward Pin above the rail, a 75% outward Chevron below, and a label-only endpoint:

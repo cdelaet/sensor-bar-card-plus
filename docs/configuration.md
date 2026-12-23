@@ -10,6 +10,7 @@ For focused, copyable configurations and visual comparisons, see the [Examples G
 - [Scope, inheritance, and replacement](#scope-inheritance-and-replacement)
 - [Configuration hierarchy](#configuration-tree)
 - [Property overview](#configuration-overview)
+- [Universal Legend and Stack labels](#stack-legend-and-in-segment-labels)
 - [Card Ranges](#card-ranges)
 - [Universal Paint](#universal-paint)
 - [Paint presets and shared libraries](#paint-presets-and-shared-libraries)
@@ -58,6 +59,8 @@ Settings are grouped by purpose. Applicable root settings also configure the Car
 ```text
 title
 entity (standalone single-row shorthand / Card Feature parent override)
+legend.mode (standalone Card)
+stacks[].legend (optional boolean)
 layout
 ├── height
 ├── label
@@ -119,6 +122,7 @@ preset_library
 
 entities[]
 ├── entity, attribute, name, icon
+├── legend (optional boolean)
 ├── layout, scale, bar
 ├── baseline
 │   ├── at
@@ -300,9 +304,36 @@ Stack runtime warnings in Messages identify the Stack by name. When an actual St
 
 ### Stack Legend and in-segment labels
 
-The Compact Legend opens automatically beneath the bars on standalone Cards with Stack Components or Ranges. Each entry shows a Paint swatch, name and current reading or interval. If multiple bars contribute entries, the Legend groups them by bar name. Within a Stack, Components precede Ranges.
+The standalone Card shares one Legend across all participating bars. Choose **Layout → Legend** for the Card and **Bars → [bar] → Legend** for an Entity or Stack. Automatic removes the corresponding setting from YAML.
 
-Collapse the Legend to see a single line of complete swatches and names, with `+N` for any remaining entries. Live updates preserve the open or closed state. Set `legend.mode` to `collapsed` to start closed, `compact` to start open or `off` to hide the Legend while retaining the Ranges and segment labels. An authored `expanded` mode currently renders Compact.
+| Card `legend.mode` | Starting presentation |
+|---|---|
+| Omitted (Automatic) | Open Compact for a participating Stack, a participating bar with Ranges, or any bar set to On. Marker-only Cards keep their previous appearance by default. |
+| `'off'` | Suppress the Legend, even if a bar is set to On. |
+| `collapsed` | Show a single line of complete symbols and names, a `+N` count for those that do not fit, and the disclosure arrow. |
+| `compact` | Show symbols, names, live values and units, including any selection or visibility changes. |
+| `expanded` | Open with interaction controls, Marker details and Stack quantity summaries. |
+
+| `entities[].legend` or `stacks[].legend` | Effect |
+|---|---|
+| Omitted (Automatic) | Join the Legend whenever it opens. |
+| `true` (On) | Join and request activation, including for a bar with only Markers. |
+| `false` (Off) | Leave this bar out of the Legend. Its readings, Paint, labels, Ranges and Markers stay in place. |
+
+The three explicit display modes work on marker-only Cards. With no eligible entries, the disclosure disappears. A bar never acquires an entry just because it is set to On. Use the `entities` list to set participation for a single Entity. The root `legend` mapping always belongs to the Card.
+
+Groups follow bar order. Identical bars remain independent and a single group needs no heading. Each group lists Components, Ranges, then the applicable Target, Peak, Floor and Reference Markers. Inherited definitions use each bar's Scale, units and Marker slots. Equal directional Targets share one entry. A Reference Marker shows its anchor value, with independent label content in Details. Peak and Floor include their history window in Details. Actual Stacks admit Target and Reference Markers. Proportional Stacks list Components only.
+
+**Using the Legend.** Open **Details** to interact with entries. Hover or focus to highlight a painted item. Select its name to keep the highlight, then select it again to clear it. A highlighted Range brings its outline forward without reordering fills. Selection leaves the calculations intact. Use the status button beside the entry to change its visibility.
+
+| Entry | Status cycle |
+|---|---|
+| Component | **Visible → Hidden → Excluded → Visible**. Hidden leaves a gap and keeps the contribution in the calculation. Excluded closes the gap and removes the contribution. |
+| Range or Marker | **Visible → Hidden → Visible**. A hidden Marker still tracks its source. Hiding a Target leaves its Paint active. |
+
+The Stack summary reads capacity, remaining capacity (**Available**) and utilization from the same model as the primary reading. Bipolar Stacks show overall, positive and negative figures. Overall utilization is the higher side percentage. `?` marks an unresolved quantity and `overflow` indicates a nonzero load against zero capacity. Excluding an Available Component changes its representation and any proportional share allocation. It leaves consumption, capacity, calculated availability and utilization unchanged. Negative-side Available stays calculable on a proportional Stack and is marked **Not applicable** to its geometry.
+
+Use **Compact** to return to the short list. Press **Enter** or **Space** on a focused button to activate it and **Escape** inside the open Legend to collapse it. Readings keep updating in every presentation. Selection and visibility survive those updates and switching presentations. Editing or reloading the Card can reset them. These interactions never write to YAML. [Marker-only example](examples.md#marker-only-legend)
 
 Configure `segment_labels` at Card scope in **Layout → Stack presentation**, or per Stack in **In-segment labels**. Each field inherits independently. Defaults are `show_value: true`, `show_name: false` and `show_unit: false`.
 
@@ -534,6 +565,8 @@ Legacy flat options are listed separately in the Legacy Compatibility and Migrat
 | `peak` | object | disabled | Default structured Peak marker config | Yes |
 | `floor` | object | disabled | Default structured Floor marker config | Yes |
 | `ranges` | list | `[]` | [Default intervals](#card-ranges) on Entity bars and actual Stacks | — |
+| `legend.mode` | string | Automatic (omit) | [Universal Legend](#stack-legend-and-in-segment-labels) starting mode, one of `'off'`, `collapsed`, `compact`, `expanded` | — |
+| `stacks[].legend` | boolean | Automatic (omit) | Request or suppress this Stack's [Legend group](#stack-legend-and-in-segment-labels) | — |
 | `markers` | list | `[]` | Generic reference markers inherited by entity rows unless replaced | Yes |
 | `formatting` | object | locale-aware numbers; entity unit | Default decimal precision and displayed unit text | Yes |
 | `tap_action` | object | `action: more-info` | Home Assistant action for tapping a standalone entity row. Entity rows inherit it unless overridden. | — |
@@ -569,6 +602,7 @@ Entity-level configuration supports the per-row groups and legacy aliases listed
 | Option | Type | Default | Description | Card Feature |
 |---|---|---|---|---|
 | `entities[].entity` | string | required | Home Assistant entity ID for the row | — |
+| `entities[].legend` | boolean | Automatic (omit) | Request or suppress this Entity's [Legend group](#stack-legend-and-in-segment-labels) | — |
 | `entities[].attribute` | string | absent | Uses one top-level scalar entity attribute as the row's value; omitted keeps using entity state. No domain-specific unit inference is applied. | — |
 | `entities[].tap_action` | object | inherits card action, otherwise `action: more-info` | Overrides the card-level tap action for this row; `action: none` disables it. | — |
 | `entities[].hold_action` | object | inherits card action, otherwise `action: none` | Overrides the card-level hold action for this row; `action: none` disables it. | — |

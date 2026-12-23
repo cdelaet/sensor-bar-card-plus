@@ -1,6 +1,28 @@
-# Stacked Bars and Ranges Interactive Showcase
+# Stacked Bars, Ranges and Universal Legend
 
-Assignment 228 introduced the showcase. Assignment 230 added the Stack animation section, and Assignment 234 added the Compact Legend and in-segment labels. Assignment 237 added the Ranges view. Assignment 238 added live Range entries to the Legend. Assignment 239 compares full, tracking and transparent Bar Paint with a Needle.
+## Upgrade a UI-managed dashboard for Assignment 243
+
+Use the development Home Assistant instance. The existing A237–A239 showcase package supplies every helper and template sensor for this update. Keep the current slider values. No package edit or Home Assistant restart is needed.
+
+1. Back up the current dashboard in **Home Energy & Storage → Edit dashboard → ⋮ → Raw configuration editor**. Copy its complete YAML somewhere safe, then close the editor without saving. Keep the previous three resource files together for rollback.
+2. In the existing development resource directory, replace `sensor-bar-card-plus-editor.js` and `sensor-bar-card-plus-seasonal.js` first, then `sensor-bar-card-plus.js`. Take all three files from the same [dist directory](../../dist/). Keep a single JavaScript module registration for the core. Refresh the existing resource's cache key if needed and reload the frontend before editing.
+3. Return to the **Raw configuration editor**. Open the [updated showcase YAML](sensor-bar-card-plus-v1.12-showcase.yaml). Copy the complete final view from the line `  - title: Ranges` through the end of the file. In your saved dashboard, replace just that item under `views:`, stopping before the next view at the same indentation. Keep **Overview** and any other views. If you have local changes in Ranges, merge the **Living room**, **Temperature guides** and **Grid balancing** Cards and the two nearby instruction blocks instead.
+4. Save, leave edit mode and open **Ranges**. Expect seven Living room bars with one Heating limits entry, a Temperature guides Card with four Marker entries and Grid balancing open in Details. Overview picks up the new controls from the resource. To undo the upgrade, restore the saved YAML and the previous matching trio, companions first, then refresh.
+
+For a showcase older than A237, load the [current package](../packages/sensor_bar_card_plus_v112_showcase_package.yaml) using the installation steps below. Preserve local changes and append the Ranges view if it is missing. The added inputs for that view are `room_temperature`, `heating_low` and `heating_high` with the `sbcp_v112_` prefix, plus **Showcase Room Temperature**.
+
+## Evaluate the Universal Legend
+
+| Try this | What you should see |
+|---|---|
+| In **Temperature guides**, move the lower and upper limits. Choose **Details**. | Start heating tracks the lower helper. Stop heating tracks the upper sensor Attribute. Peak and Floor show their 15-minute windows and update from Recorder when available. |
+| Edit that Card. In **Bars → Living room**, change **Legend** from On to Automatic, then back to On. In **Layout**, set the Card Legend to Off and cancel. | The marker-only Legend disappears on Automatic, returns on On, and disappears under Card Off. Cancel restores the saved settings. Try saving a different starting mode, reopening and restoring Automatic. |
+| In **Living room**, check **Bars** for the three blue rows. | Filled bar uses Automatic. Both Needle bars are Off. All three still paint the same band. Only Filled bar contributes Heating limits. |
+| In **Grid balancing**, hover or keyboard-focus **Near balance** under Net exchange, then move away. Tap its name twice. | The gold outline comes in front of purple Meter tolerance and the normal order returns. Tapping pins and clears the selection. The matching Range on the other bar stays independent. |
+| Hide a Range and the Import guide with their **Visible** buttons. Switch to **Compact**, collapse, move a slider and reopen **Details**. | Hidden status survives and readings stay live. The second tap on each status restores that item. |
+| Start at L1 = 1,100 W, L2 = 900 W and L3 = −1,450 W. Tap L2's status three times. | Hidden leaves a gap and 550 W net. Excluded closes the gap and changes the Stack to −350 W while Net exchange remains 550 W. Visible restores it. Check overall and both side quantities. |
+| Open **Details** on **Home server** in Overview and cycle Available. Repeat with a source on **Where today's energy came from**. | Removing the Available segment leaves the NAS figures intact. Hiding a proportional source reserves its share. Excluding it redistributes the width among the remaining sources. |
+| Use Tab, Enter, Space and Escape. Repeat at phone width, with touch and both themes. | Focus is visible, Escape returns it to Legend and closed previews count the entries that do not fit. Temporary interactions do not change saved YAML. |
 
 ## Install on development Home Assistant
 
@@ -10,21 +32,13 @@ Assignment 228 introduced the showcase. Assignment 230 added the Stack animation
 
 ## Evaluate Card Ranges
 
-### Update an existing UI-managed A237 or A238 dashboard
-
-1. Keep the existing package and helper values. In the development resource directory, replace `sensor-bar-card-plus-editor.js` and `sensor-bar-card-plus-seasonal.js` first, then `sensor-bar-card-plus.js`, all from the same [dist directory](../../dist/). Keep the existing core module registration. Refresh the browser cache for the resource and reload HA.
-2. Open **Home Energy & Storage → Edit dashboard → ⋮ → Raw configuration editor**. Under `views:`, replace only the **Ranges** item, starting at `- title: Ranges` and ending before the next view or the end of the dashboard. Copy the final view from the [showcase YAML](sensor-bar-card-plus-v1.12-showcase.yaml) at the same indentation as Overview. Keep Overview and any other local views.
-3. Save, exit edit mode and open **Ranges**. Expect seven Living room rows and the existing Grid balancing Card. No package restart is needed for this update.
-
-For an earlier showcase, update the [package](../packages/sensor_bar_card_plus_v112_showcase_package.yaml) first. If you have local package edits, merge the three `input_number` helpers ending in `room_temperature`, `heating_low` and `heating_high` and the **Showcase Room Temperature** template sensor. Check the configuration and restart development HA. Append the Ranges view alongside Overview. The phase controls are shared with Overview.
-
 | Try this in Ranges | Expected result |
 | --- | --- |
 | Start at 18 °C with limits of 19 and 23 °C. Move to 24 °C. | The same teal band stays visible on all three blue rows. Filled bar has no Needle. Full stays blue across the Scale. To value stops at the white Needle. |
 | Move quickly from 24 to 18 to 21 °C. | The tracking edge and white Needle move together. The grey row follows its gold Needle without a Range. |
 | Compare the transparent rows. | The 16–28 °C gradient uses the whole 14–30 °C Scale for colour placement. The next row has two overlapping Ranges from 22 to 23 °C. Night comfort below shows only a purple outline over its blue fill. |
-| Set Lower limit to 23 °C, then 25 °C. | All three heating bands disappear. Their Legend entries say **Invalid order**. The other Ranges stay visible. |
-| Collapse the Legend. Set Lower limit to 20 °C and Upper limit to 26 °C. Reopen it. | The preview stays closed as the bands return. All three heating entries now show 20–26 °C from the helper and sensor Attribute. |
+| Set Lower limit to 23 °C, then 25 °C. | All three heating bands disappear. The single Heating limits entry says **Invalid order**. The other Ranges stay visible. |
+| Collapse the Legend. Set Lower limit to 20 °C and Upper limit to 26 °C. Reopen it. | The preview stays closed as all three bands return. Heating limits now shows 20–26 °C from the helper and sensor Attribute. |
 | Set all three phases to 0 W, then move L2 to −600 W. | The gold band spans zero on both tracks. Export sits on the right. **Near balance** appears under both bar names, after the three Components in the Stack group. |
 | Set L1 to 1,100 W, L2 to 900 W and L3 to 1,000 W. Allow the Stack to settle. | The 2,500 W guide sits over the centre of L3. At a Card width around 484 px the value fits beneath it. Narrow the Card to see values drop out when they no longer fit. |
 

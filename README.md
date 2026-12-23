@@ -172,7 +172,7 @@ Baseline does not change the scale or the meaning of its values. Its full field 
 
 ## Card Ranges
 
-Show a comfort band or operating window on an Entity bar or actual Stack with [Ranges](docs/configuration.md#card-ranges). Set its endpoints from fixed values, Scale percentages, live entities or attributes. The Range paints over the Bar or Stack. Use a translucent Range to see both colours or zero Range opacity for an outline alone. The Legend opens automatically and shows the live limits even when the Scale clips the band. Try the [interactive showcase](examples/dashboards/sensor-bar-card-plus-v1.12-showcase.md#evaluate-card-ranges).
+Show a comfort band or operating window on an Entity bar or actual Stack with [Ranges](docs/configuration.md#card-ranges). Set its endpoints from fixed values, Scale percentages, live entities or attributes. The Range paints over the Bar or Stack. Use a translucent Range to see both colours or zero Range opacity for an outline alone. By default the Legend shows the live limits even when the Scale clips the band. Try the [interactive showcase](examples/dashboards/sensor-bar-card-plus-v1.12-showcase.md#evaluate-card-ranges).
 
 ## Markers: targets, extrema and references
 
@@ -219,7 +219,13 @@ Each lane holds up to four markers. Peak uses an above slot; Floor and Target us
 
 Actual Stacks share those four slots per lane between their Target and Reference Markers. Peak and Floor apply to Entity bars. Proportional Stacks suppress markers.
 
-Stack Cards include a collapsible Legend with Component Paint, names and readings. Segment labels show values by default where space permits. You can set the label fields for the Card or for an individual Stack. [Legend and label configuration](docs/configuration.md#stack-legend-and-in-segment-labels)
+## Universal Legend
+
+A standalone Card with Stacks or Ranges opens one Legend for its Components, Ranges and Markers. On a Card with only Markers, set `legend: true` on an Entity to turn it on. Set `legend: false` on any Entity or Stack to leave that bar out of the Legend while keeping it on the dashboard.
+
+Open **Details** to inspect Stack capacity, available capacity and utilization, or to highlight an entry on its bar. **Hidden** keeps a Component's space and contribution. **Excluded** recalculates the Stack without it. These choices last through reading updates and leave the dashboard configuration untouched.
+
+Stack segments show values where space permits. Choose the label fields for the Card or an individual Stack. [Legend and label settings](docs/configuration.md#stack-legend-and-in-segment-labels) · [Interactive showcase](examples/dashboards/sensor-bar-card-plus-v1.12-showcase.md#evaluate-the-universal-legend)
 
 ## Practical examples
 
