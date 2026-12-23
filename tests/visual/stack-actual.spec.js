@@ -312,6 +312,7 @@ scenario('Compact Stack Legend groups signed readings and keeps disclosure and e
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await expect(title).toBeHidden();
   await expect(chips).toHaveText(names);
+  expect(await legend.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
   await expect(remaining).toBeHidden();
   await expect(toggle.locator('.sbcp-disclosure-chevron')).toBeVisible();
   await expect(chips.first().locator('.sbcp-stack-legend-swatch > span')).toHaveCSS('background-image', /rgb\(56, 56, 130\)/);
@@ -457,10 +458,19 @@ test.describe('Expanded Legend on touch', () => {
     await free.tap();
     expect(await clip(1, 'component:0')).toBe(allocated);
     await expect(layer(1, 'available:2')).toHaveCount(1);
-    await page.evaluate(() => { document.querySelector('#mount').style.width = '200px'; });
-    await frame(page);
-    expect(await legend.evaluate(node => node.scrollWidth <= node.clientWidth && [...node.querySelectorAll('button')]
-      .every(button => button.offsetHeight >= 44 && button.offsetWidth >= 44))).toBe(true);
+    for (const width of [310, 128]) {
+      await page.evaluate(width => { document.querySelector('#mount').style.width = width + 'px'; }, width);
+      await frame(page);
+      expect(await legend.evaluate(node => node.scrollWidth <= node.clientWidth && [...node.querySelectorAll('button')]
+        .every(button => button.offsetHeight >= 44 && button.offsetWidth >= 44))).toBe(true);
+      if (width === 310) {
+        expect(await group(0).evaluate(node => {
+          const swatches = [...node.querySelectorAll('.sbcp-stack-legend-swatch')];
+          return new Set(swatches.map(el => el.getBoundingClientRect().left)).size;
+        })).toBe(1);
+        await expect(summary(0).getByRole('rowheader')).toHaveText(['Overall', 'Positive', 'Negative']);
+      }
+    }
     await page.evaluate(config => {
       config.stacks[0].legend = false;
       window.__card.setConfig(config);

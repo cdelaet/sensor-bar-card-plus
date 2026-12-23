@@ -262,10 +262,12 @@ views:
               - entity: sensor.sbcp_v112_room_temperature
                 icon: mdi:gauge
                 name: Needle · Full
+                legend: false
                 bar: {needle: true}
               - entity: sensor.sbcp_v112_room_temperature
                 icon: mdi:gauge
                 name: Needle · To value
+                legend: false
                 bar: {needle: {show: true, fill_extent: value}}
               - entity: sensor.sbcp_v112_room_temperature
                 icon: mdi:gradient-horizontal
@@ -330,8 +332,32 @@ views:
 
           - type: markdown
             content: |
-              Move the temperature through the first three heating bands.
-              Change either limit, then set them equal to check the Legend.
+              The first three bars share one pair of limits. Only Filled bar lists them.
+              Move the temperature, then set the limits equal to check the Legend.
+
+          - type: custom:sensor-bar-card-plus
+            title: Temperature guides
+            grid_options: {columns: full}
+            layout: {height: 26, label: {position: above}}
+            scale: {min: 14, max: 30}
+            formatting: {decimal: 1}
+            entities:
+              - entity: sensor.sbcp_v112_room_temperature
+                name: Living room
+                legend: true
+                bar: {paint: {color: '#577cba'}}
+                target:
+                  at: {entity: input_number.sbcp_v112_heating_low}
+                  color: '#14b8a6'
+                  label: {text: Start heating}
+                markers:
+                  - at: {entity: {id: sensor.sbcp_v112_room_temperature, attribute: upper_limit}}
+                    lane: above
+                    shape: pin
+                    color: '#e68e32'
+                    label: {text: Stop heating}
+                peak: {enabled: true, window: 15m, color: '#c95b72'}
+                floor: {enabled: true, window: 15m, color: '#5798df'}
 
       - type: grid
         cards:
@@ -342,6 +368,7 @@ views:
           - type: custom:sensor-bar-card-plus
             title: Grid balancing
             grid_options: {columns: full}
+            legend: {mode: expanded}
             layout: {height: 32, label: {position: above}}
             scale: {min: -4500, max: 4500, direction: reverse}
             formatting: {unit: W, decimal: 0}
@@ -356,6 +383,15 @@ views:
                 icon: mdi:transmission-tower
                 baseline: {at: 0}
                 bar: {paint: {color: '#557fd6'}}
+                ranges:
+                  - name: Near balance
+                    start: -1000
+                    end: 1500
+                    paint: {color: '#e5ad35', opacity: 38}
+                  - name: Meter tolerance
+                    start: -1000
+                    end: 1500
+                    paint: {color: '#9972dc', opacity: 0}
             stacks:
               - name: Exchange by phase
                 icon: mdi:sine-wave
@@ -386,6 +422,7 @@ views:
           - type: markdown
             content: |
               The gold band spans 1,500 W import on the left through zero to 1,000 W export on the right.
-              Set all phases to zero to see the full band. Compare the two Near balance entries in the Legend.
+              Select Near balance under Net exchange to bring its outline in front of Meter tolerance.
+              Tap Visible beside a phase to hide it. Tap Hidden to exclude it from the Stack total, then Excluded to restore it.
               With L1 at 1,100 W and L2 at 900 W, set L3 to 1,000 W to centre the guide on L3.
               These sliders also update Overview.
