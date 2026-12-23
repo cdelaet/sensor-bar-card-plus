@@ -72,7 +72,7 @@ views:
                 markers:
                   - at: 2500
                     color: '#557fd6'
-                    label: {show: true, text: Import guide, show_value: false}
+                    label: {show: true, text: Import guide, show_value: false, show_unit: false}
                 components:
                   - name: Phase L1
                     value: {entity: sensor.sbcp_v112_grid_l1}
@@ -126,13 +126,19 @@ views:
                 components:
                   - name: Rooftop solar
                     value: {entity: sensor.sbcp_v112_energy_solar}
-                    paint: {color: '#dfa742'}
+                    paint:
+                      fill_style: bands
+                      segments: [{from: '0%', to: '100%', color: '#dfa742'}]
                   - name: Grid import
                     value: {entity: sensor.sbcp_v112_energy_grid}
-                    paint: {color: '#5e7cc8'}
+                    paint:
+                      fill_style: bands
+                      segments: [{from: '0%', to: '100%', color: '#5e7cc8'}]
                   - name: Battery discharge
                     value: {entity: sensor.sbcp_v112_energy_battery}
-                    paint: {color: '#279f91'}
+                    paint:
+                      fill_style: bands
+                      segments: [{from: '0%', to: '100%', color: '#279f91'}]
 
           - type: custom:sensor-bar-card-plus
             title: Home server
@@ -154,7 +160,7 @@ views:
                 markers:
                   - at: '80%'
                     color: '#c4783e'
-                    label: {show: true, text: Plan expansion, show_value: false}
+                    label: {show: true, text: Plan expansion, show_value: false, show_unit: false}
                 components:
                   - name: Backups
                     value: {entity: sensor.sbcp_v112_nas_backups}
