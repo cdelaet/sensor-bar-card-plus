@@ -288,6 +288,8 @@ The Scale must have a minimum below its maximum. Two dynamic bounds are resolved
 
 With `bar.animated: true`, actual and proportional Stacks animate compatible compositions from rest. If a Component appears, disappears or changes side, or a new update interrupts a transition, the Stack applies the complete new composition immediately. Changes to Paint or cues tied to the composition can also make an update immediate.
 
+Stack runtime warnings in Messages identify the Stack by name. When an actual Stack exceeds capacity and the same limit clips its Components, one warning describes both effects. Independent capacity and Scale conditions have separate messages. Capacity compares readings with the configured capacity, while the Scale controls the visible intervals.
+
 ### Universal Paint
 
 Paint describes fill appearance independently of the region that uses it. The canonical six-property contract is `fill_style`, `color`, `solid_fill`, `segments`, `gradient_stops`, and `opacity`. A Paint object can also contain the `preset` reference described below; `preset` selects a definition and is not a seventh fill property.

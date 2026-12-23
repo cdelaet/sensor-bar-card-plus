@@ -2058,7 +2058,7 @@ scenario('proportional annotations create no work and the missing indicator stay
     await messages.locator('.sbcp-disclosure-toggle').click();
     const warning = messages.locator('.sbcp-message').filter({ hasText: 'Target markers are not applicable' });
     await expect(warning).toBeVisible();
-    await expect(warning.locator('.sbcp-message-area')).toHaveText('Stack · target');
+    await expect(warning.locator('.sbcp-message-area')).toHaveText('stacks[0] · target');
   });
 });
 

@@ -64,8 +64,9 @@ function diagnosticExplanation(diagnostic) {
   return fallback && !cause.toLowerCase().includes(fallback.toLowerCase()) ? `${cause} ${fallback}` : cause;
 }
 
-function configurationArea(path = '') {
-  const area = String(path)
+function configurationArea(path = '', stackName) {
+  const scopedPath = stackName ? String(path).replace(/^stacks\[\d+\](?:\.|$)/, '') : String(path);
+  const area = scopedPath
     .replace(/^card\./, '')
     .replace(/^entities(?:\[[^\]]+\]|\.[^.]+\.[^.]+)\.?/, '')
     .replace(/^target\.when_above/, 'Target above')
@@ -78,6 +79,7 @@ function configurationArea(path = '') {
     .replace(/_/g, ' ')
     .replace(/\./g, ' · ')
     .trim();
+  if (stackName) return area ? `${stackName} · ${area}` : stackName;
   return area || 'Configuration';
 }
 
@@ -97,7 +99,7 @@ function normalizeMessages(diagnostics) {
         && active.window === diagnostic.window
         && (diagnostic.entity == null || diagnostic.entity === active.entity))) continue;
       const severity = SEVERITIES.includes(diagnostic?.severity) ? diagnostic.severity : defaultSeverity;
-      const area = diagnostic?.area ?? configurationArea(diagnostic?.path);
+      const area = diagnostic?.area ?? configurationArea(diagnostic?.path, diagnostic?.stackName);
       const explanation = diagnosticExplanation(diagnostic ?? {});
       const sharedKey = JSON.stringify([severity, diagnostic?.code, area, explanation]);
       if (diagnostic?.entity && cardMessageKeys.has(sharedKey)) continue;

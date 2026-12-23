@@ -117,8 +117,6 @@ export function buildActualStackGeometry({ model, pathPrefix = 'stacks[0]' } = {
 
   const segments = [];
   const clippedState = { positive: false, negative: false };
-  const partialClipSides = new Set();
-  const offScaleSides = new Set();
   const clipEdges = new Set();
 
   for (const side of ['positive', 'negative']) {
@@ -143,8 +141,6 @@ export function buildActualStackGeometry({ model, pathPrefix = 'stacks[0]' } = {
       }
       for (const edge of interval.clipEdges) clipEdges.add(edge);
       clippedState[side] = clippedState[side] || interval.clipped || interval.offScale;
-      if (interval.offScale) offScaleSides.add(side);
-      else if (interval.clipped && !interval.empty) partialClipSides.add(side);
       if (!interval.empty) {
         segments.push({
           id: `component:${component.index}`,
@@ -190,8 +186,6 @@ export function buildActualStackGeometry({ model, pathPrefix = 'stacks[0]' } = {
       }
       for (const edge of interval.clipEdges) clipEdges.add(edge);
       clippedState[side] = clippedState[side] || interval.clipped || interval.offScale;
-      if (interval.offScale) offScaleSides.add(side);
-      else if (interval.clipped && !interval.empty) partialClipSides.add(side);
       if (!interval.empty) {
         segments.push({
           id: `available:${component.index}`,
@@ -215,20 +209,20 @@ export function buildActualStackGeometry({ model, pathPrefix = 'stacks[0]' } = {
     }
   }
 
-  for (const side of partialClipSides) {
+  for (const side of ['positive', 'negative']) {
+    if (!clippedState[side]) continue;
+    const intersectsScale = segments.some(segment => segment.side === side);
+    const scaleLimit = side === 'positive' ? scale.max : -scale.min;
+    const sharesCapacityLimit = intersectsScale && scale.min <= 0 && scale.max >= 0
+      && model.overflow?.[side] === true && model.capacity[side].value === scaleLimit;
     diagnostics.push({
-      code: 'stacks.scale.clipped',
+      code: intersectsScale ? 'stacks.scale.clipped' : 'stacks.scale.off_scale',
       path: `${pathPrefix}.scale`,
       side,
-      message: `The ${side} composition extends past the visible Scale and is clipped.`,
-    });
-  }
-  for (const side of offScaleSides) {
-    diagnostics.push({
-      code: 'stacks.scale.off_scale',
-      path: `${pathPrefix}.scale`,
-      side,
-      message: `The ${side} composition lies wholly outside the visible Scale; no fill is drawn.`,
+      sharesCapacityLimit,
+      message: intersectsScale
+        ? `Some Components on the ${side} side are not fully visible on the Scale.`
+        : `The ${side} composition is entirely outside the visible Scale.`,
     });
   }
   const overflowSides = ['positive', 'negative'].filter((side) => model.overflow?.[side] === true);
@@ -237,7 +231,7 @@ export function buildActualStackGeometry({ model, pathPrefix = 'stacks[0]' } = {
       code: 'stacks.capacity.overflow',
       path: `${pathPrefix}.capacity`,
       sides: overflowSides,
-      message: `The ${overflowSides.join(' and ')} side exceeds its capacity; the values are not truncated.`,
+      message: `Capacity exceeded on the ${overflowSides.join(' and ')} ${overflowSides.length === 1 ? 'side' : 'sides'}.`,
     });
   }
   segments.sort((a, b) => a.componentIndex - b.componentIndex);

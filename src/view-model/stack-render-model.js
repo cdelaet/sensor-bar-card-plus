@@ -306,6 +306,14 @@ export function buildStackRenderModel({
     samePercent(segment.startPct, paintedStart),
     samePercent(segment.endPct, paintedEnd),
   ]);
+  const name = stackConfig.name ?? 'Stack';
+  const sharedLimitSides = geometry.diagnostics.filter(diagnostic => diagnostic.sharesCapacityLimit)
+    .map(diagnostic => diagnostic.side);
+  const geometryMessages = geometry.diagnostics.filter(diagnostic => !diagnostic.sharesCapacityLimit).map(diagnostic => {
+    if (diagnostic.code !== 'stacks.capacity.overflow' || !sharedLimitSides.length) return diagnostic;
+    const side = sharedLimitSides.length < diagnostic.sides.length ? ` on the ${sharedLimitSides[0]} side` : '';
+    return { ...diagnostic, message: `${diagnostic.message} Some Components${side} are not fully visible on the Scale.` };
+  });
 
   return {
     model,
@@ -314,7 +322,7 @@ export function buildStackRenderModel({
     missingIndicators,
     scale: model.scale,
     direction,
-    name: stackConfig.name ?? 'Stack',
+    name,
     icon: stackConfig.icon ?? null,
     primary,
     barModel: {
@@ -371,6 +379,7 @@ export function buildStackRenderModel({
       heightExplicit: layout.height_explicit === true,
       barAnimated: animated,
     },
-    diagnostics: [...model.diagnostics, ...geometry.diagnostics, ...markerView.diagnostics, ...palette.diagnostics],
+    diagnostics: [...model.diagnostics, ...geometryMessages, ...markerView.diagnostics, ...palette.diagnostics]
+      .map(diagnostic => ({ ...diagnostic, stackName: name })),
   };
 }
