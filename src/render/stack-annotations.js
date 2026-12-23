@@ -8,9 +8,9 @@ export const stackAnnotationStyles = `
     margin-top: 12px; padding-top: 3px; font-size: 12px; line-height: 1.45;
     display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; overflow-wrap: anywhere;
   }
-  .sbcp-stack-legend .sbcp-disclosure-panel { flex: 1 0 100%; }
+  .sbcp-stack-legend .sbcp-disclosure-panel { flex: 1 0 100%; container-type: inline-size; }
   .sbcp-stack-legend .sbcp-disclosure-toggle {
-    background: transparent; padding: 5px 2px; min-height: 28px; font-weight: 650; flex: 1 1 64px;
+    background: transparent; padding: 5px 2px; padding-inline-end: 6px; min-height: 28px; font-weight: 650; flex: 1 1 64px;
   }
   .sbcp-stack-legend button[data-command] {
     border: 0; border-radius: 6px; padding: 4px; background: transparent; font: inherit; color: inherit;
@@ -20,8 +20,11 @@ export const stackAnnotationStyles = `
   .sbcp-stack-legend button[data-command="details"] { min-height: 32px; font-weight: 600; }
   .sbcp-stack-legend[data-details] > button { min-height: 44px; }
   .sbcp-stack-legend button[data-command]:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
-  .sbcp-stack-legend button[data-command]:is(:hover, [aria-pressed="true"]) {
+  .sbcp-stack-legend button[aria-pressed="true"] {
     background: color-mix(in srgb, currentColor 9%, transparent);
+  }
+  @media (hover: hover) {
+    .sbcp-stack-legend button[data-command]:hover { background: color-mix(in srgb, currentColor 7%, transparent); }
   }
   .sbcp-stack-legend:has(> button[aria-expanded="false"]) { padding-top: 0; }
   .sbcp-stack-legend > button[aria-expanded="false"] { flex-wrap: nowrap; padding-block: 2px; min-height: 24px; }
@@ -41,7 +44,9 @@ export const stackAnnotationStyles = `
     color: var(--secondary-text-color, inherit); }
   .measure-layer .sbcp-stack-legend-more { display: inline-block; }
   .sbcp-stack-legend-group + .sbcp-stack-legend-group { margin-top: 8px; }
-  .sbcp-stack-legend-heading { margin: 0 0 3px; font-size: inherit; font-weight: 600; }
+  .sbcp-stack-legend-heading { font-weight: 600; }
+  .sbcp-stack-legend-primary:not(:empty) { margin-inline-start: 6px; font-variant-numeric: tabular-nums; }
+  .sbcp-stack-legend-heading:not([hidden]) ~ ul { margin-top: 3px; }
   .sbcp-stack-legend ul { display: flex; flex-wrap: wrap; gap: 5px 15px; list-style: none; padding: 0; margin: 0; }
   .sbcp-stack-legend li { display: inline-flex; gap: 5px; align-items: baseline; min-width: 0; max-width: 100%; }
   .sbcp-stack-legend-copy { display: flex; flex-wrap: wrap; column-gap: 5px; min-width: 0; }
@@ -51,27 +56,42 @@ export const stackAnnotationStyles = `
     box-shadow: inset 0 0 0 1px var(--divider-color, currentColor); }
   .sbcp-stack-legend-swatch > span { width: 100%; height: 100%; }
   .sbcp-stack-legend-swatch[data-shape] { flex-basis: 13px; height: 13px; box-shadow: none; overflow: visible; }
-  .sbcp-stack-legend-swatch .marker-shape-svg { display: block; position: static; transform: none; width: 100%; height: 100%; }
+  .sbcp-stack-legend-swatch .marker-shape-svg {
+    display: block; position: static; transform: none; width: 100%; height: 100%;
+    filter: drop-shadow(0 0 .7px var(--marker-contrast-color));
+  }
   .sbcp-stack-legend-swatch .marker-shape-svg path[data-shape] { pointer-events: none; }
   .sbcp-stack-legend[data-details] ul { gap: 2px; }
   .sbcp-stack-legend[data-details] li { width: 100%; flex-wrap: wrap; gap: 0 4px; align-items: center; }
-  .sbcp-stack-legend [data-command="select"] { flex: 1 1 120px; justify-content: start; text-align: start; }
-  .sbcp-stack-legend [data-command="cycle"] { flex: 0 1 86px; flex-wrap: wrap; gap: 3px; }
+  .sbcp-stack-legend button[data-command="select"] { flex: 1 1 120px; justify-content: start; text-align: start; }
+  .sbcp-stack-legend button[data-command="cycle"] { flex: 0 1 86px; }
+  .sbcp-stack-legend button[data-command="cycle"] span {
+    width: 100%; padding: 4px 0; border-radius: 6px; background: color-mix(in srgb, currentColor 6%, transparent);
+  }
   .sbcp-stack-legend-flag { font-weight: 600; }
   .sbcp-stack-legend-detail { width: 100%; color: var(--secondary-text-color, inherit); }
   .sbcp-stack-legend-summary {
-    display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 4px 0 8px;
-    padding-block: 6px; border-block: 1px solid var(--divider-color, currentColor);
+    width: 100%; table-layout: fixed; border-spacing: 0 3px; margin-top: 4px; padding-top: 4px;
+    border-top: 1px solid var(--divider-color, currentColor); font-variant-numeric: tabular-nums; text-align: end;
   }
-  .sbcp-stack-legend-summary > div { flex: 1 1 80px; min-width: 0; font-variant-numeric: tabular-nums; }
-  .sbcp-stack-legend-summary strong, .sbcp-stack-legend-summary span { display: block; }
-  .sbcp-stack-legend-summary span { color: var(--secondary-text-color, inherit); }
+  .sbcp-stack-legend-summary th { font-weight: 600; text-align: inherit; }
+  .sbcp-stack-legend-summary th[scope="row"] { text-align: start; }
+  .sbcp-stack-legend-summary tr + tr { color: var(--secondary-text-color, inherit); }
+  @container (max-width: 250px) {
+    .sbcp-stack-legend-summary, .sbcp-stack-legend-summary :is(tbody, tr, th) { display: block; }
+    .sbcp-stack-legend-summary thead { display: none; }
+    .sbcp-stack-legend-summary td { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 4px; }
+    .sbcp-stack-legend-summary td::before { content: attr(data-label); font-weight: 600; }
+  }
   .bar-range-outlines [data-legend-highlight] {
     z-index: 1 !important; box-shadow: inset 0 0 0 2px var(--range-color), inset 0 0 0 3px var(--range-keyline);
   }
-  .bar-fill-reveal [data-legend-highlight] { filter: brightness(1.25) saturate(1.45); }
+  .bar-fill-reveal [data-legend-highlight] {
+    filter: brightness(1.2) saturate(1.45);
+    box-shadow: inset 0 0 0 2px rgba(255,255,255,.85), inset 0 0 0 3px rgba(0,0,0,.5);
+  }
   .bar-track > [data-legend-highlight] { z-index: 8; filter: drop-shadow(0 0 2px currentColor); }
-  .bar-wrap > [data-legend-highlight] { z-index: 10; font-weight: bold; }
+  .bar-wrap > [data-legend-highlight] { z-index: 10; text-decoration: underline; }
   .sbcp-stack-labels { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
   .sbcp-stack-segment-label { position: absolute; top: 50%; transform: translate(-50%, -50%);
     padding: 0 3px; border-radius: 3px; font-size: 12px; line-height: 16px; font-weight: normal;
@@ -161,7 +181,7 @@ function bindLegend(root, measureWidth, onAction) {
 const entryMarkup = swatchMarkup
   + '<span class="sbcp-stack-legend-copy"><span></span><span class="sbcp-stack-legend-value"></span></span>';
 const expandedMarkup = `<button type="button" data-command="select">${entryMarkup}</button>`
-  + '<button type="button" data-command="cycle"></button>';
+  + '<button type="button" data-command="cycle"><span></span></button>';
 
 function patchEntry(item, entry, details, selected) {
   if (!item.firstChild || details !== (item.firstElementChild.tagName === 'BUTTON')) {
@@ -193,37 +213,38 @@ function patchEntry(item, entry, details, selected) {
   content.setAttribute('aria-pressed', String(selected));
   const cycle = item.lastElementChild;
   const next = !state ? 'Hide' : state === 'hidden' && kind === 'component' ? 'Exclude' : 'Show';
-  setText(cycle, status);
+  setText(cycle.firstElementChild, status);
   cycle.setAttribute('aria-label', `${status.slice(2)}. ${next} ${entry.name}`);
 }
 
 function patchSummary(group, summary) {
-  let box = group.querySelector('.sbcp-stack-legend-summary');
+  let table = group.querySelector('.sbcp-stack-legend-summary');
   if (!summary) {
-    box?.remove();
+    table?.remove();
     return;
   }
-  if (!box) {
-    box = group.ownerDocument.createElement('div');
-    box.className = 'sbcp-stack-legend-summary';
-    group.append(box);
+  if (!table) {
+    table = group.ownerDocument.createElement('table');
+    table.className = 'sbcp-stack-legend-summary';
+    group.append(table);
   }
-  patchChildren(box, summary, document => document.createElement('div'), (column, field) => {
-    const sides = field.positive !== undefined;
-    if (column.childElementCount !== (sides ? 4 : 2)) {
-      column.innerHTML = '<strong></strong><div></div>' + (sides ? '<span></span><span></span>' : '');
-    }
-    const [label, value, positive, negative] = column.children;
-    setText(label, field.id[0].toUpperCase() + field.id.slice(1));
-    setText(value, field.value);
-    if (sides) {
-      setText(positive, `Positive ${field.positive}`);
-      setText(negative, `Negative ${field.negative}`);
-    }
+  const sides = summary[0].positive !== undefined;
+  const rows = sides ? ['value', 'positive', 'negative'] : ['value'];
+  if (table.rows.length !== rows.length + 1) {
+    const labels = ['Capacity', 'Available', 'Utilization'];
+    const headings = labels.map(label => `<th scope="col">${label}</th>`).join('');
+    const cells = labels.map(label => `<td data-label="${label}"></td>`).join('');
+    const body = (sides ? ['Overall', 'Positive', 'Negative'] : ['']).map(label =>
+      `<tr>${label ? `<th scope="row">${label}</th>` : ''}${cells}</tr>`).join('');
+    table.innerHTML = `<thead><tr>${sides ? '<td></td>' : ''}${headings}</tr></thead><tbody>${body}</tbody>`;
+  }
+  rows.forEach((key, index) => {
+    const cells = table.rows[index + 1].cells;
+    summary.forEach((field, column) => setText(cells[column + Number(sides)], field[key]));
   });
 }
 
-export function syncLegend(anchor, mode, groups, measureWidth, details, selection, onAction) {
+export function syncLegend(anchor, { mode, groups, measureWidth, details, selection, onAction }) {
   let root = anchor.parentElement.querySelector('.sbcp-stack-legend');
   if (!groups.length) {
     root?.remove();
@@ -250,13 +271,14 @@ export function syncLegend(anchor, mode, groups, measureWidth, details, selectio
   patchChildren(root._sbcpDisclosurePanel, groups, document => {
     const group = document.createElement('div');
     group.className = 'sbcp-stack-legend-group';
-    group.innerHTML = '<div class="sbcp-stack-legend-heading"></div><span class="sbcp-stack-legend-primary"></span><ul role="list"></ul>';
+    group.innerHTML = '<span class="sbcp-stack-legend-heading"></span><span class="sbcp-stack-legend-primary"></span><ul role="list"></ul>';
     return group;
   }, (group, { id, name, entries, primary, summary }) => {
     const [heading, reading, list] = group.children;
     heading.hidden = groups.length === 1;
     setText(heading, groups.length > 1 ? name : '');
-    setText(reading, !details && groups.length > 1 && primary && entries.length > 1 ? primary : '');
+    const repeat = entries.length === 1 && entries[0].value === primary;
+    setText(reading, !details && groups.length > 1 && primary && !repeat ? primary : '');
     list.setAttribute('aria-label', name);
     patchChildren(list, entries, document => document.createElement('li'), (item, entry) =>
       patchEntry(item, entry, details, selection?.key === id && selection.id === entry.id));

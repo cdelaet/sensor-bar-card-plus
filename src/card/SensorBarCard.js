@@ -1701,8 +1701,11 @@ ${barMarkerStyles}
       }
       groups.push(group);
     }
-    if (syncLegend(area, this._legendMode, groups, (label, text) => this._measureTextWidthWithStyles(label, text),
-      this._legendDetails, this._legendSelection, (action, key, id) => this._legendAction(action, key, id))) {
+    if (syncLegend(area, {
+      groups, mode: this._legendMode, details: this._legendDetails, selection: this._legendSelection,
+      measureWidth: (label, text) => this._measureTextWidthWithStyles(label, text),
+      onAction: (action, key, id) => this._legendAction(action, key, id),
+    })) {
       this._schedulePostLayoutDensityPass();
     }
     if (interaction || this._legendHighlight || this._legendSelection) this._highlightLegendEntry();
