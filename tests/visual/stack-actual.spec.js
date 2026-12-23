@@ -98,6 +98,133 @@ scenario('actual stack renders keyed component layers and patches them without r
   expect(after.firstStyle).toMatch(/clip-path:inset\(0 60% 0 0%/);
 });
 
+scenario('Stack motion keeps each computed frame a coherent composition', async ({ page, source }) => {
+  // A229 reproductions, delivered as one attribute update per Stack, like the showcase.
+  const cases = [
+    { name: 'both grow', values: [[18, 20], [36, 33]], motion: true },
+    { name: 'both shrink', values: [[35, 36], [20, 15]], motion: true },
+    { name: 'opposing', values: [[30, 30], [50, 10]], motion: true },
+    { name: 'all zero', values: [[31.5, 0], [0, 0]] },
+    { name: 'birth and shrink', values: [[0, 42], [60, 15]] },
+    { name: 'bipolar swap', values: [[-25, 30, 17], [42, -4, 17]], bipolar: true },
+    { name: 'interrupted', values: [[20, 30], [42, 30], [20, 45]], motion: true },
+    { name: 'same-turn interruption', values: [[20, 30], [42, 30], [20, 45]], rapid: true },
+    { name: 'same-turn birth then growth', values: [[0, 42], [60, 15], [72, 10]], rapid: true },
+    { name: 'proportional opposing', values: [[30, 70], [70, 30]], proportional: true, motion: true },
+    { name: 'proportional zero then birth', values: [[30, 70], [0, 70], [30, 70]], proportional: true },
+  ];
+  await page.goto(harness(source));
+  const results = await page.evaluate(async (cases) => {
+    await customElements.whenDefined('sensor-bar-card-plus');
+    const mount = document.querySelector('#mount');
+    const setups = cases.map(spec => ({
+      spec,
+      cards: [true, false].map(animated => {
+        const card = document.createElement('sensor-bar-card-plus');
+        const components = spec.values[0].map((_, index) => {
+          const color = ['#597cd2', '#23a292', '#9275c8'][index];
+          return {
+            value: { entity: { id: 'sensor.load', attribute: `part${index}` } },
+            paint: spec.proportional
+              ? { fill_style: 'bands', segments: [{ from: '0%', to: '100%', color }] }
+              : { color },
+          };
+        });
+        if (!spec.proportional && !spec.bipolar) {
+          components.push({ available: true, paint: { color: '#94a3b8', opacity: 48 } });
+        }
+        card.setConfig({
+          bar: { animated },
+          stacks: [{
+            mode: spec.proportional ? 'proportional' : 'actual',
+            scale: { min: spec.bipolar ? -100 : 0, max: 100 },
+            components,
+          }],
+        });
+        const apply = values => {
+          const attributes = Object.fromEntries(values.map((value, index) => [`part${index}`, value]));
+          card.hass = { states: { 'sensor.load': { state: 'ready', attributes } } };
+        };
+        apply(spec.values[0]);
+        mount.append(card);
+        const row = card.shadowRoot.querySelector('[data-bar-key="stack:0"]');
+        const animations = () => row.querySelector('.bar-fill-reveal').getAnimations({ subtree: true });
+        const read = () => ({
+          layers: [...row.querySelectorAll('.bar-paint-layer')].map(node => {
+            const style = getComputedStyle(node);
+            return { id: node.dataset.layer, clip: style.clipPath, paint: style.background, opacity: style.opacity };
+          }),
+          quantity: row.querySelector('[data-display]').dataset.display,
+          overflow: row.dataset.stackOverflow,
+          clipped: row.dataset.stackClipped,
+          composition: row.dataset.stackComposition,
+        });
+        return { apply, animations, read };
+      }),
+    }));
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+    return setups.map(({ spec, cards: [on, off] }) => {
+      function sample() {
+        const transitions = on.animations();
+        for (const transition of transitions) transition.currentTime = 210;
+        return {
+          moving: transitions.length,
+          frame: on.read(),
+          expected: off.read(),
+          disabledMotion: off.animations().length,
+        };
+      }
+
+      const before = on.read();
+      on.apply(spec.values[1]);
+      off.apply(spec.values[1]);
+      const first = spec.rapid ? null : sample();
+      let second;
+      if (spec.values[2]) {
+        on.apply(spec.values[2]);
+        off.apply(spec.values[2]);
+        second = sample();
+      }
+      for (const transition of on.animations()) transition.finish();
+      return { before, first, second, final: on.read(), expectedFinal: off.read() };
+    });
+  }, cases);
+
+  function interval({ clip }) {
+    const inset = clip.split(' round ')[0].slice(6).replace(/\)$/, '').split(' ').map(Number.parseFloat);
+    const right = inset[1] ?? inset[0];
+    return [inset[3] ?? right, 100 - right];
+  }
+  for (const [index, spec] of cases.entries()) {
+    const { before, first, second, final, expectedFinal } = results[index];
+    for (const sample of [first, second].filter(Boolean)) {
+      if (sample === first && spec.motion) {
+        expect.soft(sample.moving, spec.name).toBeGreaterThan(0);
+        expect.soft(sample.frame.layers, spec.name).not.toEqual(before.layers);
+        expect.soft(sample.frame.layers, spec.name).not.toEqual(sample.expected.layers);
+        const intervals = sample.frame.layers.map(interval).sort((a, b) => a[0] - b[0]);
+        for (let layer = 1; layer < intervals.length; layer++) {
+          expect.soft(intervals[layer][0], spec.name).toBeCloseTo(intervals[layer - 1][1], 3);
+        }
+        expect.soft(sample.frame.quantity, spec.name).toBe(sample.expected.quantity);
+      } else if (spec.rapid && sample.moving && spec.name === 'same-turn birth then growth') {
+        // A safe follow-up may tween from the computed immediate composition (60, 15).
+        const intervals = sample.frame.layers.map(interval);
+        expect.soft(intervals[0][1], spec.name).toBeGreaterThan(60);
+        expect.soft(intervals[0][1], spec.name).toBeLessThan(72);
+        expect.soft(intervals[1][0], spec.name).toBeCloseTo(intervals[0][1], 3);
+        expect.soft(intervals[2][0], spec.name).toBeCloseTo(intervals[1][1], 3);
+      } else {
+        expect.soft(sample.moving, spec.name).toBe(0);
+        expect.soft(sample.frame, spec.name).toEqual(sample.expected);
+      }
+      expect.soft(sample.disabledMotion, spec.name).toBe(0);
+    }
+    expect.soft(final, spec.name).toEqual(expectedFinal);
+  }
+});
+
 scenario('actual stack geometry respects reverse, clipping, overflow, off-zero and origin diagnostics', async ({ page, source }) => {
   await mountCard(page, source, {
     entities: [{ entity: 'sensor.row' }],
