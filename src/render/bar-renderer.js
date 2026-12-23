@@ -83,6 +83,11 @@ function layerPaintStyle(layer) {
   return `z-index:${layer.zIndex};${layer.paintStyle}`;
 }
 
+export function getStackTransitions(container, properties = ['clip-path']) {
+  return container?.getAnimations?.({ subtree: true })
+    .filter(animation => animation.playState !== 'finished' && properties.includes(animation.transitionProperty)) ?? [];
+}
+
 function canAnimateStack(container, { stackArrangement, paintLayers }) {
   if (!container.isConnected || container.dataset.stackArrangement !== stackArrangement
     || !container.getAnimations || container.children.length !== paintLayers.length) return false;
@@ -97,7 +102,7 @@ function canAnimateStack(container, { stackArrangement, paintLayers }) {
   // preceding immediate geometry and exposes transitions started in the same task.
   const firstLayer = container.firstElementChild;
   return firstLayer && getComputedStyle(firstLayer).clipPath !== 'none'
-    && !container.getAnimations({ subtree: true }).some(animation => animation.transitionProperty === 'clip-path');
+    && !getStackTransitions(container).length;
 }
 
 function reconcilePaintLayers(container, layers) {

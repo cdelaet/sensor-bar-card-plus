@@ -42,6 +42,117 @@ const stackConfig = (overrides = {}) => ({
   }],
 });
 
+scenario('Compact Stack Legend groups signed readings and keeps disclosure and entries mounted', async ({ page, source }) => {
+  const config = {
+    entities: ['sensor.row'],
+    stacks: [{
+      name: 'Grid phases', mode: 'actual', scale: { min: -50, max: 50, direction: 'reverse' },
+      formatting: { unit: 'W' }, components: [
+        { name: 'Export', value: { entity: 'sensor.export' }, paint: { color: '#383882' } },
+        { name: 'Standby', value: 0 },
+        { name: 'Offline', value: { entity: 'sensor.offline' } },
+      ],
+    }, {
+      name: 'Energy today', mode: 'proportional', formatting: { unit: 'kWh', decimal: 1 },
+      components: [{ name: 'Rooftop solar with a long name', value: 20.5, paint: { color: '#ffd966' } }],
+    }],
+  };
+  await mountCard(page, source, config, { 'sensor.export': state(-20), 'sensor.row': state(50), 'sensor.offline': state('unavailable') });
+  const legend = page.locator('.sbcp-stack-legend');
+  const toggle = legend.getByRole('button', { name: 'Legend' });
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(legend.locator('.sbcp-stack-legend-heading')).toHaveText(['Grid phases', 'Energy today']);
+  await expect(legend.locator('.sbcp-stack-legend-value')).toHaveText(['-20 W', '0 W', 'Unavailable', '20,5 kWh']);
+  await toggle.press('Enter');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  const result = await page.evaluate(() => {
+    const card = window.__card;
+    const root = card.shadowRoot;
+    const node = root.querySelector('.sbcp-stack-legend li');
+    card.hass = { ...card._hass, states: { ...card._hass.states, 'sensor.export': { state: '-25', attributes: {} } } };
+    return { retained: node === root.querySelector('.sbcp-stack-legend li'), value: node.lastElementChild.lastElementChild.textContent };
+  });
+  expect(result).toEqual({ retained: true, value: '-25 W' });
+  await expect(toggle).toBeFocused();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await toggle.press('Space');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await page.evaluate(() => { document.querySelector('#mount').style.width = '125px'; });
+  await expect.poll(() => legend.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+
+  for (const [next, count] of [[{ ...config, legend: { mode: 'off' } }, 0], [{ entities: config.entities }, 0],
+    [{ stacks: [config.stacks[1]], legend: { mode: 'collapsed' } }, 1]]) {
+    await page.evaluate(next => window.__card.setConfig(next), next);
+    await expect(legend).toHaveCount(count);
+  }
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(legend.locator('.sbcp-stack-legend-heading')).toBeHidden();
+});
+
+scenario('in-segment labels fit whole candidates, contrast with Paint, and return after motion', async ({ page, source }) => {
+  const config = {
+    layout: { height: 30 },
+    segment_labels: { show_name: true, show_unit: true },
+    stacks: [{
+      name: 'Storage', mode: 'actual', scale: { min: 0, max: 2000 }, formatting: { unit: 'GB', decimal: 0 },
+      capacity: { positive: 2000 },
+      markers: [{ at: '80%', shape: 'circle' }],
+      components: [
+        { name: 'Backups', value: { entity: 'sensor.backups' }, paint: { color: '#385bab' } },
+        { name: 'Photos', value: { entity: 'sensor.photos' }, paint: { color: '#f4dd88' } },
+        { name: 'Media', value: 60, paint: { color: '#9275c8' } },
+        { name: 'Available', available: true, paint: { color: '#adb7c5', opacity: 48 } },
+      ],
+    }],
+  };
+  await mountCard(page, source, config, { 'sensor.backups': state(1100), 'sensor.photos': state(480) });
+  await page.evaluate(() => {
+    const mount = document.querySelector('#mount');
+    mount.style.width = '300px';
+    mount.style.setProperty('--secondary-background-color', '#f0f0f0');
+  });
+  const labels = page.locator('.sbcp-stack-segment-label:visible');
+  await expect(labels).toHaveText(['Backups 1.100 GB', '480 GB', '360']);
+  await expect(labels.first()).toHaveCSS('color', 'rgb(255, 255, 255)');
+  await expect(labels.nth(1)).toHaveCSS('color', 'rgb(0, 0, 0)');
+  await expect(labels.nth(1)).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  const measure = () => page.evaluate(() => {
+    const root = window.__card.shadowRoot;
+    const track = root.querySelector('.bar-track');
+    const bounds = track.getBoundingClientRect();
+    const marker = track.querySelector('.marker-shape-svg').getBoundingClientRect();
+    return [...track.querySelectorAll('.sbcp-stack-segment-label:not([hidden])')].every(label => {
+      const box = label.getBoundingClientRect();
+      return box.left >= bounds.left && box.right <= bounds.right && box.top >= bounds.top && box.bottom <= bounds.bottom
+        && (box.right <= marker.left || box.left >= marker.right || box.bottom <= marker.top || box.top >= marker.bottom);
+    });
+  });
+  expect(await measure()).toBe(true);
+  await page.evaluate(() => {
+    const card = window.__card;
+    card.hass = { ...card._hass, states: { ...card._hass.states, 'sensor.backups': { state: '1000', attributes: {} } } };
+    const reveal = card.shadowRoot.querySelector('.bar-fill-reveal');
+    window.__stackLabelMotion = reveal.getAnimations({ subtree: true });
+    for (const transition of window.__stackLabelMotion) {
+      transition.pause();
+      transition.currentTime = 210;
+    }
+  });
+  expect(await page.evaluate(() => window.__stackLabelMotion.length)).toBeGreaterThan(0);
+  await expect(labels).toHaveCount(0);
+  await expect(page.locator('.sbcp-stack-legend-value').first()).toHaveText('1.000 GB');
+  await page.evaluate(() => window.__stackLabelMotion.forEach(transition => transition.finish()));
+  await expect(labels.first()).toHaveText(/1\.000/);
+  expect(await measure()).toBe(true);
+
+  await page.evaluate(next => window.__card.setConfig({ ...next, bar: { animated: false },
+    segment_labels: { show_name: true, show_value: false, show_unit: false },
+  }), config);
+  await expect(labels.first()).toHaveText('Backups');
+  await page.evaluate(() => { document.querySelector('#mount').style.width = '112px'; });
+  await expect(labels).toHaveCount(0);
+});
+
 scenario('actual stack renders keyed component layers and patches them without rebuilding', async ({ page, source }) => {
   await mountCard(page, source, stackConfig(), {
     'sensor.row': state(50),

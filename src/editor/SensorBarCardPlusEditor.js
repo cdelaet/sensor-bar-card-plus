@@ -65,6 +65,7 @@ import {
   renderStackComponentRow,
   resolveAvailableConversionSide,
 } from './sections/stack.js';
+import { editStackPresentation, renderLegendMode, renderSegmentLabelFields, syncInheritedSegmentLabelOptions } from './sections/stack-presentation.js';
 import { createDestinationBindings, getDestinationEditorState, handlePaintAction, handlePaintPresetControl, handlePaintPropertyControl, paintSourceSignature } from './shared/paint-destination.js';
 import {
   createPaintSectionPair, paintSectionSelector, scopePaintSectionUi, readPaintPalette, readDirectionalPaintPalettes,
@@ -3261,6 +3262,10 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     )).join('');
 
     const layoutGroup = this._renderLayoutFields(scope);
+    const segmentLabelsGroup = this._renderOverrideGroup({
+      index, scopeKey: key, group: 'segment-labels', title: 'In-segment labels',
+      content: renderSegmentLabelFields(stack?.segment_labels, this._draftConfig.segment_labels ?? {}, `stack-${key}-segment`),
+    });
     const scaleGroup = this._renderOverrideGroup({
       index,
       scopeKey: key,
@@ -3319,7 +3324,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       componentsMarkup,
       canAddAvailable,
       stackPaintMarkup: this._renderRepeatedPaintEditor(scope),
-      overrideGroupsMarkup: `${layoutGroup}${scaleGroup}${formattingGroup}
+      overrideGroupsMarkup: `${layoutGroup}${segmentLabelsGroup}${scaleGroup}${formattingGroup}
         <div class="stack-actual-only" data-stack-inapplicable${actualOnly}>${targetGroup}${markersGroup}</div>${actionsGroup}`,
     });
   }
@@ -3586,6 +3591,14 @@ ${this._renderDecorativeEffectsSection()}
           </div>
         </div>
 ${this._renderScaleSection({ type: 'card' })}
+
+        <div class="section">
+          <div class="section-head"><h3>Stack presentation</h3></div>
+          <div class="inline-row editor-grid">
+            ${renderLegendMode(this._draftConfig.legend?.mode)}
+            ${renderSegmentLabelFields(this._draftConfig.segment_labels, null, 'card-segment')}
+          </div>
+        </div>
 
 ${renderBarAppearanceSection(this._createSectionContext(), { type: 'card' }, () => `${this._baselineSection.render({ type: 'card' }, options => this._renderCardGroup(options), { root: this.shadowRoot,
   registry: this._paintPresetRegistry, paletteValues: (paintScope, direction) => this._baselinePaintPaletteValues(paintScope, direction),
@@ -4302,6 +4315,16 @@ ${this._renderFormattingSection({ type: 'card' })}
       : (kind?.startsWith('entity-') ? { type: 'entity', index: Number(target?.dataset?.index) } : null);
     const entityIndex = owned?.kind === 'entity' ? owned.index : Number(target?.dataset?.index);
     const controlIndex = owned ? owned.index : target?.dataset?.index;
+
+    if (field === 'stack-legend-mode' || field === 'segment-label' || (kind === 'stack-segment-label' && owned?.kind === 'stack')) {
+      const option = field === 'stack-legend-mode' ? 'legend' : target.dataset.segmentLabel;
+      const scope = field ? { type: 'card' } : barScope;
+      if (this._applyScopedMutation(scope, config => editStackPresentation(config, option, value))) {
+        target.querySelector('option:disabled')?.remove();
+        if (field === 'segment-label') syncInheritedSegmentLabelOptions(this.shadowRoot, this._draftConfig.segment_labels);
+      }
+      return;
+    }
 
     if (kind === 'card-action') {
       const actionValue = event.detail && Object.prototype.hasOwnProperty.call(event.detail, 'value') ? detailValue : target?.value;

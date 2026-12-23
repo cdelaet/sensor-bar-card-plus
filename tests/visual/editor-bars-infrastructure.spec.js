@@ -40,6 +40,38 @@ async function rowBox(editor, key) {
 
 test.describe('shared bar infrastructure', () => {
   for (const source of ['src', 'dist']) {
+    test(`Stack presentation edits preserve inherited and untouched fields (${source})`, async ({ page }) => {
+      const config = {
+        legend: { mode: 'expanded', future: { keep: true } },
+        stacks: [{ name: 'Storage', mode: 'actual', components: [{ value: 30 }],
+          segment_labels: { show_unit: 'future', extra: 1 } }],
+      };
+      const editor = await mount(page, source, config);
+      const cardName = editor.locator('[data-field="segment-label"][data-segment-label="show_name"]');
+      const stack = editor.locator('.bar-shell[data-bar-kind="stack"]');
+      const disclosure = stack.locator('button[data-group="segment-labels"]');
+      await disclosure.click();
+      const name = stack.locator('[data-kind="stack-segment-label"][data-segment-label="show_name"]');
+      const unit = stack.locator('[data-kind="stack-segment-label"][data-segment-label="show_unit"]');
+      await expect(name.locator('option').first()).toHaveText('Inherit (off)');
+      await expect(unit).toHaveValue('configured');
+      await cardName.selectOption('true');
+      await expect(name.locator('option').first()).toHaveText('Inherit (on)');
+      await name.selectOption('false');
+      await expect(name).toHaveValue('false');
+      await name.selectOption('');
+      const mode = editor.locator('[data-field="stack-legend-mode"]');
+      await expect(mode).toHaveValue('expanded');
+      await mode.selectOption('collapsed');
+      const outgoing = await page.evaluate(() => window.__barEvents.at(-1));
+      expect(outgoing).toEqual({ ...config, segment_labels: { show_name: true },
+        legend: { ...config.legend, mode: 'collapsed' } });
+      await page.evaluate(config => window.__editor.setConfig({ ...config, title: 'Reopened' }), outgoing);
+      await expect(mode).toHaveValue('collapsed');
+      await expect(cardName).toHaveValue('true');
+      await expect(unit).toHaveValue('configured');
+    });
+
     test(`clearing and reselecting a shorthand Entity preserves its Attribute (${source})`, async ({ page }) => {
       const config = {
         entity: 'sensor.first', name: ' Power ', attribute: 'watts', icon: false,

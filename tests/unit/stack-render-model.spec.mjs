@@ -7,13 +7,14 @@ import { createPaintInventory, preparePaintState } from '../../src/view-model/pa
 
 const state = (value, attributes = {}) => ({ state: String(value), attributes });
 
-function build(raw, { card = {}, states = {}, host = null, paintRegistry = null } = {}) {
+function build(raw, { card = {}, states = {}, host = null, paintRegistry = null, showLegend = false } = {}) {
   const config = normalizeCardConfig({ ...card, stacks: [raw] });
   return buildStackRenderModel({
     hass: { states },
     stackConfig: config.stacks[0],
     cardConfig: config,
     host,
+    showLegend,
     paintState: preparePaintState(createPaintInventory(config), paintRegistry),
   });
 }
@@ -21,6 +22,30 @@ function build(raw, { card = {}, states = {}, host = null, paintRegistry = null 
 const layerById = (view, id) => view.barModel.fill.paintLayers.find((layer) => layer.id === id);
 
 describe('S3 actual stack render model', () => {
+  it('shares signed readings and Paint between the Legend and inherited segment labels', () => {
+    const raw = {
+      mode: 'actual', scale: { min: -50, max: 50, direction: 'reverse' }, formatting: { unit: 'W' },
+      segment_labels: { show_unit: true },
+      components: [
+        { name: 'Export', value: -20, paint: { color: '#121212' } },
+        { name: 'Import', value: 30, paint: { color: '#eeeeee' } },
+        { name: 'Standby', value: 0 },
+        { name: 'Offline', value: { entity: 'sensor.offline' } },
+      ],
+    };
+    const view = build(raw, { showLegend: true, card: { segment_labels: { show_name: true, show_unit: false } } });
+    expect(view.legendEntries.map(({ name, value }) => [name, value])).toEqual([
+      ['Export', '-20 W'], ['Import', '30 W'], ['Standby', '0 W'], ['Offline', 'Unavailable'],
+    ]);
+    expect(view.legendEntries[0].paintStyle).toBe(layerById(view, 'component:0').paintStyle);
+    expect(view.segmentLabels).toMatchObject([
+      { start: 50, end: 70, color: '#fff', backing: 'transparent', candidates: ['Export -20 W', '-20 W', '-20'] },
+      { start: 20, end: 50, color: '#000', backing: 'transparent', candidates: ['Import 30 W', '30 W', '30'] },
+    ]);
+    const names = build({ ...raw, segment_labels: { show_name: true, show_value: false, show_unit: false } });
+    expect(names.legendEntries).toEqual([]);
+    expect(names.segmentLabels.map(label => label.candidates)).toEqual([['Export'], ['Import']]);
+  });
   it('builds keyed component layers and the primary value', () => {
     const view = build({
       name: 'Memory',

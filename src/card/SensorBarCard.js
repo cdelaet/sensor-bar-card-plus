@@ -3,6 +3,8 @@ import { ALL_BARS, compileBarDependencies, dirtyBarKeys, compileHistoryDependenc
 import { createConfigEditor } from '../editor-loader.js';
 import { barTrackStyles, barMarkerStyles, getBarAnimationStyles } from '../render/bar-styles.js';
 import { initializeUniversalMessageArea, renderUniversalMessageArea, syncUniversalMessageArea, universalMessageStyles } from '../render/universal-messages.js';
+import { fitStackLabels, hideStackLabels, stackAnnotationStyles, stackLabelTransitions, syncStackLegend } from '../render/stack-annotations.js';
+import { normalizeLegendMode } from '../config/stack-presentation.js';
 import { attachTooltips } from '../render/tooltip-controller.js';
 import {
   clampSupportedRowHeight,
@@ -1583,6 +1585,7 @@ ${barMarkerStyles}
           white-space: nowrap;
         }
         ${universalMessageStyles}
+        ${stackAnnotationStyles}
       </style>
 
       <ha-card tabindex="-1">
@@ -1630,7 +1633,17 @@ ${barMarkerStyles}
         ...this._seasonalDiagnostics(),
       ],
     };
-    syncUniversalMessageArea(this.shadowRoot.querySelector('.sbcp-messages'), diagnostics);
+    const area = this.shadowRoot.querySelector('.sbcp-messages');
+    if (area && this._stackLegendDirty) {
+      this._stackLegendDirty = false;
+      const groups = this._stackLegendMode === 'off' ? [] : this._renderBars.flatMap(bar => {
+        if (bar.kind !== 'stack') return [];
+        const view = this._stackViewCache.get(bar.config)?.view;
+        return view?.legendEntries.length ? [{ id: bar.key, name: view.name, entries: view.legendEntries }] : [];
+      });
+      syncStackLegend(area, this._stackLegendMode, groups);
+    }
+    syncUniversalMessageArea(area, diagnostics);
   }
 
   _setupThemeObserver() {
@@ -2271,6 +2284,7 @@ ${barMarkerStyles}
     const layer = this.shadowRoot?.querySelector('.measure-layer');
     if (!layer || !sourceEl) return 0;
     const clone = sourceEl.cloneNode(false);
+    clone.removeAttribute('hidden');
     clone.textContent = text;
     clone.style.width = 'auto';
     clone.style.minWidth = '0';
@@ -3082,7 +3096,13 @@ ${barMarkerStyles}
         this._ensureMinimumBarShare(targetRows, leftWidths);
         this._applyTopRightValueLayout(root);
         this._applyLeftLabelUsefulness(root);
-        targetRows.forEach(row => this._positionRowMarkerLabels(row));
+        targetRows.forEach(row => {
+          this._positionRowMarkerLabels(row);
+          if (row.dataset.barKind === 'stack') {
+            const config = this._descriptorForRow(row)?.config;
+            this._fitStackLabels(row, this._stackViewCache.get(config)?.view);
+          }
+        });
       });
     });
   }
@@ -3183,6 +3203,10 @@ ${barMarkerStyles}
     // Stack descriptors carry configuration and dependencies; their DOM is
     // delivered by the quantity and geometry stages.
     this._renderBars = this._bars.filter((bar) => bar.renderable !== false);
+    const hadLegend = this._stackLegendMode && this._stackLegendMode !== 'off';
+    this._stackLegendMode = this._renderBars.some(bar => bar.kind === 'stack' && bar.config.components.length)
+      ? normalizeLegendMode(this._config.legend?.mode) ?? 'compact' : 'off';
+    this._stackLegendDirty = hadLegend || this._stackLegendMode !== 'off';
     this._barsByKey = new Map(this._bars.map((bar) => [bar.key, bar]));
     this._dependencySet = compileBarDependencies(this._bars);
     this._stackViewCache = new WeakMap();
@@ -3567,9 +3591,11 @@ ${barMarkerStyles}
       host: this,
       paintState: this._paintState,
       previousPalette: cached?.view.palette,
+      showLegend: this._stackLegendMode !== 'off',
     });
     if (!view) return null;
     this._stackViewCache.set(bar.config, { hass: this._hass, config: this._config, attached, view });
+    if (this._stackLegendMode !== 'off') this._stackLegendDirty = true;
     this._rowScales.set(bar.config, { min: view.scale.min, max: view.scale.max });
     this._recordStackThemeReads(bar.config, view.themeReads, attached);
     const prefix = `stacks[${bar.config.stack_index ?? 0}]`;
@@ -3728,8 +3754,15 @@ ${barMarkerStyles}
     return true;
   }
 
+  _fitStackLabels(row, view) {
+    if (view?.segmentLabels.length || row.querySelector('.sbcp-stack-labels')) {
+      fitStackLabels(row, view?.segmentLabels ?? [], (label, text) => this._measureTextWidthWithStyles(label, text));
+    }
+  }
+
   _patchStackRow(row, bar) {
     if (!row) return;
+    const previous = this._stackViewCache.get(bar.config)?.view;
     const view = this._buildStackViewModel(bar, { reuse: true });
     if (!view) return;
     const { display, unit } = this._stackPrimaryMarkup(view);
@@ -3756,6 +3789,18 @@ ${barMarkerStyles}
     if (row.querySelector('.bar-track')) {
       this._positionTargetLabel(row);
       this._positionGenericMarkerLabels(row);
+    }
+    if (view !== previous && (view.segmentLabels.length || previous?.segmentLabels.length)) {
+      const transitions = view.segmentLabels.length ? stackLabelTransitions(row.querySelector('.bar-track')) : [];
+      if (transitions.length) {
+        hideStackLabels(row);
+        Promise.allSettled(transitions.map(transition => transition.finished)).then(() => {
+          if (this.isConnected && this._descriptorForRow(row) === bar && this._stackViewCache.get(bar.config)?.view === view) {
+            this._fitStackLabels(row, view);
+          }
+        });
+      } else if (needsFit && view.segmentLabels.length) hideStackLabels(row);
+      else this._fitStackLabels(row, view);
     }
     return needsFit;
   }

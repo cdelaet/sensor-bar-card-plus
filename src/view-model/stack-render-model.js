@@ -62,6 +62,29 @@ function blendOver(base, color, opacity) {
   };
 }
 
+function labelAppearance(paintColor, uniform, opacity, getTrackRgba) {
+  const opaque = paintColor && (paintColor.alpha ?? 1) * opacity === 1;
+  const track = paintColor && !opaque ? getTrackRgba() : null;
+  const background = opaque ? paintColor : (track?.alpha === 1 ? blendOver(track, paintColor, opacity) : null);
+  const channel = value => {
+    const rgb = value / 255;
+    return rgb <= 0.04045 ? rgb / 12.92 : ((rgb + 0.055) / 1.055) ** 2.4;
+  };
+  const light = !background || 0.2126 * channel(background.r) + 0.7152 * channel(background.g)
+    + 0.0722 * channel(background.b) < 0.179;
+  return {
+    color: light ? '#fff' : '#000',
+    backing: uniform && background ? 'transparent' : (light ? 'rgba(0,0,0,.58)' : 'rgba(255,255,255,.58)'),
+  };
+}
+
+function segmentLabelCandidates(fields, name, reading) {
+  const value = fields.show_value ? reading.number : '';
+  const unit = fields.show_unit ? reading.unit : '';
+  const quantity = value && unit ? reading.text : value || unit;
+  return [...new Set([[fields.show_name ? name : '', quantity].filter(Boolean).join(' '), quantity, value].filter(Boolean))];
+}
+
 /**
  * The assembled stack exposes the ordinary track radius only at its painted
  * composition ends. Component boundaries stay square.
@@ -129,6 +152,7 @@ export function buildStackRenderModel({
   host = null,
   paintState,
   previousPalette = null,
+  showLegend = false,
 } = {}) {
   const model = resolveStackModel({
     hass,
@@ -191,8 +215,8 @@ export function buildStackRenderModel({
       ? segment.samplePercent
       : toScalePct(segment.midValue, min, max);
     const options = { ...scale, samplePercent, ...(paint.solid_fill ? { resolveColor } : {}) };
-    const { paintStyle, color } = compilePaintLayer(paint, options);
-    segmentPaintInfo.set(segment.id, { paint, samplePercent, color });
+    const { paintStyle, color, uniformColor } = compilePaintLayer(paint, options);
+    segmentPaintInfo.set(segment.id, { paint, samplePercent, color, uniformColor, paintStyle, segment });
     if (record.authored) paintInfo.set(segment.id, { paint, samplePercent, color });
     paintLayers.push({
       id: segment.id,
@@ -210,7 +234,7 @@ export function buildStackRenderModel({
   const zeroInside = !proportional && min < 0 && max > 0
     && Number.isFinite(zeroScalePct) && zeroScalePct > 0 && zeroScalePct < 100;
   let zeroSeparator = null;
-  if (zeroInside) {
+  const getTrackRgba = () => {
     let trackColor = palette.trackColor;
     if (trackColor === undefined) {
       trackColor = resolveColor(TRACK_BACKGROUND_EXPRESSION);
@@ -221,7 +245,10 @@ export function buildStackRenderModel({
       palette.trackRgba = concreteColorToRgba(trackColor ?? '#e8e8e8', resolveColor)
         ?? { r: 232, g: 232, b: 232, alpha: 1 };
     }
-    const trackRgba = palette.trackRgba;
+    return palette.trackRgba;
+  };
+  if (zeroInside) {
+    const trackRgba = getTrackRgba();
     const sideBackground = (side) => {
       const segment = paintedSegments.find(item =>
         item.side === side && samePercent(item.valueStart, 0));
@@ -297,6 +324,40 @@ export function buildStackRenderModel({
   const state = proportional ? resolveCompositionState(model, geometry) : null;
   const animated = cardConfig?.bar?.animated !== false;
   const layout = stackConfig.layout ?? cardConfig?.layout ?? {};
+  const fields = stackConfig.segment_labels;
+  const showLabels = layout.label?.position !== 'inside' && fields
+    && (fields.show_name || fields.show_value || fields.show_unit);
+  const legendEntries = [];
+  const segmentLabels = [];
+  if (showLegend || showLabels) {
+    for (const component of model.components) {
+      const id = component.available ? `available:${component.index}` : component.key;
+      const info = segmentPaintInfo.get(id);
+      if (!showLegend && !info) continue;
+      const name = component.name ?? (component.available
+        ? (component.configuredSide === 'negative' ? 'Available (negative)' : 'Available') : null);
+      const reading = createNumericPresentation(component.signedValue, component.unit ?? model.effectiveUnit,
+        stackConfig.formatting?.decimal, hass?.locale);
+      if (showLegend) {
+        const record = componentPaints.get(component.index);
+        const paint = record.authored ? record.paint : palette.paints[component.index];
+        const paintStyle = info?.paintStyle ?? compilePaintLayer(paint, { ...scale, resolveColor }).paintStyle;
+        const value = component.known ? reading.text : 'Unavailable';
+        legendEntries.push({ id, name: name ?? component.entityId ?? `Component ${component.index + 1}`, paintStyle, value: component.known && (!component.modeValid || !component.geometryApplicable)
+          ? `${value} · Not applicable` : value });
+      }
+      if (!showLabels || !info) continue;
+      const candidates = segmentLabelCandidates(fields, name, reading);
+      if (!candidates.length) continue;
+      const uniform = info.color ?? info.uniformColor;
+      const sample = uniform ?? sampleCompiledPaint(info.paint, {
+        ...scale, samplePercent: projectScalePercent((info.segment.startPct + info.segment.endPct) / 2, direction), resolveColor,
+      });
+      const rgba = concreteColorToRgba(resolveColor(sample), resolveColor);
+      const appearance = labelAppearance(rgba, Boolean(uniform), paintOpacityFraction(info.paint.opacity), getTrackRgba);
+      segmentLabels.push({ id, start: info.segment.startPct, end: info.segment.endPct, candidates, ...appearance });
+    }
+  }
   const overflow = geometry.overflow ?? model.overflow;
   const physicalOrder = [...paintedSegments].sort((a, b) => a.startPct - b.startPct);
   const arrangement = physicalOrder.map((segment, index) => [
@@ -325,6 +386,8 @@ export function buildStackRenderModel({
     name,
     icon: stackConfig.icon ?? null,
     primary,
+    legendEntries,
+    segmentLabels,
     barModel: {
       animated,
       fill: {

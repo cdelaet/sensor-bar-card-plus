@@ -9,6 +9,7 @@ import {
   normalizePositionValue,
   normalizeStackShape,
 } from './stack.js';
+import { resolveSegmentLabels } from './stack-presentation.js';
 
 export { getFiniteNumber, looksLikeEntityId, parsePercentLiteral } from './values.js';
 
@@ -1413,6 +1414,7 @@ export function normalizeStackConfig(stackConfig, cardConfig, index) {
   }
   normalized.scale = normalizeScaleConfig(stackConfig, cardConfig);
   normalized.layout = normalizeLayoutConfig(stackConfig, cardConfig, { defaultLabelPosition: 'above' });
+  normalized.segment_labels = resolveSegmentLabels(stackConfig.segment_labels, cardConfig?.segment_labels);
   normalized.label_position = normalized.layout.label.position;
   normalized.formatting = normalizeFormattingConfig(stackConfig, cardConfig);
   // Stack units are trimmed and compared exactly (CONTRACT §8). A non-string
@@ -1576,6 +1578,7 @@ export function normalizeCardConfig(rawConfig) {
   );
 
   const stacksInput = rawConfig?.stacks;
+  normalizedCard.segment_labels = resolveSegmentLabels(rawConfig?.segment_labels);
   normalizedCard.stacks_invalid = stacksInput !== undefined && !Array.isArray(stacksInput);
   normalizedCard.stacks_invalid_items = [];
   normalizedCard.stacks = [];

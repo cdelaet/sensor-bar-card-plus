@@ -346,7 +346,10 @@ function compiledBackground(paint, { minValue = 0, maxValue = 100, scaleDirectio
   const entry = { minValue, maxValue, scaleDirection, segmentSpace, usesStops, stops };
   if (usesStops && !paint.solid_fill) {
     const gradient = backgroundGradient(stops, fillStyle, scaleDirection);
-    entry.layer = { gradient, paintStyle: fullScalePaintStyle(gradient, paint.opacity) };
+    const first = stops[0];
+    const color = first?.color ?? rgbToCss(first);
+    const uniformColor = stops.every(stop => (stop.color ?? rgbToCss(stop)) === color) ? color : null;
+    entry.layer = { gradient, paintStyle: fullScalePaintStyle(gradient, paint.opacity), uniformColor };
   }
   if (variants.length === MAX_SCALE_VARIANTS) variants.shift();
   variants.push(entry);
