@@ -623,6 +623,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     syncBarPaintEditor(this.shadowRoot, context, root, readPaintPalette(this._paintSections.bar, root),
       { numericDrafts: this._numericDrafts, ...colorOptions, registry: this._paintPresetRegistry });
     const needle = this._needleSection._getEffectiveScopedNeedleConfig(root);
+    this._needleSection.syncExtent(this.shadowRoot, root, needle);
     syncColorInput(this.shadowRoot, 'bar-needle-color', needle.color, '#ffffff', { ...colorOptions, authored: this._needleSection._getScopedNeedleConfig(root).color });
     for (const key of ['peak', 'floor']) {
       const marker = { ...this._extremaSection._getMarkerConfig(root, key), ...this._extremaSection._getEffectiveMarkerExtras(root, key) };

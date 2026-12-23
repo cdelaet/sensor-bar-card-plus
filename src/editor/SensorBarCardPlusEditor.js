@@ -878,6 +878,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     for (const scope of scopes) {
       const prefix = scope.type === 'entity' ? `entity-${scope.index}-` : '';
       const needle = this._needleSection._getEffectiveScopedNeedleConfig(scope);
+      this._needleSection.syncExtent(this.shadowRoot, scope, needle);
       syncColorInput(this.shadowRoot, `${prefix}${scope.type === 'entity' ? 'needle-color' : 'bar-needle-color'}`,
         needle.color, '#ffffff', { ...colorOptions, authored: this._needleSection._getScopedNeedleConfig(scope).color });
       for (const key of ['peak', 'floor']) {

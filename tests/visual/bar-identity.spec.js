@@ -750,3 +750,39 @@ scenario('outside and embedded-frame releases cancel hold, while a deliberate ho
   expect(events[0].config.entity).toBe('sensor.b');
   expect(events[0].config.hold_action.navigation_path).toBe('/b-hold');
 });
+
+scenario('tracking Needle follows the reveal during interrupted motion and at empty edges', async ({ page, source }) => {
+  const entity = 'sensor.a';
+  await mountCard(page, source, {
+    bar: { needle: { show: true, fill_extent: 'value' } },
+    entities: [entity, { entity, bar: { direction: 'reverse' }, scale: { direction: 'reverse' } }],
+  }, { [entity]: state(0) });
+  const samples = await page.evaluate(() => {
+    const card = window.__card;
+    const tracks = [...card.shadowRoot.querySelectorAll('.bar-track')];
+    const results = [];
+    for (const value of [80, 65, 0]) {
+      card.hass = { states: { 'sensor.a': { state: String(value), attributes: { unit_of_measurement: 'u' } } } };
+      tracks.forEach((track, i) => {
+        const reveal = track.querySelector('.bar-fill-reveal');
+        const needle = track.querySelector('.needle-marker');
+        const clip = reveal.getAnimations().find(a => a.transitionProperty === 'clip-path');
+        const move = needle.getAnimations().find(a => a.transitionProperty === 'left');
+        for (const animation of [clip, move]) {
+          animation.pause();
+          animation.currentTime = clip.effect.getTiming().duration * 0.4;
+        }
+        const insets = getComputedStyle(reveal).clipPath.match(/[\d.]+%/g).map(parseFloat);
+        const edge = i ? insets.at(-1) : 100 - insets[0];
+        const position = 100 * parseFloat(getComputedStyle(needle).left) / track.getBoundingClientRect().width;
+        results.push([clip.effect.getTiming().duration, move.effect.getTiming().duration, Math.abs(edge - position)]);
+      });
+    }
+    return results;
+  });
+  expect(samples).toHaveLength(6);
+  for (const [clip, move, error] of samples) {
+    expect(move).toBe(clip);
+    expect(error).toBeLessThan(0.1);
+  }
+});

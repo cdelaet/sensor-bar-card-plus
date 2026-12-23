@@ -87,6 +87,8 @@ for (const source of ['src', 'dist']) test(`Feature percentage Baseline and HA p
   const position = () => marker.evaluate(node => node.style.left);
   const events = () => page.evaluate(() => window.__targetEvents);
   const original = await page.evaluate(() => window.__targetConfig);
+  const extent = editor.locator('#bar-needle-fill-extent');
+  await expect(extent).toBeHidden();
   await expect(value).toHaveValue('20');
   expect(await position()).toBe('10%');
   expect(await events()).toEqual([]);
@@ -123,5 +125,16 @@ for (const source of ['src', 'dist']) test(`Feature percentage Baseline and HA p
   await value.fill('30'); expect((await saved(editor)).baseline.at).toEqual({ fixed: 30, entity: 'sensor.c' });
   await picker.evaluate(el => { el.dispatchEvent(new CustomEvent('value-changed', { bubbles: true, composed: true, detail: { value: '' } })); });
   expect((await saved(editor)).baseline.at).toEqual({ fixed: 30 });
-  expect((await saved(editor)).bar.needle).toEqual({ show: true, color: 'red', future: { keep: true } });
+  await expect(extent).toHaveValue('full');
+  await extent.selectOption('value');
+  expect((await saved(editor)).bar.needle).toEqual({ show: true, color: 'red', fill_extent: 'value', future: { keep: true } });
+  await expect(runtime.locator('.needle-marker')).toHaveCount(0);
+  await editor.locator('#baseline-show').uncheck();
+  await expect(runtime.locator('.needle-marker')).toBeVisible();
+  await expect(runtime.locator('.bar-fill-reveal')).toHaveCSS('clip-path', /60%/);
+  await extent.selectOption('full');
+  await expect(runtime.locator('.bar-fill-reveal')).not.toHaveCSS('clip-path', /60%/);
+  await page.evaluate(original => window.__replaceTarget(original), original);
+  await expect(extent).toBeHidden();
+  expect(await saved(editor)).toEqual(original);
 });

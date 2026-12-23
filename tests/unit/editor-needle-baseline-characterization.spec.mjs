@@ -34,6 +34,16 @@ for (const source of ['src', 'dist']) describe(`standalone Needle/Baseline chara
     editor._needleSection._setScopedNeedleMode(root, 'disabled');
     expect(editor._draftConfig.bar.needle).toEqual({ future: 'keep' });
   });
+  it('promotes an Entity boolean without changing the other Needle defaults', async () => {
+    const editor = await createEditor({ source });
+    const config = { bar: { needle: { show: true, color: 'red', fill_extent: 'value' } },
+      entities: ['sensor.a', 'sensor.b'].map(entity => ({ entity, bar: { needle: true } })) };
+    editor.setConfig(config);
+    editor._needleSection.handleField({ kind: 'entity-needle-fill-extent', index: 0, value: 'value' });
+    expect(editor._draftConfig.entities[0].bar.needle).toEqual({ show: true, color: '#ffffff', fill_extent: 'value' });
+    editor._needleSection._setScopedNeedleColor({ type: 'entity', index: 1 }, 'blue');
+    expect(editor._draftConfig.entities[1].bar.needle).toEqual({ show: true, color: 'blue', fill_extent: 'full' });
+  });
   it('reads percent, fixed/value/entity sources and preserves current source commit canonicalization', async () => {
     const editor = await createEditor({ source }); editor.setConfig({ baseline: { at: { value: 5, entity: 'sensor.b', future: true } }, bar: { needle: true }, entities: [{ entity: 'sensor.a' }] });
     expect(editor._getBaselineResolvableValue(root)).toEqual({ fixed: 5, entity: 'sensor.b' });

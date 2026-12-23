@@ -1,6 +1,12 @@
 import { isObject, getPathValue, setPathValue, deletePathValue,
   pruneEmptyObjectsInTarget } from '../shared/editor-config.js';
-import { normalizeEditorColorValue, renderColorInput } from '../shared/editor-controls.js';
+import { bindingAttributes, inheritedOption, syncInheritedChoice, normalizeEditorColorValue, renderColorInput } from '../shared/editor-controls.js';
+
+export function expandedNeedle(raw) {
+  return typeof raw === 'boolean' ? { show: raw } : isObject(raw) ? { ...raw } : {};
+}
+
+const extentLabel = value => value === 'value' ? 'To value' : 'Full';
 
 export class NeedleSection {
   constructor(context) { this.context = context; }
@@ -15,6 +21,7 @@ export class NeedleSection {
     let color = '';
 
     if (typeof rawNeedle === 'boolean') {
+      if (scope.type === 'entity') color = '#ffffff';
       mode = rawNeedle ? 'enabled' : 'disabled';
     } else if (isObject(rawNeedle)) {
       if (rawNeedle.show === true) {
@@ -27,7 +34,9 @@ export class NeedleSection {
       color = rawNeedle.color ?? '';
     }
 
-    return { mode, color };
+    const extent = scope.type === 'entity' && typeof rawNeedle !== 'boolean' && rawNeedle?.fill_extent == null
+      ? 'inherit' : rawNeedle?.fill_extent === 'value' ? 'value' : 'full';
+    return { mode, color, extent };
   }
 
   _hasNeedleOverride(scope) {
@@ -46,6 +55,7 @@ export class NeedleSection {
     return {
       mode: localNeedle.mode === 'inherit' ? inheritedNeedle.mode : localNeedle.mode,
       color: localNeedle.color || inheritedNeedle.color,
+      extent: localNeedle.extent === 'inherit' ? inheritedNeedle.extent : localNeedle.extent,
     };
   }
 
@@ -71,13 +81,44 @@ export class NeedleSection {
     const normalizedValue = normalizeEditorColorValue(rawValue);
     return this.context.mutate(scope, (target) => {
       const raw = getPathValue(target, ['bar', 'needle']);
-      const needle = isObject(raw) ? { ...raw } : typeof raw === 'boolean' ? { show: raw } : {};
+      const needle = expandedNeedle(raw);
+      if (typeof raw === 'boolean' && scope.type === 'entity'
+        && this._getScopedNeedleConfig({ type: 'card' }).extent === 'value') needle.fill_extent = 'full';
       if (normalizedValue && (scope.type === 'entity' || needle.show === true)) needle.color = normalizedValue;
       else delete needle.color;
       if (scope.type !== 'entity' && needle.show === false) delete needle.show;
       const next = setPathValue(target, ['bar', 'needle'], needle);
       return pruneEmptyObjectsInTarget(pruneEmptyObjectsInTarget(next, ['bar', 'needle']), ['bar']);
     }, { needleEdit: { field: 'color', value: normalizedValue } });
+  }
+
+  _extentControl(scope) {
+    const entity = scope.type === 'entity';
+    const { extent } = this._getScopedNeedleConfig(scope);
+    return {
+      id: entity ? `entity-${scope.index}-needle-fill-extent` : 'bar-needle-fill-extent',
+      extent, inherited: entity ? extentLabel(this._getScopedNeedleConfig({ type: 'card' }).extent) : null,
+    };
+  }
+
+  _renderExtent(scope, needle) {
+    const { id, extent, inherited } = this._extentControl(scope);
+    const binding = inherited ? { kind: 'entity-needle-fill-extent', index: scope.index } : { field: id };
+    return `<div class="field-row needle-extent"${needle.mode === 'enabled' ? '' : ' hidden'}>
+      <label for="${id}">Fill extent</label>
+      <select id="${id}" ${bindingAttributes(binding)}>
+        ${inherited ? inheritedOption(extent, inherited) : ''}
+        ${['full', 'value'].map(value => `<option value="${value}"${extent === value ? ' selected' : ''}>${extentLabel(value)}</option>`).join('')}
+      </select>
+    </div>`;
+  }
+
+  syncExtent(root, scope, needle) {
+    const { id, extent, inherited } = this._extentControl(scope);
+    const select = root.querySelector(`#${id}`);
+    if (!select) return;
+    select.parentElement.hidden = needle.mode !== 'enabled';
+    syncInheritedChoice(select, extent, inherited);
   }
 
   _getNeedleValue() {
@@ -98,6 +139,7 @@ export class NeedleSection {
     if (needle.mode === 'disabled') return needle.color ? 'Disabled • Custom color' : 'Disabled';
     if (needle.mode === 'enabled') return needle.color ? 'Enabled • Custom color' : 'Enabled';
     if (needle.color) return 'Custom color';
+    if (needle.extent !== 'inherit') return extentLabel(needle.extent);
     return 'Inherited';
   }
 
@@ -110,6 +152,21 @@ export class NeedleSection {
     }
     if (['bar-needle-mode', 'needle-mode'].includes(control)) {
       this._setScopedNeedleMode(scope, typeof value === 'boolean' ? (value ? 'enabled' : 'disabled') : value);
+      return true;
+    }
+    if (['bar-needle-fill-extent', 'needle-fill-extent'].includes(control)) {
+      if (value !== 'full' && value !== 'value' && !(scope.type === 'entity' && value === 'inherit')) return true;
+      this.context.mutate(scope, target => {
+        const path = ['bar', 'needle'];
+        const raw = getPathValue(target, path);
+        const needle = expandedNeedle(raw);
+        // Shorthand uses white even when the Card supplies a custom colour.
+        if (typeof raw === 'boolean' && scope.type === 'entity'
+          && this._getScopedNeedleConfig({ type: 'card' }).color) needle.color = '#ffffff';
+        if (value === 'inherit') delete needle.fill_extent;
+        else needle.fill_extent = value;
+        return pruneEmptyObjectsInTarget(setPathValue(target, path, needle), path);
+      });
       return true;
     }
     if (['bar-needle-color', 'needle-color'].includes(control)) { this._setScopedNeedleColor(scope, value); return true; }
@@ -134,8 +191,9 @@ export class NeedleSection {
                           <label for="entity-${index}-needle-mode">Enable Needle</label>
                         </div>
                       </div>
-	                      <div class="field-row">
-	                        <label for="entity-${index}-needle-color">Needle color</label>
+	                      ${this._renderExtent(scope, entityNeedle)}
+                          <div class="field-row">
+                            <label for="entity-${index}-needle-color">Needle color</label>
                         ${renderColorInput({ label: 'Needle color',
                           id: `entity-${index}-needle-color`,
                           kind: 'entity-needle-color',
@@ -155,6 +213,7 @@ export class NeedleSection {
                 <label for="bar-needle-mode">Enable Needle</label>
               </div>
             </div>
+            ${this._renderExtent(scope, cardNeedle)}
             <div class="field-row">
               <label for="bar-needle-color">Needle color</label>
               ${renderColorInput({ label: 'Needle color',

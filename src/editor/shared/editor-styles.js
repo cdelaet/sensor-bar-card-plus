@@ -13,7 +13,7 @@ export const editorStyles = `
           color: var(--secondary-text-color, #666); font-size: 0.82rem; }
         .paint-editor-body { display: grid; gap: 12px; padding: 0 10px 10px; min-width: 0; }
         .paint-editor-properties { display: grid; gap: 12px; min-width: 0; }
-        .paint-editor-properties[hidden] { display: none; }
+        .needle-extent[hidden], .paint-editor-properties[hidden] { display: none; }
         .paint-preset-row { display: grid; grid-template-columns: minmax(92px, 0.7fr) minmax(0, 1.3fr); gap: 8px; align-items: center; min-width: 0; }
         .paint-preset-row[hidden] { display: none; }
         .paint-preset-control { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; align-self: start; min-width: 0; }
