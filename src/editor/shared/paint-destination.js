@@ -2,7 +2,7 @@ import { PAINT_PROPERTIES } from '../../config/paint-defaults.js';
 import { getFiniteNumber, getPaintExplicitness, isValidGroupedPaintProperty, isValidLegacyBarPaintProperty,
   normalizeScaleConfig, INVALID_PAINT_OPACITY, PAINT_PROPERTY_SOURCES } from '../../config/normalize.js';
 import { getResolvedScale } from '../../config/resolve.js';
-import { BAR_PAINT, BASELINE_PAINTS, TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT, STACK_PAINT, COMPONENT_PAINT, resolveConfiguredDestination } from '../../view-model/paint-destinations.js';
+import { BAR_PAINT, BASELINE_PAINTS, TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT, STACK_PAINT, COMPONENT_PAINT, RANGE_PAINT, resolveConfiguredDestination } from '../../view-model/paint-destinations.js';
 import { createPaintBindings } from './paint-bindings.js';
 import { cloneDeep, getPathValue, setPathValue, deletePathValue, isObject, removePathsFromTarget, pruneEmptyObjectsInTarget, serializeConfig, normalizeNumberValue } from './editor-config.js';
 import { resolvePaintEditorPaint } from './paint-editor-paint.js';
@@ -300,7 +300,7 @@ export function reapplyDestinationPreset(context, scope, destination, { confirm 
 function controlDestination(target) {
   const root = target?.closest?.('.paint-editor');
   const id = root?.dataset?.paintDestination;
-  return [BAR_PAINT, ...BASELINE_PAINTS, TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT, STACK_PAINT, COMPONENT_PAINT]
+  return [BAR_PAINT, ...BASELINE_PAINTS, TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT, STACK_PAINT, COMPONENT_PAINT, RANGE_PAINT]
     .find(destination => destination.id === id)
     ?? [...BASELINE_PAINTS, TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT].find(destination => (target?.dataset?.field ?? target?.dataset?.kind)?.includes(`${destination.id}-paint-`))
     ?? BAR_PAINT;

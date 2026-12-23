@@ -403,7 +403,7 @@ export class PaletteSection {
     }
     const local = this.context.read(scope, this.destination.path);
     if (Array.isArray(local?.[property])) return cloneDeep(local[property]);
-    if (scope?.type === 'stack' || scope?.type === 'component') {
+    if (this.destination.repeated) {
       return cloneDeep((paintState ?? this.resolvedPaintState(scope))?.paint?.[property]);
     }
     const parent = scope?.type === 'entity' ? this.context.read({ type: 'card' }, this.destination.path) : null;
@@ -447,6 +447,7 @@ export class PaletteSection {
 
   clearPaintProperty(scope, property) { return clearDestinationProperty(this.context, scope, this.destination, property); }
   paletteId(id, scope = null) {
+    if (scope?.type === 'range') return `${scope.key}-${id}`;
     if (scope?.type === 'component') return `stack-${scope.key}-component-${scope.componentKey}-${this.destination.id}-${id}`;
     if (scope?.type === 'stack') return `stack-${scope.key}-${this.destination.id}-${id}`;
     return this.destination === BAR_PAINT ? id : `${this.destination.id}-${id}`;
@@ -561,7 +562,7 @@ export class PaletteSection {
     const resolvedScope = this.context.resolveControlScope?.(target) ?? null;
     const scope = isEntity
       ? (resolvedScope ?? { type: 'entity', index: Number(target.dataset.index) })
-      : (resolvedScope?.type === 'stack' || resolvedScope?.type === 'component' ? resolvedScope : { type: 'card' });
+      : (resolvedScope?.type === 'stack' || resolvedScope?.type === 'component' || resolvedScope?.type === 'range' ? resolvedScope : { type: 'card' });
     if (target?.closest && target.closest('.paint-editor') !== this._getPaletteRoot(scope)) return false;
     if (target?.closest?.('[data-paint-palette-controls][hidden]')?.dataset?.paintPaletteControls) return true;
     const local = kind?.replace(/^entity-/, '');

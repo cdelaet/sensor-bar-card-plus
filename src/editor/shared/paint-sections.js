@@ -1,6 +1,6 @@
 import { SegmentsSection } from '../sections/segments.js';
 import { GradientStopsSection } from '../sections/gradient-stops.js';
-import { BAR_PAINT, STACK_PAINT, COMPONENT_PAINT } from '../../view-model/paint-destinations.js';
+import { BAR_PAINT, STACK_PAINT, COMPONENT_PAINT, RANGE_PAINT } from '../../view-model/paint-destinations.js';
 
 export function createPaintSectionPair(context, ui, createArray) {
   return {
@@ -10,13 +10,14 @@ export function createPaintSectionPair(context, ui, createArray) {
 }
 
 export function paintSectionSelector(destination, scope) {
+  if (scope?.type === 'range') return destination === RANGE_PAINT ? `#${scope.key}-paint-editor` : null;
   if (scope?.type === 'component') {
     return destination === COMPONENT_PAINT ? `#stack-${scope.key}-component-${scope.componentKey}-paint-editor` : null;
   }
   if (scope?.type === 'stack') {
     return destination === STACK_PAINT ? `#stack-${scope.key}-paint-editor` : null;
   }
-  if (destination === STACK_PAINT || destination === COMPONENT_PAINT) return null;
+  if (destination.repeated) return null;
   const entity = scope?.type === 'entity' ? `entity-${scope.index}` : '';
   if (destination === BAR_PAINT) return `#${entity || 'card'}-paint-editor`;
   return `#${entity ? `${entity}-` : ''}${destination.id}-paint-editor`;

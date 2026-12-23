@@ -24,13 +24,14 @@ function editFeatureReference(config, field, value) {
 
 describe('shared resolvable source operations', () => {
   it('authors all Range endpoint pairs without introducing fallback sources or editing the other endpoint', () => {
-    const editor = new classes.editor();
     const forms = [
       ['value', '0', { fixed: 0 }], ['value', '75%', { percent: 75 }],
       ['entity', 'sensor.high', { entity: 'sensor.high' }],
       ['attribute', 'high', { entity: { id: 'sensor.high', attribute: 'high' } }],
     ];
     for (const start of forms) for (const end of forms) {
+      const editor = new classes.editor();
+      editor.disconnectedCallback();
       const row = { start: 'sensor.low', end: { value: 19 }, future: true };
       editor.setConfig({ entities: ['sensor.room'], ranges: [row] });
       const [scope] = editor._rangeScopes(cardRoot);
@@ -50,6 +51,7 @@ describe('shared resolvable source operations', () => {
 
   it('only seeds transparent Needle Paint on first Add without local or inherited Bar settings', () => {
     const editor = new classes.editor();
+    editor.disconnectedCallback();
     for (const settings of [{ bar: { needle: false } }, { bar: { paint: { opacity: 0 } } },
       { bar: { future: 1 } }, { animated: false }, { color: 'green' }, { severity: [] }]) {
       for (const inherited of [true, false]) {

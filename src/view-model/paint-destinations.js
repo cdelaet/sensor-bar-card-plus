@@ -82,7 +82,7 @@ function createScope({
 }
 
 /** Retain typed scopes and normalized destination inputs at configuration time. */
-export function createPaintInventory(config, { feature = false } = {}) {
+export function createPaintInventory(config, { feature = false, editor = false } = {}) {
   if (!config) return { scopes: [], usesPreset: false };
   const root = createScope({ type: feature ? 'feature' : 'card', config, validationPath: 'card' });
   const scopes = [root];
@@ -95,7 +95,7 @@ export function createPaintInventory(config, { feature = false } = {}) {
           validationPath: path, runtimePath: path }));
       }
     };
-    if (config.range_definitions?.length && (config.entities.some(row => row.ranges_inherited)
+    if (config.range_definitions?.length && (editor || config.entities.some(row => row.ranges_inherited)
       || config.stacks.some(stack => stack.mode === 'actual' && stack.ranges_inherited))) addRanges(config, 'card');
     for (const [index, row] of (config.entities ?? []).entries()) {
       const path = `entities[${index}]`;

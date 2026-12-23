@@ -453,7 +453,7 @@ describe('S5b Stack editor and unified Bars section', () => {
     // Expanding Stack 1 hydrates only Stack 1's palette using 1 Paint-state resolution (not 3).
     const stackKey = editor._barSession.keyAt('stack', 0);
     const compKey = editor._barSession.componentKeyAt(stackKey, 0);
-    const stateSpy = vi.spyOn(editor, '_getStackPaintEditorState');
+    const stateSpy = vi.spyOn(editor, '_getRepeatedPaintEditorState');
     const stackToggle = editor.shadowRoot.querySelector(`.stack-shell[data-item-key="${stackKey}"] [data-action="toggle-bar"]`);
     stackToggle.click();
     await flush();

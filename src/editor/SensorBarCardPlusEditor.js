@@ -49,7 +49,7 @@ import { renderPaintEditor, renderPaletteFields, syncPaintEditor, describePaint 
 import { renderPaintSwatch, syncPaintSwatch, getPaintPreviewScale } from './shared/paint-swatch.js';
 import { dynamicScaleStateSignature, syncDynamicPaintSwatches } from './shared/dynamic-paint-swatch.js';
 import { resolvePaintEditorPaint } from './shared/paint-editor-paint.js';
-import { BASELINE_PAINTS, TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT, BAR_PAINT, STACK_PAINT, COMPONENT_PAINT, PAINT_DESTINATIONS } from '../view-model/paint-destinations.js';
+import { BASELINE_PAINTS, TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT, BAR_PAINT, STACK_PAINT, COMPONENT_PAINT, RANGE_PAINT, PAINT_DESTINATIONS } from '../view-model/paint-destinations.js';
 import {
   collectInapplicableCardNotes,
   collectStackDiagnostics,
@@ -143,10 +143,17 @@ function heroMaximumHint(parent) {
   return parent?.value_size == null ? 'use Hero size preset' : `${parent.value_size} px`;
 }
 
+function repeatedPaintPrefix({ type, key, componentKey }) {
+  if (type === 'range') return key;
+  return componentKey ? `stack-${key}-comp-${componentKey}` : `stack-${key}`;
+}
+
 function repeatedPaintDestination(scope) {
+  if (scope.type === 'range') return RANGE_PAINT;
   return scope.type === 'component' ? COMPONENT_PAINT : STACK_PAINT;
 }
 
+import { editRangeField, rangeSummary, renderRangeFields, syncRangeFields } from './sections/ranges.js';
 import { NeedleSection } from './sections/needle.js';
 import { BaselineSection } from './sections/baseline.js';
 import { TargetSection } from './sections/target.js';
@@ -177,12 +184,12 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     };
     const ui = this._paletteUi();
     const targetUi = { ...ui, render: () => { this._syncTargetEditors(); this._applyPendingFocus(); } };
-    const repeatedPaintUi = { ...ui, render: () => { this._syncStackPaintEditors(); this._applyPendingFocus(); } };
-    this._paintSections = Object.fromEntries([...PAINT_DESTINATIONS, STACK_PAINT, COMPONENT_PAINT].map(destination => {
+    const repeatedPaintUi = { ...ui, render: () => { this._syncStackPaintEditors(); this._syncRangeEditors(); this._applyPendingFocus(); } };
+    this._paintSections = Object.fromEntries([...PAINT_DESTINATIONS, STACK_PAINT, COMPONENT_PAINT, RANGE_PAINT].map(destination => {
       const context = this._createSectionContext();
       const destinationUi = destination === TARGET_ABOVE_PAINT || destination === TARGET_BELOW_PAINT
         ? targetUi
-        : (destination === STACK_PAINT || destination === COMPONENT_PAINT ? repeatedPaintUi : ui);
+        : (destination.repeated ? repeatedPaintUi : ui);
       const paletteUi = scopePaintSectionUi(this.shadowRoot, destinationUi, scope => paintSectionSelector(destination, scope));
       const sections = createPaintSectionPair(context, paletteUi, property => destination === BAR_PAINT ? barArrays[property] : {
         destination, autoEnds: property === 'segments',
@@ -565,6 +572,11 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       this._syncTargetControls(scope, options);
       this._referenceMarkersSection.syncControls(scope, { ...colorOptions, numericDrafts: this._numericDrafts });
     };
+    if (targetScope?.type === 'range') {
+      this._syncRepeatedPaintEditor(targetScope, colorOptions);
+      return;
+    }
+    if (targetScope?.type !== 'component') this._syncRangeEditors(targetScope, colorOptions);
     if (targetScope?.type === 'component') {
       const stackKey = targetScope.key ?? this._barSession.keyAt('stack', Number(targetScope.stackIndex));
       if (stackKey && targetScope.componentKey) {
@@ -616,7 +628,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       this._editorPaintCache = { config: this._draftConfig, normalized: normalizeCardConfig(this._draftConfig) };
     }
     const cache = this._editorPaintCache;
-    cache.inventory ??= createPaintInventory(cache.normalized);
+    cache.inventory ??= createPaintInventory(cache.normalized, { editor: true });
     return cache;
   }
 
@@ -664,6 +676,190 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     });
   }
 
+  _rangeScopes(owner) {
+    const key = owner.type === 'card' ? 'card' : owner.key ?? this._barSession.keyAt(owner.type, owner.index);
+    const raw = owner.type === 'card' ? this._draftConfig : owner.type === 'stack'
+      ? this._rawStackList()[owner.index] : this._draftConfig.entities?.[owner.index];
+    if (!key || owner.type === 'stack' && raw?.mode !== 'actual') return [];
+    const entries = this._barSession.syncRanges(key, raw?.ranges);
+    const scope = owner.type === 'card' ? owner : { ...owner, key };
+    return entries.map(entry => ({ type: 'range', key: entry.key, owner: scope }));
+  }
+
+  *_allRangeScopes(target = null) {
+    if (target) {
+      yield* this._rangeScopes(target);
+      return;
+    }
+    yield* this._rangeScopes({ type: 'card' });
+    for (const type of ['entity', 'stack']) {
+      const list = type === 'entity' ? this._rawEntityList() : this._rawStackList();
+      for (const [index, raw] of list.entries()) {
+        if (Array.isArray(raw?.ranges)) yield* this._rangeScopes({ type, index });
+      }
+    }
+  }
+
+  _syncRangeEditors(target, colorOptions = {}) {
+    for (const scope of this._allRangeScopes(target)) {
+      const root = this.shadowRoot.querySelector(`[data-range-key="${scope.key}"]`);
+      if (!root) continue;
+      syncRangeFields(root, scope.key, this._getScopedValue(scope, []), this._hass, this._numericDrafts);
+      this._syncRepeatedPaintEditor(scope, colorOptions);
+    }
+  }
+
+  _editRangeField(scope, field, part, value) {
+    if (scope?.type !== 'range') return;
+    if (!this._applyScopedMutation(scope, row => editRangeField(row, field, part, value), { skipPaintSync: true })) return;
+    const root = this.shadowRoot?.querySelector?.(`[data-range-key="${scope.key}"]`);
+    if (!root) return;
+    const row = this._getScopedValue(scope, []);
+    syncRangeFields(root, scope.key, row, this._hass, this._numericDrafts);
+    this._setElementText(`card-group-${scope.key}-summary`, rangeSummary(row));
+    this._syncRangeDiagnostics(scope.owner);
+  }
+
+  _rangePanelId(owner) {
+    return `${owner.type === 'card' ? 'card' : owner.key ?? this._barSession.keyAt(owner.type, owner.index)}-ranges`;
+  }
+
+  _rangeListState(owner) {
+    const raw = this._getScopedValue(owner, ['ranges']);
+    const inherited = owner.type !== 'card' && raw === undefined;
+    const effective = inherited ? this._draftConfig.ranges : raw;
+    const list = Array.isArray(effective) ? effective : [];
+    const count = list.length;
+    const label = effective !== undefined && !Array.isArray(effective) ? 'Invalid list'
+      : count ? `${count} Range${count === 1 ? '' : 's'}` : 'No Ranges';
+    return { list, inherited, summary: inherited ? `Inherited · ${label}` : label };
+  }
+
+  _renderRangeActions(owner, { inherited, list }) {
+    const bar = owner.type !== 'card';
+    return `<div class="generic-marker-actions">
+      <button type="button" data-action="range-add">Add Range</button>
+      ${bar ? `<button type="button" data-action="range-${inherited ? 'override' : 'inherit'}">${inherited ? 'Override' : 'Inherit'}</button>` : ''}
+      <button type="button" data-action="range-clear"${!list.length && !inherited ? ' disabled' : ''}>Clear</button>
+    </div>`;
+  }
+
+  _renderRangeRow(scope, index, count) {
+    const row = this._getScopedValue(scope, []);
+    const actions = `<div class="generic-marker-actions">
+      <button type="button" data-action="range-up" aria-label="Move Range up"${index ? '' : ' disabled'}>↑</button>
+      <button type="button" data-action="range-down" aria-label="Move Range down"${index + 1 === count ? ' disabled' : ''}>↓</button>
+      <button type="button" data-action="range-remove">Remove</button>
+    </div>`;
+    return `<div data-range-key="${scope.key}">${this._renderCardGroup({
+      group: scope.key, title: `Range ${index + 1}`, summary: rangeSummary(row),
+      content: actions + renderRangeFields(scope.key, row, this._hass)
+        + (isObject(row) ? this._renderRepeatedPaintEditor(scope) : ''),
+    })}</div>`;
+  }
+
+  _rangeDiagnostics(owner) {
+    const path = owner.type === 'card' ? 'card' : `${owner.type}s[${owner.index}]`;
+    return renderDiagnosticNotes(this._getValidationDiagnostics().filter(issue =>
+      issue.path === `${path}.ranges` || issue.path?.startsWith(`${path}.ranges[`)));
+  }
+
+  _syncRangeDiagnostics(owner) {
+    const notes = this._getShadowElementById(this._rangePanelId(owner))?.querySelector('.range-diagnostics');
+    if (notes) notes.innerHTML = this._rangeDiagnostics(owner);
+  }
+
+  _renderRangeGroup(owner) {
+    const state = this._rangeListState(owner);
+    const scopes = this._rangeScopes(owner);
+    const content = `<div id="${this._rangePanelId(owner)}" class="field-grid range-panel">
+      <div class="range-actions">${this._renderRangeActions(owner, state)}</div>
+      <div class="range-diagnostics" role="status">${this._rangeDiagnostics(owner)}</div>
+      <div class="field-grid range-list">${scopes.map((scope, i) => this._renderRangeRow(scope, i, scopes.length)).join('')}</div>
+    </div>`;
+    const group = { group: 'ranges', title: 'Ranges', summary: state.summary, content };
+    return owner.type === 'card' ? this._renderCardGroup(group)
+      : this._renderOverrideGroup({ ...group, index: owner.index, scopeKey: owner.type === 'stack' ? owner.key : null });
+  }
+
+  _editRangeList(owner, action, rangeKey) {
+    if (owner.type === 'stack' && this._rawStackList()[owner.index]?.mode !== 'actual') return;
+    const { list, inherited } = this._rangeListState(owner);
+    const ranges = cloneDeep(list);
+    const scopes = this._rangeScopes(owner);
+    const entries = this._barSession.ranges.get(owner.key ?? 'card') ?? [];
+    const index = scopes.findIndex(scope => scope.key === rangeKey);
+    let focusKey = rangeKey;
+    if (action === 'add') {
+      ranges.push({ start: '25%', end: '75%' });
+    } else if (action === 'up' || action === 'down') {
+      const next = index + (action === 'up' ? -1 : 1);
+      if (index < 0 || !entries[next]) return;
+      [ranges[index], ranges[next]] = [ranges[next], ranges[index]];
+      [entries[index], entries[next]] = [entries[next], entries[index]];
+    } else if (action === 'remove') {
+      if (index < 0) return;
+      ranges.splice(index, 1);
+      entries.splice(index, 1);
+      focusKey = (entries[index] ?? entries[index - 1])?.key;
+    } else if (action === 'clear') ranges.length = 0;
+    else if (action !== (inherited ? 'override' : 'inherit')) return;
+
+    const context = this._createSectionContext();
+    const seed = action === 'add' && owner.type === 'entity' && !list.length
+      && [owner, { type: 'card' }].every(scope => !hasBarAppearanceOverride(context, scope)
+        && (context.read(scope, ['bar']) === undefined || isObject(context.read(scope, ['bar']))));
+    this._applyScopedMutation(owner, target => {
+      if (action === 'inherit') delete target.ranges;
+      else target.ranges = ranges;
+      if (seed) target.bar = { needle: { show: true }, paint: { fill_style: 'solid', opacity: 0 } };
+      return target;
+    }, { skipPaintSync: !seed });
+
+    const next = this._rangeScopes(owner);
+    for (const scope of scopes) {
+      if (!next.some(item => item.key === scope.key)) this._pruneRangeState(scope.key);
+    }
+    const panel = this._getShadowElementById(this._rangePanelId(owner));
+    if (!panel) return;
+    if (action === 'add') {
+      focusKey = next.at(-1).key;
+      this._expandedCardGroups.add(focusKey);
+    }
+    const container = panel.querySelector('.range-list');
+    const rows = next.map((scope, i) => {
+      let row = keyedRow(container, scope.key, { keyAttribute: 'rangeKey' });
+      if (!row) {
+        const template = this.ownerDocument.createElement('template');
+        template.innerHTML = this._renderRangeRow(scope, i, next.length);
+        return template.content.firstElementChild;
+      }
+      const title = row.querySelector('.override-group-title');
+      title.textContent = `${title.textContent.slice(0, 2)}Range ${i + 1}`;
+      row.querySelector('[data-action="range-up"]').disabled = i === 0;
+      row.querySelector('[data-action="range-down"]').disabled = i === next.length - 1;
+      return row;
+    });
+    placeKeyedRows(container, rows, { keyAttribute: 'rangeKey' });
+    this._syncRangeEditors(owner, { cssColorDrafts: this._cssColorDrafts });
+    this._syncRangeDiagnostics(owner);
+    for (const element of this.shadowRoot.querySelectorAll('.range-panel')) {
+      const scope = this._resolveControlScope(element) ?? { type: 'card' };
+      const state = this._rangeListState(scope);
+      element.closest('.override-group').querySelector('.override-group-summary').textContent = state.summary;
+      if (element === panel) element.querySelector('.range-actions').innerHTML = this._renderRangeActions(owner, state);
+    }
+    const focus = focusKey ? this._getShadowElementById(`card-group-${focusKey}`) : panel.querySelector('[data-action="range-add"]');
+    focus?.focus();
+  }
+
+  _pruneRangeState(key) {
+    clearPaintSectionState(this._paintSections.range, { type: 'range', key });
+    this._expandedCardGroups.delete(key);
+    this._numericDrafts.pruneMatching(id => id.includes(`${key}-`));
+    for (const id of this._cssColorDrafts.keys()) if (id.includes(`${key}-`)) this._cssColorDrafts.delete(id);
+  }
+
   *_repeatedPaintScopes(stackKey = null, componentKey = null) {
     const stacks = this._rawStackList();
     const stackIndex = stackKey ? this._barSession.indexOf('stack', stackKey) : -1;
@@ -684,6 +880,11 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
   _getRepeatedPaintRecord(scope) {
     const { normalized, prepared } = this._preparedEditorPaint();
+    if (scope.type === 'range') {
+      const owner = this._getNormalizedScope(scope.owner);
+      const target = owner?.range_definitions?.[this._resolveScopeIndex(scope)];
+      return { owner, record: prepared.scopes.get(target)?.records.get('range') };
+    }
     const isComponent = scope.type === 'component';
     const index = this._resolveScopeIndex(isComponent ? { type: 'stack', key: scope.key, index: scope.stackIndex } : scope);
     const stack = normalized.stacks?.find(item => item.stack_index === index);
@@ -691,19 +892,19 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const target = isComponent ? stack?.components.find(item => item.index === compIndex) : stack;
     const dest = repeatedPaintDestination(scope);
     const record = target ? prepared.scopes.get(target)?.records.get(dest.id) : null;
-    return { stack, record, parent: isComponent ? prepared.scopes.get(stack) : prepared.root };
+    return { owner: stack, record, parent: isComponent ? prepared.scopes.get(stack) : prepared.root };
   }
 
   _repeatedPaintSessionSources() {
     const sources = new Map();
-    for (const scope of this._repeatedPaintScopes()) {
-      const { stack, record } = this._getRepeatedPaintRecord(scope);
+    for (const scope of [...this._repeatedPaintScopes(), ...this._allRangeScopes()]) {
+      const { owner, record } = this._getRepeatedPaintRecord(scope);
       if (!record) continue;
       const { segments, gradientStops } = this._paintSections[repeatedPaintDestination(scope).id];
       const signatures = [['segments', segments], ['gradient_stops', gradientStops]].map(([property, section]) => {
         const source = record.provenance[property];
         const rows = section.readPaintProperty(scope, property, record);
-        return serializeConfig([stack.mode, record.paint?.fill_style, source,
+        return serializeConfig([owner.mode, record.paint?.fill_style, source,
           source === 'Local' ? undefined : record.presetReference, rows]);
       });
       sources.set(scope.componentKey ?? scope.key, { scope, signatures });
@@ -722,17 +923,17 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     }
   }
 
-  _getStackPaintEditorState(scope, { swatchOnly = false } = {}) {
-    const { stack, record, parent } = this._getRepeatedPaintRecord(scope);
+  _getRepeatedPaintEditorState(scope, { swatchOnly = false } = {}) {
+    const { owner, record, parent } = this._getRepeatedPaintRecord(scope);
     if (!record) return null;
-    const proportional = stack.mode === 'proportional';
+    const proportional = owner.mode === 'proportional';
     const resolvedScale = proportional
       ? { min: 0, max: 100 }
-      : getResolvedScale(this._hass, stack.scale);
+      : getResolvedScale(this._hass, owner.scale);
     const scale = {
       minValue: resolvedScale.min,
       maxValue: resolvedScale.max,
-      scaleDirection: stack.scale?.direction ?? 'normal',
+      scaleDirection: owner.scale?.direction ?? 'normal',
     };
     const previewScale = getPaintPreviewScale(record.paint, scale);
     if (swatchOnly) return { paint: record.paint, scale, previewScale };
@@ -753,7 +954,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     }).paint?.fill_style : record.paint.fill_style;
     const presetReference = record.presetReference;
     const ownPreset = rawPaint && Object.prototype.hasOwnProperty.call(rawPaint, 'preset') ? rawPaint.preset : undefined;
-    const presetInherited = ownPreset === undefined && !record.authored && presetReference === parentRecord?.presetReference;
+    const presetInherited = !!parent && ownPreset === undefined && !record.authored && presetReference === parentRecord?.presetReference;
     const registryPresets = this._paintPresetRegistry?.presets ?? {};
     const presetOptions = Object.keys(registryPresets)
       .filter(name => name.trim() && isPaintPresetCompatible(cloneDeep(registryPresets[name]), anchorSpace))
@@ -784,11 +985,11 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       authored: rawPaint, inheritedStyle,
       enabled: true,
       destination: dest.id,
-      inherited: !record.authored,
-      resetDisabled: !record.authored,
+      inherited: !!parent && !record.authored,
+      resetDisabled: parent ? !record.authored : raw === undefined,
       presetReference,
       presetInherited,
-      presetEntity: true,
+      presetEntity: !!parent,
       presetInheritedReference: parentRecord?.presetReference,
       presetOptions,
       overrides,
@@ -803,7 +1004,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
   _repeatedPaintPalette(scope, paintState) {
     const dest = repeatedPaintDestination(scope);
-    const prefix = scope.componentKey ? `stack-${scope.key}-comp-${scope.componentKey}` : `stack-${scope.key}`;
+    const prefix = repeatedPaintPrefix(scope);
     return renderPaintPalette(this._paintSections[dest.id], scope,
       opts => this._renderCardGroup({ ...opts, group: `${prefix}-paint-${opts.group}` }), { paintState });
   }
@@ -816,7 +1017,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const editorEl = this.shadowRoot?.querySelector(paintSectionSelector(repeatedPaintDestination(scope), scope));
     const placeholder = editorEl?.querySelector('.paint-palette-lazy');
     if (!placeholder) return;
-    const state = this._getStackPaintEditorState(scope);
+    const state = this._getRepeatedPaintEditorState(scope);
     if (!state) return;
     const template = this.ownerDocument.createElement('template');
     template.innerHTML = renderPaletteFields(this._repeatedPaintPalette(scope, state), { ...state, fields: {} });
@@ -825,16 +1026,16 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _renderRepeatedPaintEditor(scope) {
-    const state = this._getStackPaintEditorState(scope);
+    const state = this._getRepeatedPaintEditorState(scope);
     if (!state) return '';
     const dest = repeatedPaintDestination(scope);
     const { key, componentKey } = scope;
-    const prefix = componentKey ? `stack-${key}-comp-${componentKey}` : `stack-${key}`;
+    const prefix = repeatedPaintPrefix(scope);
     const fields = Object.fromEntries(['preset', 'fill_style', 'color', 'solid_fill', 'opacity'].map(property => [
       property, { id: `${prefix}-paint-${property.replace(/_/g, '-')}`, kind: `${scope.type}-paint-${property}` },
     ]));
     const selector = paintSectionSelector(dest, scope);
-    const visited = key === this._expandedBarKey || this._visitedStackKeys.has(key);
+    const visited = scope.type === 'range' || key === this._expandedBarKey || this._visitedStackKeys.has(key);
     const visitedComponent = componentKey
       && (this._expandedStackComponents.has(`${key}:${componentKey}`) || this._visitedComponentKeys.has(`${key}:${componentKey}`));
     const mountPalette = (visited && (!componentKey || visitedComponent))
@@ -846,7 +1047,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       fields,
       scopeKind: scope.type,
       scopeKey: key,
-      resetLabel: componentKey ? 'Reset Component paint' : 'Reset Stack paint',
+      resetLabel: scope.type === 'range' ? 'Reset Range paint' : componentKey ? 'Reset Component paint' : 'Reset Stack paint',
       paletteFields: mountPalette ? this._repeatedPaintPalette(scope, state) : null,
       paletteContent: mountPalette ? '' : '<div class="paint-palette-lazy"></div>',
     });
@@ -856,20 +1057,24 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     if (!this._canPerformDomWork() || !this.shadowRoot?.firstElementChild) return;
     const stackKey = typeof targetKey === 'object' ? targetKey?.key : targetKey;
     for (const scope of this._repeatedPaintScopes(stackKey, targetKey?.componentKey)) {
-      const dest = repeatedPaintDestination(scope);
-      const selector = paintSectionSelector(dest, scope);
-      const editorEl = this.shadowRoot.querySelector(selector);
-      if (!editorEl) continue;
-      const state = this._getStackPaintEditorState(scope);
-      if (!state) continue;
-      syncPaintEditor(this.shadowRoot, selector.slice(1), state, {
-        numericDrafts: this._numericDrafts, ...colorOptions, showPresetSelector: true,
+      this._syncRepeatedPaintEditor(scope, colorOptions);
+    }
+  }
+
+  _syncRepeatedPaintEditor(scope, colorOptions) {
+    const dest = repeatedPaintDestination(scope);
+    const selector = paintSectionSelector(dest, scope);
+    const editorEl = this.shadowRoot.querySelector(selector);
+    if (!editorEl) return;
+    const state = this._getRepeatedPaintEditorState(scope);
+    if (!state) return;
+    syncPaintEditor(this.shadowRoot, selector.slice(1), state, {
+      numericDrafts: this._numericDrafts, ...colorOptions, showPresetSelector: true,
+    });
+    if (!editorEl.querySelector('.paint-palette-lazy')) {
+      syncPaintSectionRows(this._paintSections[dest.id], scope, {
+        deferActivePointerSync: colorOptions.deferActivePointerSync, paintState: state,
       });
-      if (!editorEl.querySelector('.paint-palette-lazy')) {
-        syncPaintSectionRows(this._paintSections[dest.id], scope, {
-          deferActivePointerSync: colorOptions.deferActivePointerSync, paintState: state,
-        });
-      }
     }
   }
 
@@ -951,15 +1156,15 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     if (!scopes.length) return;
     const context = this._createSectionContext();
     for (const scope of scopes) {
-      if (scope.type === 'stack') {
-        for (const destinationScope of this._repeatedPaintScopes(scope.key)) {
-          const selector = paintSectionSelector(repeatedPaintDestination(destinationScope), destinationScope);
-          const swatch = this.shadowRoot?.querySelector(`${selector} .paint-editor-swatch`);
-          const state = swatch ? this._getStackPaintEditorState(destinationScope, { swatchOnly: true }) : null;
-          if (state) syncPaintSwatch(swatch, state.paint, state.previewScale);
-        }
-        continue;
+      const repeated = this._rangeScopes(scope);
+      if (scope.type === 'stack') repeated.push(...this._repeatedPaintScopes(scope.key));
+      for (const destinationScope of repeated) {
+        const selector = paintSectionSelector(repeatedPaintDestination(destinationScope), destinationScope);
+        const swatch = this.shadowRoot?.querySelector(`${selector} .paint-editor-swatch`);
+        const state = swatch ? this._getRepeatedPaintEditorState(destinationScope, { swatchOnly: true }) : null;
+        if (state) syncPaintSwatch(swatch, state.paint, state.previewScale);
       }
+      if (scope.type === 'stack') continue;
       syncDynamicPaintSwatches(this.shadowRoot, context, scope, this._paintSections, this._paintPresetRegistry);
     }
   }
@@ -1671,6 +1876,12 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _resolveControlScope(element) {
+    const rangeKey = element?.closest?.('[data-range-key]')?.dataset?.rangeKey;
+    if (rangeKey) {
+      const bar = this._resolveOwnedBar(element);
+      const owner = bar ? { type: bar.kind, index: bar.index, key: bar.key } : { type: 'card' };
+      return { type: 'range', key: rangeKey, owner };
+    }
     const component = this._resolveOwnedComponent(element);
     if (component) return { type: 'component', stackIndex: component.stackIndex, index: component.index, key: component.key, componentKey: component.componentKey };
     const owned = this._resolveOwnedBar(element);
@@ -1974,6 +2185,8 @@ export class SensorBarCardPlusEditor extends HTMLElement {
         clearPaintSectionState(this._paintSections.component, { type: 'component', key, componentKey: compSession.key });
       }
     }
+    for (const range of this._barSession.ranges.get(key) ?? []) this._pruneRangeState(range.key);
+    this._barSession.ranges.delete(key);
     this._barSession.pruneStackComponents(key);
     for (const k of [...this._stackCapacitySourceModes.keys()]) {
       if (String(k).startsWith(`${key}:`)) this._stackCapacitySourceModes.delete(k);
@@ -2495,6 +2708,9 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _resolveScopeIndex(scope) {
+    if (scope?.type === 'range') {
+      return this._barSession.ranges.get(scope.owner.key ?? 'card')?.findIndex(entry => entry.key === scope.key) ?? -1;
+    }
     if (scope?.type === 'component') {
       const stackKey = scope.key ?? this._barSession.keyAt('stack', Number(scope.stackIndex));
       return scope.componentKey ? this._barSession.componentIndexOf(stackKey, scope.componentKey) : Number(scope.index);
@@ -2507,6 +2723,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
   _getScopedValue(scope, keyPath) {
     const index = this._resolveScopeIndex(scope);
+    if (scope?.type === 'range') return this._getScopedValue(scope.owner, ['ranges', index, ...normalizePath(keyPath)]);
     if (scope?.type === 'component') {
       const stackIndex = scope.key ? this._barSession.indexOf('stack', scope.key) : Number(scope.stackIndex);
       const comp = this._rawStackList()[stackIndex]?.components?.[index] ?? {};
@@ -2531,6 +2748,13 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
   _applyScopedMutation(scope, mutator, options = {}) {
     const index = this._resolveScopeIndex(scope);
+    if (scope?.type === 'range') {
+      if (index < 0 || !isObject(this._getScopedValue(scope, []))) return false;
+      return this._applyScopedMutation(scope.owner, target => {
+        target.ranges[index] = mutator(target.ranges[index]);
+        return target;
+      }, { ...options, paintScope: scope });
+    }
     const scopeKey = scope?.type === 'entity'
       ? this._barSession.keyAt('entity', Number(scope.index))
       : scope?.type === 'stack' ? this._barSession.keyAt('stack', index) : null;
@@ -2584,7 +2808,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       stacks[index] = mutator(cloneDeep(stacks[index]));
       const nextConfig = setPathValue(this._draftConfig, ['stacks'], stacks);
       return this._commitConfigChange(nextConfig, {
-        ...applyOptions, paintScope: { type: 'stack', index, key: scopeKey },
+        ...applyOptions, paintScope: options.paintScope ?? { type: 'stack', index, key: scopeKey },
       });
     }
     const nextConfig = mutator(cloneDeep(this._draftConfig));
@@ -2765,6 +2989,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       read: (scope, path) => this._getScopedValue(scope, path),
       mutate: (scope, mutation, options) => this._applySectionMutation(scope, mutation, options),
       scopeKey: (scope) => {
+        if (scope?.type === 'range') return scope.key;
         if (scope?.type === 'entity') {
           const key = scope.key ?? this._barSession.keyAt('entity', Number(scope.index));
           return key ? `entity:${key}` : `entity:${scope.index}`;
@@ -2788,8 +3013,8 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       setSource: (scope, key, part, value) => key === 'baseline'
         ? this._persistBaselineSourcePart(scope, part, value)
         : this._setCanonicalResolvablePart(scope, key, part, value, key === 'target' ? { canonicalBasePath: ['target', 'at'], legacyFixedPath: ['target'], legacyEntityPath: ['target_entity'], prunePaths: [['target', 'at'], ['target']] } : {}),
-      destinationState: (scope, destination) => destination === STACK_PAINT || destination === COMPONENT_PAINT
-        ? editor._getStackPaintEditorState(scope)
+      destinationState: (scope, destination) => destination.repeated
+        ? editor._getRepeatedPaintEditorState(scope)
         : getDestinationEditorState(context, scope, destination),
       repeatedPaint: scope => editor._getRepeatedPaintRecord(scope).record?.paint,
       resolveControlScope: (target) => editor._resolveControlScope(target),
@@ -3329,7 +3554,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       canAddAvailable,
       stackPaintMarkup: this._renderRepeatedPaintEditor(scope),
       overrideGroupsMarkup: `${layoutGroup}${segmentLabelsGroup}${scaleGroup}${formattingGroup}
-        <div class="stack-actual-only" data-stack-inapplicable${actualOnly}>${targetGroup}${markersGroup}</div>${actionsGroup}`,
+        <div class="stack-actual-only" data-stack-inapplicable${actualOnly}>${proportional ? '' : this._renderRangeGroup(scope)}${targetGroup}${markersGroup}</div>${actionsGroup}`,
     });
   }
 
@@ -3525,6 +3750,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
                           ${layoutGroup}
                           ${scaleGroup}
                           ${barGroup}
+                          ${this._renderRangeGroup(scope)}
 	                          ${targetGroup}
 	                          ${peakGroup}
 	                          ${floorGroup}
@@ -3607,6 +3833,8 @@ ${this._renderScaleSection({ type: 'card' })}
 ${renderBarAppearanceSection(this._createSectionContext(), { type: 'card' }, () => `${this._baselineSection.render({ type: 'card' }, options => this._renderCardGroup(options), { root: this.shadowRoot,
   registry: this._paintPresetRegistry, paletteValues: (paintScope, direction) => this._baselinePaintPaletteValues(paintScope, direction),
   paintChildren: directionalPaintChildren(this._paintSections, 'baseline', opts => this._renderCardGroup(opts)) })}${this._renderCardGroup({ group: 'needle', title: 'Needle', summary: this._needleSection._getNeedleSummary({ type: 'card' }), content: this._needleSection.render({ type: 'card' }) })}`, { heading: 'Bar', root: this.shadowRoot, animation: true, paintPresetRegistry: this._paintPresetRegistry, paletteValues: this._paintPaletteValues({ type: 'card' }), paintChildren: () => renderPaintPalette(this._paintSections.bar, { type: 'card' }, opts => this._renderCardGroup(opts)) })}
+
+<div class="section">${this._renderRangeGroup({ type: 'card' })}</div>
 
 ${renderMarkersSection({
   renderGroup: options => this._renderCardGroup(options),
@@ -3897,7 +4125,7 @@ ${this._renderFormattingSection({ type: 'card' })}
       if (event.target?.type === 'color' || event.target?.dataset?.cssColor === 'true'
         || /^(?:entity-)?(?:segment|gradient)-/.test(event.target?.dataset?.kind ?? '')) {
         const scope = this._resolveControlScope(event.target);
-        const options = scope?.type === 'stack' || scope?.type === 'component' ? { paintScope: scope } : { skipStackPaintSync: true };
+        const options = scope?.type === 'stack' || scope?.type === 'component' || scope?.type === 'range' ? { paintScope: scope } : { skipStackPaintSync: true };
         const synchronize = () => this._syncPaintEditors(options);
         if (!deferPaletteSyncUntilClick(event, synchronize, this.shadowRoot, this)) queueMicrotask(() => {
           if (this._canPerformDomWork()) synchronize();
@@ -4065,6 +4293,12 @@ ${this._renderFormattingSection({ type: 'card' })}
     if (handlePaintAction(this._createSectionContext(), target)) return;
 
     const owned = this._resolveOwnedBar(target);
+
+    if (action.startsWith('range-')) {
+      const scope = this._resolveControlScope(target) ?? { type: 'card' };
+      this._editRangeList(scope.owner ?? scope, action.slice(6), scope.type === 'range' ? scope.key : null);
+      return;
+    }
 
     if (action === 'toggle-add-bar-menu') {
       this._setAddBarMenuOpen(!this._addBarMenuOpen);
@@ -4328,6 +4562,12 @@ ${this._renderFormattingSection({ type: 'card' })}
         target.querySelector('option:disabled')?.remove();
         if (field === 'segment-label') syncInheritedSegmentLabelOptions(this.shadowRoot, this._draftConfig.segment_labels);
       }
+      return;
+    }
+
+    if (kind?.startsWith('range-') && !kind.startsWith('range-paint-')) {
+      const [, field, part] = kind.split('-');
+      this._editRangeField(this._resolveControlScope(target), field, part, value);
       return;
     }
 

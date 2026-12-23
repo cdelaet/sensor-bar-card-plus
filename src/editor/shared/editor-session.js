@@ -71,6 +71,7 @@ export class EditorBarSession {
     this.entities = [];
     this.stacks = [];
     this.components = new Map();
+    this.ranges = new Map();
   }
 
   /** Match external raw collections to existing editor identities. */
@@ -123,6 +124,18 @@ export class EditorBarSession {
     this.entities = [];
     this.stacks = [];
     this.components.clear();
+    this.ranges.clear();
+  }
+
+  syncRanges(key, ranges) {
+    const previous = this.ranges.get(key) ?? [];
+    if (!Array.isArray(ranges) || !ranges.length) {
+      this.ranges.delete(key);
+      return [];
+    }
+    const entries = reconcileCollection(this, 'range', ranges, previous);
+    this.ranges.set(key, entries);
+    return entries;
   }
 
   syncComponents(stackKey, components) {

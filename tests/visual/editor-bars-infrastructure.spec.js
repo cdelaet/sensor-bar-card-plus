@@ -1738,8 +1738,8 @@ test.describe('shared bar infrastructure', () => {
           const orig = section.render.bind(section);
           section.render = (...args) => { stackTemplates += 1; return orig(...args); };
         }
-        const origState = editor._getStackPaintEditorState.bind(editor);
-        editor._getStackPaintEditorState = (...args) => { destStates += 1; return origState(...args); };
+        const origState = editor._getRepeatedPaintEditorState.bind(editor);
+        editor._getRepeatedPaintEditorState = (...args) => { destStates += 1; return origState(...args); };
 
         const stacks = Array.from({ length: 4 }, (_, s) => ({
           name: `Stack ${s + 1}`,

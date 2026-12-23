@@ -300,7 +300,7 @@ describe('shared bar infrastructure', () => {
     expect(editor.shadowRoot.querySelectorAll('.bar-shell')).toHaveLength(3);
     expect(row(editor, stackKey)).not.toBeNull();
 
-    const stackPaintState = editor._getStackPaintEditorState({ type: 'stack', index: 1, key: stackKey });
+    const stackPaintState = editor._getRepeatedPaintEditorState({ type: 'stack', index: 1, key: stackKey });
     expect(stackPaintState.scale).toEqual({ minValue: -20, maxValue: 120, scaleDirection: 'normal' });
 
     const stackPaintSync = vi.spyOn(editor, '_syncStackPaintEditors');
@@ -458,7 +458,7 @@ describe('shared bar infrastructure', () => {
     });
     const events = emit(editor);
     const stackKey = editor._barSession.keyAt('stack', 0);
-    const stackPaintState = vi.spyOn(editor, '_getStackPaintEditorState');
+    const stackPaintState = vi.spyOn(editor, '_getRepeatedPaintEditorState');
     const input = editor.shadowRoot.querySelector(`#stack-${stackKey}-paint-color`);
     expect(input).not.toBeNull();
     input.value = '#123456';

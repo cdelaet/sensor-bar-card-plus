@@ -247,7 +247,7 @@ export class SegmentsSection extends PaletteSection {
   }
 
   _getResolvedScaleForSegments(scope) {
-    if (scope?.type === 'stack' || scope?.type === 'component') {
+    if (this.destination.repeated) {
       const stateScale = this.resolvedPaintState(scope)?.scale;
       if (stateScale && Number.isFinite(stateScale.minValue) && Number.isFinite(stateScale.maxValue)) {
         return { min: stateScale.minValue, max: stateScale.maxValue };
