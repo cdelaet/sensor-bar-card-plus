@@ -79,7 +79,7 @@ export function buildRangeLayers({ config, hass, scale, unit, paintState, resolv
     const fullWidth = 10000 / width;
     if (showLegend) {
       legendEntries.push({ id, name, value: status || `${start.number}–${end.text}`, outline: color,
-        paintStyle: `${paintStyle}position:relative;left:${offset}%;width:${fullWidth}%;` });
+        paintStyle: `${paintStyle}position:absolute;right:auto;left:${offset}%;width:${fullWidth}%;` });
     }
     if (!interval) continue;
     const keyline = useLightForeground(rgb) ? '#fff' : '#000';

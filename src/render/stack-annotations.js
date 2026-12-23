@@ -31,7 +31,7 @@ export const stackAnnotationStyles = `
   .sbcp-stack-legend-copy { display: flex; flex-wrap: wrap; column-gap: 5px; min-width: 0; }
   .sbcp-stack-legend-copy > * { min-width: 0; overflow-wrap: anywhere; }
   .sbcp-stack-legend-value { color: var(--secondary-text-color, inherit); font-variant-numeric: tabular-nums; }
-  .sbcp-stack-legend-swatch { flex: 0 0 9px; height: 9px; border-radius: 2px; overflow: hidden; outline-offset: -1px;
+  .sbcp-stack-legend-swatch { position: relative; flex: 0 0 9px; height: 9px; border-radius: 2px; overflow: hidden; outline-offset: -1px;
     box-shadow: inset 0 0 0 1px var(--divider-color, currentColor); }
   .sbcp-stack-legend-swatch > span { width: 100%; height: 100%; }
   .sbcp-stack-labels { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
@@ -187,7 +187,10 @@ export function fitStackLabels(row, labels, measureWidth) {
     return;
   }
   const trackWidth = track.offsetWidth;
-  if (track.offsetHeight < 20 || !trackWidth) {
+  // The measured label already includes its horizontal padding. Only the
+  // overflow outline reduces the height available for the 16px line.
+  const inset = row.dataset.stackOverflow === 'none' ? 0 : 3;
+  if (track.offsetHeight < 16 + 2 * inset || !trackWidth) {
     hideStackLabels(row);
     return;
   }
@@ -197,14 +200,14 @@ export function fitStackLabels(row, labels, measureWidth) {
     layer.setAttribute('aria-hidden', 'true');
     track.append(layer);
   }
-  const clearance = row.dataset.stackOverflow === 'none' ? 4 : 7;
   patchChildren(layer, labels, document => {
     const label = document.createElement('span');
     label.className = 'sbcp-stack-segment-label';
     return label;
   }, (label, item) => {
     const position = (item.start + item.end) / 2;
-    const available = trackWidth * (item.end - item.start) / 100 - 2 * clearance;
+    const edgeInset = item.start === 0 || item.end === 100 ? inset : 0;
+    const available = trackWidth * (item.end - item.start) / 100 - 2 * edgeInset;
     const text = available > 0 && item.candidates.find(candidate => measureWidth(label, candidate) + 1 <= available);
     if (label.hidden !== !text) label.hidden = !text;
     if (!text) return;

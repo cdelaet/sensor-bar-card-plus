@@ -111,7 +111,15 @@ scenario('Card Ranges stay keyed outside the reveal through clipping, source los
   const reserve = legend.locator('li[data-key="range:1"] .sbcp-stack-legend-swatch');
   await expect(reserve).toHaveCSS('outline-color', 'rgb(0, 255, 0)');
   await expect(reserve.locator('span')).toHaveCSS('opacity', '0');
-  await expect(legend.locator('li').first().locator('.sbcp-stack-legend-swatch span')).toHaveCSS('opacity', '0.35');
+  const gradient = legend.locator('li').first().locator('.sbcp-stack-legend-swatch span');
+  await expect(gradient).toHaveCSS('opacity', '0.35');
+  // A 0–30% crop starts at the physical left, regardless of document direction.
+  expect(await gradient.evaluate(node => {
+    window.__card.dir = 'rtl';
+    const swatch = node.parentElement.getBoundingClientRect();
+    const paint = node.getBoundingClientRect();
+    return Math.abs(swatch.left - paint.left) < 1 && Math.abs(swatch.width - 0.3 * paint.width) < 1;
+  })).toBe(true);
   await expect(page.locator('.sbcp-stack-segment-label:visible')).toHaveText(['40']);
   await expect(page.locator('.generic-marker')).toBeAttached();
 });
@@ -314,11 +322,13 @@ scenario('in-segment labels fit whole candidates, contrast with Paint, and retur
 scenario('Phase L3 stays centered under the import guide during marker-only motion', async ({ page, source }) => {
   await mountCard(page, source, {
     layout: { height: 24 }, formatting: { unit: 'W', decimal: 0 },
-    stacks: [{ name: 'Grid', mode: 'actual', scale: { min: -4500, max: 4500, direction: 'reverse' },
+    stacks: [{ name: 'Grid', icon: 'mdi:sine-wave', mode: 'actual', scale: { min: -4500, max: 4500, direction: 'reverse' },
       components: [1100, 900, 1000].map((value, i) => ({ name: `Phase L${i + 1}`, value })),
       markers: [{ at: { entity: 'sensor.guide' }, label: { show: true, text: 'Import guide' } }],
     }],
   }, { 'sensor.guide': state(2500) });
+  await page.evaluate(() => { document.querySelector('#mount').style.width = '484px'; });
+  await frame(page);
   const result = await page.evaluate(() => {
     const card = window.__card;
     const root = card.shadowRoot;
