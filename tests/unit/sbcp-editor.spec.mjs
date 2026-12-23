@@ -6372,6 +6372,7 @@ describe('Sensor Bar Card Plus editor', () => {
         bar: {
           needle: {
             show: true,
+            fill_extent: 'full',
             color: '#ff9800',
           },
         },

@@ -34,16 +34,38 @@ for (const source of ['src', 'dist']) describe(`standalone Needle/Baseline chara
     editor._needleSection._setScopedNeedleMode(root, 'disabled');
     expect(editor._draftConfig.bar.needle).toEqual({ future: 'keep' });
   });
-  it('promotes an Entity boolean without changing the other Needle defaults', async () => {
-    const editor = await createEditor({ source });
-    const config = { bar: { needle: { show: true, color: 'red', fill_extent: 'value' } },
-      entities: ['sensor.a', 'sensor.b'].map(entity => ({ entity, bar: { needle: true } })) };
-    editor.setConfig(config);
-    editor._needleSection.handleField({ kind: 'entity-needle-fill-extent', index: 0, value: 'value' });
-    expect(editor._draftConfig.entities[0].bar.needle).toEqual({ show: true, color: '#ffffff', fill_extent: 'value' });
-    editor._needleSection._setScopedNeedleColor({ type: 'entity', index: 1 }, 'blue');
-    expect(editor._draftConfig.entities[1].bar.needle).toEqual({ show: true, color: 'blue', fill_extent: 'full' });
-  });
+  it.each([true, { show: true, color: 'red', fill_extent: 'value' }])(
+    'promotes an Entity boolean independently of the current Card setting %j', async needle => {
+      const editor = await createEditor({ source });
+      editor.setConfig({ bar: { needle }, entities: [true, true, true, false].map((value, i) =>
+        ({ entity: `sensor.row_${i}`, bar: { needle: value, animated: false } })) });
+      const section = editor._needleSection;
+      const local = index => editor._draftConfig.entities[index].bar.needle;
+      const extent = (index, value) => section.handleField({ kind: 'entity-needle-fill-extent', index, value });
+
+      extent(0, 'value');
+      section._setScopedNeedleColor({ ...row, index: 1 }, '#008000');
+      section._setScopedNeedleColor(root, 'red');
+      section.handleField({ field: 'bar-needle-fill-extent', value: 'value' });
+      expect.soft(local(0)).toEqual({ show: true, color: '#ffffff', fill_extent: 'value' });
+      expect.soft(local(1)).toEqual({ show: true, color: '#008000', fill_extent: 'full' });
+
+      const toggle = { ...row, index: 2 };
+      expect(local(2)).toBe(true);
+      section._setScopedNeedleMode(toggle, 'disabled');
+      expect(local(2).show).toBe(false);
+      section._setScopedNeedleMode(toggle, 'enabled');
+      expect.soft(local(2)).toMatchObject({ show: true, fill_extent: 'full' });
+      section._setScopedNeedleMode({ ...row, index: 3 }, 'enabled');
+      expect.soft(local(3)).toEqual({ show: true, color: '#ffffff', fill_extent: 'full' });
+
+      extent(1, 'inherit');
+      expect(local(1)).toEqual({ show: true, color: '#008000' });
+      section._setScopedNeedleColor(row, '');
+      expect(local(0)).toEqual({ show: true, fill_extent: 'value' });
+      section.handleField({ kind: 'entity-needle-inherit', index: 0, value: true });
+      expect(editor._draftConfig.entities[0].bar).toEqual({ animated: false });
+    });
   it('reads percent, fixed/value/entity sources and preserves current source commit canonicalization', async () => {
     const editor = await createEditor({ source }); editor.setConfig({ baseline: { at: { value: 5, entity: 'sensor.b', future: true } }, bar: { needle: true }, entities: [{ entity: 'sensor.a' }] });
     expect(editor._getBaselineResolvableValue(root)).toEqual({ fixed: 5, entity: 'sensor.b' });

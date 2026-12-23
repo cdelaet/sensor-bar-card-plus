@@ -77,3 +77,53 @@ for (const source of ['src', 'dist']) for (const section of ['needle', 'baseline
     await expect(entityValue).toBeFocused();
   }
 });
+
+// Start each edit with identical shorthand so a later Card change exposes lost ownership.
+for (const source of ['src', 'dist']) for (const edit of ['extent', 'color', 'mode']) {
+  test(`Entity boolean Needle retains its settings after ${edit} edit, echo and reopen (${source})`, async ({ page }) => {
+    const { editor, runtime } = await mount(page, source, 'Card', {
+      bar: { animated: false, needle: true }, entities: [{ entity: 'sensor.power', bar: { needle: true } }],
+    }, 70, 360);
+    await editor.locator('#card-group-needle').click();
+    await editor.locator('button[data-action="toggle-entity-overrides"]').click();
+    await editor.locator('#entity-0-group-bar').click();
+    await editor.locator('#entity-0-group-needle').click();
+    const extent = editor.locator('#entity-0-needle-fill-extent');
+    const mode = editor.locator('#entity-0-needle-mode');
+    const marker = runtime.locator('.needle-marker');
+    const reveal = runtime.locator('.bar-fill-reveal');
+    await expect(extent).toHaveValue('full');
+    if (edit === 'extent') {
+      await extent.selectOption('value');
+      await editor.locator('#bar-needle-color-text-fallback').fill('red');
+    } else {
+      if (edit === 'color') await editor.locator('#entity-0-needle-color-text-fallback').fill('#008000');
+      await editor.locator('#bar-needle-fill-extent').selectOption('value');
+      if (edit === 'mode') {
+        await expect(extent).toHaveValue('full');
+        await mode.uncheck();
+        await expect(marker).toHaveCount(0);
+        await mode.check();
+      }
+    }
+
+    const saved = await page.evaluate(() => window.__targetEvents.at(-1));
+    const expected = edit === 'extent' ? 'value' : 'full';
+    const color = edit === 'color' ? '#008000' : '#ffffff';
+    expect.soft(saved.entities[0].bar.needle).toMatchObject({ show: true, fill_extent: expected,
+      ...(edit === 'mode' ? {} : { color }) });
+    expect.soft(await marker.evaluate(node => getComputedStyle(node).backgroundColor))
+      .toBe(edit === 'color' ? 'rgb(0, 128, 0)' : 'rgb(255, 255, 255)');
+    expect.soft(await reveal.evaluate(node => getComputedStyle(node).clipPath.includes('30%'))).toBe(expected === 'value');
+
+    await editor.evaluate(async (current, config) => {
+      const fresh = await customElements.get('sensor-bar-card-plus').getConfigElement();
+      fresh.setConfig(config);
+      fresh.hass = window.__targetHass;
+      current.replaceWith(fresh);
+      await fresh.updateComplete;
+    }, saved);
+    expect.soft(await extent.inputValue()).toBe(expected);
+    expect.soft(await editor.locator('#entity-0-needle-color').inputValue()).toBe(color);
+  });
+}
