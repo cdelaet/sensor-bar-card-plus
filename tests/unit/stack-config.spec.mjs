@@ -6,6 +6,8 @@ import {
 } from '../../src/config/stack.js';
 import { normalizeCardConfig } from '../../src/config/normalize.js';
 import { validateNormalizedConfig } from '../../src/config/validate.js';
+import { compileBarDependencies, dirtyBarKeys } from '../../src/view-model/dependency-set.js';
+import { createPaintInventory, preparePaintState } from '../../src/view-model/paint-destinations.js';
 import { buildBarDescriptors } from '../../src/view-model/bar-descriptor.js';
 import { isPaintPresetCompatible } from '../../src/view-model/paint-preset-resolver.js';
 import { getEntityNumericValue } from '../../src/config/resolve.js';
@@ -352,6 +354,38 @@ describe('stack shape retention (DESIGN §3.3)', () => {
     expect(stack.tap_action).toEqual({ action: 'none' });
     expect(stack.hold_action).toEqual({ action: 'more-info' });
     expect(stack.double_tap_action).toEqual({ action: 'none' });
+  });
+
+  it('compiles Card Ranges only for consuming bars, sharing inherited Paint and retaining declaration indices', () => {
+    const ranges = [{ start: 'input_number.low', end: { entity: { id: 'sensor.room', attribute: 'high' } },
+      paint: { preset: 'comfort', opacity: 0 } }];
+    const config = normalizeCardConfig({ ranges,
+      entities: ['sensor.a', { entity: 'sensor.b', ranges: [] }, { entity: 'sensor.c', ranges: null },
+        { entity: 'sensor.d', ranges: [{ start: '10%', end: { fixed: 42 } }] }],
+      stacks: [null, { mode: 'actual' }, { mode: 'proportional' }],
+    });
+    const dependencies = compileBarDependencies(buildBarDescriptors(config));
+    const consumers = new Set(['entity:0', 'stack:1']);
+    expect(dependencies.unitIds.get('input_number.low')).toEqual(consumers);
+    expect(dependencies.attributeIds.get('sensor.room').get('high')).toEqual(consumers);
+    expect(dirtyBarKeys(dependencies, { states: {} }, { states: { 'sensor.room': { state: 'on' } } })).toEqual(consumers);
+    expect(warnings(config).map(w => w.path)).toEqual(expect.arrayContaining(['entities[2].ranges', 'stacks[2].ranges']));
+    const inventory = createPaintInventory(config);
+    expect(inventory.usesPreset).toBe(true);
+    const scopes = inventory.scopes.filter(scope => scope.type === 'range');
+    expect(scopes.map(scope => scope.destinations[0].validationPath)).toEqual(['card.ranges[0]', 'entities[3].ranges[0]']);
+    const prepared = preparePaintState(inventory, { status: 'ready',
+      presets: { comfort: { fill_style: 'solid', color: '#123456', opacity: 65 } } });
+    expect(prepared.scopes.get(scopes[0].config).records.get('range').paint).toMatchObject({ color: '#123456', opacity: 0 });
+    expect(createPaintInventory(stackCard({ mode: 'proportional' }, { ranges })).usesPreset).toBe(false);
+  });
+
+  it('rejects ambiguous or malformed Range sources without activating a fallback', () => {
+    const invalid = [{ fixed: 1, percent: 5 }, { entity: 'sensor.a', fixed: 0 }, { entity: 'sensor.a', attribute: 'low' },
+      { entity: { id: 'sensor.a', attribute: '' } }, '101%', { percent: -1 }, null, true, '12 W', { value: 3, fixed: 4 }];
+    const config = normalizeCardConfig({ entities: ['sensor.a'], ranges: invalid.map(start => ({ start, end: 9 })) });
+    expect(warnings(config).filter(w => w.code === 'ranges.invalid_endpoint').map(w => w.path))
+      .toEqual(invalid.map((_, i) => `card.ranges[${i}].start`));
   });
 
   it('marks omitted ranges as inherited and retains a legacy scalar target', () => {

@@ -22,6 +22,33 @@ function build(raw, { card = {}, states = {}, host = null, paintRegistry = null,
 const layerById = (view, id) => view.barModel.fill.paintLayers.find((layer) => layer.id === id);
 
 describe('S3 actual stack render model', () => {
+  it('projects independent Card Ranges on the actual Scale and suppresses only invalid or off-track intervals', () => {
+    const raw = { mode: 'actual', scale: { min: -20, max: 80, direction: 'reverse' }, formatting: { unit: 'W' },
+      components: [{ value: 0 }], ranges: [
+        { start: -40, end: '25%' }, { start: '12.5', end: { percent: 75 } },
+        { start: 80, end: 90 }, { start: -30, end: -20 }, { start: 7, end: 7 }, { start: 7, end: 6 },
+        { start: 'sensor.low', end: { entity: { id: 'sensor.room', attribute: 'high' } } },
+      ] };
+    const limits = (value, unit, high = 25) => build(raw, { states: {
+      'sensor.low': state(value, { unit_of_measurement: unit }), 'sensor.room': state('on', { high }),
+    } });
+    const view = limits(0, ' W ');
+    expect(view.barModel.ranges?.outlines.map(layer => layer.id)).toEqual(['range:0', 'range:1', 'range:6']);
+    expect(view.barModel.ranges.outlines.map(layer => layer.revealStyle)).toMatchObject([
+      expect.stringContaining('left:75%;width:25%'), expect.stringContaining('left:25%;width:42.5%'),
+      expect.stringContaining('left:55%;width:25%'),
+    ]);
+    expect(view.diagnostics.filter(d => d.code === 'ranges.invalid_order')).toHaveLength(2);
+    for (const [value, unit, high, code] of [[0, 'kW', 25, 'unit_incompatible'], ['unknown', 'W', 25, 'unavailable'],
+      [0, null, '25 W', 'unavailable'], [0, null, null, 'unavailable']]) {
+      const bad = limits(value, unit, high);
+      expect(bad.barModel.ranges.fills).toHaveLength(2);
+      expect(bad.diagnostics).toContainEqual(expect.objectContaining({ code: `ranges.${code}`, path: 'stacks[0].ranges[6]' }));
+    }
+    expect(limits(-10).barModel.ranges.fills).toHaveLength(3);
+    expect(build({ ...raw, mode: 'proportional' }).barModel.ranges).toBeFalsy();
+  });
+
   it('shares signed readings and Paint between the Legend and inherited segment labels', () => {
     const raw = {
       mode: 'actual', scale: { min: -50, max: 50, direction: 'reverse' }, formatting: { unit: 'W' },
