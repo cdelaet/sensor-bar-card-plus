@@ -31,6 +31,31 @@ export function resolveEntitySource(hass, entityId, attribute = null) {
   return resolveEntityState(stateObj, attribute);
 }
 
+function readUnit(stateObj) {
+  const unit = stateObj?.attributes?.unit_of_measurement;
+  return typeof unit === 'string' && unit.trim() ? unit.trim() : null;
+}
+
+// Strict, unit-aware reads for Stack quantities and Range endpoints.
+export function readNumericEntitySource(hass, source) {
+  const entityId = typeof source?.entity === 'string' ? source.entity : null;
+  if (!entityId) {
+    return { found: false, available: false, attributeFound: false, parsed: null, raw: undefined, unit: null };
+  }
+  const resolved = resolveEntitySource(hass, entityId, source.attribute ?? null);
+  const parsed = resolved.found && resolved.available && resolved.attributeFound
+    ? getFiniteNumber(resolved.value)
+    : null;
+  return {
+    found: resolved.found,
+    available: resolved.available,
+    attributeFound: resolved.attributeFound,
+    parsed,
+    raw: resolved.value,
+    unit: readUnit(resolved.stateObj),
+  };
+}
+
 function parseNumericReading(value) {
   if (typeof value !== 'number' && typeof value !== 'string') return null;
   const num = parseFloat(value);

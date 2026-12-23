@@ -32,7 +32,8 @@ import { validateNormalizedConfig } from '../config/validate.js';
 import { buildRowViewModel, getDefaultEntityIcon, resolveRowGeometry } from '../view-model/row-view-model.js';
 import { buildStackRenderModel } from '../view-model/stack-render-model.js';
 import { escapeHtml, setStyleIfChanged, setDatasetIfChanged } from '../utils/dom.js';
-import { resolveConcreteColor, safeCssColor } from '../utils/css-values.js';
+import { buildRangeLayers } from '../view-model/range-layers.js';
+import { createPaintColorResolver, resolveConcreteColor, safeCssColor } from '../utils/css-values.js';
 import { isTightUnit } from '../utils/format.js';
 import { HistoricalHostRuntime } from '../history/host-runtime.js';
 import { historicalMarkerConsumers, historicalMarkerResults } from '../history/marker-consumers.js';
@@ -243,7 +244,7 @@ export class SensorBarCard extends HTMLElement {
     this._resizeObserver = null;
     this._themeObserver = null;
     this._themeFrame = null;
-    this._stackThemeReads = new Map();
+    this._barThemeReads = new Map();
     this._densityPassScheduled = false;
     this._densityPassDirty = false;
     this._densityPassFrame = null;
@@ -311,7 +312,7 @@ export class SensorBarCard extends HTMLElement {
     this._rendered = false; // force full rebuild on config change
     this._clearRowActionHandlers();
     this._rowGeneration += 1;
-    this._stackThemeReads.clear();
+    this._barThemeReads.clear();
     this._updateThemeObserverState();
     const previousConfig = this._config;
     this._actionConfig = config;
@@ -322,7 +323,7 @@ export class SensorBarCard extends HTMLElement {
     this._iconGutterCache = null;
     this._reconcileRowHistory(previousConfig?.entities ?? []);
     this._historicalRuntime.setConsumers(historicalMarkerConsumers(this._historyRows ?? [], this._hass), this._historicalUpdate);
-    this._targetDiagnostics = new Map();
+    this._rowDiagnostics = new Map();
     this._historyDiagnostics.clear();
     this._baseDiagnostics = validateNormalizedConfig(this._config, this._paintInventory);
     this._diagnostics = this._baseDiagnostics;
@@ -1663,12 +1664,11 @@ ${barMarkerStyles}
   }
 
   /**
-   * Observe only when a rendered stack snapshots theme-derived colours into
-   * markup. Ordinary rows and CSS-variable Paints update through the browser
-   * and must not install an observer or schedule refresh frames.
+   * Observe only when Stack or Range markup needs sampled theme colours.
+   * Live CSS-variable Paints alone do not require a refresh.
    */
   _updateThemeObserverState() {
-    if (this.isConnected && this._stackThemeReads.size) {
+    if (this.isConnected && this._barThemeReads.size) {
       this._setupThemeObserver();
       return;
     }
@@ -1681,25 +1681,25 @@ ${barMarkerStyles}
   }
 
   _scheduleThemeRefresh() {
-    if (!this.isConnected || !this._stackThemeReads.size || this._themeFrame !== null) return;
+    if (!this.isConnected || !this._barThemeReads.size || this._themeFrame !== null) return;
     this._themeFrame = this.ownerDocument.defaultView?.requestAnimationFrame(() => {
       this._themeFrame = null;
       this._refreshThemeDependentViews();
     }) ?? null;
   }
 
-  _recordStackThemeReads(config, colors, attached) {
-    const hadReads = this._stackThemeReads.has(config);
-    if (colors.length) this._stackThemeReads.set(config, { colors, attached });
-    else this._stackThemeReads.delete(config);
+  _recordBarThemeReads(config, colors, attached) {
+    const hadReads = this._barThemeReads.has(config);
+    if (colors.length) this._barThemeReads.set(config, { colors, attached });
+    else this._barThemeReads.delete(config);
     if (hadReads !== Boolean(colors.length)) this._updateThemeObserverState();
   }
 
   _refreshThemeDependentViews() {
-    if (!this.isConnected || !this._stackThemeReads.size) return;
+    if (!this.isConnected || !this._barThemeReads.size) return;
     const currentColors = new Map();
     const dirty = new Set();
-    for (const [config, { colors, attached }] of this._stackThemeReads) {
+    for (const [config, { colors, attached }] of this._barThemeReads) {
       const changed = !attached || colors.some(([expression, sampled]) => {
         if (!currentColors.has(expression)) currentColors.set(expression, resolveConcreteColor(expression, this));
         return currentColors.get(expression) !== sampled;
@@ -1707,11 +1707,15 @@ ${barMarkerStyles}
       if (changed) dirty.add(config);
     }
     if (!dirty.size) return;
-    for (const row of this.shadowRoot.querySelectorAll('.row[data-bar-kind="stack"]')) {
+    for (const row of this.shadowRoot.querySelectorAll(LIVE_BAR_ROW_SELECTOR)) {
       const bar = this._descriptorForRow(row);
       if (!bar || !dirty.has(bar.config)) continue;
-      this._stackViewCache.delete(bar.config);
-      this._patchStackRow(row, bar);
+      if (bar.kind === 'stack') {
+        this._stackViewCache.delete(bar.config);
+        this._patchStackRow(row, bar);
+      } else {
+        this._patchRow(row, bar.config, getKnownState(this._hass.states, bar.config.entity));
+      }
     }
     this._syncUniversalMessages();
   }
@@ -3439,21 +3443,29 @@ ${barMarkerStyles}
       previousScale: this._rowScales.get(entityCfg),
     });
     this._rowScales.set(entityCfg, { min: rowViewModel.min, max: rowViewModel.max });
-    this._targetDiagnostics ??= new Map();
+    this._rowDiagnostics ??= new Map();
     this._historyDiagnostics.set(entityCfg, rowViewModel.historyDiagnostics);
     const entityIndex = this._config?.entities?.indexOf(entityCfg) ?? -1;
     if (entityIndex >= 0) {
-      const targetPath = `entities[${entityIndex}].target`;
-      const targetDiagnostics = rowViewModel.targetDiagnostics.map(issue => ({
-        ...issue, path: targetPath, runtime: true,
-      }));
-      this._targetDiagnostics.set(entityCfg, targetDiagnostics);
-      // Replace only this row's Target diagnostics; other rows and stacks keep
-      // their own runtime warnings across a dirty-row patch.
+      const path = `entities[${entityIndex}]`;
+      if (ecfg.range_definitions?.length) {
+        const { themeReads, resolveColor } = createPaintColorResolver(this);
+        rowViewModel.ranges = buildRangeLayers({
+          config: ecfg, hass: this._hass, paintState: this._paintState, path, resolveColor,
+          unit: ecfg.formatting.unit || rowViewModel.rawUnit,
+          scale: { minValue: rowViewModel.min, maxValue: rowViewModel.max, scaleDirection: ecfg.scale.direction },
+        });
+        this._recordBarThemeReads(entityCfg, [...themeReads], this.isConnected);
+      }
+      const issues = [
+        ...rowViewModel.targetDiagnostics.map(issue => ({ ...issue, path: `${path}.target` })),
+        ...(rowViewModel.ranges?.diagnostics ?? []),
+      ].map(issue => ({ ...issue, runtime: true }));
+      const previous = this._rowDiagnostics.get(entityCfg);
+      this._rowDiagnostics.set(entityCfg, issues);
       this._diagnostics = { ...this._diagnostics, warnings: [
-        ...(this._diagnostics?.warnings ?? []).filter(issue => !(issue.runtime === true
-          && issue.path === targetPath)),
-        ...targetDiagnostics,
+        ...(this._diagnostics?.warnings ?? []).filter(issue => !previous?.includes(issue)),
+        ...issues,
       ] };
     }
     this._logDiagnostics();
@@ -3466,16 +3478,17 @@ ${barMarkerStyles}
    * removes warnings whose owner disappeared with a missing placeholder.
    */
   _pruneRowRuntimeDiagnostics(bars) {
-    this._targetDiagnostics ??= new Map();
+    this._rowDiagnostics ??= new Map();
     const live = new Set();
     for (const bar of bars) {
       if (bar?.kind !== 'entity' || !bar.requiresState) continue;
       if (getKnownState(this._hass?.states, bar.config.entity)) live.add(bar.config);
     }
     let removed = false;
-    for (const key of [...this._targetDiagnostics.keys()]) {
+    for (const key of [...this._rowDiagnostics.keys()]) {
       if (!live.has(key)) {
-        this._targetDiagnostics.delete(key);
+        this._rowDiagnostics.delete(key);
+        this._recordBarThemeReads(key, [], this.isConnected);
         removed = true;
       }
     }
@@ -3486,16 +3499,12 @@ ${barMarkerStyles}
       }
     }
     if (!removed) return;
-    const livePaths = new Set();
-    for (const config of live) {
-      const index = this._config?.entities?.indexOf(config) ?? -1;
-      if (index >= 0) livePaths.add(`entities[${index}].target`);
-    }
+    const retained = new Set([...this._rowDiagnostics.values()].flat());
     this._diagnostics = {
       ...this._diagnostics,
       warnings: (this._diagnostics?.warnings ?? []).filter(issue => issue.runtime !== true
         || !String(issue.path ?? '').startsWith('entities[')
-        || livePaths.has(issue.path)),
+        || retained.has(issue)),
     };
   }
 
@@ -3608,7 +3617,7 @@ ${barMarkerStyles}
     this._stackViewCache.set(bar.config, { hass: this._hass, config: this._config, attached, view });
     if (this._stackLegendMode !== 'off') this._stackLegendDirty = true;
     this._rowScales.set(bar.config, { min: view.scale.min, max: view.scale.max });
-    this._recordStackThemeReads(bar.config, view.themeReads, attached);
+    this._recordBarThemeReads(bar.config, view.themeReads, attached);
     const prefix = `stacks[${bar.config.stack_index ?? 0}]`;
     this._diagnostics = { ...this._diagnostics, warnings: [
       ...(this._diagnostics?.warnings ?? []).filter((issue) => {

@@ -482,6 +482,7 @@ export function buildBarRenderModel(row, appearance, { height, color = getColor(
     ? getBaselineSeparatorGlows(row, appearance, baselinePercent)
     : { leftGlow: TRACK_SEPARATOR_GLOW, rightGlow: TRACK_SEPARATOR_GLOW };
   return {
+    ranges: row.ranges,
     animated: appearance.bar.animated,
     fill: getFillRenderState(
       row.numericValue === null

@@ -125,9 +125,33 @@ function reconcilePaintLayers(container, layers) {
     const style = layerPaintStyle(layer) + layer.revealStyle;
     // Compare the authored attribute; CSSOM serializes cssText differently.
     if (node.getAttribute('style') !== style) node.setAttribute('style', style);
+    if (layer.label && node.getAttribute('aria-label') !== layer.label) {
+      node.setAttribute('role', 'img');
+      node.setAttribute('aria-label', layer.label);
+    }
     if (node !== nextNode) container.insertBefore(node, nextNode);
     nextNode = node.nextElementSibling;
   }
+}
+
+function renderPaintLayers(layers) {
+  return layers.map(layer => {
+    const style = escapeHtml(layerPaintStyle(layer) + layer.revealStyle);
+    const label = layer.label ? ` role="img" aria-label="${escapeHtml(layer.label)}"` : '';
+    return `
+                  <div class="bar-paint-layer" data-layer="${layer.id}" style="${style}"${label}></div>`;
+  }).join('');
+}
+
+function renderRangeGroup(kind, layers) {
+  return layers?.length ? `<div class="bar-range-${kind}">${renderPaintLayers(layers)}</div>` : '';
+}
+
+function patchRangeGroup(reveal, kind, layers, position) {
+  const group = reveal.parentElement.querySelector(`.bar-range-${kind}`);
+  if (!layers.length) group?.remove();
+  else if (group) reconcilePaintLayers(group, layers);
+  else reveal.insertAdjacentHTML(position, renderRangeGroup(kind, layers));
 }
 
 function renderNeedle(needleState) {
@@ -164,12 +188,17 @@ export function patchBar(root, model, { revealDuration = 600 } = {}) {
     if (stack) setDatasetIfChanged(fillReveal, 'stackArrangement', model.fill.stackArrangement);
     setStyleTextIfChanged(fillReveal, `${model.fill.revealStyle};--sbcp-reveal-duration:${revealDuration}ms`);
     reconcilePaintLayers(fillReveal, model.fill.paintLayers);
+    if (model.ranges) {
+      patchRangeGroup(fillReveal, 'fills', model.ranges.fills, 'beforebegin');
+      patchRangeGroup(fillReveal, 'outlines', model.ranges.outlines, 'afterend');
+    }
   }
   if (!model.baseline.configured) {
     if (typeof baselineIndicator?.remove === 'function') baselineIndicator.remove();
   } else {
     if (!baselineIndicator && typeof fillReveal?.insertAdjacentHTML === 'function') {
-      fillReveal.insertAdjacentHTML('afterend', renderSeparator(model.baseline));
+      const anchor = (model.ranges && root.querySelector('.bar-range-outlines')) || fillReveal;
+      anchor.insertAdjacentHTML('afterend', renderSeparator(model.baseline));
       baselineIndicator = root.querySelector('.baseline-indicator');
     }
     if (baselineIndicator) {
@@ -230,15 +259,10 @@ export function renderBar(model, { insideContent = '', revealDuration } = {}) {
   const floorMarker = renderMarker(getMarker('floor'));
   const genericMarkers = model.markers.filter(marker => marker.type === 'generic').map(renderMarker).join('');
   const needleMarker = renderNeedle(needleState);
-  const paintLayers = fillState.paintLayers.map(layer => {
-    const style = escapeHtml(layerPaintStyle(layer) + layer.revealStyle);
-    return `
-                  <div class="bar-paint-layer" data-layer="${layer.id}" style="${style}"></div>`;
-  }).join('');
-  return `<div class="bar-track">
+  return `<div class="bar-track">${renderRangeGroup('fills', model.ranges?.fills)}
                 <div class="bar-fill-reveal${fillState.needleMode ? ' needle-mode' : ''}${model.animated ? '' : ' no-anim'}"${arrangement} style="${escapeHtml(fillState.revealStyle)}${timing}">
-${paintLayers}
-                </div>
+${renderPaintLayers(fillState.paintLayers)}
+                </div>${renderRangeGroup('outlines', model.ranges?.outlines)}
                 ${baselineIndicator}
                 ${insideContent}
                 ${peakMarker}

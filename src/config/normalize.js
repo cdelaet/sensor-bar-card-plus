@@ -1316,6 +1316,32 @@ function normalizeLegacyMarkerFields(config) {
   }
 }
 
+function normalizeRangeEndpoint(input) {
+  // Unlike markers, a Range cannot fall through to a second source.
+  if (input && typeof input === 'object' && Object.keys(input).length !== 1) return null;
+  const source = normalizeStructuredResolvableValue(getFiniteNumber(input) ?? input, null, null, { allowPercent: true });
+  if (source.entity_invalid || source.attribute_invalid) return null;
+  if (source.entity) return source;
+  if (source.percent != null) return source.percent >= 0 && source.percent <= 100 ? source : null;
+  source.fixed = getFiniteNumber(source.fixed);
+  return source.fixed === null ? null : source;
+}
+
+function normalizeRanges(scope, input, card = null, applicable = true) {
+  scope.ranges = Array.isArray(input) ? input.slice() : null;
+  scope.ranges_invalid = input !== undefined && !scope.ranges;
+  scope.ranges_inherited = Boolean(card) && input === undefined;
+  // Retain authored shape independently of the effective, shared definitions.
+  scope.range_definitions = !applicable ? null : scope.ranges_inherited ? card.range_definitions
+    : scope.ranges?.map((range, index) => ({
+      index,
+      name: typeof range?.name === 'string' ? range.name.trim() : '',
+      start: normalizeRangeEndpoint(range?.start),
+      end: normalizeRangeEndpoint(range?.end),
+      ...normalizeRepeatedPaint(range?.paint),
+    })) ?? null;
+}
+
 export function normalizeEntityConfig(entityConfig, cardConfig) {
   const rawEntity = entityConfig.entity;
   const normalizedEntity = {
@@ -1374,6 +1400,7 @@ export function normalizeEntityConfig(entityConfig, cardConfig) {
     : normalizeGenericMarkerList(entityConfig.markers, normalizedEntity);
   normalizedEntity.generic_markers = normalizedMarkers.markers;
   normalizedEntity.generic_markers_invalid = normalizedMarkers.invalidList;
+  normalizeRanges(normalizedEntity, entityConfig.ranges, cardConfig);
 
   normalizedEntity.min = normalizedEntity.scale.min.fixed;
   normalizedEntity.min_entity = normalizedEntity.scale.min.entity;
@@ -1444,19 +1471,7 @@ export function normalizeStackConfig(stackConfig, cardConfig, index) {
   normalized.generic_markers = normalizedMarkers.markers;
   normalized.generic_markers_invalid = normalizedMarkers.invalidList;
 
-  // Ranges are retained for the ranges branch, which owns the endpoint model.
-  // A bar list replaces the card list; `null` means "inherit".
-  if (stackConfig.ranges === undefined) {
-    normalized.ranges = null;
-    normalized.ranges_inherited = true;
-  } else if (Array.isArray(stackConfig.ranges)) {
-    normalized.ranges = stackConfig.ranges.slice();
-    normalized.ranges_inherited = false;
-  } else {
-    normalized.ranges = null;
-    normalized.ranges_inherited = false;
-    normalized.ranges_invalid = true;
-  }
+  normalizeRanges(normalized, stackConfig.ranges, cardConfig, actual);
   return normalized;
 }
 
@@ -1573,6 +1588,7 @@ export function normalizeCardConfig(rawConfig) {
   const normalizedMarkers = normalizeGenericMarkerList(baseConfig.markers, normalizedCard);
   normalizedCard.generic_markers = normalizedMarkers.markers;
   normalizedCard.generic_markers_invalid = normalizedMarkers.invalidList;
+  normalizeRanges(normalizedCard, rawConfig?.ranges);
   normalizedCard.entities = baseConfig.entities.map((entityCfg) =>
     normalizeEntityConfig(entityCfg, normalizedCard)
   );
@@ -1590,18 +1606,6 @@ export function normalizeCardConfig(rawConfig) {
       }
       normalizedCard.stacks.push(normalizeStackConfig(rawStack, normalizedCard, index));
     });
-  }
-
-  // Card-scope ranges are retained for the ranges branch. The endpoint model,
-  // suppression rules and geometry are owned there.
-  if (rawConfig?.ranges === undefined) {
-    normalizedCard.ranges = null;
-  } else if (Array.isArray(rawConfig.ranges)) {
-    normalizedCard.ranges = rawConfig.ranges.slice();
-    normalizedCard.ranges_invalid = false;
-  } else {
-    normalizedCard.ranges = null;
-    normalizedCard.ranges_invalid = true;
   }
 
   return normalizedCard;

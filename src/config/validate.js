@@ -306,7 +306,22 @@ function validatePaintDestination(diagnostics, entry, entity) {
   }
 }
 
+function validateRanges(diagnostics, config, path, entity = null) {
+  if (config.ranges_invalid) {
+    addWarning(diagnostics, 'ranges.invalid_structure', 'Ranges must be a list.', `${path}.ranges`, entity);
+  }
+  if (config.ranges_inherited) return;
+  for (const range of config.range_definitions ?? []) {
+    for (const endpoint of ['start', 'end']) {
+      if (!range[endpoint]) addWarning(diagnostics, 'ranges.invalid_endpoint',
+        `Range ${range.index + 1} needs exactly one valid ${endpoint} source (fixed, 0–100%, Entity or Attribute).`,
+        `${path}.ranges[${range.index}].${endpoint}`, entity);
+    }
+  }
+}
+
 function validateConfigScope(diagnostics, config, path, entity = null) {
+  validateRanges(diagnostics, config, path, entity);
   if (config?.scale?.direction_invalid) {
     addWarning(diagnostics, 'scale.invalid_direction',
       'Scale direction must be `normal` or `reverse`; using the inherited or default direction.',
@@ -522,10 +537,7 @@ function validateStackConfig(diagnostics, stack, path, config) {
         'Capacity override is invalid; the Scale-derived capacity is used for this side.', sidePath);
     }
   }
-  if (stack.ranges_invalid) {
-    addWarning(diagnostics, 'stacks.ranges.invalid_structure',
-      '`ranges` must be a list; no ranges were loaded.', `${path}.ranges`);
-  }
+  validateRanges(diagnostics, stack, path);
   if (stack.markers_inherited) {
     if (stack.mode === 'actual') {
       for (const marker of stack.generic_markers ?? []) {

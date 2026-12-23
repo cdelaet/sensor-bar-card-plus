@@ -124,6 +124,11 @@ export function compileBarDependencies(bars = []) {
   for (const bar of bars) {
     if (bar?.kind === 'entity') compileEntityBar(compiled, bar);
     else if (bar?.kind === 'stack') compileStackBar(compiled, bar);
+    for (const range of bar?.config?.range_definitions ?? []) {
+      if (!range.start || !range.end) continue;
+      addEntitySource(compiled, range.start, bar.key, { unitMetadata: true });
+      addEntitySource(compiled, range.end, bar.key, { unitMetadata: true });
+    }
   }
   return compiled;
 }

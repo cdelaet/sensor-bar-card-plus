@@ -104,3 +104,28 @@ export function concreteColorToRgba(color, resolveColor) {
   const clamp = value => Math.min(1, Math.max(0, value));
   return { r: 255 * clamp(r), g: 255 * clamp(g), b: 255 * clamp(b), alpha: clamp(alpha) };
 }
+
+/** Share concrete samples within one bar build and retain only theme dependencies. */
+export function createPaintColorResolver(host) {
+  const themeReads = new Map();
+  const colors = new Map();
+  const resolveColor = value => {
+    if (typeof value !== 'string') return null;
+    if (!colors.has(value)) colors.set(value, resolveConcreteColor(value, host));
+    const color = colors.get(value);
+    if (/var\(|currentcolor/i.test(value) || (host?.isConnected === false && color == null)) {
+      themeReads.set(value, color);
+    }
+    return color;
+  };
+  return { themeReads, resolveColor };
+}
+
+export function useLightForeground(background) {
+  const channel = value => {
+    const rgb = value / 255;
+    return rgb <= 0.04045 ? rgb / 12.92 : ((rgb + 0.055) / 1.055) ** 2.4;
+  };
+  return !background || 0.2126 * channel(background.r) + 0.7152 * channel(background.g)
+    + 0.0722 * channel(background.b) < 0.179;
+}

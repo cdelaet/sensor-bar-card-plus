@@ -44,6 +44,11 @@ export const TARGET_BELOW_PAINT = {
 
 export const PAINT_DESTINATIONS = [BAR_PAINT, ...BASELINE_PAINTS, TARGET_ABOVE_PAINT, TARGET_BELOW_PAINT];
 
+export const RANGE_PAINT = {
+  id: 'range', path: ['paint'], repeated: true, aliases: {},
+  readNormalized(config) { return config; },
+};
+
 export const STACK_PAINT = {
   id: 'stack', path: ['paint'], parentId: 'bar', repeated: true, aliases: {},
   readNormalized(config) { return config; },
@@ -82,9 +87,20 @@ export function createPaintInventory(config, { feature = false } = {}) {
   const root = createScope({ type: feature ? 'feature' : 'card', config, validationPath: 'card' });
   const scopes = [root];
   if (!feature) {
+    const addRanges = (owner, prefix) => {
+      for (const range of owner.range_definitions ?? []) {
+        if (!range.start || !range.end) continue;
+        const path = `${prefix}.ranges[${range.index}]`;
+        scopes.push(createScope({ type: 'range', config: range, destinations: [RANGE_PAINT],
+          validationPath: path, runtimePath: path }));
+      }
+    };
+    if (config.range_definitions?.length && (config.entities.some(row => row.ranges_inherited)
+      || config.stacks.some(stack => stack.mode === 'actual' && stack.ranges_inherited))) addRanges(config, 'card');
     for (const [index, row] of (config.entities ?? []).entries()) {
       const path = `entities[${index}]`;
       const entity = row.entity ?? null;
+      if (!row.ranges_inherited) addRanges(row, path);
       scopes.push(createScope({
         type: 'entity', config: row, appearance: row, entity, validationPath: path,
         runtimePath: entity ? `entities.${entity}` : path, parent: root,
@@ -92,6 +108,7 @@ export function createPaintInventory(config, { feature = false } = {}) {
     }
     for (const stack of config.stacks ?? []) {
       const path = `stacks[${stack.stack_index}]`;
+      if (!stack.ranges_inherited) addRanges(stack, path);
       const anchorSpace = stack.mode === 'proportional' ? 'composition' : 'scale';
       const stackScope = createScope({
         type: 'stack', config: stack, destinations: [STACK_PAINT],

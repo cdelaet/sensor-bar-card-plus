@@ -14,6 +14,32 @@ export const barTrackStyles = `
           background: var(--sbcp-track-background);
           overflow: hidden;
         }
+        .bar-range-fills, .bar-range-outlines {
+          position: absolute;
+          inset: 0;
+          pointer-events: none;
+          z-index: 0;
+          border-radius: inherit;
+        }
+        .bar-range-outlines {
+          z-index: 2;
+          inset-block: var(--sbcp-stack-outline-inset);
+        }
+        :is(.bar-range-fills, .bar-range-outlines) > .bar-paint-layer {
+          right: auto;
+          overflow: hidden;
+          border-radius: inherit;
+        }
+        .bar-range-fills > .bar-paint-layer::before {
+          content: '';
+          position: absolute;
+          inset: 0 auto 0 var(--range-offset);
+          width: var(--range-width);
+          background-image: var(--range-paint);
+        }
+        .bar-range-outlines > .bar-paint-layer {
+          box-shadow: inset 0 0 0 1px var(--range-color), inset 0 0 0 2px var(--range-keyline);
+        }
         .bar-fill-reveal {
           position: absolute;
           inset: 0;
@@ -57,8 +83,7 @@ export const barTrackStyles = `
           pointer-events: none;
           z-index: 4;
           /* Amber outline plus a 1 CSS px inner keyline in the effective track
-             colour. The same two-ring treatment can serve future Range
-             outlines without changing this Stack cue. */
+             colour. */
           box-shadow:
             inset 0 0 0 2px var(--sbcp-overflow-color, var(--warning-color, #e0a000)),
             inset 0 0 0 var(--sbcp-stack-outline-inset) var(--sbcp-outline-keyline-color, var(--sbcp-track-background, var(--secondary-background-color, #e8e8e8)));

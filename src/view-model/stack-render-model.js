@@ -17,7 +17,8 @@ import {
   TRACK_CORNER_RADIUS,
 } from './bar-render-model.js';
 import { compilePaintLayer, paintOpacityFraction, sampleCompiledPaint } from './paint-compiler.js';
-import { concreteColorToRgba, resolveConcreteColor } from '../utils/css-values.js';
+import { buildRangeLayers } from './range-layers.js';
+import { concreteColorToRgba, createPaintColorResolver, useLightForeground } from '../utils/css-values.js';
 import {
   buildGenericMarkerModels,
   buildTargetMarkerModels,
@@ -66,12 +67,7 @@ function labelAppearance(paintColor, uniform, opacity, getTrackRgba) {
   const opaque = paintColor && (paintColor.alpha ?? 1) * opacity === 1;
   const track = paintColor && !opaque ? getTrackRgba() : null;
   const background = opaque ? paintColor : (track?.alpha === 1 ? blendOver(track, paintColor, opacity) : null);
-  const channel = value => {
-    const rgb = value / 255;
-    return rgb <= 0.04045 ? rgb / 12.92 : ((rgb + 0.055) / 1.055) ** 2.4;
-  };
-  const light = !background || 0.2126 * channel(background.r) + 0.7152 * channel(background.g)
-    + 0.0722 * channel(background.b) < 0.179;
+  const light = useLightForeground(background);
   return {
     color: light ? '#fff' : '#000',
     backing: uniform && background ? 'transparent' : (light ? 'rgba(0,0,0,.58)' : 'rgba(255,255,255,.58)'),
@@ -173,17 +169,7 @@ export function buildStackRenderModel({
   const paintMax = proportional ? 100 : max;
   const scale = { minValue: paintMin, maxValue: paintMax, scaleDirection: direction };
 
-  const themeReads = new Map();
-  const colors = new Map();
-  const resolveColor = value => {
-    if (typeof value !== 'string') return null;
-    if (!colors.has(value)) colors.set(value, resolveConcreteColor(value, host));
-    const color = colors.get(value);
-    if (/var\(|currentcolor/i.test(value) || (host?.isConnected === false && color == null)) {
-      themeReads.set(value, color);
-    }
-    return color;
-  };
+  const { themeReads, resolveColor } = createPaintColorResolver(host);
   let palette;
   const paletteScale = proportional
     ? { min: 0, max: 100, direction }
@@ -199,6 +185,9 @@ export function buildStackRenderModel({
     themeReads.clear();
   }
 
+  const ranges = buildRangeLayers({
+    config: stackConfig, hass, scale, unit: model.effectiveUnit, paintState, resolveColor, path,
+  });
   const paintInfo = new Map();
   const segmentPaintInfo = new Map();
   const paintLayers = [];
@@ -354,7 +343,7 @@ export function buildStackRenderModel({
         ...scale, samplePercent: projectScalePercent((info.segment.startPct + info.segment.endPct) / 2, direction), resolveColor,
       });
       const rgba = concreteColorToRgba(resolveColor(sample), resolveColor);
-      const appearance = labelAppearance(rgba, Boolean(uniform), paintOpacityFraction(info.paint.opacity), getTrackRgba);
+      const appearance = labelAppearance(rgba, Boolean(uniform) && !ranges?.outlines.length, paintOpacityFraction(info.paint.opacity), getTrackRgba);
       segmentLabels.push({ id, start: info.segment.startPct, end: info.segment.endPct, candidates, ...appearance });
     }
   }
@@ -389,6 +378,7 @@ export function buildStackRenderModel({
     legendEntries,
     segmentLabels,
     barModel: {
+      ranges,
       animated,
       fill: {
         needleMode: false,
@@ -442,7 +432,7 @@ export function buildStackRenderModel({
       heightExplicit: layout.height_explicit === true,
       barAnimated: animated,
     },
-    diagnostics: [...model.diagnostics, ...geometryMessages, ...markerView.diagnostics, ...palette.diagnostics]
+    diagnostics: [...model.diagnostics, ...geometryMessages, ...markerView.diagnostics, ...palette.diagnostics, ...(ranges?.diagnostics ?? [])]
       .map(diagnostic => ({ ...diagnostic, stackName: name })),
   };
 }

@@ -9,8 +9,7 @@
 // `stack-quantities.js` composes these records into capacity, quantities,
 // overflow and sort keys.
 
-import { resolveEntitySource } from '../config/resolve.js';
-import { stackFiniteNumber } from '../config/stack.js';
+import { readNumericEntitySource } from '../config/resolve.js';
 
 const COMPONENT_STATES = new Set(['visible', 'hidden', 'excluded']);
 
@@ -24,11 +23,6 @@ export function normalizeZero(value) {
 
 export function signOf(value) {
   return value > 0 ? 'positive' : value < 0 ? 'negative' : 'none';
-}
-
-function readUnit(stateObj) {
-  const unit = stateObj?.attributes?.unit_of_measurement;
-  return typeof unit === 'string' && unit.trim() ? unit.trim() : null;
 }
 
 /**
@@ -48,30 +42,11 @@ export function normalizeComponentStates(config, input) {
   return states;
 }
 
-function readEntitySource(hass, source) {
-  const entityId = typeof source?.entity === 'string' ? source.entity : null;
-  if (!entityId) {
-    return { found: false, available: false, attributeFound: false, parsed: null, raw: undefined, unit: null };
-  }
-  const resolved = resolveEntitySource(hass, entityId, source.attribute ?? null);
-  const parsed = resolved.found && resolved.available && resolved.attributeFound
-    ? stackFiniteNumber(resolved.value)
-    : null;
-  return {
-    found: resolved.found,
-    available: resolved.available,
-    attributeFound: resolved.attributeFound,
-    parsed,
-    raw: resolved.value,
-    unit: readUnit(resolved.stateObj),
-  };
-}
-
 function readComponentSource(hass, component) {
   if (component.available) return { kind: 'available' };
   const source = component.source;
   if (!source || source.kind === null) return { kind: null, invalid: true };
-  if (source.kind === 'entity') return { kind: 'entity', ...readEntitySource(hass, source) };
+  if (source.kind === 'entity') return { kind: 'entity', ...readNumericEntitySource(hass, source) };
   if (source.kind === 'fixed') {
     return { kind: 'fixed', parsed: source.fixed_invalid ? null : source.fixed };
   }
@@ -85,7 +60,7 @@ function readCapacitySource(hass, side) {
   if (!side?.configured) return { configured: false };
   const source = side.source;
   if (source.kind === 'entity') {
-    return { configured: true, kind: 'entity', ...readEntitySource(hass, source) };
+    return { configured: true, kind: 'entity', ...readNumericEntitySource(hass, source) };
   }
   if (source.kind === 'fixed') {
     return { configured: true, kind: 'fixed', parsed: source.fixed_invalid ? null : source.fixed };
