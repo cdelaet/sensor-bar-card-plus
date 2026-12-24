@@ -10,6 +10,15 @@
 // collection rank and then declaration index. Keys never encode visual
 // position.
 
+import { getMarkerLaneOccupancy } from './marker-view-model.js';
+
+export function hasLegendContent({ kind, config }) {
+  if (config.range_definitions?.length || kind === 'stack' && config.components.length) return true;
+  if (kind === 'stack' && config.mode === 'proportional') return false;
+  const lanes = getMarkerLaneOccupancy(config);
+  return lanes.above || lanes.below;
+}
+
 export const LIVE_BAR_ROW_SELECTOR = '.row[data-bar]';
 
 export const BAR_COLLECTION_RANK = Object.freeze({ entity: 0, stack: 1 });

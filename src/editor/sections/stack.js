@@ -1,7 +1,6 @@
 import {
   normalizeStackCapacity,
   normalizeStackSource,
-  STACK_DEFAULT_QUANTITY,
 } from '../../config/stack.js';
 import {
   escapeAttribute,
@@ -16,7 +15,9 @@ import {
   pruneEmptyObjectsInTarget,
   setPathValue,
 } from '../shared/editor-config.js';
-import { renderLegendMode } from './stack-presentation.js';
+import { resolveAutomaticStackQuantity } from '../../view-model/stack-quantities.js';
+import { getResolvedScale } from '../../config/resolve.js';
+import { renderLegendMode, syncAutomaticCaption } from './stack-presentation.js';
 
 // CONTRACT §10.2: exact presentation order and labels for Stack display.quantity.
 export const STACK_DISPLAY_QUANTITY_OPTIONS = Object.freeze([
@@ -35,6 +36,13 @@ export const STACK_DISPLAY_QUANTITY_OPTIONS = Object.freeze([
   ['utilization.positive', 'Positive utilization'],
   ['utilization.negative', 'Negative utilization'],
 ]);
+
+export function syncQuantityCaption(select, stack, hass) {
+  if (!select || !stack?.mode) return;
+  const quantity = resolveAutomaticStackQuantity(stack, getResolvedScale(hass, stack.scale));
+  const [, label] = STACK_DISPLAY_QUANTITY_OPTIONS.find(([value]) => value === quantity);
+  syncAutomaticCaption(select, label.split(' (')[0]);
+}
 
 function hasOwn(object, key) {
   return isObject(object) && Object.prototype.hasOwnProperty.call(object, key);

@@ -48,6 +48,10 @@ describe('universal message presentation', () => {
     expect(button.getAttribute('aria-expanded')).toBe('true');
     expect(area.querySelector('.sbcp-disclosure-panel').hidden).toBe(false);
 
+    syncUniversalMessageArea(area, { warnings: [{ severity: 'info', code: 'info', message: 'Info' }], errors: [] });
+    expect(area.querySelectorAll('.sbcp-message-count')).toHaveLength(1);
+    expect(area.querySelector('.sbcp-message-count[data-severity="info"] span:last-child').textContent).toBe('1');
+    expect(button.getAttribute('aria-label')).toBe('1 information Hide messages');
     syncUniversalMessageArea(area, { warnings: [], errors: [] });
     expect(area.hidden).toBe(true);
     expect(area.querySelector('.sbcp-message-list').childNodes).toHaveLength(0);

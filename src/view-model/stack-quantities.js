@@ -50,6 +50,17 @@ function displayCapacitySide(mode, scale) {
   return null;
 }
 
+function usesScaleCapacity(side) {
+  return !side?.configured || !side.source?.kind || side.source.static_fallback;
+}
+
+// Automatic depends on the configured source, even while a live capacity
+// is unavailable. The editor needs no component reads or arithmetic.
+export function resolveAutomaticStackQuantity(config, scale) {
+  const side = displayCapacitySide(config.mode, scale);
+  return side && !usesScaleCapacity(config.capacity?.[side]) ? STACK_VALUE_CAPACITY : STACK_DEFAULT_QUANTITY;
+}
+
 /**
  * Read the calculated presentation operands (D25), without changing geometry,
  * sorting or any calculation.
@@ -93,7 +104,7 @@ function resolveCapacitySide({ side, sideConfig, read, scaleSide, units, path, d
     return { known: false, value: null, source: source?.kind ?? null, unit, reason };
   };
 
-  if (!sideConfig?.configured || source?.static_fallback) return known(scaleValue, 'scale');
+  if (usesScaleCapacity(sideConfig)) return known(scaleValue, 'scale');
   if (source.kind === 'fixed') {
     return source.fixed_invalid ? known(scaleValue, 'scale') : known(normalizeZero(source.fixed), 'fixed');
   }
@@ -352,10 +363,7 @@ export function resolveStackModel({
   const capacity = resolveStackCapacity({
     config, reads: reads.capacity, scale: resolvedScale, units, path, diagnostics,
   });
-  const displaySide = displayCapacitySide(mode, resolvedScale);
-  const displayQuantity = config.display?.quantity ?? (
-    displaySide && capacity[displaySide].source !== 'scale' ? STACK_VALUE_CAPACITY : STACK_DEFAULT_QUANTITY
-  );
+  const displayQuantity = config.display?.quantity ?? resolveAutomaticStackQuantity(config, resolvedScale);
   const nonAvailable = resolveNonAvailableComponents({
     config, reads: reads.components, states, capacity, units, mode, pathPrefix: path, diagnostics,
   });

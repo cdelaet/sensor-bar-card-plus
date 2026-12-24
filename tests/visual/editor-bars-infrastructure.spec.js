@@ -89,8 +89,11 @@ test.describe('shared bar infrastructure', () => {
         });
       });
       const ranges = editor.locator('#card-ranges');
+      const automatic = editor.locator('#stack-legend-mode option').first();
+      await expect(automatic).toHaveText('Automatic (Off)');
       await editor.locator('#card-group-ranges').click();
       await ranges.locator('[data-action="range-add"]').click();
+      await expect(automatic).toHaveText('Automatic (Compact)');
       const needle = { show: true, fill_extent: 'value' };
       expect(await page.evaluate(() => window.__barEvents)).toEqual([{
         ...config, bar: { ...config.bar, needle }, ranges: [{ start: '25%', end: '75%', paint: { opacity: 0 } }],
@@ -99,6 +102,7 @@ test.describe('shared bar infrastructure', () => {
       await expect(track.locator('.needle-marker')).toBeVisible();
       await expect(track.locator('.bar-range-fills > div')).toHaveCSS('opacity', '0');
       await expect(track.locator('.bar-range-outlines > div')).toBeVisible();
+      await expect(track.locator('.bar-fill-reveal')).toHaveCSS('clip-path', /65%/);
       await expect(editor.locator('#bar-needle-fill-extent')).toHaveValue('value');
       await expect(editor.locator('#bar-needle-fill-extent').locator('..')).toContainText('Baseline takes precedence');
       await ranges.locator('summary').first().click();
@@ -110,6 +114,7 @@ test.describe('shared bar infrastructure', () => {
       await opacity.press('ArrowDown');
       await expect(track.locator('.bar-range-fills > div')).toHaveCSS('opacity', '0.99');
       await ranges.locator('[data-action="range-remove"]').click();
+      await expect(automatic).toHaveText('Automatic (Off)');
       expect((await page.evaluate(() => window.__barEvents.at(-1))).bar).toEqual({ ...config.bar, needle });
     });
 
@@ -335,8 +340,8 @@ test.describe('shared bar infrastructure', () => {
         await expect(control).toBeFocused();
         await expect(control).toHaveValue(value);
       };
-      await expect(mode.locator('option')).toHaveText(['Automatic', 'Off', 'Collapsed', 'Compact', 'Expanded']);
-      await expect(entity.locator('option')).toHaveText(['Automatic', 'On', 'Off']);
+      await expect(mode.locator('option')).toHaveText(['Automatic (Compact)', 'Off', 'Collapsed', 'Compact', 'Expanded']);
+      await expect(entity.locator('option')).toHaveText(['Automatic (On)', 'On', 'Off']);
       await expect(groups).toHaveCount(2);
       const on = { ...config, entities: [{ ...config.entities[0], legend: true }] };
       await choose(entity, 'true', on);
@@ -345,13 +350,15 @@ test.describe('shared bar infrastructure', () => {
         if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
       };
       await showStack();
-      await expect(stack.locator('option')).toHaveText(['Automatic', 'On', 'Off']);
+      await expect(stack.locator('option')).toHaveText(['Automatic (On)', 'On', 'Off']);
       const onlyRoom = { ...on, stacks: [{ ...config.stacks[0], legend: false }] };
       await choose(stack, 'false', onlyRoom);
       await expect(groups).toHaveCount(1);
+      await expect(entity.locator('option').first()).toHaveText('Automatic (Off)');
       await expect(groups.first()).toHaveAttribute('data-key', 'entity:0');
       await choose(mode, 'off', { ...onlyRoom, legend: { mode: 'off' } });
       await expect(legend).toHaveCount(0);
+      await expect(stack.locator('option').first()).toHaveText('Automatic (Off)');
       await choose(mode, '', onlyRoom);
       await expect(legend).toHaveAttribute('data-mode', 'compact');
       await choose(stack, '', on);
@@ -368,6 +375,8 @@ test.describe('shared bar infrastructure', () => {
       await expect(entity).toHaveValue('true');
       const reset = { ...saved, entities: config.entities };
       await choose(entity, '', reset);
+      await expect(mode.locator('option').first()).toHaveText('Automatic (Off)');
+      await expect(entity.locator('option').first()).toHaveText('Automatic (On)');
       await choose(entity, 'false', { ...reset, entities: [{ ...config.entities[0], legend: false }] });
       await editor.evaluate((el, raw) => el.setConfig(raw), saved);
       await expect(entity).toHaveValue('true');
@@ -1437,6 +1446,8 @@ test.describe('shared bar infrastructure', () => {
       expect(afterMode.stacks[0].target).toEqual({ enabled: true, at: { fixed: 75 } });
 
       // D25 quantity dropdown round-trip + Automatic clears key.
+      const automatic = shells.nth(1).locator('[data-kind="stack-display-quantity"] option').first();
+      await expect(automatic).toHaveText('Automatic (Value / capacity)');
       await shells.nth(1).locator('[data-kind="stack-display-quantity"]').selectOption('value_capacity');
       expect((await page.evaluate(() => window.__barEvents.at(-1))).stacks[0].display).toEqual({ quantity: 'value_capacity' });
       await shells.nth(1).locator('[data-kind="stack-display-quantity"]').selectOption('');
@@ -1856,7 +1867,8 @@ test.describe('shared bar infrastructure', () => {
           stacks: [{
             name: 'Dyn',
             mode: 'actual',
-            scale: { min: 0, max: { entity: 'sensor.dyn_max' } },
+            capacity: { positive: 100 },
+            scale: { min: { entity: 'sensor.dyn_min' }, max: { entity: 'sensor.dyn_max' } },
             paint: {
               fill_style: 'bands', solid_fill: true,
               segments: [{ from: 0, to: 75, color: '#123456' }, { from: 75, to: 200, color: '#abcdef' }],
@@ -1871,18 +1883,24 @@ test.describe('shared bar infrastructure', () => {
             }],
           }],
         });
-        el.hass = { states: { 'sensor.dyn_max': { state: '100' } } };
+        el.hass = { states: { 'sensor.dyn_min': { state: '0' }, 'sensor.dyn_max': { state: '100' } } };
         const stackKey = el._barSession.keyAt('stack', 0);
         const compKey = el._barSession.componentKeyAt(stackKey, 0);
         const sSwatch = el.shadowRoot.querySelector(`#stack-${stackKey}-paint-editor .paint-editor-swatch`);
         const cSwatch = el.shadowRoot.querySelector(`#stack-${stackKey}-component-${compKey}-paint-editor .paint-editor-swatch`);
         const before = { stack: sSwatch.style.cssText, comp: cSwatch.style.cssText };
-        el.hass = { states: { 'sensor.dyn_max': { state: '200' } } };
+        el.hass = { states: { 'sensor.dyn_min': { state: '0' }, 'sensor.dyn_max': { state: '200' } } };
         const after = { stack: sSwatch.style.cssText, comp: cSwatch.style.cssText };
         return { before, after };
       });
       expect(swatchUpdate.after.stack).not.toBe(swatchUpdate.before.stack);
       expect(swatchUpdate.after.comp).not.toBe(swatchUpdate.before.comp);
+      const automatic = editor.locator('[data-kind="stack-display-quantity"] option').first();
+      await expect(automatic).toHaveText('Automatic (Value / capacity)');
+      const beforeScale = await page.evaluate(() => window.__barEvents.length);
+      await editor.evaluate(el => { el.hass = { states: { 'sensor.dyn_min': { state: '-10' }, 'sensor.dyn_max': { state: '200' } } }; });
+      await expect(automatic).toHaveText('Automatic (Value)');
+      expect(await page.evaluate(() => window.__barEvents.length)).toBe(beforeScale);
     });
 
     test(`proportional Component palette edits use authoritative rows under D22 fallback (${source})`, async ({ page }) => {

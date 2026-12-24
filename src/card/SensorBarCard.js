@@ -1,4 +1,4 @@
-import { buildBarDescriptors, entityBarKey, LIVE_BAR_ROW_SELECTOR } from '../view-model/bar-descriptor.js';
+import { buildBarDescriptors, entityBarKey, hasLegendContent, LIVE_BAR_ROW_SELECTOR } from '../view-model/bar-descriptor.js';
 import { ALL_BARS, compileBarDependencies, dirtyBarKeys, compileHistoryDependencies } from '../view-model/dependency-set.js';
 import { createConfigEditor } from '../editor-loader.js';
 import { barTrackStyles, barMarkerStyles, getBarAnimationStyles } from '../render/bar-styles.js';
@@ -31,7 +31,6 @@ import { getNumericValue } from '../config/resolve.js';
 import { validateNormalizedConfig } from '../config/validate.js';
 import { buildRowViewModel, getDefaultEntityIcon, resolveRowGeometry } from '../view-model/row-view-model.js';
 import { buildStackRenderModel, stackLegendSummary } from '../view-model/stack-render-model.js';
-import { getMarkerLaneOccupancy } from '../view-model/marker-view-model.js';
 import { escapeHtml, setStyleIfChanged, setDatasetIfChanged } from '../utils/dom.js';
 import { buildRangeLayers } from '../view-model/range-layers.js';
 import { createPaintColorResolver, resolveConcreteColor, safeCssColor } from '../utils/css-values.js';
@@ -3299,13 +3298,7 @@ ${barMarkerStyles}
     this._legendMode = 'off';
     if (mode !== 'off') {
       for (const bar of this._renderBars) {
-        const { config } = bar;
-        if (config.legend === false) continue;
-        if (!config.range_definitions?.length && !(bar.kind === 'stack' && config.components.length)) {
-          if (bar.kind === 'stack' && config.mode === 'proportional') continue;
-          const lanes = getMarkerLaneOccupancy(config);
-          if (!lanes.above && !lanes.below) continue;
-        }
+        if (bar.config.legend === false || !hasLegendContent(bar)) continue;
         bar.showLegend = true;
         this._legendMode = mode;
       }

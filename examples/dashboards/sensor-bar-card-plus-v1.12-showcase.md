@@ -33,6 +33,8 @@ For a showcase older than A237, load the [current package](../packages/sensor_ba
 
 ## Evaluate Card Ranges
 
+On a fresh single-Entity Card, choose Band gradient and leave Needle unconfigured. Open **Ranges → Add Range**. Check the 25%–75% outline, the tracking Needle and the unchanged gradient. In Range Paint check that Opacity contains 0. Clear it and use the down arrow from the 100 hint. The first step should give 99. Cancel and reopen to check that the original Card is unchanged.
+
 Try the Visual Editor on a copy of **Living room**. Open the Card’s **Ranges** and change the upper Attribute. Check the three heating bands in the preview. Under **Filled bar → Overrides → Ranges**, choose **Override**, then change that Range’s opacity. Only the first band should change. **Clear** hides it and **Inherit** restores the shared band. Cancel to leave the original settings intact.
 
 On a copy of **Grid balancing**, open **Exchange by phase → Ranges**. Override the list and change the endpoints of **Near balance**. Check that the Stack updates and **Net exchange** keeps both its original intervals. Save and reopen the copy to verify the local settings.

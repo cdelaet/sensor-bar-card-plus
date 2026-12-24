@@ -148,7 +148,7 @@ describe('S5b Stack editor and unified Bars section', () => {
     const events = collectEvents(editor);
     const select = editor.shadowRoot.querySelector('[data-kind="stack-display-quantity"]');
     const options = Array.from(select.options, opt => [opt.value, opt.textContent]);
-    expect(options).toEqual(STACK_DISPLAY_QUANTITY_OPTIONS);
+    expect(options).toEqual([['', 'Automatic (Value)'], ...STACK_DISPLAY_QUANTITY_OPTIONS.slice(1)]);
 
     select.value = 'value_capacity';
     dispatchDomEvent(select, 'change');

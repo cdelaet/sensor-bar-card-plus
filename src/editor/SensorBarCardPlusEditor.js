@@ -62,10 +62,11 @@ import {
   readStackSourceParts,
   renderDiagnosticNotes,
   renderStackBody,
+  syncQuantityCaption,
   renderStackComponentRow,
   resolveAvailableConversionSide,
 } from './sections/stack.js';
-import { editStackPresentation, legendControlValue, renderLegendMode, renderSegmentLabelFields, syncInheritedSegmentLabelOptions } from './sections/stack-presentation.js';
+import { editStackPresentation, legendControlValue, renderLegendMode, renderSegmentLabelFields, syncLegendCaptions, syncInheritedSegmentLabelOptions } from './sections/stack-presentation.js';
 import { createDestinationBindings, getDestinationEditorState, handlePaintAction, handlePaintPresetControl, handlePaintPropertyControl, paintSourceSignature } from './shared/paint-destination.js';
 import {
   createPaintSectionPair, paintSectionSelector, scopePaintSectionUi, readPaintPalette, readDirectionalPaintPalettes,
@@ -425,6 +426,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       this._targetConfigReplaced = !!targetOnlyReplacement;
       reconcile(() => {
         this._syncPaintEditors({ replaced: true, skipStackPaintSync: targetOnlyReplacement });
+        if (targetOnlyReplacement) this._syncAutomaticCaptions();
         if (syncStackMarkerDiagnostics) this._syncStackDiagnostics(this._expandedBarKey, null, { rootOnly: true });
       });
       this._targetConfigReplaced = false;
@@ -1108,6 +1110,9 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     if (this._paintScaleStateSignature !== scaleSignature) {
       this._paintScaleStateSignature = scaleSignature;
       this._syncDynamicPaintSwatches(scaleDependencies.map(({ scope }) => scope));
+      for (const { scope } of scaleDependencies) {
+        if (scope.type === 'stack') this._syncStackQuantity(scope.key, this._getNormalizedScope(scope));
+      }
     }
     const signature = this._getThemeVariableSignature();
     const themeChanged = this._themeVariableSignature !== null && signature !== this._themeVariableSignature;
@@ -1382,6 +1387,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       const revealKey = components ? structural.revealComponentKey : structural.revealKey;
       if (components) {
         this._reconcileStackComponentRows(structural.stackKey, { focus, revealComponentKey: revealKey, revealControl });
+        this._syncAutomaticCaptions();
       } else {
         this._reconcileBarRows({ focus, revealKey, revealControl });
       }
@@ -1458,10 +1464,27 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     }
   }
 
+  _syncStackQuantity(key, stack) {
+    syncQuantityCaption(this._getShadowElementById(`stack-${key}-display-quantity`), stack, this._hass);
+  }
+
+  _syncAutomaticCaptions() {
+    const { normalized } = this._getEditorPaintConfig();
+    const bars = buildBarDescriptors(normalized, this._draftConfig).filter(bar => bar.renderable !== false);
+    const key = bar => this._barSession.keyAt('stack', bar.declarationIndex);
+    syncLegendCaptions(bars, normalized.legend?.mode, bar => this._getShadowElementById(
+      !bar ? 'stack-legend-mode' : bar.kind === 'stack' ? `stack-${key(bar)}-legend` : `entity-${bar.declarationIndex}-legend`,
+    ));
+    for (const bar of bars) {
+      if (bar.kind === 'stack') this._syncStackQuantity(key(bar), bar.config);
+    }
+  }
+
   _refreshDerivedEditorUi(options = {}) {
     if (!this.shadowRoot || !this._canPerformDomWork()) {
       return;
     }
+    if (options.paintScope?.type !== 'range' && !options.rerender) this._syncAutomaticCaptions();
     if (options.paintScope?.type === 'stack') {
       this._syncLayoutControls(options.paintScope);
       this._syncScaleAndBaselineControls(this._createSectionContext(), options.paintScope);
@@ -1934,6 +1957,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       const scope = this._resolveControlScope(row);
       if (scope) this._syncScaleAndBaselineControls(context, scope, row);
     }
+    if (!root.matches?.('.stack-component-shell')) this._syncAutomaticCaptions();
     this._syncBarSourceControls(root);
     this._syncWindowHelperOptions();
     this._syncEntityIconPickers(root);

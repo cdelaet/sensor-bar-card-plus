@@ -298,13 +298,15 @@ The Scale must have a minimum below its maximum. Two dynamic bounds are resolved
 | `bar.gradient_stops[].pos` | required | number or percentage string | Semantic percentage from Scale minimum (`0`) to maximum (`100`): `50` and `50%` both mean the midpoint. Unlike Segment boundaries, bare numbers are not Scale values. Scale Direction determines physical placement. | Yes |
 | `bar.gradient_stops[].color` | — | hex color | Color at the gradient stop; interpolation requires supported hex colors. | Yes |
 
+In the Visual Editor’s **Bars** section, choose **+ Add entity bar** or **+ Add stacked bar**. The new bar opens with focus on its Entity or Stack name. For Stack **Displayed quantity**, the Automatic option shows the reading the Stack would choose with no override, such as **Automatic (Value / capacity)**. The caption follows changes to the Scale, mode and capacity settings.
+
 With `bar.animated: true`, actual and proportional Stacks animate compatible compositions from rest. If a Component appears, disappears or changes side, or a new update interrupts a transition, the Stack applies the complete new composition immediately. Changes to Paint or cues tied to the composition can also make an update immediate.
 
 Stack runtime warnings in Messages identify the Stack by name. When an actual Stack exceeds capacity and the same limit clips its Components, one warning describes both effects. Independent capacity and Scale conditions have separate messages. Capacity compares readings with the configured capacity, while the Scale controls the visible intervals.
 
 ### Stack Legend and in-segment labels
 
-The standalone Card shares one Legend across all participating bars. Choose **Layout → Legend** for the Card and **Bars → [bar] → Legend** for an Entity or Stack. Automatic removes the corresponding setting from YAML.
+The standalone Card shares one Legend across all participating bars. Choose **Layout → Legend** for the Card and **Bars → [bar] → Legend** for an Entity or Stack. Automatic removes the corresponding setting from YAML. The caption shows the choice that would then apply, such as **Automatic (Compact)** or **Automatic (Off)**. An individual bar’s Automatic caption reflects whether it would participate with the other settings unchanged.
 
 | Card `legend.mode` | Starting presentation |
 |---|---|
@@ -355,11 +357,13 @@ A segment displays the first fitting label in this order, using only enabled fie
 
 Use `ranges` on the standalone Card, on an `entities[]` row or on an actual `stacks[]` entry. Omit the list to inherit the Card list. A local list replaces it completely, including its Paints. Use `ranges: []` to clear it. A malformed local list produces a warning and leaves that bar without Ranges. Proportional Stacks and Tile Features do not support Ranges.
 
-**Visual Editor.** Open **Ranges** on the Card, under an Entity’s **Overrides**, or in an actual Stack. **Add Range** starts at 25% and ends at 75% of the Scale. Enter a number or a percentage including the `%` sign for each limit, or choose an Entity. Choosing an Entity replaces the number or percentage and reveals its optional Attribute. Entering a value replaces the Entity and Attribute. Open **Paint** inside the Range to choose a preset, adjust opacity or edit colours, Segments and Gradient Stops independently of Bar Paint. Use the arrows to change the drawing order.
+**Visual Editor.** Open **Ranges** on the Card, under an Entity’s **Overrides**, or in an actual Stack. **Add Range** starts at 25% and ends at 75% of the Scale. Each new Range has an explicit `paint.opacity: 0` so only its outline shows. Raise Opacity to fill it. An omitted opacity in YAML still defaults to 100% without a preset. Enter a number or a percentage including the `%` sign for each limit, or choose an Entity. Choosing an Entity replaces the number or percentage and reveals its optional Attribute. Entering a value replaces the Entity and Attribute. Open **Paint** inside the Range to choose a preset, adjust opacity or edit colours, Segments and Gradient Stops independently of Bar Paint. Use the arrows to change the drawing order.
 
 On an Entity or actual Stack, **Override** copies the Card list for local editing. **Add Range** while inheriting also copies that list before appending the new interval. **Clear** or removing the last local Range leaves an empty list. **Inherit** discards the local list and follows the Card again.
 
-When you add the first Range to an Entity with no local or inherited Bar settings, the editor enables the default white Needle and sets solid Bar Paint to 0% opacity in the same edit. This leaves the Range visible under the Needle. Removing the Range keeps these Bar settings. Loading YAML, inheriting a Range or adding one to the Card or a Stack leaves the Bar unchanged.
+When you add a Range to an Entity with no local or inherited Needle setting, the editor enables the default white Needle with **Fill extent → To value**. The fill tracks the reading and keeps its existing Bar Paint. The same applies to Card-level Add when the Card contains only one Entity and that Entity inherits its Ranges. An explicit `bar.needle: false` or any existing Needle object takes precedence.
+
+Removing a Range keeps the Needle setting. Loading YAML, copying a list with **Override**, adding a Range to a Stack or adding a shared Range to a multi-bar Card leaves Needle settings alone.
 
 Each item has an optional `name`, required `start` and `end`, and optional `paint`. Choose exactly one source per endpoint. The two endpoints can use different forms.
 
@@ -415,6 +419,8 @@ For a valid named preset, each omitted property uses that property's normal pres
 Supported `fill_style` values are `solid`, `gradient`, `bands`, `soft_bands`, and `band_gradient`. `solid_fill` samples the active color at the current value and paints the revealed Fill uniformly. `segments` and `gradient_stops` retain the documented [fill-style](#fill-styles-reference) formats. Paint coordinates remain anchored to the full Scale; clipping a layer does not rescale its palette. Paint layers are ordered Bar, Baseline, then Target, with markers, Needle, and labels above them. Each layer clips independently to its visible region. Opacity applies only to that Paint layer; it does not fade labels, separators, markers, or Needle.
 
 ### Opacity
+
+An empty Opacity input shows the effective value as a hint. The spinner and arrow keys start there. A first decrement from 100 gives 99, or from an inherited 50 gives 49. Clearing the number restores the preset, inherited value or default.
 
 `opacity` is a finite number from `0` to `100`, defaulting to `100`. Zero is valid and makes only that Paint layer fully transparent. Invalid opacity falls back to `100` without discarding other valid Paint properties. A selected preset's opacity follows the same rule as every other property: its value is used when defined, otherwise opacity defaults to `100`; it never inherits opacity from the parent Card. An explicitly authored local opacity overrides it.
 
@@ -1972,7 +1978,7 @@ If the row's entity cannot be found, the card shows an error in that row; other 
 
 ## Universal Messages
 
-The standalone Card and Tile Feature show active configuration and runtime diagnostics in a shared **Messages** area at the bottom of their content. It is absent when there are no messages and collapsed by default. Its disclosure header shows severity icons and counts for Information, Warning, and Error messages. Each message identifies the affected entity and configuration, explains the problem, and describes the fallback or consequence. Messages update as runtime state changes and clear when the issue recovers; ordinary sensor unavailability remains inline and does not create a message by itself. Recorder status meanings are listed once in the table below.
+The standalone Card and Tile Feature show active configuration and runtime diagnostics in a shared **Messages** area at the bottom of their content. It is absent when there are no messages and collapsed by default. Its disclosure header shows an icon and count only for severities with active messages. The Needle controls explain why a resolved Baseline takes precedence. This expected behaviour creates no dashboard warning. Each message identifies the affected entity and configuration, explains the problem, and describes the fallback or consequence. Messages update as runtime state changes and clear when the issue recovers; ordinary sensor unavailability remains inline and does not create a message by itself. Recorder status meanings are listed once in the table below.
 
 ## Peak and Floor history windows
 

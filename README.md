@@ -172,7 +172,7 @@ Baseline does not change the scale or the meaning of its values. Its full field 
 
 ## Card Ranges
 
-Show a comfort band or operating window on an Entity bar or actual Stack with [Ranges](docs/configuration.md#card-ranges). In the Visual Editor, open **Ranges** on the Card, in an Entity’s **Overrides**, or on an actual Stack. Choose **Add Range** and set its endpoints from fixed values, Scale percentages, live entities or attributes. The Range paints over the Bar or Stack. Use a translucent Range to see both colours or zero Range opacity for an outline alone. By default the Legend shows the live limits even when the Scale clips the band. Try the [interactive showcase](examples/dashboards/sensor-bar-card-plus-v1.12-showcase.md#evaluate-card-ranges).
+Show a comfort band or operating window on an Entity bar or actual Stack with [Ranges](docs/configuration.md#card-ranges). In the Visual Editor, open **Ranges** on the Card, in an Entity’s **Overrides**, or on an actual Stack. Choose **Add Range** and set its endpoints from fixed values, Scale percentages, live entities or attributes. New Ranges start as outlines. Raise **Range Paint → Opacity** to tint the interval while keeping the underlying Bar or Stack visible. Adding a Range to an Entity also enables a tracking Needle if no Needle setting exists. This also applies at Card level when a single Entity inherits the Card list. By default the Legend shows the live limits even when the Scale clips the band. Try the [interactive showcase](examples/dashboards/sensor-bar-card-plus-v1.12-showcase.md#evaluate-card-ranges).
 
 ## Markers: targets, extrema and references
 

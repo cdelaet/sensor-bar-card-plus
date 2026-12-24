@@ -649,7 +649,7 @@ entities:
         paint: {color: '#b28cff', opacity: 0}
 ```
 
-To build this example visually, set the Card Scale to 14–30 and add the two temperature Entities. Open **Ranges** on the Card and choose **Add Range**. Name it **Heating limits**. Select the lower helper as **Start entity** and the thermostat as **End entity**, then choose `target_temp_high` for **End attribute**. In the Range’s **Paint**, enter `#14b8a6` and 40% opacity.
+To build this example visually, set the Card Scale to 14–30 and add the two temperature Entities. Open **Ranges** on the Card and choose **Add Range**. The outline starts at 0% Range opacity. Name it **Heating limits**. Select the lower helper as **Start entity** and the thermostat as **End entity**, then choose `target_temp_high` for **End attribute**. In the Range’s **Paint**, enter `#14b8a6` and 40% opacity.
 
 Open the bedroom’s **Overrides → Ranges → Override**. Edit the copied Range, rename it **Night comfort**, enter 16 and 20, and change its Paint to `#b28cff` at 0% opacity. The living room still follows the Card.
 

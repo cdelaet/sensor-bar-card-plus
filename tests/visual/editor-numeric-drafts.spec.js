@@ -37,6 +37,10 @@ for (const source of ['src', 'dist']) for (const host of ['feature', 'standalone
     await input.click({ position: { x: width - 18, y: height / 2 + 4 } });
     expect.soft(await input.inputValue(), 'native decrement').toBe(String(hint - 1));
     expect.soft(read(await saved(editor))).toBe(hint - 1);
+    expect(await page.evaluate(() => window.__numericEvents.length)).toBe(events + 1);
+    await input.fill('');
+    await input.click({ position: { x: width - 18, y: height / 2 - 4 } });
+    expect(read(await saved(editor))).toBe(Math.min(100, hint + 1));
     await input.fill('');
     await expect(input).toHaveAttribute('placeholder', String(hint));
     expect(read(await saved(editor))).toBeUndefined();
@@ -48,6 +52,9 @@ for (const source of ['src', 'dist']) for (const host of ['feature', 'standalone
     await input.fill('');
     await input.press('ArrowUp');
     expect.soft(read(await saved(editor))).toBe(Math.min(100, hint + 1));
+    await input.fill('');
+    await input.press('0');
+    expect(read(await saved(editor))).toBe(0);
     await input.fill('');
     await input.press('1');
     expect(read(await saved(editor))).toBe(1);

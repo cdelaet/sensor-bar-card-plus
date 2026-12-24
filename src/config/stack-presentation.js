@@ -12,9 +12,11 @@ export function normalizeLegendMode(value) {
   return LEGEND_MODES.includes(value) ? value : null;
 }
 
-export function resolveLegendMode(value, bars) {
+export function resolveLegendMode(value, bars, automaticBar = null) {
   const explicit = normalizeLegendMode(value);
   if (explicit) return explicit;
-  return bars.some(({ kind, config }) => config.legend !== false
-    && (config.legend === true || kind === 'stack' || config.range_definitions?.length)) ? 'compact' : 'off';
+  return bars.some(bar => {
+    const legend = bar === automaticBar ? undefined : bar.config.legend;
+    return legend !== false && (legend === true || bar.kind === 'stack' || bar.config.range_definitions?.length);
+  }) ? 'compact' : 'off';
 }

@@ -1,4 +1,5 @@
-import { LEGEND_MODES, normalizeLegendMode, resolveSegmentLabels, SEGMENT_LABEL_DEFAULTS } from '../../config/stack-presentation.js';
+import { hasLegendContent } from '../../view-model/bar-descriptor.js';
+import { LEGEND_MODES, normalizeLegendMode, resolveLegendMode, resolveSegmentLabels, SEGMENT_LABEL_DEFAULTS } from '../../config/stack-presentation.js';
 import { deletePathValue, pruneEmptyObjectsInTarget, setPathValue } from '../shared/editor-config.js';
 
 const FIELDS = { show_name: 'Component name', show_value: 'Component value', show_unit: 'Unit' };
@@ -28,6 +29,25 @@ export function renderSegmentLabelFields(local, parent, prefix) {
 export function legendControlValue(raw, bar) {
   if (raw === undefined) return '';
   return bar ? (typeof raw === 'boolean' ? String(raw) : 'configured') : normalizeLegendMode(raw) ?? 'configured';
+}
+
+export function syncAutomaticCaption(select, choice) {
+  const option = select?.options?.[0];
+  const text = choice ? `Automatic (${choice})` : 'Automatic';
+  if (option && option.textContent !== text) option.textContent = text;
+}
+
+export function syncLegendCaptions(bars, mode, selectFor) {
+  const automatic = resolveLegendMode(undefined, bars);
+  const visible = automatic !== 'off' && bars.some(bar => bar.config.legend !== false && hasLegendContent(bar));
+  syncAutomaticCaption(selectFor(), visible ? 'Compact' : 'Off');
+  const current = resolveLegendMode(mode, bars);
+  for (const bar of bars) {
+    // Describe the choice after removing just this override. A marker-only
+    // Entity set to On can itself be the only trigger for the Card Legend.
+    const effective = typeof bar.config.legend === 'boolean' ? resolveLegendMode(mode, bars, bar) : current;
+    syncAutomaticCaption(selectFor(bar), effective !== 'off' && hasLegendContent(bar) ? 'On' : 'Off');
+  }
 }
 
 export function renderLegendMode(raw, prefix) {
