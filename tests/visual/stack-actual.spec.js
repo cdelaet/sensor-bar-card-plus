@@ -2020,6 +2020,14 @@ scenario('painted Component taps select one source or override independently of 
   await expect(stack.nth(1).getByRole('button', { name: 'Usage', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
   expect(await take()).toEqual([tap('sensor.grid'), tap('sensor.meter'), navigate]);
+  // An assistive click on a different surface is not the keyboard follow-up.
+  await stack.first().evaluate(row => {
+    const [a, b] = row.querySelectorAll('[role="button"]');
+    a.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    a.click();
+    b.click();
+  });
+  expect(await take()).toEqual([tap('sensor.grid'), tap('sensor.meter')]);
 });
 
 scenario('Component presses follow the moving clips and cancel when their target moves away', async ({ page, source }) => {

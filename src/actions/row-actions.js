@@ -72,7 +72,7 @@ export function attachRowActionHandlers(row, { resolveAction, dispatchAction, la
   let pendingTap = null;
   let completedPointerClick = false;
   let completedPointerClickTimer = null;
-  let ignoreVirtualClickUntil = 0;
+  let keyboardActivation = null;
 
   const clearHold = () => {
     if (holdTimer !== null) clearTimeout(holdTimer);
@@ -202,7 +202,7 @@ export function attachRowActionHandlers(row, { resolveAction, dispatchAction, la
     if (event.key !== 'Enter' && event.key !== ' ') return;
     event.preventDefault();
     clearCompletedPointerClick();
-    ignoreVirtualClickUntil = Date.now() + 500;
+    keyboardActivation = { target, until: Date.now() + 500 };
     fire('tap_action', target);
   };
 
@@ -214,7 +214,8 @@ export function attachRowActionHandlers(row, { resolveAction, dispatchAction, la
       return;
     }
     const target = targetFor(event.target);
-    if (event.detail !== 0 || Date.now() < ignoreVirtualClickUntil || isInteractivePath(event, target)) return;
+    if (event.detail !== 0 || isInteractivePath(event, target)) return;
+    if (keyboardActivation?.target === target && Date.now() < keyboardActivation.until) return;
     fire('tap_action', target);
   };
 

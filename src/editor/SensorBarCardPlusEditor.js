@@ -1681,7 +1681,9 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       const component = scope.type === 'component';
       const parent = component ? this._rawStackList()[scope.stackIndex] : null;
       const explicit = entry?.[slot];
-      const hasEntity = component ? !entry.available && !!normalizeStackSource(entry.value).entity : scope.type !== 'stack';
+      const hasEntity = component
+        ? slot === 'tap_action' && entry.available !== true && !!normalizeStackSource(entry.value).entity
+        : scope.type !== 'stack';
       const fallback = resolveRowAction(scope.type === 'card' ? null : this._draftConfig, parent, slot, { hasEntity });
       const defaultAction = fallback?.action === 'call-service' ? 'perform-action' : fallback?.action;
       selector.hass = this._hass;
@@ -1695,11 +1697,12 @@ export class SensorBarCardPlusEditor extends HTMLElement {
         selector.value = explicit === undefined ? undefined : cloneDeep(explicit);
       }
       const note = selector.nextElementSibling;
-      if (note) note.hidden = explicit !== undefined;
+      if (note && note.hidden !== (explicit !== undefined)) note.hidden = explicit !== undefined;
       if (slot === 'tap_action' && scope.type !== 'card') {
         const summary = selector.closest?.('.override-group')?.querySelector('.override-group-summary');
-        if (summary) summary.textContent = ROW_ACTION_SLOTS.some(key => entry?.[key] !== undefined)
+        const text = ROW_ACTION_SLOTS.some(key => entry?.[key] !== undefined)
           ? (component ? 'Custom actions' : 'Custom row actions') : 'Inherited';
+        if (summary && summary.textContent !== text) summary.textContent = text;
       }
     });
   }
