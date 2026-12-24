@@ -73,6 +73,8 @@ field('bar-direction', 'Bar Appearance', 'select', 'bar.direction', ['normal', '
 field('bar-animated', 'Bar Appearance', 'checkbox', 'bar.animated', null);
 color('field', 'bar-color', 'Bar Appearance', 'bar.paint.color');
 field('bar-needle-mode', 'Needle', 'checkbox', 'bar.needle.show', null);
+// Both editor-needle-baseline specs exercise this against the live reveal.
+field('bar-needle-fill-extent','Needle','select','bar.needle.fill_extent',['value','full'],{journey:'needle',conditional:true});
 color('field', 'bar-needle-color', 'Needle', 'bar.needle.color');
 field('baseline-show', 'Baseline', 'checkbox', 'baseline.enabled', null);
 field('baseline-value', 'Baseline', 'value', null, '75%', { journey: 'sources' });
@@ -127,6 +129,7 @@ const entityNames = {
  'scale-min-entity-source':'entity-override-min-entity-source','scale-max-entity-source':'entity-override-max-entity-source',
  'target-show':'entity-target-show','peak-show':'entity-peak-enabled','floor-show':'entity-floor-enabled',
  'bar-needle-mode':'entity-needle-mode','bar-needle-color':'entity-needle-color','bar-needle-color-text-fallback':'entity-needle-color-text-fallback',
+ 'bar-needle-fill-extent':'entity-needle-fill-extent',
  'layout-height':'entity-override-height',
 };
 // Explicit scope translation reuses shared semantics while exercising the actual
@@ -140,6 +143,11 @@ for (const entry of [...controls].filter(c => c.hosts.includes('standalone') && 
 // Both hosts and all bar scopes use the same Unit picker routes.
 kind('formatting-unit-entity','Formatting','entity','formatting.unit.entity','sensor.meter',{journey:'sources'});
 kind('formatting-unit-attribute','Formatting','text','formatting.unit.entity.attribute','symbol',{conditional:true,journey:'sources'});
+// editor-bars-infrastructure.spec.js covers Stack presentation, Legend edits
+// and Range authoring with the Card, Entity and Stack scopes mounted together.
+field('stack-legend-mode','Legend','select','legend.mode','collapsed',{hosts:['standalone'],journey:'legend'});
+field('segment-label','Stack presentation','select','segment_labels.show_name',true,{hosts:['standalone'],journey:'legend'});
+kind('bar-legend','Legend','select','entities.0.legend',true,{hosts:['standalone'],journey:'legend',scope:'entity'});
 for (const name of ['entity-segment-color-text-fallback', 'entity-segment-draft-color-text-fallback']) {
  kind(name, 'Segments', 'legacy-color', null, 'rgb(10, 120, 200)', { hosts:['standalone'], scope:'entity', journey:'palettes', structural:true });
 }
@@ -158,6 +166,7 @@ kind('feature-entity-source','Entities','entity','entity','sensor.changed',{host
 kind('feature-attribute','Entities','text','attribute','current_temperature',{hosts:['feature'],journey:'entities',clear:true});
 for (const [section,names,hosts,journey] of [
  ['Bars',['toggle-bar','add-stack'],['standalone'],'entities'],
+ ['Ranges',['range-add','range-override','range-clear'],['standalone'],'ranges'],
  ['Entities',['add-entity','remove-entity','duplicate-entity','move-entity-up','move-entity-down','drag-bar'],['standalone'],'entities'],
  ['Entities',['toggle-entity-overrides','toggle-override-group'],['standalone'],'disclosures'],
  ['Markers',['toggle-card-group'],['standalone','feature'],'disclosures'],
