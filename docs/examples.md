@@ -701,6 +701,12 @@ Open the bedroom’s **Overrides → Ranges → Override**. Edit the copied Rang
 
 The Legend shows the live heating limits and a hollow Night comfort swatch. To compare the same limits on a filled bar and a Needle, see the [interactive showcase](../examples/dashboards/sensor-bar-card-plus-v1.12-showcase.md#evaluate-card-ranges).
 
+## Stack actions for solar arrays
+
+The [solar panel recipe](../examples/recipes/energy/stack-actions.yaml) uses the playground’s East and West sensors. Tap either painted segment for its reading. Hold either segment or the Stack name to open the forecast. Double-tap West to inspect the separate production meter. Holding Available does nothing.
+
+To try inheritance in the Visual Editor, expand **Available → Actions** and change **Hold action** from **None** to **Default**. Holding Available now opens the same forecast. Tap still does nothing there. You can also tab between East and West and press Enter to inspect either sensor with the Legend off. [How actions resolve](configuration.md#stack-and-component-actions)
+
 ## Marker-only Legend
 
 Turn on the Legend for a battery gauge without adding a Stack or Range. The charge goal and reserve are fixed on the 0–100 Scale. Peak and Floor use today's Recorder history.

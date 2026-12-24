@@ -50,7 +50,7 @@ Standalone card configuration supplies defaults for the supported per-row settin
 
 An omitted entity-level setting generally inherits the corresponding card-level setting, but inheritance is field-specific. Lists replace rather than merge: this applies to `markers`, `ranges`, `bar.segments`, and `bar.gradient_stops`. Generic markers are inherited from the card by default; an entity-level `markers` list replaces that list, and `markers: []` explicitly clears it. A supplied source object can replace the inherited source as a whole rather than merge its members. Where a dynamic source supports a fallback, include both values explicitly, for example `{ entity: sensor.example, fixed: 10 }`. Legacy flat aliases listed in the entity options table are also accepted at entity scope where listed.
 
-Standalone row actions follow the same card-default and entity-override pattern: rows inherit card-level actions unless an entity specifies its own action for that gesture. An explicit `action: none` disables that action.
+Standalone Entities and Stacks inherit each gesture separately from the Card. [Component actions](#stack-and-component-actions) inherit from the Stack first. An explicit `action: none` disables that gesture.
 
 ## Configuration Tree
 
@@ -61,6 +61,8 @@ title
 entity (standalone single-row shorthand / Card Feature parent override)
 legend.mode (standalone Card)
 stacks[].legend (optional boolean)
+stacks[].tap_action / hold_action / double_tap_action
+stacks[].components[].tap_action / hold_action / double_tap_action
 layout
 ├── height
 ├── label
@@ -611,9 +613,9 @@ Legacy flat options are listed separately in the Legacy Compatibility and Migrat
 | `stacks[].legend` | boolean | Automatic (omit) | Request or suppress this Stack's [Legend group](#stack-legend-and-in-segment-labels) | — |
 | `markers` | list | `[]` | Generic reference markers inherited by entity rows unless replaced | Yes |
 | `formatting` | object | locale-aware numbers; entity unit | Default decimal precision and displayed unit text | Yes |
-| `tap_action` | object | `action: more-info` | Home Assistant action for tapping a standalone entity row. Entity rows inherit it unless overridden. | — |
-| `hold_action` | object | `action: none` | Home Assistant action for holding a standalone entity row. Entity rows inherit it unless overridden. | — |
-| `double_tap_action` | object | `action: none` | Home Assistant action for double-tapping a standalone entity row. Entity rows inherit it unless overridden. | — |
+| `tap_action` | object | More Info for sources with an Entity, otherwise None | Default Tap for standalone Entities, Stacks and Components. | — |
+| `hold_action` | object | `action: none` | Default Hold for standalone Entities, Stacks and Components. | — |
+| `double_tap_action` | object | `action: none` | Default Double Tap for standalone Entities, Stacks and Components. | — |
 | `label_position` | string | `left` | Legacy alias for `layout.label.position` | — |
 | `label_width` | number | `100` | Legacy alias for `layout.label.width` | — |
 | `height` | number | `38` | Legacy alias for `layout.height`; minimum rail height is `24` | — |
@@ -2018,6 +2020,24 @@ entities:
 The Card Feature does not accept these row-action options: the parent Home Assistant Tile owns its interactions.
 
 If the row's entity cannot be found, the card shows an error in that row; other rows continue to render. An existing entity whose state is `unknown` or `unavailable` displays the [formatting placeholder](#text-states).
+
+### Stack and Component actions
+
+Both actual and proportional Stacks accept Home Assistant action objects. Configure `tap_action`, `double_tap_action` and `hold_action` on a Stack or on each entry in its `components` list. Each gesture uses the first definition in its row below.
+
+| Where you press | Lookup order | Tap when omitted everywhere |
+|---|---|---|
+| An Entity or Attribute Component | Component → Stack → Card | More Info for the source Entity |
+| A fixed number, percentage or Available Component | Component → Stack → Card | None |
+| The Stack name, icon or empty track | Stack → Card | None |
+
+Hold and Double Tap default to None everywhere. A Component press triggers at most one action. A local `tap_action: {action: none}` blocks an inherited Tap and leaves the other gestures unchanged. To restore inheritance, remove the field or choose **Default** under **Actions** in the Visual Editor. The default shown in a selector updates when a parent action changes.
+
+For More Info, an explicit `entity` inside the action wins. Without one, a Component uses its source Entity, including when it reads an Attribute. Specify a target for More Info on a Stack, fixed value or Available segment. The Card’s single-row `entity` never supplies that target. See the [solar array example](examples.md#stack-actions-for-solar-arrays).
+
+Hold starts at 500 ms. When Double Tap is enabled, the Card waits up to 250 ms for another tap on the same Component or Stack surface. Use **Tab** to focus a Tap action and **Enter** or **Space** to invoke it. Give Components distinct names so they are easy to identify. These controls work with the Legend off.
+
+The painted segment follows its visible boundaries during animation. Hidden and Excluded Components have no active segment. A gap left by Hidden belongs to the Stack. After exclusion, a segment that moves into the space receives the press. Legend controls only change selection or visibility.
 
 ## Universal Messages
 

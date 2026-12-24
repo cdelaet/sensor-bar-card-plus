@@ -33,6 +33,7 @@ Practical energy and power-flow dashboards.
 | [Battery charge guides](markers/battery-charge-guides.yaml) | A marker-only Legend with charge goal, reserve and today's Peak and Floor |
 | `energy/grid-import-export.yaml` | Grid import/export visualization with per-phase telemetry |
 | `energy/solar-production.yaml` | Solar production monitoring with semantic operating ranges |
+| [Solar panel actions](energy/stack-actions.yaml) | Tap either array for its reading, hold for the forecast or double-tap West for the production meter |
 | [Daily energy window](energy/daily-window.yaml) | A live Unit Attribute and a Range with percentage and fixed fallbacks |
 | `energy/ev-charging.yaml` | EV charging telemetry and household load monitoring |
 
