@@ -4,11 +4,8 @@ export const ROW_ACTION_SLOTS = Object.freeze([
   'double_tap_action',
 ]);
 
-const DEFAULT_ACTIONS = Object.freeze({
-  tap_action: Object.freeze({ action: 'more-info' }),
-  hold_action: Object.freeze({ action: 'none' }),
-  double_tap_action: Object.freeze({ action: 'none' }),
-});
+const NO_ACTION = Object.freeze({ action: 'none' });
+const MORE_INFO = Object.freeze({ action: 'more-info' });
 
 const ACTION_NAMES = Object.freeze({
   tap_action: 'tap',
@@ -20,7 +17,7 @@ const HOLD_DELAY_MS = 500;
 const DOUBLE_TAP_DELAY_MS = 250;
 
 export function resolveRowAction(cardConfig, rowConfig, slot, { component, hasEntity = true } = {}) {
-  if (!ROW_ACTION_SLOTS.includes(slot)) return { action: 'none' };
+  if (!ROW_ACTION_SLOTS.includes(slot)) return NO_ACTION;
   // Normalized Stack and Component records also have keys for omitted slots.
   if (component?.[slot] !== undefined) return component[slot];
   const row = rowConfig && typeof rowConfig === 'object' && !Array.isArray(rowConfig)
@@ -28,7 +25,7 @@ export function resolveRowAction(cardConfig, rowConfig, slot, { component, hasEn
     : null;
   if (row && Object.prototype.hasOwnProperty.call(row, slot) && row[slot] !== undefined) return row[slot];
   if (Object.prototype.hasOwnProperty.call(cardConfig ?? {}, slot)) return cardConfig[slot];
-  return hasEntity ? DEFAULT_ACTIONS[slot] : DEFAULT_ACTIONS.hold_action;
+  return hasEntity && slot === 'tap_action' ? MORE_INFO : NO_ACTION;
 }
 
 export function isRowActionEnabled(actionConfig) {
@@ -57,7 +54,7 @@ export function attachRowActionHandlers(row, { resolveAction, dispatchAction, la
     || typeof row.removeAttribute !== 'function' || typeof resolveAction !== 'function'
     || typeof dispatchAction !== 'function') return () => {};
 
-  const targetFor = node => getTarget?.(node) ?? row;
+  const targetFor = node => node === focusTarget ? focusTarget : getTarget?.(node) ?? row;
   const enabled = (slot, target) => isRowActionEnabled(resolveAction(slot, target));
   if (enabled('tap_action', row)) {
     focusTarget.setAttribute('role', 'button');
@@ -82,11 +79,12 @@ export function attachRowActionHandlers(row, { resolveAction, dispatchAction, la
     holdTimer = null;
   };
   const ownerDocument = row.ownerDocument;
-  const location = () => ownerDocument?.location?.href;
+  const currentUrl = () => ownerDocument?.location?.href;
+  const isCurrent = pointer => pointer.href === currentUrl() && pointer.target.isConnected !== false;
   const matchesActivePointer = (event) => activePointer
     && (activePointer.id === undefined || event.pointerId === activePointer.id);
   const endPointer = () => {
-    if (activePointer?.target && activePointer.target !== row) activePointer.target.removeEventListener('pointerleave', onPointerCancel);
+    if (activePointer && activePointer.target !== row) activePointer.target.removeEventListener('pointerleave', onPointerCancel);
     if (getTarget) row.removeEventListener('pointermove', onPointerMove);
     activePointer = null;
     clearHold();
@@ -119,6 +117,7 @@ export function attachRowActionHandlers(row, { resolveAction, dispatchAction, la
   // The actual clipped layer owns the press, even when it moves. Check the
   // browser's current hit at Hold/release, including implicit touch capture.
   const currentHit = (pointer, event) => {
+    if (!isCurrent(pointer)) return false;
     if (!getTarget || !event.isTrusted) return true;
     const hit = row.getRootNode().elementFromPoint(event.clientX, event.clientY);
     return row.contains(hit) && targetFor(hit) === pointer.target;
@@ -131,16 +130,17 @@ export function attachRowActionHandlers(row, { resolveAction, dispatchAction, la
   const finishTap = () => {
     const pointer = pendingTap;
     clearPendingTap();
-    if (pointer.href === location() && pointer.target.isConnected !== false) fire('tap_action', pointer.target);
+    if (isCurrent(pointer)) fire('tap_action', pointer.target);
   };
   const onPointerDown = (event) => {
     if (event.button !== undefined && event.button !== 0) return;
     const target = targetFor(event.target);
     if (isInteractivePath(event, target)) return;
-    if (pendingTap && pendingTap.target !== target) finishTap();
+    // Two taps make a pair only on the same retained surface in the same view.
+    if (pendingTap && (pendingTap.target !== target || !isCurrent(pendingTap))) finishTap();
     if (activePointer) endPointer();
     clearCompletedPointerClick();
-    activePointer = { id: event.pointerId, held: false, startedAt: event.timeStamp, target, event, href: location() };
+    activePointer = { id: event.pointerId, held: false, startedAt: event.timeStamp, target, event, href: currentUrl() };
     if (target !== row) target.addEventListener('pointerleave', onPointerCancel);
     if (getTarget) row.addEventListener('pointermove', onPointerMove);
     ownerDocument?.addEventListener('pointerup', onOutsidePointerEnd, true);
@@ -149,7 +149,7 @@ export function attachRowActionHandlers(row, { resolveAction, dispatchAction, la
     // is enabled. `fire` suppresses the configured `none` consequence.
     holdTimer = setTimeout(() => {
       if (!activePointer) return;
-      if (activePointer.href !== location() || !currentHit(activePointer, activePointer.event)) return endPointer();
+      if (!currentHit(activePointer, activePointer.event)) return endPointer();
       activePointer.held = true;
       clearPendingTap();
       fire('hold_action', target);
@@ -159,7 +159,7 @@ export function attachRowActionHandlers(row, { resolveAction, dispatchAction, la
   const onPointerUp = (event) => {
     if (!matchesActivePointer(event)) return;
     const pointer = activePointer;
-    if (pointer.href !== location() || pointer.target !== targetFor(event.target) || !currentHit(pointer, event)) {
+    if (pointer.target !== targetFor(event.target) || !currentHit(pointer, event)) {
       return onPointerCancel(event);
     }
     const holdThresholdReached = event.timeStamp - pointer.startedAt >= HOLD_DELAY_MS;
@@ -176,7 +176,7 @@ export function attachRowActionHandlers(row, { resolveAction, dispatchAction, la
         clearPendingTap();
         fire('double_tap_action', pointer.target);
       } else {
-        pendingTap = pointer;
+        pendingTap = { target: pointer.target, href: pointer.href };
         pendingTapTimer = setTimeout(finishTap, DOUBLE_TAP_DELAY_MS);
       }
       return;

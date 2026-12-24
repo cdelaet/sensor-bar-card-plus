@@ -415,21 +415,23 @@ export class SensorBarCard extends HTMLElement {
     if (existing?.node === row) return;
     existing?.cleanup();
     const stack = descriptor.kind === 'stack';
-    const focusTarget = stack ? row.querySelector('.stack-action') : row;
+    const entityId = stack ? null : descriptor.config?.entity ?? row.dataset?.entity ?? null;
     const componentFor = node => stack && node.dataset?.componentIndex !== undefined
       ? descriptor.config.components.find(component => component.index === Number(node.dataset.componentIndex)) : null;
-    const entityFor = node => stack ? componentFor(node)?.source?.entity ?? null : descriptor.config?.entity ?? row.dataset?.entity ?? null;
     const cleanup = attachRowActionHandlers(row, {
-      focusTarget,
-      getTarget: stack ? node => node === focusTarget || node?.dataset?.componentIndex !== undefined ? node : row : null,
-      resolveAction: (slot, node) => resolveRowAction(this._actionConfig, descriptor.raw, slot, {
-        component: componentFor(node), hasEntity: !stack || !!entityFor(node),
-      }),
-      label: stack ? descriptor.config.name ?? 'Stack' : row.getAttribute?.('aria-label') ?? entityFor(row),
+      focusTarget: stack ? row.querySelector('.stack-action') : row,
+      getTarget: stack ? node => node?.closest('.bar-paint-layer[data-component-index]') : null,
+      resolveAction: (slot, node) => {
+        const component = componentFor(node);
+        return resolveRowAction(this._actionConfig, descriptor.raw, slot, {
+          component, hasEntity: !stack || !!component?.source?.entity,
+        });
+      },
+      label: stack ? descriptor.config.name ?? 'Stack' : row.getAttribute?.('aria-label') ?? entityId,
       dispatchAction: ({ config: actionConfig, action }, node) => {
         const eventConfig = {
           ...this._actionConfig,
-          entity: actionConfig?.entity ?? entityFor(node),
+          entity: actionConfig?.entity ?? componentFor(node)?.source?.entity ?? entityId,
           [action === 'double_tap' ? 'double_tap_action' : `${action}_action`]: actionConfig,
         };
         const event = new CustomEvent('hass-action', {
