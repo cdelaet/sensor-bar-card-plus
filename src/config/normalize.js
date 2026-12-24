@@ -999,11 +999,17 @@ export function normalizeDecimalPlaces(value) {
 export function normalizeFormattingConfig(entityConfig, cardConfig) {
   const cardFormatting = cardConfig?.formatting;
   const entityFormatting = entityConfig?.formatting;
-  const decimal = entityFormatting?.decimal ?? entityConfig.decimal ?? cardFormatting?.decimal ?? cardConfig?.decimal ?? null;
-  return {
-    decimal: normalizeDecimalPlaces(decimal),
-    unit: entityFormatting?.unit ?? entityConfig.unit ?? cardFormatting?.unit ?? cardConfig?.unit ?? null,
-  };
+  const decimal = normalizeDecimalPlaces(entityFormatting?.decimal ?? entityConfig.decimal ?? cardFormatting?.decimal ?? cardConfig?.decimal);
+  const local = entityFormatting?.unit ?? entityConfig.unit;
+  // Inherit the complete normalized source, never just one of its members.
+  if (local == null && cardConfig?._normalized) return { decimal, unit: cardFormatting?.unit ?? null };
+  const raw = local ?? cardFormatting?.unit ?? cardConfig?.unit ?? null;
+  // Even an entity-shaped string is literal unit text.
+  if (raw === null || typeof raw === 'string') return { decimal, unit: raw };
+  const source = normalizeStructuredResolvableValue(raw);
+  const fixed = typeof source.fixed === 'string' ? source.fixed.trim() || null : null;
+  const invalid = !source.entity || source.fixed != null && typeof source.fixed !== 'string';
+  return { decimal, unit: source.entity ? { ...source, fixed } : fixed, ...(invalid ? { unit_invalid: true } : {}) };
 }
 
 export function normalizeTargetMarkerShape(value) {
@@ -1303,12 +1309,16 @@ function normalizeLegacyMarkerFields(config) {
 }
 
 function normalizeRangeEndpoint(input) {
-  // Unlike markers, a Range cannot fall through to a second source.
-  if (input && typeof input === 'object' && Object.keys(input).length !== 1) return null;
+  // One optional dynamic source and at most one literal fallback.
+  const keys = input && typeof input === 'object' ? Object.keys(input) : [];
+  const dynamic = keys.includes('entity');
+  if (keys.length > (dynamic ? 2 : 1) || keys.some(key => !['entity', 'fixed', 'value', 'percent'].includes(key))) return null;
   const source = normalizeStructuredResolvableValue(getFiniteNumber(input) ?? input, null, null, { allowPercent: true });
-  if (source.entity_invalid || source.attribute_invalid) return null;
-  if (source.entity) return source;
-  if (source.percent != null) return source.percent >= 0 && source.percent <= 100 ? source : null;
+  if (source.entity_invalid || source.attribute_invalid || dynamic && !source.entity) return null;
+  if (source.percent != null || keys.includes('percent')) {
+    return Number.isFinite(source.percent) && source.percent >= 0 && source.percent <= 100 ? source : null;
+  }
+  if (source.entity && keys.length < 2) return source;
   source.fixed = getFiniteNumber(source.fixed);
   return source.fixed === null ? null : source;
 }
@@ -1431,13 +1441,10 @@ export function normalizeStackConfig(stackConfig, cardConfig, index) {
   normalized.segment_labels = resolveSegmentLabels(stackConfig.segment_labels, cardConfig?.segment_labels);
   normalized.label_position = normalized.layout.label.position;
   normalized.formatting = normalizeFormattingConfig(stackConfig, cardConfig);
-  // Stack units are trimmed and compared exactly (CONTRACT §8). A non-string
-  // effective unit is invalid and behaves as "no unit"; entity rows keep their
-  // released formatting behaviour.
-  const rawUnit = normalized.formatting.unit;
-  normalized.formatting_unit_invalid = rawUnit !== null && rawUnit !== undefined
-    && typeof rawUnit !== 'string';
-  normalized.formatting.unit = typeof rawUnit === 'string' ? (rawUnit.trim() || null) : null;
+  // Preserve the Stack's exact trimmed comparison and ordinary rows' literal text.
+  if (typeof normalized.formatting.unit === 'string') {
+    normalized.formatting.unit = normalized.formatting.unit.trim() || null;
+  }
   normalized.min = normalized.scale.min.fixed;
   normalized.max = normalized.scale.max.fixed;
   normalized.decimal = normalized.formatting.decimal;

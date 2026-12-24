@@ -1,4 +1,4 @@
-import { getNormalizedResolvableNumericValue, getResolvedScale, resolveEntityState } from '../config/resolve.js';
+import { getNormalizedResolvableNumericValue, getResolvedScale, resolveEntityState, resolveFormattingUnit } from '../config/resolve.js';
 import { getFiniteNumber } from '../config/normalize.js';
 import { projectScalePercent, toScalePct } from './scale-projection.js';
 import { historyDiagnostics, historyReason } from '../history/history-status.js';
@@ -129,7 +129,7 @@ export function buildRowViewModel(options) {
     ? selectedValue
     : '';
   const rawUnit = entityState?.attributes?.unit_of_measurement ?? '';
-  const configuredUnit = entityConfig?.formatting?.unit;
+  const configuredUnit = resolveFormattingUnit(hass, entityConfig?.formatting?.unit);
   const targetUnit = configuredUnit ?? rawUnit ?? '';
   const scaleDirection = entityConfig?.scale?.direction ?? 'normal';
   const positionPercent = projectScalePercent(valuePercent, scaleDirection);
@@ -232,6 +232,7 @@ export function buildRowViewModel(options) {
     state: rawState,
     numericValue,
     rawUnit,
+    effectiveUnit: configuredUnit || rawUnit,
     min: safeMin,
     max: safeMax,
     percent: valuePercent ?? 0,

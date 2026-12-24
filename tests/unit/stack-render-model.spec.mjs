@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeCardConfig } from '../../src/config/normalize.js';
+import { TRACK_CORNER_RADIUS as radius } from '../../src/view-model/bar-render-model.js';
 import { buildStackRenderModel, stackLegendSummary } from '../../src/view-model/stack-render-model.js';
 import { buildStackPalette } from '../../src/view-model/stack-palette.js';
 import { validateNormalizedConfig } from '../../src/config/validate.js';
@@ -259,6 +260,7 @@ describe('S3 actual stack render model', () => {
   });
 
   it('rounds exposed composition ends while leaving internal boundaries square', () => {
+    expect(radius).toBe('var(--sbcp-bar-radius, 6px)');
     const normal = build({
       mode: 'actual',
       capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
@@ -267,8 +269,8 @@ describe('S3 actual stack render model', () => {
         { name: 'B', value: { fixed: 20 } },
       ],
     });
-    expect(layerById(normal, 'component:0').revealStyle).toContain('round 6px 0 0 6px');
-    expect(layerById(normal, 'component:1').revealStyle).toContain('round 0 6px 6px 0');
+    expect(layerById(normal, 'component:0').revealStyle).toContain(`round ${radius} 0 0 ${radius}`);
+    expect(layerById(normal, 'component:1').revealStyle).toContain(`round 0 ${radius} ${radius} 0`);
 
     const bipolar = build({
       mode: 'actual',
@@ -279,8 +281,8 @@ describe('S3 actual stack render model', () => {
         { name: 'Negative', value: { fixed: -15 } },
       ],
     });
-    expect(layerById(bipolar, 'component:0').revealStyle).toContain('round 0 6px 6px 0');
-    expect(layerById(bipolar, 'component:1').revealStyle).toContain('round 6px 0 0 6px');
+    expect(layerById(bipolar, 'component:0').revealStyle).toContain(`round 0 ${radius} ${radius} 0`);
+    expect(layerById(bipolar, 'component:1').revealStyle).toContain(`round ${radius} 0 0 ${radius}`);
 
     const available = build({
       mode: 'actual',
@@ -290,8 +292,8 @@ describe('S3 actual stack render model', () => {
         { name: 'Available', available: true },
       ],
     });
-    expect(layerById(available, 'component:0').revealStyle).toContain('round 6px 0 0 6px');
-    expect(layerById(available, 'available:1').revealStyle).toContain('round 0 6px 6px 0');
+    expect(layerById(available, 'component:0').revealStyle).toContain(`round ${radius} 0 0 ${radius}`);
+    expect(layerById(available, 'available:1').revealStyle).toContain(`round 0 ${radius} ${radius} 0`);
   });
 
   it('uses explicit component Paint, opacity and separators only for similar colours', () => {

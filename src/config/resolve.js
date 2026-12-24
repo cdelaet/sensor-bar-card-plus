@@ -36,6 +36,15 @@ function readUnit(stateObj) {
   return typeof unit === 'string' && unit.trim() ? unit.trim() : null;
 }
 
+// Return only an explicit unit. Each consumer owns its automatic behaviour.
+export function resolveFormattingUnit(hass, unit) {
+  if (typeof unit === 'string') return unit;
+  if (!unit?.entity) return null;
+  const source = resolveEntitySource(hass, unit.entity, unit.attribute);
+  const text = source.available && typeof source.value === 'string' ? source.value.trim() : '';
+  return text && !['unknown', 'unavailable'].includes(text.toLowerCase()) ? text : unit.fixed;
+}
+
 // Strict, unit-aware reads for Stack quantities and Range endpoints.
 export function readNumericEntitySource(hass, source) {
   const entityId = typeof source?.entity === 'string' ? source.entity : null;

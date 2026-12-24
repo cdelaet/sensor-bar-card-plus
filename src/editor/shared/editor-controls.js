@@ -12,14 +12,14 @@ export function authoredInput(value, hint) {
   return `${inputValueAttributes(value, hint)} data-live-clear="true"`;
 }
 
-export function inheritedOption(value, fallback, token = 'inherit') {
-  return `<option value="${escapeAttribute(token)}"${value === token ? ' selected' : ''}>Inherit (${escapeAttribute(fallback)})</option>`;
+export function inheritedOption(value, fallback, token = 'inherit', label = 'Inherit') {
+  return `<option value="${escapeAttribute(token)}"${value === token ? ' selected' : ''}>${escapeAttribute(label)} (${escapeAttribute(fallback)})</option>`;
 }
 
-export function syncInheritedChoice(control, value, fallback, token = 'inherit') {
+export function syncInheritedChoice(control, value, fallback, token = 'inherit', label = 'Inherit') {
   if (!control) return;
   const option = control.options?.[0];
-  const caption = `Inherit (${fallback})`;
+  const caption = `${label} (${fallback})`;
   if (option?.value === token && option.textContent !== caption) option.textContent = caption;
   if (control.value !== value) control.value = value;
 }

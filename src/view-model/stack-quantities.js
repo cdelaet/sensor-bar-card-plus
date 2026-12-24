@@ -352,7 +352,7 @@ export function resolveStackModel({
   }
   const states = normalizeComponentStates(config, componentStates);
   const reads = readStackSources(hass, config);
-  const units = deriveStackUnits(config, reads.components, states, path);
+  const units = deriveStackUnits(config, reads.components, states, path, hass);
 
   if (!units.unitsComplete) {
     diagnostics.add('stacks.units.incompatible', `${path}.components`,

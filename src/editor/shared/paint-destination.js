@@ -182,13 +182,13 @@ export function getDestinationEditorState(context, scope, destination = BAR_PAIN
   const enabled = resolved.paint != null;
   // Disabled overlays still have an editor and Reset action; preview the same
   // defaults/inheritance that enabling them would use, without authoring it.
-  const display = enabled ? resolved.paint : resolveConfiguredDestination(
-    setPathValue(promote(local, destination), destination.path, {}), parent, destination, registry).paint;
-  const paint = resolvePaintEditorPaint(display, paletteValues);
+  const display = enabled ? resolved : resolveConfiguredDestination(
+    setPathValue(promote(local, destination), destination.path, {}), parent, destination, registry);
+  const paint = resolvePaintEditorPaint(display.paint, paletteValues);
   // Clearing just the style may reveal a preset or a legacy color-only inference.
-  const inheritedStyle = authored.fill_style ? resolveConfiguredDestination(
+  const styleFallback = authored.fill_style ? resolveConfiguredDestination(
     removePathsFromTarget(local, [[...destination.path, 'fill_style'], ...(destination.aliases.fill_style ?? [])]),
-    parent, destination, registry).paint?.fill_style : paint.fill_style;
+    parent, destination, registry) : display;
   const ownPreset = context.read(scope, [...destination.path, 'preset']);
   const inheritedPreset = parent ? getPathValue(parent, [...destination.path, 'preset']) : undefined;
   const presetReference = ownPreset !== undefined ? ownPreset : inheritedPreset;
@@ -216,7 +216,7 @@ export function getDestinationEditorState(context, scope, destination = BAR_PAIN
   });
   const hasLocalOverrides = PAINT_PROPERTIES.some(property => authored[property]);
   const canReapplyPreset = typeof ownPreset === 'string' && ownPreset.trim() !== '' && hasLocalOverrides && !malformedLocalPalette;
-  return { bindings, paint, enabled, inheritedStyle, authored: context.read(scope, destination.path), destination: destination.id, inherited: !!parent && !configured, resetDisabled: !configured,
+  return { bindings, paint, enabled, styleFallback, authored: context.read(scope, destination.path), destination: destination.id, inherited: !!parent && !configured, resetDisabled: !configured,
     presetReference, presetInherited: scope?.type === 'entity' && ownPreset === undefined,
     presetEntity: scope?.type === 'entity', presetInheritedReference: inheritedPreset,
     presetOptions, overrides: authored, canReapplyPreset, sources, diagnostics, blockedPalettes, malformedLocalPalette,

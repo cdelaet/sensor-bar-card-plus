@@ -6,16 +6,22 @@ import { projectScaleInterval, toScalePct } from './scale-projection.js';
 import { RANGE_PAINT } from './paint-destinations.js';
 import { compilePaintLayer, paintOpacityFraction, sampleCompiledPaint } from './paint-compiler.js';
 
-function readEndpoint(hass, source, min, max) {
-  if (source.entity) return readNumericEntitySource(hass, source);
+function readEndpoint(hass, source, min, max, barUnit) {
+  if (source.entity) {
+    const reading = readNumericEntitySource(hass, source);
+    const incompatible = barUnit && reading.unit && barUnit !== reading.unit;
+    if (reading.parsed !== null && !incompatible) return reading;
+    if (source.fixed == null && source.percent == null) return reading;
+  }
+  // A fallback is in the consuming Scale's units, independent of the failed source.
   return { parsed: source.fixed ?? resolvePercentValue(source.percent, min, max) };
 }
 
 function resolveRange(range, hass, { minValue: min, maxValue: max, scaleDirection }, barUnit, warn) {
   // Shape errors are diagnosed once at the authored scope.
   if (!range.start || !range.end) return { status: 'Invalid endpoint' };
-  const start = readEndpoint(hass, range.start, min, max);
-  const end = readEndpoint(hass, range.end, min, max);
+  const start = readEndpoint(hass, range.start, min, max, barUnit);
+  const end = readEndpoint(hass, range.end, min, max, barUnit);
   if (!Number.isFinite(start.parsed) || !Number.isFinite(end.parsed)) {
     warn('unavailable', `The ${Number.isFinite(start.parsed) ? 'end' : 'start'} is unavailable or nonnumeric.`);
     return { status: 'Unavailable' };

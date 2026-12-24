@@ -276,7 +276,7 @@ export class SensorBarCardPlusFeature extends HTMLElement {
         }
         .surface[data-compact-glyphs="true"] .peak-outset { transform-origin: 50% 100%; }
         .bar-track {
-          border-radius: var(--feature-border-radius, 12px);
+          border-radius: var(--sbcp-bar-radius, var(--feature-border-radius, 12px));
           background: var(--secondary-background-color, #e8e8e8);
           background: color-mix(in srgb, var(--feature-color, var(--primary-color, #4a9eff)) 12%, var(--secondary-background-color, #e8e8e8));
         }

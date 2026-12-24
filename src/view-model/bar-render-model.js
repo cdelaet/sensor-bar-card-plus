@@ -4,7 +4,7 @@ import { projectScaleInterval, projectScalePercent } from './scale-projection.js
 
 // The track radius is shared by ordinary fills and assembled stack composition
 // ends so both bar kinds expose the same outer radius.
-export const TRACK_CORNER_RADIUS = '6px';
+export const TRACK_CORNER_RADIUS = 'var(--sbcp-bar-radius, 6px)';
 
 // Both ordinary Baseline separators and actual Stack zero separators use this
 // shared 1 px line and per-side glow contract.

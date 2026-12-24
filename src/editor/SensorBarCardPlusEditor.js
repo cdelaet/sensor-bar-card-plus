@@ -955,10 +955,10 @@ export class SensorBarCardPlusEditor extends HTMLElement {
         .map(property => [property, Object.prototype.hasOwnProperty.call(rawPaint, property)]))
       : {};
     const anchorSpace = proportional ? 'composition' : 'scale';
-    const inheritedStyle = overrides.fill_style ? resolvePaintScope({
+    const styleFallback = overrides.fill_style ? resolvePaintScope({
       normalized: normalizeRepeatedPaint(deletePathValue(rawPaint, ['fill_style']), parentRecord?.normalized).paint,
       parent: parentRecord, registry: this._paintPresetRegistry, anchorSpace,
-    }).paint?.fill_style : record.paint.fill_style;
+    }) : record;
     const presetReference = record.presetReference;
     const ownPreset = rawPaint && Object.prototype.hasOwnProperty.call(rawPaint, 'preset') ? rawPaint.preset : undefined;
     const presetInherited = !!parent && ownPreset === undefined && !record.authored && presetReference === parentRecord?.presetReference;
@@ -989,7 +989,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return {
       bindings: createDestinationBindings(context, scope, dest),
       paint: record.paint,
-      authored: rawPaint, inheritedStyle,
+      authored: rawPaint, styleFallback,
       enabled: true,
       destination: dest.id,
       inherited: !!parent && !record.authored,

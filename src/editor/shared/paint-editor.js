@@ -4,6 +4,13 @@ import { renderPaintSwatch, syncPaintSwatch } from './paint-swatch.js';
 const styleNames = { solid: 'Solid', gradient: 'Gradient', bands: 'Bands', soft_bands: 'Soft bands', band_gradient: 'Band gradient' };
 export const INHERITED_PAINT_PRESET_VALUE = '__paint_preset_inherited__';
 
+function fillStyleHint(record, paint) {
+  const source = record?.provenance.fill_style;
+  const style = record?.paint?.fill_style ?? paint.fill_style ?? 'bands';
+  return { label: source === 'Inherited' ? 'Inherit' : source === 'Preset' ? 'Preset' : 'Default',
+    name: styleNames[style] ?? style };
+}
+
 export function describePaint(paint, inherited = false) {
   const style = paint.fill_style ?? 'bands';
   const parts = [styleNames[style] ?? style];
@@ -51,7 +58,7 @@ export function renderPaletteFields(paletteFields, options) {
  */
 export function renderPaintEditor({ id, bindings, paint = bindings.read() ?? {}, inherited = false,
   scale, previewScale = scale, fields = {}, root, paletteContent = '', paletteFields = null,
-  presetReference, presetInherited = false, presetEntity = false, presetInheritedReference, presetOptions = [], overrides = {}, authored = {}, inheritedStyle, diagnostics = [], registryStatus = 'unknown',
+  presetReference, presetInherited = false, presetEntity = false, presetInheritedReference, presetOptions = [], overrides = {}, authored = {}, styleFallback, diagnostics = [], registryStatus = 'unknown',
   showPropertyMeta = true, showPresetSelector = true, bodyId = null, resetLabel, resetDisabled = true,
   sources = {}, activation = null, enabled = true, destination = 'bar', scopeKind = null, scopeKey = null,
   stackKey = null, blockedPalettes, canReapplyPreset }) {
@@ -61,7 +68,7 @@ export function renderPaintEditor({ id, bindings, paint = bindings.read() ?? {},
   controls.preset = fields.preset ?? { id: `${id}-preset`, field: 'paint-preset' };
   const open = root?.querySelector(`#${id}`)?.open === true;
   const fillStyle = authored?.fill_style ?? paint.fill_style ?? 'bands';
-  const fallbackStyle = inheritedStyle ?? paint.fill_style ?? 'bands';
+  const hint = fillStyleHint(styleFallback, paint);
   const referenceName = presetReference == null ? '' : String(presetReference);
   const selection = presetInherited ? INHERITED_PAINT_PRESET_VALUE : referenceName;
   const propertyHeader = (property, label) => renderPropertyMeta(property, label, { sources, overrides, fields, showPropertyMeta });
@@ -117,7 +124,7 @@ export function renderPaintEditor({ id, bindings, paint = bindings.read() ?? {},
       <div class="paint-registry-status" role="status"${registryMessage ? '' : ' hidden'}>${escapeAttribute(registryMessage)}</div>
       <div class="paint-editor-grid">
         ${labelRow('fill_style', 'Fill style', `<select ${fieldAttributes(controls.fill_style)} value="${escapeAttribute(overrides.fill_style ? fillStyle : 'inherit')}" data-paint-property="fill_style">
-            ${inheritedOption(overrides.fill_style ? fillStyle : 'inherit', styleNames[fallbackStyle] ?? fallbackStyle)}
+            ${inheritedOption(overrides.fill_style ? fillStyle : 'inherit', hint.name, 'inherit', hint.label)}
             ${overrides.fill_style && !Object.hasOwn(styleNames, fillStyle) ? `<option value="${escapeAttribute(fillStyle)}" disabled selected>Configured (${escapeAttribute(fillStyle)})</option>` : ''}
             ${Object.entries(styleNames).map(([value, label]) => `<option value="${value}"${overrides.fill_style && fillStyle === value ? ' selected' : ''}>${label}</option>`).join('')}
           </select>`)}
@@ -207,8 +214,8 @@ export function syncPaintEditor(root, id, state, { numericDrafts, cssColorDrafts
   const solid = editor.querySelector?.('[data-paint-property="solid_fill"]');
   if (solid) solid.checked = !!paint.solid_fill;
   const style = editor.querySelector?.('[data-paint-property="fill_style"]');
-  const inheritedStyle = state.inheritedStyle ?? paint.fill_style;
-  syncInheritedChoice(style, state.overrides?.fill_style ? state.authored?.fill_style ?? paint.fill_style : 'inherit', styleNames[inheritedStyle] ?? inheritedStyle);
+  const hint = fillStyleHint(state.styleFallback, paint);
+  syncInheritedChoice(style, state.overrides?.fill_style ? state.authored?.fill_style ?? paint.fill_style : 'inherit', hint.name, 'inherit', hint.label);
   const opacity = editor.querySelector?.('[data-paint-property="opacity"]');
   const value = state.authored?.opacity ?? (state.overrides?.opacity ? paint.opacity : '');
   numericDrafts?.sync(opacity, value, String(paint.opacity ?? 100), replaced);

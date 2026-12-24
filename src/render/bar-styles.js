@@ -1,3 +1,5 @@
+import { TRACK_CORNER_RADIUS } from '../view-model/bar-render-model.js';
+
 // Separate chunks let the standalone card preserve its existing CSS rule order.
 // Adapters supply --sbcp-row-height in their own DOM; layout and labels stay outside.
 const markerTransition = '0.6s cubic-bezier(0.4,0,0.2,1)';
@@ -10,7 +12,7 @@ export const barTrackStyles = `
           position: relative;
           width: 100%;
           height: var(--sbcp-row-height);
-          border-radius: 6px;
+          border-radius: ${TRACK_CORNER_RADIUS};
           background: var(--sbcp-track-background);
           overflow: hidden;
         }

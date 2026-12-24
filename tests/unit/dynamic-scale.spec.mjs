@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { getNormalizedPercent, getSeverityInterpolationStops } from '../../src/view-model/bar-render-model.js';
+import { TRACK_CORNER_RADIUS as radius, getNormalizedPercent, getSeverityInterpolationStops } from '../../src/view-model/bar-render-model.js';
 import { createCard } from '../support/load-card-class.cjs';
 import { historicalMarkerId } from '../../src/history/marker-consumers.js';
 import { createPaintLayerContainer } from '../support/paint-layer-dom.mjs';
@@ -123,7 +123,7 @@ describe('dynamic scale through the card update path', () => {
       baseline: 220, baselinePercent: 60 });
     expect(rows[0].elements['.baseline-indicator'].style.cssText).toContain('left:60%');
     expect(rows[0].elements['.bar-fill-reveal'].style.cssText)
-      .toContain('inset(0 40% 0 20% round 6px 0 0 6px)');
+      .toContain(`inset(0 40% 0 20% round ${radius} 0 0 ${radius})`);
     expectGeometry(model(), rows[0]);
   });
 
@@ -157,7 +157,7 @@ describe('dynamic scale through the card update path', () => {
     card.hass = snapshot(100, -100, 300, 0);
     expect(model()).toMatchObject({ percent: 50, baselinePercent: 25 });
     expect(rows[0].elements['.bar-fill-reveal'].style.cssText)
-      .toContain('inset(0 50% 0 25% round 0 6px 6px 0)');
+      .toContain(`inset(0 50% 0 25% round 0 ${radius} ${radius} 0)`);
     expectGeometry(model(), rows[0]);
   });
 

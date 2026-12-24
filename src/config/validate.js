@@ -315,7 +315,7 @@ function validateRanges(diagnostics, config, path, entity = null) {
   for (const range of config.range_definitions ?? []) {
     for (const endpoint of ['start', 'end']) {
       if (!range[endpoint]) addWarning(diagnostics, 'ranges.invalid_endpoint',
-        `Range ${range.index + 1} needs exactly one valid ${endpoint} source (fixed, 0–100%, Entity or Attribute).`,
+        `Range ${range.index + 1} needs a valid ${endpoint}. Use a number, 0–100%, or an Entity or Attribute with an optional number or percentage fallback.`,
         `${path}.ranges[${range.index}].${endpoint}`, entity);
     }
   }
@@ -323,6 +323,10 @@ function validateRanges(diagnostics, config, path, entity = null) {
 
 function validateConfigScope(diagnostics, config, path, entity = null) {
   validateRanges(diagnostics, config, path, entity);
+  if (config.formatting?.unit_invalid) {
+    addWarning(diagnostics, 'formatting.invalid_unit',
+      'Unit must be text or an Entity source with optional fixed text.', `${path}.formatting.unit`, entity);
+  }
   if (config?.scale?.direction_invalid) {
     addWarning(diagnostics, 'scale.invalid_direction',
       'Scale direction must be `normal` or `reverse`; using the inherited or default direction.',
@@ -480,9 +484,9 @@ function validateStackConfig(diagnostics, stack, path, config) {
     addWarning(diagnostics, 'stacks.display.invalid_quantity',
       'Unknown `display.quantity`; `value` is used.', `${path}.display.quantity`);
   }
-  if (stack.formatting_unit_invalid) {
+  if (stack.formatting.unit_invalid) {
     addWarning(diagnostics, 'stacks.formatting.invalid_unit',
-      'Stack unit must be a string; no unit is used until corrected.', `${path}.formatting.unit`);
+      'Stack unit must be text or an Entity source with optional fixed text.', `${path}.formatting.unit`);
   }
   if (stack.order_invalid) {
     addWarning(diagnostics, 'order.invalid',

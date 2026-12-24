@@ -9,7 +9,7 @@
 // `stack-quantities.js` composes these records into capacity, quantities,
 // overflow and sort keys.
 
-import { readNumericEntitySource } from '../config/resolve.js';
+import { readNumericEntitySource, resolveFormattingUnit } from '../config/resolve.js';
 
 const COMPONENT_STATES = new Set(['visible', 'hidden', 'excluded']);
 
@@ -94,8 +94,8 @@ export function readStackSources(hass, config) {
  * components with known unit metadata determine the inferred unit; Hidden
  * components participate, Excluded ones do not.
  */
-export function deriveStackUnits(config, componentReads, states, pathPrefix) {
-  const declaredUnit = config?.formatting?.unit ?? null;
+export function deriveStackUnits(config, componentReads, states, pathPrefix, hass) {
+  const declaredUnit = resolveFormattingUnit(hass, config?.formatting?.unit);
   const unitSources = [];
   for (const component of config?.components ?? []) {
     if (component.available) continue;

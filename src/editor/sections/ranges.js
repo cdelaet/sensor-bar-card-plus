@@ -15,16 +15,7 @@ export function editRangeField(row, field, part, value) {
   const current = readResolvableSourceParts(row[field]);
   const update = updateResolvableSourceParts(current, part, value);
   if (!update.valid) return row;
-  // Ranges have exactly one source. Only a positive selection replaces
-  // the other control, never a clear or an incomplete numeric draft.
   const parts = update.parts;
-  if (part === 'value' && (parts.fixed != null || parts.percent != null)) {
-    delete parts.entity;
-    delete parts.attribute;
-  } else if (part === 'entity' && parts.entity) {
-    delete parts.fixed;
-    delete parts.percent;
-  }
   if (serializeConfig(current) === serializeConfig(parts)) return row;
   const source = writeResolvableSourceParts(parts);
   if (Object.keys(source).length) row[field] = source;
@@ -58,7 +49,7 @@ function renderRangeFields(key, row, hass) {
       <label for="${key}-name">Name</label>
       <input id="${key}-name" type="text" data-kind="range-name" ${authoredInput(row.name ?? '', 'Optional')}>
     </div>
-    <div class="section-note">For each limit, enter a number or percentage, or choose an entity to replace it.</div>
+    <div class="section-note">An entity or attribute takes priority. A number or Scale percentage serves as its fallback.</div>
     ${endpoints.map(field => `<div class="field-grid">${renderResolvableSourceControls(sourceControls(key, row, field, hass))}</div>`).join('')}`;
 }
 

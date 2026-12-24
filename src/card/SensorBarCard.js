@@ -3589,7 +3589,7 @@ ${barMarkerStyles}
         rowViewModel.ranges = buildRangeLayers({
           config: ecfg, hass: this._hass, paintState: this._paintState, path, resolveColor,
           showLegend: bar?.showLegend, legendStates: bar?.legendStates,
-          unit: ecfg.formatting.unit || rowViewModel.rawUnit,
+          unit: rowViewModel.effectiveUnit,
           scale: { minValue: rowViewModel.min, maxValue: rowViewModel.max, scaleDirection: ecfg.scale.direction },
         });
         this._recordBarThemeReads(entityCfg, [...themeReads], this.isConnected);

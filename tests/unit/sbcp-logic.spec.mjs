@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { toScalePct } from '../../src/view-model/scale-projection.js';
 import {
-  getBasePaintGradient, getColor, getEndpointSemantics, getFillPaintLayers, getFillRenderState, getFullScalePaintStyle,
+  TRACK_CORNER_RADIUS as radius, getBasePaintGradient, getColor, getEndpointSemantics, getFillPaintLayers, getFillRenderState, getFullScalePaintStyle,
   getGradientInterpolationStops, getMarkerContrastColor, getNeedleBorderColor, getNormalizedPercent,
   getRevealShapeStyle, getRevealTransitionDuration, getSegmentsForRendering,
 } from '../../src/view-model/bar-render-model.js';
@@ -5253,9 +5253,9 @@ describe('Sensor Bar Card Plus logic', () => {
     const baselinePositiveReveal = getRevealShapeStyle(getNormalizedPercent(75, 25), 38);
     const baselineNegativeReveal = getRevealShapeStyle(getNormalizedPercent(25, 75), 38);
 
-    expect(normalReveal).toContain('clip-path:inset(0 25% 0 0% round 6px 6px 6px 6px)');
-    expect(baselinePositiveReveal).toContain('clip-path:inset(0 25% 0 25% round 0 6px 6px 0)');
-    expect(baselineNegativeReveal).toContain('clip-path:inset(0 25% 0 25% round 6px 0 0 6px)');
+    expect(normalReveal).toContain(`clip-path:inset(0 25% 0 0% round ${radius} ${radius} ${radius} ${radius})`);
+    expect(baselinePositiveReveal).toContain(`clip-path:inset(0 25% 0 25% round 0 ${radius} ${radius} 0)`);
+    expect(baselineNegativeReveal).toContain(`clip-path:inset(0 25% 0 25% round ${radius} 0 0 ${radius})`);
   });
 
   it('integrates above-target color into the full-width paint layer regardless of current value', () => {
@@ -5378,7 +5378,7 @@ describe('Sensor Bar Card Plus logic', () => {
       },
     });
 
-    expect(fillReveal.style.cssText).toContain('clip-path:inset(0 37.5% 0 0% round 6px 6px 6px 6px)');
+    expect(fillReveal.style.cssText).toContain(`clip-path:inset(0 37.5% 0 0% round ${radius} ${radius} ${radius} ${radius})`);
     expect(fillReveal.className).toBe('bar-fill-reveal');
     expect(aboveTargetLayer.style.cssText).toContain('background-image:linear-gradient(to right,#ef4444 0%,#ef4444 100%)');
     expect(aboveTargetLayer.style.cssText).toContain('z-index:2;');
@@ -5437,7 +5437,7 @@ describe('Sensor Bar Card Plus logic', () => {
     const fillState = getFillRenderState(75, 38, ecfg, '#dc2626', 50, null, 0, 120, false);
     const aboveTargetLayer = fillState.paintLayers.find(layer => layer.id === 'above-target');
 
-    expect(fillState.revealStyle).toContain('clip-path:inset(0 25% 0 0% round 6px 6px 6px 6px)');
+    expect(fillState.revealStyle).toContain(`clip-path:inset(0 25% 0 0% round ${radius} ${radius} ${radius} ${radius})`);
     expect(aboveTargetLayer.revealStyle).toContain('clip-path:inset(0 0% 0 50% round 0);');
   });
 
