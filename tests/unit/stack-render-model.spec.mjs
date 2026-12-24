@@ -51,6 +51,9 @@ describe('S3 actual stack render model', () => {
       [0, null, '25 W', 'unavailable'], [0, null, null, 'unavailable']]) {
       const bad = limits(value, unit, high);
       expect(bad.barModel.ranges.fills).toHaveLength(2);
+      expect(bad.diagnostics.find(issue => issue.code === `ranges.${code}`).message).toBe(code === 'unit_incompatible'
+        ? 'Range 7 is hidden. Incompatible units (W, kW).'
+        : `Range 7 is hidden. Check the ${value === 'unknown' ? 'start' : 'end'} reading or set a fallback.`);
       expect(bad.diagnostics).toContainEqual(expect.objectContaining({ code: `ranges.${code}`, path: 'stacks[0].ranges[6]' }));
     }
     expect(limits(-10).barModel.ranges.fills).toHaveLength(3);

@@ -175,8 +175,20 @@ describe('universal message presentation', () => {
     ]));
     syncUniversalMessageArea(area, diagnostics);
     expect(area.querySelector('button').getAttribute('aria-label')).toBe('4 warnings, 2 errors Show messages');
+    expect(diagnostics.errors.map(issue => issue.severity)).toEqual(['error', 'error']);
     expect([...area.querySelectorAll('[role="listitem"][data-severity="warning"] .sbcp-message-area')].map(e => e.textContent))
       .toEqual(['stacks[1] · bar · direction', 'stacks[1] · target', 'stacks[1] · markers', 'stacks[1] · ranges']);
+
+    const overrides = validateNormalizedConfig(normalizeCardConfig({
+      target: { at: 5 }, stacks: [
+        { mode: 'proportional', target: { when_above: { marker: { enabled: false } } } },
+        { mode: 'proportional', target: { when_below: { marker: { color: 'blue' } } } },
+        { mode: 'proportional', target: { enabled: true } },
+      ],
+    }));
+    syncUniversalMessageArea(area, overrides);
+    expect([...area.querySelectorAll('.sbcp-message-area')].map(e => e.textContent))
+      .toEqual(['stacks[1] · target', 'stacks[2] · target']);
   });
 
   it('identifies the Paint fallback at its source and respects a local opacity override', () => {
@@ -222,6 +234,11 @@ describe('universal message presentation', () => {
       expect.stringMatching(/negative capacity.*entity not found.*No fallback is used\.$/),
       expect.stringMatching(/Component attribute .*not found.*No shares to display/),
     ]);
+    const liveOnly = buildStackRenderModel({
+      stackConfig: config.stacks[0], cardConfig: config, hass: { states: {} }, paintState,
+    }).diagnostics;
+    syncUniversalMessageArea(area, { warnings: liveOnly });
+    expect(area.textContent).toContain('No shares to display. Check missing Component values and capacity.');
     expect(show({ 'sensor.limit': { state: '100' }, 'sensor.other': { state: '0' },
       'sensor.meter': { state: 'on', attributes: { power: 20 } } })).toEqual([
       expect.stringMatching(/needs one value source.*No shares to display/),

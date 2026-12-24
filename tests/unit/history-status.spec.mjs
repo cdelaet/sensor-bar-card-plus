@@ -15,6 +15,9 @@ describe('historical status presentation', () => {
   it('does not expose transport errors and distinguishes loading, stale and alignment failures', () => {
     expect(historyReason({ status: 'unavailable', provenance: { error: new Error('secret token') } })).toBe('History is temporarily unavailable');
     expect(historyReason({ status: 'unavailable', provenance: { error: new Error('Historical statistics require whole UTC-hour boundaries') } })).toBe('Historical window boundaries are unsupported');
+    const reason = historyReason({ status: 'unavailable', provenance: { error: new Error('Unsupported boundaries') } });
+    expect(historyDiagnostics('sensor.power', { enabled: true, reason, status: 'unavailable', window: '7d' }))
+      .toMatchObject([{ severity: 'error', message: expect.stringContaining('Choose a different history window.') }]);
     expect(historyReason({ status: 'pending' })).toBe('Historical data is still loading');
     expect(historyReason({ status: 'stale' })).toBe('Cached history is stale; refresh failed');
     expect(historyReason({ status: 'available', provenance: { coverage: { kind: 'unknown' } } })).toBeNull();

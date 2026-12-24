@@ -81,6 +81,12 @@ describe('stack source normalisation (CONTRACT §1.3, §2.1–§2.4)', () => {
     expect(fixedNull.kind).toBe('fixed');
     expect(fixedNull.fixed_invalid).toBe(true);
     expect(fixedNull.percent).toBeNull();
+    const source = { fixed: 4, percent: 60 };
+    const mixed = stackCard({ mode: 'actual', capacity: { positive: source }, components: [{ value: source }] });
+    expect(warnings(mixed).map(issue => issue.message)).toEqual([
+      'Choose one Component source. Priority is entity, then fixed, then percent. The others are ignored.',
+      'Choose one capacity source. Priority is entity, then fixed, then percent. The others are ignored.',
+    ]);
   });
 
   it('stops a failed parse instead of coercing it to zero', () => {
@@ -636,6 +642,12 @@ describe('S4 proportional annotation applicability', () => {
     expect(codes(disabled)).not.toContain('stacks.proportional.peak_not_applicable');
     expect(codes(disabled)).not.toContain('stacks.proportional.floor_not_applicable');
     expect(codes(disabled)).not.toContain('stacks.proportional.target_not_applicable');
+    const custom = normalizeCardConfig({ target: { at: 40 }, stacks: [
+      { mode: 'proportional', target: { color: 'blue' } }, { mode: 'proportional', target: { enabled: false } },
+    ] });
+    expect(warnings(custom).filter(issue => !issue.editorOnly)).toMatchObject([
+      { code: 'stacks.proportional.target_not_applicable', path: 'stacks[0].target' },
+    ]);
   });
 
   it('diagnoses inherited annotations and bar direction without affecting actual stacks', () => {

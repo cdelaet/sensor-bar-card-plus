@@ -19,7 +19,7 @@ const EDITOR_ONLY = new Set([
   'target_marker.invalid_direction', 'peak_marker.invalid_direction', 'floor_marker.invalid_direction',
   'paint.legacy_conflict', 'duplicate-gradient-stop-position', 'paint_seed_unusable',
   'easter_eggs.invalid_value', 'dashboard_settings.invalid_structure', 'dashboard_settings.easter_eggs_invalid_value',
-  'dashboard_settings.easter_eggs_duplicate_definition', 'stacks.scale.origin_outside',
+  'stacks.scale.origin_outside',
   'stacks.component.available_position_ignored', 'stacks.component.side_not_applicable',
 ]);
 
@@ -100,9 +100,9 @@ function normalizeMessages(diagnostics) {
   // and live causes together. Preserve the standalone notice if neither exists.
   const combined = new Map();
   for (const notice of diagnostics?.warnings ?? []) {
-    if (!notice?.causePath) continue;
+    if (notice?.code !== 'stacks.composition.no_usable_data' || !notice.causePath) continue;
     const cause = diagnostics.warnings.find(issue => issue?.path === notice.causePath
-      && !issue.code.endsWith('.ambiguous_source'));
+      && !issue.code?.endsWith('.ambiguous_source'));
     if (cause) {
       combined.set(cause, ' No shares to display.');
       combined.set(notice, null);

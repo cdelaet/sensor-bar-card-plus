@@ -306,6 +306,8 @@ With `bar.animated: true`, actual and proportional Stacks animate compatible com
 
 Stack runtime warnings in Messages identify the Stack by name. When an actual Stack exceeds capacity and the same limit clips its Components, one warning describes both effects. Independent capacity and Scale conditions have separate messages. Capacity compares readings with the configured capacity, while the Scale controls the visible intervals.
 
+When the Scale lies entirely above zero, the default negative capacity is zero. When it lies entirely below zero, the default positive capacity is zero. You can override either side independently. If a chosen color is transparent or unreadable, automatic Component colors use the next available palette source.
+
 ### Stack Legend and in-segment labels
 
 The standalone Card shares one Legend across all participating bars. Choose **Layout → Legend** for the Card and **Bars → [bar] → Legend** for an Entity or Stack. Automatic removes the corresponding setting from YAML. The caption shows the choice that would then apply, such as **Automatic (Compact)** or **Automatic (Off)**. An individual bar’s Automatic caption reflects whether it would participate with the other settings unchanged.

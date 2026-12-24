@@ -712,26 +712,6 @@ export class SensorBarCard extends HTMLElement {
     this._ensureSeasonalController().sync();
   }
 
-  _seasonalDiagnostics() {
-    const diagnostics = [];
-    const ownerCount = Number(this._paintPresetRegistry?.dashboardSettingConflicts?.easter_eggs);
-    const rawSettings = this._actionConfig?.dashboard_settings;
-    if (Number.isInteger(ownerCount) && ownerCount > 1
-      && rawSettings && typeof rawSettings === 'object' && !Array.isArray(rawSettings)
-      && Object.hasOwn(rawSettings, 'easter_eggs')) {
-      diagnostics.push({
-        code: 'dashboard_settings.easter_eggs_duplicate_definition',
-        severity: 'warning',
-        path: 'dashboard_settings.easter_eggs',
-        area: 'Seasonal decorations',
-        reference: 'easter_eggs',
-        ownerCount,
-        message: `dashboard_settings.easter_eggs is defined by ${ownerCount} Cards in this dashboard and is ignored. Cards without an explicit easter_eggs value use the built-in random mode.`,
-      });
-    }
-    return diagnostics;
-  }
-
   _setTextIfChanged(el, value) {
     if (!el) return false;
     const nextValue = value == null ? '' : String(value);
@@ -1769,7 +1749,6 @@ ${barMarkerStyles}
       warnings: [
         ...(this._diagnostics?.warnings ?? []),
         ...[...this._historyDiagnostics.values()].flat(),
-        ...this._seasonalDiagnostics(),
       ],
     };
     const area = this.shadowRoot.querySelector('.sbcp-messages');

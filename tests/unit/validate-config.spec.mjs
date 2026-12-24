@@ -281,6 +281,10 @@ describe('validateNormalizedConfig', () => {
 
       expect(normalized.peak_marker.window_invalid).toBe(true);
       expect(normalized.peak_marker.window_spec).toBeNull();
+      if (reset === null) {
+        expect(normalized.entities[0].peak_marker.window).toBe('today');
+        expect(diagnostics.errors.map(issue => issue.window)).toEqual(['unspecified']);
+      }
       expect(diagnostics.errors).toContainEqual(expect.objectContaining({
         code: 'peak_marker.invalid_window',
       }));

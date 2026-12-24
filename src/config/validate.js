@@ -25,7 +25,7 @@ function addWarning(diagnostics, code, message, path, entity = null, editorOnly 
 }
 
 function addError(diagnostics, code, message, path) {
-  diagnostics.errors.push(createDiagnostic(code, message, path));
+  diagnostics.errors.push({ ...createDiagnostic(code, message, path), severity: 'error' });
 }
 
 function validateUnsupportedExtremaAliases(diagnostics, config, path, entity = null) {
@@ -94,10 +94,12 @@ function validateExtremumReset(diagnostics, config, path, entity = null) {
   for (const marker of ['peak_marker', 'floor_marker']) {
     if (config?.[marker]?.window_entity_invalid) {
       addWarning(diagnostics, `${marker}.invalid_window_entity`,
-        'Dropdown Helper must be an input_select entity ID; using the configured static history window.',
+        'Window helper must be an input_select entity ID. The static window is the fallback.',
         `${path}.${marker === 'peak_marker' ? 'peak' : 'floor'}.window_entity`, entity);
     }
-    if (config?.[marker]?.window_invalid) {
+    // A null root setting retains its validation error, but an inheriting
+    // row can have a valid default window. Do not reject that resolved period.
+    if (config?.[marker]?.window_invalid && !config[marker].window_spec) {
       const name = marker === 'peak_marker' ? 'Peak' : 'Floor';
       const window = configuredWindowLabel(config[marker].window);
       diagnostics.errors.push({
@@ -177,7 +179,7 @@ function validateGenericMarkers(diagnostics, markers, invalidList, path, entity 
       addWarning(diagnostics, 'markers.invalid_direction', 'Invalid marker direction; using inward.', `${markerPath}.direction`, entity);
     }
     if (marker.invalidShowMarker) addWarning(diagnostics, 'markers.invalid_show_marker', 'Marker show_marker must be a boolean; using true.', `${markerPath}.show_marker`, entity);
-    if (marker.label?.invalidEntity) addWarning(diagnostics, 'markers.invalid_label_entity', 'Invalid label source. Using the marker value. Put id and attribute together inside label.entity.', `${markerPath}.label.entity`, entity);
+    if (marker.label?.invalidEntity) addWarning(diagnostics, 'markers.invalid_label_entity', 'Invalid label source. Put id and attribute together inside label.entity. The marker value is the fallback.', `${markerPath}.label.entity`, entity);
     if (marker.label?.invalidShow) addWarning(diagnostics, 'markers.invalid_label_show', 'Set label.show to true or false.', `${markerPath}.label.show`, entity);
     if (marker.label?.invalidText) addWarning(diagnostics, 'markers.invalid_label_text', 'Marker label text must be a string; ignoring it.', `${markerPath}.label.text`, entity);
     if (marker.label?.invalidShowValue) addWarning(diagnostics, 'markers.invalid_label_show_value', 'Marker label show_value must be a boolean; using the inherited or default value.', `${markerPath}.label.show_value`, entity);
@@ -293,8 +295,8 @@ function validatePaintDestination(diagnostics, entry, entity) {
     addWarning(diagnostics, `paint.${issue.kind === 'invalid' ? 'invalid_value' : 'legacy_conflict'}`,
       issue.kind === 'legacy_conflict' ? `Grouped paint overrides ${issue.legacyPath}.`
         : issue.property === 'opacity' ? 'Invalid opacity. Using 100%. Enter a number from 0 to 100.'
-          : destination === TARGET_BELOW_PAINT ? 'Invalid Paint setting. Using the inherited or default setting for this field.'
-            : 'Invalid Paint setting. Using an older setting, inherited value or default for this field.',
+          : destination === TARGET_BELOW_PAINT ? 'Invalid Paint setting. This field uses its preset, inherited value or default.'
+            : 'Invalid Paint setting. This field uses an older setting, its preset, an inherited value or the default.',
       `${path}${issue.property === null ? '' : `.${issue.property}`}`, entity);
   }
   if (destination === BAR_PAINT) {
@@ -455,8 +457,11 @@ function validateProportionalApplicability(diagnostics, stack, path, config) {
     marker?.enabled !== false && (source?.entity || Number.isFinite(source?.percent)
       || (source?.fixed != null && source.fixed !== '')));
   if (targets.length) {
-    const local = targets.some(([side, target]) => target.sourceScope === 'local'
-      || stack.target?.enabled === true || stack.target?.[`when_${side}`]?.marker?.enabled === true);
+    // A Stack can style an inherited threshold. Count only active directions,
+    // so disabling one side does not turn the other into a local override.
+    const local = Object.keys(stack.target ?? {}).some(key => key !== 'when_above' && key !== 'when_below')
+      || targets.some(([side, target]) => target.sourceScope === 'local'
+        || Object.keys(stack.target?.[`when_${side}`]?.marker ?? {}).length > 0);
     addWarning(diagnostics, 'stacks.proportional.target_not_applicable',
       'Target markers are not applicable to a proportional Stack and were ignored.', `${path}.target`, null, !local);
   }
@@ -546,7 +551,7 @@ function validateStackConfig(diagnostics, stack, path, config) {
         sidePath);
     } else if (source.invalid_source || source.static_fallback) {
       addWarning(diagnostics, 'stacks.capacity.invalid_static',
-        'Invalid capacity. Using the Scale limit for this side.', sidePath);
+        'Invalid capacity. Using the Scale-derived capacity for this side.', sidePath);
     }
   }
   validateRanges(diagnostics, stack, path);

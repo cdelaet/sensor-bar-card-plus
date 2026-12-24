@@ -71,6 +71,8 @@ describe('Stage 3 directional source contract', () => {
     }
     const invalid = { at: 'not-a-number' };
     expect(fixture(invalid).appearance.target_directions.above.source.fixed).toBe(invalid.at);
+    const inverted = fixture({ when_above: { at: 10 }, when_below: { at: 20 } });
+    expect(inverted.row.targetDiagnostics[0].message).toBe('Lower Target exceeds upper Target. Check both thresholds.');
   });
 
   it('inherits marker properties independently and formats the independent labels', () => {
