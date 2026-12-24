@@ -121,7 +121,7 @@ function useDefaultProportionalPaint(record) {
     severity: 'warning',
     path: 'paint.segments',
     fallback: 'default',
-    message: 'Only percentage-based Paint anchors are supported in proportional stacks.',
+    message: 'Use percentages for color band limits on proportional Stacks.',
   };
   return {
     ...record,

@@ -13,8 +13,10 @@ export function resolveDirectionalTargets(config, hass, min, max) {
     || Number.isFinite(above.value) && above.value === below.value)) {
     sides = [above.marker?.enabled === false && below.marker?.enabled !== false ? 'below' : 'above'];
   }
+  const hasPaint = config?.target_below?.paint || (config?.target_above?.paint
+    && (!config.target_above.legacy || above.marker?.enabled !== false));
   const diagnostics = invalidOrdering ? [{ code: 'target.invalid_ordering',
-    message: 'Lower Target threshold is greater than upper Target threshold; both Target paints are suppressed.',
+    message: 'Lower Target exceeds upper Target. Check both thresholds.' + (hasPaint ? ' Target colors are disabled.' : ''),
     path: 'target', entity: config?.entity ?? null, above: above.value, below: below.value }] : [];
   return { above, below, markerSides: sides, invalidOrdering, diagnostics };
 }

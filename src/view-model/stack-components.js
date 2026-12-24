@@ -230,9 +230,17 @@ function resolveNonAvailableComponent({ component, read, state, capacity, units,
   return record;
 }
 
-const RUNTIME_COMPONENT_FAILURES = new Set([
-  'missing_entity', 'unavailable', 'missing_attribute', 'non_numeric',
-]);
+export function stackReadingProblem(name, reason, attribute) {
+  switch (reason) {
+    case 'missing_entity': return `${name} entity not found.`;
+    case 'unavailable': return `${name} reading unavailable.`;
+    case 'missing_attribute': return `${name} attribute “${attribute}” not found.`;
+    case 'non_numeric': return `${name} ${attribute ? `attribute “${attribute}”` : 'reading'} is not a number.`;
+    case 'negative': return 'Capacity cannot be negative.';
+    case 'unit_incompatible': return 'Capacity and Stack units differ.';
+    default: return null;
+  }
+}
 
 /**
  * Resolve every non-Available component against the declared capacity. The
@@ -247,22 +255,23 @@ export function resolveNonAvailableComponents({ config, reads, states, capacity,
     const read = reads.get(component.index) ?? { kind: null, invalid: true };
     const record = resolveNonAvailableComponent({ component, read, state, capacity, units, mode });
     records.set(component.index, record);
-    if (record.included && RUNTIME_COMPONENT_FAILURES.has(record.sourceState)) {
+    const problem = record.included && stackReadingProblem('Component', record.sourceState, component.source?.attribute);
+    if (problem) {
       diagnostics.add(`stacks.component.${record.sourceState}`,
         `${pathPrefix}.components[${component.index}].value`,
-        `Component source is ${record.sourceState.replaceAll('_', ' ')}; the component is unknown.`,
+        `${problem} The Stack total is unavailable.`,
         { reason: record.sourceState, entity: record.entityId });
     }
     if (record.included && record.sourceState === 'numeric_overflow') {
       diagnostics.add('stacks.component.numeric_overflow',
         `${pathPrefix}.components[${component.index}].value`,
-        'Component percentage arithmetic overflowed; the component is unknown for this update.',
+        'Component value is too large to calculate. Check the percentage and capacity.',
         { reason: 'numeric_overflow', entity: record.entityId });
     }
     if (record.diagnostic === 'stacks.component.negative_proportional') {
       diagnostics.add('stacks.component.negative_proportional',
         `${pathPrefix}.components[${component.index}].value`,
-        'A negative reading is not a valid proportional contribution; it is excluded from proportional totals and geometry.',
+        'Negative values cannot be shown in a proportional Stack. This Component is omitted and totals are incomplete.',
         { reason: 'negative_proportional', entity: record.entityId });
     }
   }
@@ -291,24 +300,12 @@ export function resolveAvailableComponent({ component, state, mode, capacity, un
   };
 
   const capSide = capacity[side].known ? capacity[side].value : null;
-  if (completeness.aggregate && capSide !== null) {
-    const total = partial[side];
-    if (!total.finite) {
-      diagnostics.add('stacks.quantity.numeric_overflow',
-        `${pathPrefix}.components[${component.index}]`,
-        'Available arithmetic overflowed; the component is unavailable for this update.',
-        { field: 'available', side });
-    } else {
-      const raw = capSide - total.value;
-      if (!Number.isFinite(raw)) {
-        diagnostics.add('stacks.quantity.numeric_overflow',
-          `${pathPrefix}.components[${component.index}]`,
-          'Available arithmetic overflowed; the component is unavailable for this update.',
-          { field: 'available', side });
-      } else {
-        record.availableMagnitude = Math.max(0, normalizeZero(raw));
-        record.sourceState = 'known';
-      }
+  // The quantity model already diagnoses a non-finite side total.
+  if (completeness.aggregate && capSide !== null && partial[side].finite) {
+    const raw = capSide - partial[side].value;
+    if (Number.isFinite(raw)) {
+      record.availableMagnitude = Math.max(0, normalizeZero(raw));
+      record.sourceState = 'known';
     }
   }
   record.known = record.availableMagnitude !== null;
@@ -327,7 +324,7 @@ export function resolveAvailableComponent({ component, state, mode, capacity, un
   if (mode === 'proportional' && side === 'negative' && included) {
     diagnostics.add('stacks.component.available_negative_not_applicable',
       `${pathPrefix}.components[${component.index}]`,
-      'A negative-side Available component is calculable but not applicable to proportional geometry.',
+      'Negative-side Available has no segment in a proportional Stack. The value can still appear in the Legend.',
       { reason: 'negative_proportional_available', side });
   }
   return record;

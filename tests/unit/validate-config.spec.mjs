@@ -176,7 +176,7 @@ describe('validateNormalizedConfig', () => {
     expect(diagnostics.errors).toEqual([]);
     expect(diagnostics.warnings).toContainEqual(expect.objectContaining({
       code: 'scale.orphan_fixed_fallback', path: 'card.scale', entity: null,
-      message: expect.stringContaining('will not be used'),
+      message: 'Set both fixed limits. If either live limit is unavailable, the Scale falls back to 0–100.',
     }));
     expect(diagnostics.warnings).toContainEqual(expect.objectContaining({
       code: 'scale.orphan_fixed_fallback', path: 'entities[0].scale', entity: 'sensor.one',

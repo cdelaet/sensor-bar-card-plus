@@ -40,7 +40,7 @@ it('Feature reconciliation reports a conflicting preset with its normal default 
   await element.updateComplete;
 
   expect.soft(element._paintPresetDiagnostics).toEqual([expect.objectContaining({
-    code: 'paint_preset_conflict', reference: 'Thermal', fallback: 'inherited', path: 'bar.paint.preset', entity,
+    code: 'paint_preset_conflict', reference: 'Thermal', fallback: 'bar', path: 'bar.paint.preset', entity,
   })]);
   expect(element._diagnostics.warnings.some(warning => warning.code === 'paint_preset_duplicate_definition')).toBe(false);
   expect(element._resolvedAppearance.bar.paint.opacity).toBe(45);

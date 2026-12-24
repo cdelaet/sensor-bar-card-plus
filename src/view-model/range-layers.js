@@ -23,7 +23,7 @@ function resolveRange(range, hass, { minValue: min, maxValue: max, scaleDirectio
   const start = readEndpoint(hass, range.start, min, max, barUnit);
   const end = readEndpoint(hass, range.end, min, max, barUnit);
   if (!Number.isFinite(start.parsed) || !Number.isFinite(end.parsed)) {
-    warn('unavailable', `The ${Number.isFinite(start.parsed) ? 'end' : 'start'} is unavailable or nonnumeric.`);
+    warn('unavailable', `Check the ${Number.isFinite(start.parsed) ? 'end' : 'start'} reading or set a fallback.`);
     return { status: 'Unavailable' };
   }
   const units = new Set([barUnit, start.unit, end.unit].filter(Boolean));
@@ -45,7 +45,7 @@ function resolveRange(range, hass, { minValue: min, maxValue: max, scaleDirectio
   const to = toScalePct(high, min, max);
   const interval = projectScaleInterval(from, to, scaleDirection);
   if (!interval || interval.end <= interval.start || !Number.isFinite(max - min)) {
-    warn('invalid_projection', 'The interval cannot be displayed on this Scale.');
+    warn('invalid_projection', 'Check the Scale limits and the distance between the endpoints.');
     return { status: 'Invalid Scale' };
   }
   return { ...resolved, interval, samplePercent: (from + to) / 2 };

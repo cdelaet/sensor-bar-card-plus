@@ -106,7 +106,7 @@ Card settings provide defaults for supported row settings. Entity rows can overr
 
 [Formatting Unit](docs/configuration.md#unit-override) can follow an Entity state or Attribute. Enter fixed text such as `kWh` in **Unit** and optionally choose a **Unit entity**. A usable source takes priority. If the source fails, the text remains available as a fallback. With no override, the bar uses its automatic unit. Changing the label never converts the reading.
 
-Configuration and runtime diagnostics appear in a shared **Messages** area at the bottom of the card or Feature. It stays hidden when there are no active messages and collapsed by default; messages describe affected configuration, severity, fallback or consequence, and clear when the issue recovers.
+Open **Messages** at the bottom of the Card or Tile Feature to check an unexpected reading or a missing bar. Warnings flag incomplete results, temporary outages and fallbacks. Errors identify configuration or structural problems that prevent a feature from working. Messages clear as readings recover, and the disclosure disappears when empty.
 
 ## Rendering and fill styles
 
@@ -190,7 +190,7 @@ Target supports fixed, percentage, or entity-driven shared and independent Above
 
 ### Peak and Floor
 
-Peak and Floor show the highest and lowest values in a Home Assistant history window and can recover after a dashboard reload when the requested data is retained. Choose calendar windows such as `today` or `previous_week`, or rolling windows such as `24h` and `7d`. A Dropdown Helper can change either window dynamically; each marker can use its own helper or share one. Windows longer than 24 hours require compatible long-term statistics; entity attributes are limited to raw Recorder history. SBCP now presents pending, partial, stale, unavailable, and invalid history diagnostics in the shared **Messages** area. A returned Recorder response does not prove full historical coverage, and Peak/Floor are not substituted with the current reading. See [Peak and Floor history windows](docs/configuration.md#peak-and-floor-history-windows) and [Recorder coverage](docs/configuration.md#recorder-statistics-and-coverage).
+Peak and Floor show the highest and lowest values in a Home Assistant history window and can recover after a dashboard reload when the requested data is retained. Choose calendar windows such as `today` or `previous_week`, or rolling windows such as `24h` and `7d`. A Dropdown Helper can change either window dynamically; each marker can use its own helper or share one. Windows longer than 24 hours require compatible long-term statistics; entity attributes are limited to raw Recorder history. History loads quietly. **Messages** explains incomplete, stale or unavailable readings and invalid history windows. A returned Recorder response does not prove full historical coverage, and Peak/Floor are not substituted with the current reading. See [Peak and Floor history windows](docs/configuration.md#peak-and-floor-history-windows) and [Recorder coverage](docs/configuration.md#recorder-statistics-and-coverage).
 
 ### Generic Reference Markers
 

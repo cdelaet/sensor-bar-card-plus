@@ -16,7 +16,7 @@ describe('historical status presentation', () => {
     expect(historyReason({ status: 'unavailable', provenance: { error: new Error('secret token') } })).toBe('History is temporarily unavailable');
     expect(historyReason({ status: 'unavailable', provenance: { error: new Error('Historical statistics require whole UTC-hour boundaries') } })).toBe('Historical window boundaries are unsupported');
     expect(historyReason({ status: 'pending' })).toBe('Historical data is still loading');
-    expect(historyReason({ status: 'stale' })).toBe('History has not been refreshed');
+    expect(historyReason({ status: 'stale' })).toBe('Cached history is stale; refresh failed');
     expect(historyReason({ status: 'available', provenance: { coverage: { kind: 'unknown' } } })).toBeNull();
   });
 
@@ -35,12 +35,12 @@ describe('historical status presentation', () => {
   it('produces marker-specific diagnostics with severity, configured windows, and consequences', () => {
     const diagnostics = historyDiagnostics('sensor.temperature',
       { enabled: true, status: 'partial', visible: false, reason: 'History is incomplete', window: 'today' },
-      { enabled: true, status: 'stale', visible: true, reason: 'History has not been refreshed', window: '24h' });
+      { enabled: true, status: 'stale', visible: true, reason: historyReason({ status: 'stale' }), window: '24h' });
     expect(diagnostics).toEqual([
       expect.objectContaining({ code: 'history.marker.partial', severity: 'warning', entity: 'sensor.temperature',
         area: 'Peak marker · Configured window: today', message: expect.stringContaining('Cannot show Peak') }),
       expect.objectContaining({ code: 'history.marker.stale', severity: 'warning', entity: 'sensor.temperature',
-        area: 'Floor marker · Configured window: 24h', message: expect.stringContaining('The displayed Floor may be out of date') }),
+        area: 'Floor marker · Configured window: 24h', message: 'History has not been refreshed. The displayed Floor may be out of date.' }),
     ]);
   });
 

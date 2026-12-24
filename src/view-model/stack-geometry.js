@@ -112,7 +112,7 @@ export function buildActualStackGeometry({ model, pathPrefix = 'stacks[0]' } = {
   const span = scale.max - scale.min;
   if (!isFiniteNumber(span) || span <= 0) {
     return suppression('numeric_overflow', diagnostics,
-      'Scale span is not finite; composition geometry is suppressed for this update.', pathPrefix);
+      'The Scale is too wide to draw the Stack. Reduce the distance between its limits.', pathPrefix);
   }
 
   const segments = [];
@@ -177,7 +177,7 @@ export function buildActualStackGeometry({ model, pathPrefix = 'stacks[0]' } = {
         : cursor - component.availableMagnitude;
       if (!isFiniteNumber(endpoint)) {
         return suppression('numeric_overflow', diagnostics,
-          'Available endpoint is not finite; composition geometry is suppressed for this update.', pathPrefix);
+          'The Stack is too large to draw with Available. Check capacity and readings.', pathPrefix);
       }
       const interval = projectInterval(cursor, endpoint, scale, scale.direction);
       if (interval.failed) {
@@ -411,7 +411,7 @@ export function buildProportionalStackGeometry({ model, pathPrefix = 'stacks[0]'
     if (!isFiniteNumber(denominator)) {
       return {
         ...suppression('numeric_overflow', diagnostics,
-          'Composition denominator is not finite; proportional geometry is suppressed for this update.', pathPrefix),
+          'The total is too large to draw proportional shares. Check capacity and readings.', pathPrefix),
         denominator: null,
         incomplete,
         invalid,
@@ -426,17 +426,18 @@ export function buildProportionalStackGeometry({ model, pathPrefix = 'stacks[0]'
     if (incomplete) {
       const missingAvailable = components.some((component) => component.available
         && component.included && component.geometryApplicable && component.known !== true);
-      const sourced = (model.diagnostics ?? []).some((diagnostic) =>
-        String(diagnostic.code ?? '').startsWith('stacks.component.'));
-      if (missingAvailable || !sourced) {
-        diagnostics.push({
-          code: 'stacks.composition.no_usable_data',
-          path: `${pathPrefix}.components`,
-          message: missingAvailable
-            ? 'No composition can be rendered because the available capacity is unavailable.'
-            : 'No composition can be rendered because the applicable component data is unavailable.',
-        });
-      }
+      const input = components.find(component => component.included && !component.available && !component.modeValid);
+      const causePath = !input || input.sourceState === 'capacity_unresolved'
+        ? `${pathPrefix}.capacity.${input?.side ?? 'positive'}`
+        : `${pathPrefix}.components[${input.index}].value`;
+      diagnostics.push({
+        code: 'stacks.composition.no_usable_data',
+        path: `${pathPrefix}.components`,
+        causePath,
+        message: missingAvailable
+          ? 'No shares to display. Remaining capacity cannot be calculated.'
+          : 'No shares to display. Check missing Component values and capacity.',
+      });
     }
     return empty('empty', 'zero_denominator', {
       overflow: model.overflow,
@@ -516,7 +517,7 @@ export function buildProportionalStackGeometry({ model, pathPrefix = 'stacks[0]'
       code: 'stacks.capacity.overflow',
       path: `${pathPrefix}.capacity`,
       sides: overflowSides,
-      message: `The ${overflowSides.join(' and ')} side exceeds its capacity; the values are not truncated.`,
+      message: 'Capacity exceeded. The bar still shows proportional shares.',
     });
   }
 

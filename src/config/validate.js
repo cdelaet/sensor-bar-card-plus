@@ -1,3 +1,4 @@
+import { configuredWindowLabel } from '../history/history-status.js';
 import { getTargetDirections } from './directional-targets.js';
 import { normalizeLegendMode } from './stack-presentation.js';
 import { BAR_PAINT, TARGET_BELOW_PAINT, createPaintInventory } from '../view-model/paint-destinations.js';
@@ -17,8 +18,14 @@ function getStaticFixedValue(resolvable) {
   return getFiniteNumber(resolvable.fixed ?? resolvable.value);
 }
 
-function addWarning(diagnostics, code, message, path, entity = null) {
-  diagnostics.warnings.push(createDiagnostic(code, message, path, entity));
+function addWarning(diagnostics, code, message, path, entity = null, editorOnly = false) {
+  const issue = createDiagnostic(code, message, path, entity);
+  if (editorOnly) issue.editorOnly = true;
+  diagnostics.warnings.push(issue);
+}
+
+function addError(diagnostics, code, message, path) {
+  diagnostics.errors.push(createDiagnostic(code, message, path));
 }
 
 function validateUnsupportedExtremaAliases(diagnostics, config, path, entity = null) {
@@ -37,7 +44,7 @@ function validateAttribute(diagnostics, source, path, entity = null) {
 function validateEntitySource(diagnostics, source, path, entity = null) {
   if (source?.entity_invalid) {
     addWarning(diagnostics, 'source.invalid_entity_source',
-      'Entity source must be an entity ID or `{ id: entity_id, attribute: attribute_name }`; sibling `attribute` is not supported.',
+      'Use an entity ID or put id and attribute together inside entity.',
       path, entity);
   }
 }
@@ -48,14 +55,14 @@ function validateScaleBounds(diagnostics, scale, path, entity = null) {
       && (bound.fixed ?? bound.value) !== null && (bound.fixed ?? bound.value) !== undefined;
     if (hasFixed(scale.min) !== hasFixed(scale.max)) {
       addWarning(diagnostics, 'scale.orphan_fixed_fallback',
-        'Both dynamic scale bounds require a complete fixed fallback pair. The single fixed fallback will not be used if the dynamic pair becomes unavailable.',
+        'Set both fixed limits. If either live limit is unavailable, the Scale falls back to 0–100.',
         `${path}.scale`, entity);
     }
   }
   const min = getStaticFixedValue(scale?.min);
   const max = getStaticFixedValue(scale?.max);
   if (Number.isFinite(min) && Number.isFinite(max) && min > max) {
-    addWarning(diagnostics, 'scale.min_gt_max', 'Scale minimum is greater than maximum.', path, entity);
+    addWarning(diagnostics, 'scale.min_gt_max', 'Scale minimum exceeds maximum. Check both limits.', path, entity);
   }
 }
 
@@ -92,19 +99,18 @@ function validateExtremumReset(diagnostics, config, path, entity = null) {
     }
     if (config?.[marker]?.window_invalid) {
       const name = marker === 'peak_marker' ? 'Peak' : 'Floor';
-      const configuredWindow = config[marker].window;
-      let window = configuredWindow === null || configuredWindow === undefined ? 'unspecified' : configuredWindow;
-      if (typeof window !== 'string') {
-        try { window = JSON.stringify(window); } catch { window = String(window); }
-      }
+      const window = configuredWindowLabel(config[marker].window);
       diagnostics.errors.push({
         code: `${marker}.invalid_window`,
         severity: 'error',
+        // Root defaults are checked again on each consuming row. A helper's
+        // effective window is reported by the live marker adapter.
+        editorOnly: path === 'card' || !config[marker].show || !!config[marker].window_entity,
         path: `${path}.${marker}.window`,
         entity,
         area: `${name} marker · Configured window: ${window}`,
         window,
-        message: `Configured history window “${window}” is invalid or unsupported. ${name} marker is unavailable until a supported window is configured.`,
+        message: `“${window}” is not a supported ${name} window. Set a valid static window.`,
       });
     }
   }
@@ -128,7 +134,7 @@ function validateBuiltinMarkerLabels(diagnostics, config, path, entity = null) {
   for (const [marker, publicKey] of [[config?.target_marker, 'target'], [config?.peak_marker, 'peak'], [config?.floor_marker, 'floor'],
     ...Object.entries(getTargetDirections(config)).map(([side, target]) => [target.marker, `target.when_${side}.marker`])]) {
     const labelPath = `${path}.${publicKey}.label`;
-    if (marker?.label_invalid_show) addWarning(diagnostics, 'markers.invalid_label_show', 'Marker label show must be a boolean; using the existing fallback.', `${labelPath}.show`, entity);
+    if (marker?.label_invalid_show) addWarning(diagnostics, 'markers.invalid_label_show', 'Set label.show to true or false.', `${labelPath}.show`, entity);
     if (marker?.label_invalid_text) addWarning(diagnostics, 'markers.invalid_label_text', 'Marker label text must be a string; ignoring it.', `${labelPath}.text`, entity);
     if (marker?.label_invalid_show_value) addWarning(diagnostics, 'markers.invalid_label_show_value', 'Marker label show_value must be a boolean; using the inherited or default value.', `${labelPath}.show_value`, entity);
     if (marker?.label_invalid_show_unit) addWarning(diagnostics, 'markers.invalid_label_show_unit', 'Marker label show_unit must be a boolean; using the inherited or default value.', `${labelPath}.show_unit`, entity);
@@ -171,8 +177,8 @@ function validateGenericMarkers(diagnostics, markers, invalidList, path, entity 
       addWarning(diagnostics, 'markers.invalid_direction', 'Invalid marker direction; using inward.', `${markerPath}.direction`, entity);
     }
     if (marker.invalidShowMarker) addWarning(diagnostics, 'markers.invalid_show_marker', 'Marker show_marker must be a boolean; using true.', `${markerPath}.show_marker`, entity);
-    if (marker.label?.invalidEntity) addWarning(diagnostics, 'markers.invalid_label_entity', 'Marker label entity must be an entity ID or `{ id, attribute }`; sibling `label.attribute` is not supported.', `${markerPath}.label.entity`, entity);
-    if (marker.label?.invalidShow) addWarning(diagnostics, 'markers.invalid_label_show', 'Marker label show must be a boolean; using the existing fallback.', `${markerPath}.label.show`, entity);
+    if (marker.label?.invalidEntity) addWarning(diagnostics, 'markers.invalid_label_entity', 'Invalid label source. Using the marker value. Put id and attribute together inside label.entity.', `${markerPath}.label.entity`, entity);
+    if (marker.label?.invalidShow) addWarning(diagnostics, 'markers.invalid_label_show', 'Set label.show to true or false.', `${markerPath}.label.show`, entity);
     if (marker.label?.invalidText) addWarning(diagnostics, 'markers.invalid_label_text', 'Marker label text must be a string; ignoring it.', `${markerPath}.label.text`, entity);
     if (marker.label?.invalidShowValue) addWarning(diagnostics, 'markers.invalid_label_show_value', 'Marker label show_value must be a boolean; using the inherited or default value.', `${markerPath}.label.show_value`, entity);
     if (marker.label?.invalidShowUnit) addWarning(diagnostics, 'markers.invalid_label_show_unit', 'Marker label show_unit must be a boolean; using the inherited or default value.', `${markerPath}.label.show_unit`, entity);
@@ -211,7 +217,7 @@ function validateSegments(diagnostics, segments, path, entity = null, checkStati
     }
 
     if (checkStatic && Number.isFinite(from) && Number.isFinite(to) && from > to) {
-      addWarning(diagnostics, 'segments.from_gt_to', 'Segment start is greater than segment end.', segmentPath, entity);
+      addWarning(diagnostics, 'segments.from_gt_to', 'Segment ignored. Set its start below its end.', segmentPath, entity);
     }
 
     if (checkStatic && Number.isFinite(from) && Number.isFinite(to)) {
@@ -224,7 +230,7 @@ function validateSegments(diagnostics, segments, path, entity = null, checkStati
     const previous = sorted[index - 1];
     const current = sorted[index];
     if (current.from < previous.to) {
-      addWarning(diagnostics, 'segments.overlap', 'Fixed segments overlap.', current.path, entity);
+      addWarning(diagnostics, 'segments.overlap', 'Fixed color bands overlap. Check their start and end values.', current.path, entity);
     }
   }
 }
@@ -248,7 +254,7 @@ function validateGradientStops(diagnostics, stops, path, entity = null) {
       addWarning(
         diagnostics,
         'gradient_stops.outside_range',
-        'Gradient stop position is outside 0..100.',
+        'Set the gradient stop position between 0% and 100%.',
         stopPath,
         entity
       );
@@ -286,9 +292,9 @@ function validatePaintDestination(diagnostics, entry, entity) {
   for (const issue of container?.[BAR_PAINT_DIAGNOSTICS] ?? []) {
     addWarning(diagnostics, `paint.${issue.kind === 'invalid' ? 'invalid_value' : 'legacy_conflict'}`,
       issue.kind === 'legacy_conflict' ? `Grouped paint overrides ${issue.legacyPath}.`
-        : issue.property === 'opacity' ? 'Invalid paint opacity; using 100.'
-          : destination === TARGET_BELOW_PAINT ? 'Invalid grouped paint value; using the inherited or default value.'
-            : 'Invalid grouped paint value; using the legacy, inherited or default value.',
+        : issue.property === 'opacity' ? 'Invalid opacity. Using 100%. Enter a number from 0 to 100.'
+          : destination === TARGET_BELOW_PAINT ? 'Invalid Paint setting. Using the inherited or default setting for this field.'
+            : 'Invalid Paint setting. Using an older setting, inherited value or default for this field.',
       `${path}${issue.property === null ? '' : `.${issue.property}`}`, entity);
   }
   if (destination === BAR_PAINT) {
@@ -407,7 +413,7 @@ function validateStackComponent(diagnostics, component, path) {
   }
   if (component.position_invalid) {
     addWarning(diagnostics, 'position.invalid',
-      'Component position must be `first` or `last`; the position is ignored.', `${path}.position`);
+      'Use first, last or a positive whole number for Component position.', `${path}.position`);
   }
   const source = component.source;
   if (!source || component.available) return;
@@ -417,7 +423,7 @@ function validateStackComponent(diagnostics, component, path) {
   }
   if (source.ambiguous) {
     addWarning(diagnostics, 'stacks.component.ambiguous_source',
-      'More than one value source is configured; `entity` takes precedence over `fixed` and `percent`.', `${path}.value`);
+      'Choose one Component source. Priority is entity, then fixed, then percent. The others are ignored.', `${path}.value`);
   }
   if (source.entity_invalid) {
     addWarning(diagnostics, 'stacks.component.invalid_entity',
@@ -438,28 +444,30 @@ function validateStackComponent(diagnostics, component, path) {
 
 function hasConfiguredExtremum(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
-    && Object.keys(value).length > 0;
+    && value.enabled !== false && Object.keys(value).length > 0;
 }
 
 function validateProportionalApplicability(diagnostics, stack, path, config) {
   if (stack.mode !== 'proportional') return;
 
   // An authored threshold can be inapplicable even when it cannot resolve.
-  const hasTarget = Object.values(getTargetDirections(stack)).some(({ marker, source }) =>
+  const targets = Object.entries(getTargetDirections(stack)).filter(([, { marker, source }]) =>
     marker?.enabled !== false && (source?.entity || Number.isFinite(source?.percent)
       || (source?.fixed != null && source.fixed !== '')));
-  if (hasTarget) {
+  if (targets.length) {
+    const local = targets.some(([side, target]) => target.sourceScope === 'local'
+      || stack.target?.enabled === true || stack.target?.[`when_${side}`]?.marker?.enabled === true);
     addWarning(diagnostics, 'stacks.proportional.target_not_applicable',
-      'Target markers are not applicable to a proportional Stack and were ignored.', `${path}.target`);
+      'Target markers are not applicable to a proportional Stack and were ignored.', `${path}.target`, null, !local);
   }
   if ((stack.generic_markers ?? []).some((marker) => marker?.valid)) {
     addWarning(diagnostics, 'stacks.proportional.markers_not_applicable',
-      'Generic markers are not applicable to a proportional Stack and were ignored.', `${path}.markers`);
+      'Generic markers are not applicable to a proportional Stack and were ignored.', `${path}.markers`, null, stack.markers_inherited);
   }
   if ((Array.isArray(stack.ranges) && stack.ranges.length)
     || (stack.ranges_inherited && Array.isArray(config?.ranges) && config.ranges.length)) {
     addWarning(diagnostics, 'stacks.proportional.ranges_not_applicable',
-      'Ranges are not applicable to a proportional Stack and were ignored.', `${path}.ranges`);
+      'Ranges are not applicable to a proportional Stack and were ignored.', `${path}.ranges`, null, stack.ranges_inherited);
   }
   if (hasConfiguredExtremum(stack.peak)) {
     addWarning(diagnostics, 'stacks.proportional.peak_not_applicable',
@@ -473,16 +481,16 @@ function validateProportionalApplicability(diagnostics, stack, path, config) {
 
 function validateStackConfig(diagnostics, stack, path, config) {
   if (stack.mode_missing) {
-    addWarning(diagnostics, 'stacks.mode.missing',
+    addError(diagnostics, 'stacks.mode.missing',
       'A stack requires an explicit `mode`: `actual` or `proportional`.', `${path}.mode`);
   } else if (stack.mode_invalid) {
-    addWarning(diagnostics, 'stacks.mode.invalid',
+    addError(diagnostics, 'stacks.mode.invalid',
       'Stack mode must be `actual` or `proportional`; no stack quantities are produced for this bar.',
       `${path}.mode`);
   }
   if (stack.display?.quantity_invalid) {
     addWarning(diagnostics, 'stacks.display.invalid_quantity',
-      'Unknown `display.quantity`; `value` is used.', `${path}.display.quantity`);
+      'Unknown Stack quantity. Using the signed total.', `${path}.display.quantity`);
   }
   if (stack.formatting.unit_invalid) {
     addWarning(diagnostics, 'stacks.formatting.invalid_unit',
@@ -494,14 +502,14 @@ function validateStackConfig(diagnostics, stack, path, config) {
   }
   if (stack.position_invalid) {
     addWarning(diagnostics, 'position.invalid',
-      '`position` must be `first` or `last`; the position is ignored.', `${path}.position`);
+      'Use first, last or a positive whole number for position.', `${path}.position`);
   }
   if (stack.components_invalid_list) {
-    addWarning(diagnostics, 'stacks.component.invalid_list',
+    addError(diagnostics, 'stacks.component.invalid_list',
       '`components` must be a list; no components were loaded.', `${path}.components`);
   }
   for (const index of stack.components_invalid_items ?? []) {
-    addWarning(diagnostics, 'stacks.component.invalid_item',
+    addError(diagnostics, 'stacks.component.invalid_item',
       'A component must be an object; this entry is ignored.', `${path}.components[${index}]`);
   }
   for (const duplicate of stack.components_duplicate_available ?? []) {
@@ -529,17 +537,16 @@ function validateStackConfig(diagnostics, stack, path, config) {
     const sidePath = `${path}.capacity.${side}`;
     if (source.ambiguous) {
       addWarning(diagnostics, 'stacks.capacity.ambiguous_source',
-        'More than one capacity source is configured; `entity` takes precedence over `fixed` and `percent`.',
+        'Choose one capacity source. Priority is entity, then fixed, then percent. The others are ignored.',
         sidePath);
     }
     if (source.entity_invalid) {
       addWarning(diagnostics, 'stacks.capacity.invalid_entity',
         'Capacity entity source must be an entity ID or `{ id, attribute }`; the Scale-derived capacity is used.',
         sidePath);
-    }
-    if (source.invalid_source || source.static_fallback) {
+    } else if (source.invalid_source || source.static_fallback) {
       addWarning(diagnostics, 'stacks.capacity.invalid_static',
-        'Capacity override is invalid; the Scale-derived capacity is used for this side.', sidePath);
+        'Invalid capacity. Using the Scale limit for this side.', sidePath);
     }
   }
   validateRanges(diagnostics, stack, path);
@@ -559,7 +566,7 @@ function validateStackConfig(diagnostics, stack, path, config) {
     && Object.prototype.hasOwnProperty.call(stack.bar, 'direction');
   if (cardDirectionAuthored || stackDirectionAuthored) {
     addWarning(diagnostics, 'stacks.bar_direction_not_applicable',
-      'Bar direction is not applicable to a Stack and was ignored.', `${path}.bar.direction`);
+      'Bar direction is not applicable to a Stack and was ignored.', `${path}.bar.direction`, null, !stackDirectionAuthored);
   }
   validateProportionalApplicability(diagnostics, stack, path, config);
 }
@@ -596,13 +603,13 @@ export function validateNormalizedConfig(config, paintInventory = createPaintInv
   }
 
   if (config.legend !== undefined && (!config.legend || typeof config.legend !== 'object' || Array.isArray(config.legend))) {
-    addWarning(diagnostics, 'legend.invalid_structure', 'Use a Legend mapping with an optional mode. Using Automatic.', 'card.legend');
+    addWarning(diagnostics, 'legend.invalid_structure', 'Set Legend mode to off, collapsed, compact or expanded inside legend. Using Automatic.', 'card.legend');
   } else if (config.legend?.mode !== undefined && !normalizeLegendMode(config.legend.mode)) {
     addWarning(diagnostics, 'legend.invalid_mode', 'Use off, collapsed, compact or expanded. Using Automatic.', 'card.legend.mode');
   }
   if (config.entities_invalid === true) {
-    addWarning(diagnostics, 'entities.invalid_structure',
-      'Entities must be a list; no entity rows were loaded.', 'entities', null);
+    addError(diagnostics, 'entities.invalid_structure',
+      'Entities must be a list; no entity rows were loaded.', 'entities');
   }
   for (const scope of paintInventory.scopes) {
     if (scope.type === 'entity' && !scope.entity) continue;
@@ -629,7 +636,7 @@ export function validateNormalizedConfig(config, paintInventory = createPaintInv
     validateBarLegend(diagnostics, entityConfig, path);
 
     if (!entityId) {
-      addWarning(diagnostics, 'entities.missing_entity', 'Entity row is missing an entity id.', path, null);
+      addWarning(diagnostics, 'entities.missing_entity', `Row ${index + 1} needs an entity ID.`, path, null);
       continue;
     }
 
@@ -646,7 +653,7 @@ export function validateNormalizedConfig(config, paintInventory = createPaintInv
     }
     if (entityConfig.position_invalid) {
       addWarning(diagnostics, 'position.invalid',
-        '`position` must be `first` or `last`; the position is ignored.', `${path}.position`, entityId);
+        'Use first, last or a positive whole number for position.', `${path}.position`, entityId);
     }
     if (Object.prototype.hasOwnProperty.call(entityConfig, 'markers')) {
       validateGenericMarkers(
@@ -667,11 +674,11 @@ export function validateNormalizedConfig(config, paintInventory = createPaintInv
   }
 
   if (config.stacks_invalid === true) {
-    addWarning(diagnostics, 'stacks.invalid_structure',
+    addError(diagnostics, 'stacks.invalid_structure',
       'Stacks must be a list; no stack bars were loaded.', 'stacks');
   }
   for (const index of config.stacks_invalid_items ?? []) {
-    addWarning(diagnostics, 'stacks.invalid_item',
+    addError(diagnostics, 'stacks.invalid_item',
       'A stack must be an object; this entry is ignored.', `stacks[${index}]`);
   }
   const stacks = Array.isArray(config.stacks) ? config.stacks : [];

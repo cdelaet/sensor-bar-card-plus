@@ -19,6 +19,7 @@ import {
   readStackSources,
   resolveAvailableComponent,
   resolveNonAvailableComponents,
+  stackReadingProblem,
   sumPartialContributions,
 } from './stack-components.js';
 
@@ -99,8 +100,8 @@ function resolveCapacitySide({ side, sideConfig, read, scaleSide, units, path, d
   });
   const unresolved = (reason, unit = effectiveUnit, code = 'stacks.capacity.unresolved') => {
     diagnostics.add(code, path,
-      `Capacity ${side} is unresolved (${reason.replaceAll('_', ' ')}); no Scale fallback is used.`,
-      { side, reason });
+      `Cannot determine ${side} capacity. ${stackReadingProblem('Capacity', reason, source.attribute)} No fallback is used.`,
+      { side, reason, entity: source.entity });
     return { known: false, value: null, source: source?.kind ?? null, unit, reason };
   };
 
@@ -113,7 +114,7 @@ function resolveCapacitySide({ side, sideConfig, read, scaleSide, units, path, d
     const product = (source.percent / 100) * scaleSide;
     if (!Number.isFinite(product)) {
       diagnostics.add('stacks.capacity.numeric_overflow', path,
-        'Capacity percentage arithmetic overflowed; the side is unresolved for this update.',
+        'Capacity is too large to calculate. Check the percentage and Scale limit.',
         { side, reason: 'numeric_overflow' });
       return { known: false, value: null, source: 'percent', unit: effectiveUnit, reason: 'numeric_overflow' };
     }
@@ -149,7 +150,7 @@ function resolveStackCapacity({ config, reads, scale, units, path, diagnostics }
     const sum = positive.value + negative.value;
     if (Number.isFinite(sum)) aggregate = normalizeZero(sum);
     else diagnostics.add('stacks.quantity.numeric_overflow', `${path}.capacity`,
-      'Aggregate capacity arithmetic overflowed; the aggregate is unavailable for this update.',
+      'Combined capacity is too large to calculate. Check both limits.',
       { field: 'capacity' });
   }
   return { positive, negative, aggregate };
@@ -171,7 +172,7 @@ function utilizationSide({ complete, sideCapacity, total, side, path, diagnostic
   const percent = utilizationPercent(total.value, sideCapacity.value);
   if (percent === null) {
     diagnostics.add('stacks.quantity.numeric_overflow', `${path}.utilization.${side}`,
-      'Utilization division overflowed; the side is unavailable for this update.',
+      'Utilization is too large to calculate. Check the load and capacity.',
       { field: 'utilization', side });
   }
   return percent;
@@ -198,7 +199,7 @@ function computeQuantities({ completeness, partial, capacity, path, diagnostics 
   for (const side of ['positive', 'negative']) {
     if (partial[side].finite) continue;
     diagnostics.add('stacks.quantity.numeric_overflow', `${path}.partial.${side}`,
-      'Contribution arithmetic overflowed; the affected side and its dependent quantities are unavailable for this update.',
+      `The ${side} total is too large to calculate. The Stack cannot be drawn.`,
       { field: 'partial', side });
   }
   if (!completeness.aggregate) return quantities;
@@ -216,7 +217,7 @@ function computeQuantities({ completeness, partial, capacity, path, diagnostics 
       quantities.magnitude = normalizeZero(magnitude);
     } else {
       diagnostics.add('stacks.quantity.numeric_overflow', `${path}.magnitude`,
-        'Magnitude arithmetic overflowed; the value is unavailable for this update.',
+        'Combined magnitude is too large to calculate. The signed total is still available.',
         { field: 'magnitude' });
     }
   }
@@ -233,9 +234,6 @@ function computeQuantities({ completeness, partial, capacity, path, diagnostics 
   if (quantities.availablePositive !== null && quantities.availableNegative !== null) {
     const available = quantities.availablePositive + quantities.availableNegative;
     if (Number.isFinite(available)) quantities.available = normalizeZero(available);
-    else diagnostics.add('stacks.quantity.numeric_overflow', `${path}.available`,
-      'Aggregate Available arithmetic overflowed; the aggregate is unavailable for this update.',
-      { field: 'available' });
   }
 
   quantities.utilizationPositive = utilizationSide({
@@ -356,7 +354,7 @@ export function resolveStackModel({
 
   if (!units.unitsComplete) {
     diagnostics.add('stacks.units.incompatible', `${path}.components`,
-      `Incompatible component units (${units.distinctUnits.join(', ')}); stack aggregates, Available, utilization and composition geometry are suppressed.`,
+      `Component units differ (${units.distinctUnits.join(', ')}). Use matching units to show the Stack and its totals.`,
       { units: units.distinctUnits, paths: units.unitSources.map((entry) => entry.path) });
   }
 

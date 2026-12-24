@@ -12,15 +12,21 @@ function iconMarkup(severity) {
   return '<svg viewBox="0 0 20 20" focusable="false" aria-hidden="true"><path d="M10 2.2 18 17H2z"></path><path d="M10 7v4m0 3h.01"></path></svg>';
 }
 
+// Keep authoring feedback in validation and the Editor. Both dashboard
+// hosts admit the same operational subset, including per-scope exceptions.
+const EDITOR_ONLY = new Set([
+  'order.invalid', 'order.duplicate', 'markers.invalid_shape', 'markers.invalid_direction',
+  'target_marker.invalid_direction', 'peak_marker.invalid_direction', 'floor_marker.invalid_direction',
+  'paint.legacy_conflict', 'duplicate-gradient-stop-position', 'paint_seed_unusable',
+  'easter_eggs.invalid_value', 'dashboard_settings.invalid_structure', 'dashboard_settings.easter_eggs_invalid_value',
+  'dashboard_settings.easter_eggs_duplicate_definition', 'stacks.scale.origin_outside',
+  'stacks.component.available_position_ignored', 'stacks.component.side_not_applicable',
+]);
+
 function fallbackDescription(diagnostic) {
-  if (diagnostic.fallback === 'default_opacity') return 'Using 100% opacity.';
-  if (diagnostic.fallback === 'inherited') return 'Using the inherited paint.';
-  if (diagnostic.fallback === 'default') return 'Using the default paint.';
-  if (diagnostic.code === 'paint.legacy_conflict') return '';
-  if (diagnostic.code === 'paint.invalid_value' && !String(diagnostic.path ?? '').endsWith('.opacity')) {
-    return 'The invalid property falls back independently; other valid Paint properties remain active.';
-  }
-  if (diagnostic.code === 'target.invalid_ordering') return 'Target markers retain their normal visibility.';
+  if (diagnostic.fallback === 'bar') return 'Using this bar’s Paint settings.';
+  if (diagnostic.fallback === 'inherited') return 'Using inherited Paint settings.';
+  if (diagnostic.fallback === 'default') return 'Using the default Paint settings.';
   return '';
 }
 
@@ -30,29 +36,33 @@ function diagnosticExplanation(diagnostic) {
   let cause = diagnostic.message ?? diagnostic.code ?? 'Configuration issue.';
   switch (diagnostic.code) {
     case 'paint_preset_missing':
-      cause = `Paint preset ${reference} was not found.`;
+      cause = `Paint preset ${reference} was not found. Check its name and dashboard library.`;
       break;
     case 'paint_preset_conflict':
-      cause = `Paint preset ‘${diagnostic.reference ?? ''}’ is defined more than once in this dashboard and cannot be used.`;
+      cause = `Several Cards define ${reference}. Keep one definition.`;
       break;
     case 'paint_preset_duplicate_definition':
       cause = `Paint preset ‘${diagnostic.reference ?? ''}’ is defined by ${diagnostic.ownerCount} Cards in this dashboard. Rename or remove this definition so only one Card defines it.`;
       break;
     case 'paint_preset_invalid':
-      cause = `Paint preset ${reference} is invalid${reason}.`;
+      cause = `Cannot use Paint preset ${reference}. ` + (diagnostic.reason === 'definition_must_be_object'
+        ? 'Define the preset as a mapping.' : diagnostic.reason === 'unsupported_preset_property'
+          ? 'Remove unsupported settings from the preset.' : 'Check the preset’s colors, fill style and palette.');
       break;
     case 'paint_preset_reference_invalid':
-      cause = 'Paint preset reference must be a non-empty name.';
+      cause = 'Enter a nonempty Paint preset name.';
       break;
     case 'paint_registry_unavailable':
-      cause = `Paint preset ${reference} could not be checked${reason}.`;
+      cause = `Cannot check Paint preset ${reference}. ` + (diagnostic.reason === 'dashboard_unavailable'
+        ? 'Open the dashboard and try again.' : diagnostic.reason === 'dashboard_config_unavailable'
+          ? 'Check access to the saved dashboard.' : 'Check the Home Assistant connection.');
       break;
     case 'paint_definition_invalid':
       cause = `Paint definition is invalid${reason}.`;
       break;
     case 'paint_opacity_invalid':
-      cause = 'Paint opacity is invalid.';
-      break;
+      return reference ? `Preset ${reference} has invalid opacity. It defaults to 100% unless overridden.`
+        : 'Invalid opacity. Using 100%. Enter a number from 0 to 100.';
     case 'inherited_paint_invalid':
       cause = `Inherited Paint is invalid${reason}.`;
       break;
@@ -60,7 +70,6 @@ function diagnosticExplanation(diagnostic) {
       break;
   }
   const fallback = fallbackDescription(diagnostic);
-  if (diagnostic.code === 'paint_opacity_invalid') return `${cause} ${fallback || 'Using 100% opacity.'}`;
   return fallback && !cause.toLowerCase().includes(fallback.toLowerCase()) ? `${cause} ${fallback}` : cause;
 }
 
@@ -87,11 +96,24 @@ function normalizeMessages(diagnostics) {
   const messages = [];
   const seen = new Set();
   const cardMessageKeys = new Set();
+  // Geometry knows which input is missing. Only here are static validation
+  // and live causes together. Preserve the standalone notice if neither exists.
+  const combined = new Map();
+  for (const notice of diagnostics?.warnings ?? []) {
+    if (!notice?.causePath) continue;
+    const cause = diagnostics.warnings.find(issue => issue?.path === notice.causePath
+      && !issue.code.endsWith('.ambiguous_source'));
+    if (cause) {
+      combined.set(cause, ' No shares to display.');
+      combined.set(notice, null);
+    }
+  }
   const activeHistoryWindows = [...(diagnostics?.warnings ?? []), ...(diagnostics?.errors ?? [])]
     .filter(diagnostic => diagnostic?.code === 'history.marker.invalid');
   for (const [defaultSeverity, entries] of [['warning', diagnostics?.warnings], ['error', diagnostics?.errors]]) {
     for (const diagnostic of entries ?? []) {
       if (diagnostic?.code === 'baseline-suppresses-needle') continue;
+      if (diagnostic?.editorOnly || EDITOR_ONLY.has(diagnostic?.code) || combined.get(diagnostic) === null) continue;
       const invalidMarker = diagnostic?.code === 'peak_marker.invalid_window' ? 'peak'
         : diagnostic?.code === 'floor_marker.invalid_window' ? 'floor' : null;
       // Prefer the live Recorder status when it carries the same invalid
@@ -101,7 +123,7 @@ function normalizeMessages(diagnostics) {
         && (diagnostic.entity == null || diagnostic.entity === active.entity))) continue;
       const severity = SEVERITIES.includes(diagnostic?.severity) ? diagnostic.severity : defaultSeverity;
       const area = diagnostic?.area ?? configurationArea(diagnostic?.path, diagnostic?.stackName);
-      const explanation = diagnosticExplanation(diagnostic ?? {});
+      const explanation = diagnosticExplanation(diagnostic ?? {}) + (combined.get(diagnostic) ?? '');
       const sharedKey = JSON.stringify([severity, diagnostic?.code, area, explanation]);
       if (diagnostic?.entity && cardMessageKeys.has(sharedKey)) continue;
       const key = JSON.stringify([severity, diagnostic?.code, diagnostic?.path, diagnostic?.entity,

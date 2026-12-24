@@ -134,15 +134,18 @@ function defaultFallback(diagnostic) {
   return diagnostic.fallback === 'inherited' ? { ...diagnostic, fallback: 'default' } : diagnostic;
 }
 
-function qualifyDiagnostics(record, entry, scope) {
-  // Preserve root overlay fallback reporting and the released Bar policy.
-  const usesDefault = !entry.destination.repeated && entry.destination !== BAR_PAINT
-    && (!entry.parent?.container?.paint || entry.parent.paint === entry.paint);
-  return (entry.destination.repeated ? record.ownDiagnostics : record.diagnostics).map(diagnostic => ({
-    ...(usesDefault ? defaultFallback(diagnostic) : diagnostic),
-    path: `${entry.runtimePath}.${diagnostic.path}`,
-    entity: scope.entity,
-  }));
+function qualifyDiagnostics(record, entry, scope, parent) {
+  // The parent already reports its own failures. A child override must not
+  // re-label the same failure with a different fallback.
+  return record.ownDiagnostics.map(diagnostic => {
+    let fallback = diagnostic.fallback;
+    if (fallback === 'inherited') {
+      if (!parent && entry.destination === BAR_PAINT) fallback = 'bar';
+      else if (!parent?.paint || (!parent.presetApplied
+        && Object.values(parent.provenance).every(source => source === 'Default'))) fallback = 'default';
+    }
+    return { ...diagnostic, fallback, path: `${entry.runtimePath}.${diagnostic.path}`, entity: scope.entity };
+  });
 }
 
 export function applyPreparedPaint(appearance, records) {
@@ -184,7 +187,7 @@ export function preparePaintState(inventory, registry) {
         record.path = `${entry.runtimePath}.paint`;
       }
       records.set(entry.destination.id, record);
-      diagnostics.push(...qualifyDiagnostics(record, entry, scope));
+      diagnostics.push(...qualifyDiagnostics(record, entry, scope, parentRecord));
     }
     const prepared = { records, appearance: applyPreparedPaint(scope.appearance, records) };
     scopes.set(scope.config, prepared);

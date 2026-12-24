@@ -1785,7 +1785,7 @@ Generic markers are considered in list order. A full lane skips excess markers w
 
 At card scope, the list is inherited by each row. `entities[].markers` replaces that list rather than merging; `markers: []` clears it for that row.
 
-Actual Stacks also inherit the Card list. `stacks[].markers` replaces it, and an empty list clears it. Each actual Stack applies the four-marker limit to its own lanes. Its configured and enabled directional Targets can reserve below slots. Card Peak and Floor do not reserve slots on an actual Stack. A configured label on an admitted marker reserves space even when its glyph is hidden or its anchor is temporarily unavailable. Capacity warnings reflect the affected bar's effective settings, including when a Stack rejects an inherited marker. Proportional Stacks suppress Target and generic markers. An enabled Target threshold on a proportional Stack produces an applicability warning even when the fixed value is unusable.
+Actual Stacks also inherit the Card list. `stacks[].markers` replaces it, and an empty list clears it. Each actual Stack applies the four-marker limit to its own lanes. Its configured and enabled directional Targets can reserve below slots. Card Peak and Floor do not reserve slots on an actual Stack. A configured label on an admitted marker reserves space even when its glyph is hidden or its anchor is temporarily unavailable. Capacity warnings reflect the affected bar's effective settings, including when a Stack rejects an inherited marker. Proportional Stacks suppress Target and generic markers. A locally configured, enabled Target on a proportional Stack produces an applicability warning even when the fixed value is unusable. Inherited Targets stay quiet on the dashboard.
 
 ### Example
 
@@ -2041,7 +2041,15 @@ The hit area follows the segment during animation. Keyboard focus temporarily sh
 
 ## Universal Messages
 
-The standalone Card and Tile Feature show active configuration and runtime diagnostics in a shared **Messages** area at the bottom of their content. It is absent when there are no messages and collapsed by default. Its disclosure header shows an icon and count only for severities with active messages. The Needle controls explain why a resolved Baseline takes precedence. This expected behaviour creates no dashboard warning. Each message identifies the affected entity and configuration, explains the problem, and describes the fallback or consequence. Messages update as runtime state changes and clear when the issue recovers; ordinary sensor unavailability remains inline and does not create a message by itself. Recorder status meanings are listed once in the table below.
+The standalone Card and Tile Feature show active configuration and runtime diagnostics in a shared **Messages** area at the bottom of their content. It is absent when there are no messages and collapsed by default. Its disclosure header shows an icon and count only for severities with active messages. The Needle controls explain why a resolved Baseline takes precedence. This expected behaviour creates no dashboard warning. Each message identifies the affected entity and configuration, explains the problem, and describes the fallback or consequence. Messages update as runtime state changes and clear when the issue recovers; ordinary sensor unavailability remains inline and does not create a message by itself. The [Recorder status table](#recorder-statistics-and-coverage) explains the history states.
+
+| Severity | What it means |
+|---|---|
+| Information | Context that needs no action. |
+| Warning | A result may be incomplete or misleading, a fallback is in use, or a reading is temporarily unavailable. |
+| Error | A configuration or structural problem prevents a feature from working correctly. Examples include an invalid Stack mode, a malformed Component list or an unsupported effective history window. |
+
+The dashboard omits harmless substitutions, ordering ties, decorative settings and expected precedence. A Card-wide setting can apply to ordinary bars and be ignored on Stacks. An explicit unsupported Stack setting still generates a warning, such as a local Range on a proportional Stack. The Visual Editor and configuration validation retain authoring guidance. For YAML, use a positive integer for `order` and choose `first`, `last` or a positive whole number for `position`.
 
 ## Peak and Floor history windows
 
@@ -2073,7 +2081,7 @@ floor:
   window_entity: input_select.floor_history_window
 ```
 
-The helper's current option must be one of the supported calendar aliases or an eligible rolling duration, such as `today`, `previous_week`, `15m`, or `7d`. Peak and Floor can use separate helpers or the same helper. If its state is missing, unavailable, or unsupported, that marker uses its own static `window` and reports the fallback in Messages. The Visual Editor lists existing `input_select` helpers separately for Peak and Floor; it does not create helpers. At entity scope, the helper inherits with the rest of the marker settings and can be overridden independently.
+The helper's current option must be one of the supported calendar aliases or an eligible rolling duration, such as `today`, `previous_week`, `15m`, or `7d`. Peak and Floor can use separate helpers or the same helper. If its state is missing, unavailable, or unsupported, that marker tries its own static `window` and reports the helper problem in Messages. A disabled marker or a working helper keeps an invalid static window out of dashboard Messages. The Visual Editor lists existing `input_select` helpers separately for Peak and Floor; it does not create helpers. At entity scope, the helper inherits with the rest of the marker settings and can be overridden independently.
 
 ### Recorder, statistics, and coverage
 
@@ -2092,9 +2100,11 @@ The history states retain these meanings:
 | `pending` | Acquisition or resolution is underway. |
 | `available` | A usable result was resolved without known incomplete coverage. |
 | `partial` | SBCP detected incomplete, ambiguous, or uncovered history relevant to the result. |
-| `stale` | A prior result is retained after refresh failed. |
+| `stale` | History has not been refreshed. A previous value may still be available. |
 | `unavailable` | No usable historical value can be produced. |
 | `invalid` | The configured window or source is invalid. |
+
+A temporary Recorder outage or missing intervals produce a warning. A missing result caused by an unsupported statistics source, absent statistics metadata, incompatible units, unsupported window boundaries or an invalid effective window produces an error. For example, an Attribute that needs long-term statistics can use a shorter window or a separate recorded entity.
 
 A returned Recorder response does not attest to complete retention or coverage. Unknown or unreported retention gaps may not be detectable, so `available` means no known incompleteness, not proof that every historical transition exists. A missing historical result is never replaced with the current reading. Status descriptions are delivered through Messages; removed marker indicators and their accessibility descriptions are not retained.
 
@@ -2114,7 +2124,7 @@ Peak and Floor are both hidden when `enabled` is omitted (`false` by default). S
 
 ## Invalid and unsupported configuration
 
-Invalid configuration is reported through non-fatal diagnostics where applicable. A generic marker with an unusable source, lane, or structure is skipped. Recoverable invalid fields, such as shape, direction, visibility, or label options, fall back to supported defaults or inherited values, with a warning where applicable. Valid excess markers remain in configuration but do not render and produce a capacity warning. Invalid Peak/Floor windows remain invalid and their historical markers cannot resolve; legacy invalid `reset` values are not converted to `never`. Generic marker `at.percent` values must be finite and from 0 through 100, matching percentage strings such as `35%`. Entity-backed segment boundaries are unsupported and ignored with a configuration warning. The Card Feature rejects `entities`; standalone presentation options such as `title` and `layout` do not add content. See the relevant sections for details.
+Invalid configuration is reported through non-fatal diagnostics where applicable. A generic marker with an unusable source, lane, or structure is skipped. Recoverable invalid fields, such as shape, direction, visibility, or label options, fall back to supported defaults or inherited values, with a warning where applicable. Valid excess markers remain in configuration but do not render and produce a capacity warning. An invalid effective Peak or Floor window prevents that marker from resolving. A valid helper selection takes precedence over the static window. Legacy invalid `reset` values are not converted to `never`. Generic marker `at.percent` values must be finite and from 0 through 100, matching percentage strings such as `35%`. Entity-backed segment boundaries are unsupported and ignored with a configuration warning. The Card Feature rejects `entities`; standalone presentation options such as `title` and `layout` do not add content. See the relevant sections for details.
 
 ## Legacy Compatibility and Migration
 
