@@ -311,10 +311,11 @@ async function fieldJourney(page,host,entry,options={}) {
  }
  return entry.id;
 }
-async function discover(editor) {
- return editor.evaluate(el=>[...el.shadowRoot.querySelectorAll('input,select,button,ha-entity-picker,ha-icon-picker')].map(n=>{
+async function discover(editor, controls='input,select,button,ha-entity-picker,ha-icon-picker,ha-selector') {
+ return editor.evaluate((el,controls)=>[...el.shadowRoot.querySelectorAll(controls)].map(n=>{
   const route=n.dataset.field?'field':n.dataset.kind?'kind':n.dataset.action?'action':null;
-  return route?`${route}:${n.dataset[route]}`:`UNROUTED:${n.tagName}:${n.id}`;
- }));
+  const slot=n.matches('ha-selector')?`:${n.dataset.slot}`:'';
+  return route?`${route}:${n.dataset[route]}${slot}`:`UNROUTED:${n.tagName}:${n.id}`;
+ }),controls);
 }
 module.exports={seed,mount,saved,count,echo,reopen,foreign,openDisclosure,closeDisclosure,openSection,control,replaceText,colorPicker,commit,replaceNumericDraft,read,fieldJourney,discover};

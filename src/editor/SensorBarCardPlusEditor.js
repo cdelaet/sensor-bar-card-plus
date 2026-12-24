@@ -1,6 +1,7 @@
 import { onPickerDefinition, syncAttributePicker, syncMountedPickerHass, syncPickerValue, upgradePickerFallbacks } from './shared/resolvable-source-controls.js';
 import { normalizeBarConfig, normalizeHeroFontSize, normalizeHeroSize, normalizeLabelPosition, normalizeScaleConfig, normalizeRepeatedPaint, normalizeStructuredResolvableValue } from '../config/normalize.js';
-import { normalizeStackComponentList } from '../config/stack.js';
+import { normalizeStackComponentList, normalizeStackSource } from '../config/stack.js';
+import { resolveRowAction, ROW_ACTION_SLOTS } from '../actions/row-actions.js';
 import {
   normalizeCardConfig, createPaintInventory, preparePaintState, buildBarDescriptors,
   validateEditorConfig, releaseEditorPaintPresetConsumer, syncEditorPaintPresetConsumer,
@@ -1486,6 +1487,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     }
     if (options.paintScope?.type !== 'range' && !options.rerender) this._syncAutomaticCaptions();
     if (options.paintScope?.type === 'stack') {
+      if (!options.rerender) this._syncActionSelectors(this._barRowByKey(options.paintScope.key));
       this._syncLayoutControls(options.paintScope);
       this._syncScopedSourceControls(this._createSectionContext(), options.paintScope);
     } else if (options.paintScope?.type !== 'range') {
@@ -1646,58 +1648,59 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return ({ tap_action: 'Tap action', hold_action: 'Hold action', double_tap_action: 'Double tap action' })[slot] ?? 'Action';
   }
 
-  _renderActionSelector(slot, scope = { type: 'card' }) {
-    const isBar = scope.type === 'entity' || scope.type === 'stack';
-    const rawValue = scope.type === 'entity'
-      ? this._getEntityRawEntry(scope.index)?.[slot]
-      : scope.type === 'stack'
-        ? this._rawStackList()[this._resolveScopeIndex(scope)]?.[slot]
-        : this._draftConfig[slot];
-    return `<div class="field-row">
+  _renderActionSelectors(scope = { type: 'card' }) {
+    const component = scope.type === 'component';
+    const kind = component ? 'component-action' : scope.type === 'card' ? 'card-action' : 'entity-action';
+    const index = component ? scope.stackIndex : scope.index;
+    return ROW_ACTION_SLOTS.map(slot => `<div class="field-row">
       <label>${this._actionLabel(slot)}</label>
-      <ha-selector data-kind="${isBar ? 'entity-action' : 'card-action'}" data-slot="${slot}"${isBar ? ` data-index="${scope.index}"` : ''}></ha-selector>
-      ${isBar && rawValue === undefined ? '<div class="section-note">Inherit the card action.</div>' : ''}
-    </div>`;
+      <ha-selector data-kind="${kind}" data-slot="${slot}"${index === undefined ? '' : ` data-index="${index}"`}></ha-selector>
+      ${index === undefined ? '' : `<div class="section-note">Inherit from ${component ? 'Stack or Card' : 'Card'}.</div>`}
+    </div>`).join('');
+  }
+
+  _renderActionsGroup(scope) {
+    return this._renderOverrideGroup({
+      index: scope.stackIndex ?? scope.index,
+      scopeKey: scope.key,
+      group: scope.componentKey ? `actions-${scope.componentKey}` : 'actions',
+      title: 'Actions',
+      summary: 'Inherited',
+      content: this._renderActionSelectors(scope),
+    });
   }
 
   _syncActionSelectors(root = this.shadowRoot) {
     if (!root) return;
-    root.querySelectorAll('ha-selector[data-kind="card-action"], ha-selector[data-kind="entity-action"]').forEach((selector) => {
-      const kind = selector.dataset?.kind;
-      const slot = selector.dataset?.slot;
-      const owned = kind === 'entity-action' ? this._resolveOwnedBar(selector) : null;
-      const isStack = owned?.kind === 'stack';
-      const index = kind === 'entity-action'
-        ? (owned?.index ?? Number(selector.dataset?.index))
-        : -1;
-      const explicit = kind === 'entity-action'
-        ? (isStack ? this._rawStackList()[index]?.[slot] : this._getEntityRawEntry(index)?.[slot])
-        : this._draftConfig[slot];
-      const fallback = { action: !isStack && slot === 'tap_action' ? 'more-info' : 'none' };
-      const inheritedDefault = Object.prototype.hasOwnProperty.call(this._draftConfig, slot)
-        ? this._draftConfig[slot]
-        : fallback;
-      const defaultAction = kind === 'entity-action' ? inheritedDefault : fallback;
-      const schema = { ui_action: { default_action: cloneDeep(defaultAction) } };
+    root.querySelectorAll('ha-selector').forEach(selector => {
+      const { kind, slot } = selector.dataset;
+      if (!ROW_ACTION_SLOTS.includes(slot)) return;
+      const scope = this._resolveControlScope(selector)
+        ?? (kind === 'entity-action' ? { type: 'entity', index: Number(selector.dataset.index) } : { type: 'card' });
+      const entry = this._getScopedValue(scope, []);
+      const component = scope.type === 'component';
+      const parent = component ? this._rawStackList()[scope.stackIndex] : null;
+      const explicit = entry?.[slot];
+      const hasEntity = component ? !entry.available && !!normalizeStackSource(entry.value).entity : scope.type !== 'stack';
+      const fallback = resolveRowAction(scope.type === 'card' ? null : this._draftConfig, parent, slot, { hasEntity });
+      const defaultAction = fallback?.action === 'call-service' ? 'perform-action' : fallback?.action;
       selector.hass = this._hass;
-      if (!selector._sbcpActionSelectorSchema || serializeConfig(selector._sbcpActionSelectorSchema) !== serializeConfig(schema)) {
-        selector._sbcpActionSelectorSchema = schema;
-        selector.selector = schema;
+      if (!selector.selector || selector.selector.ui_action?.default_action !== defaultAction) {
+        selector.selector = { ui_action: { default_action: defaultAction } };
       }
-      selector.label = kind === 'entity-action'
-        ? `${isStack ? 'Stack' : 'Entity'} ${index + 1} ${this._actionLabel(slot)}`
-        : this._actionLabel(slot);
+      const prefix = component ? `Stack ${scope.stackIndex + 1} Component ${scope.index + 1} `
+        : scope.type === 'card' ? '' : `${scope.type === 'stack' ? 'Stack' : 'Entity'} ${scope.index + 1} `;
+      selector.label = prefix + this._actionLabel(slot);
       if (serializeConfig(selector.value) !== serializeConfig(explicit)) {
         selector.value = explicit === undefined ? undefined : cloneDeep(explicit);
       }
-    });
-  }
-
-  _setEntityAction(index, slot, value) {
-    return this._applyScopedMutation({ type: 'entity', index }, (entry) => {
-      if (value === undefined || value === null || value === '') delete entry[slot];
-      else entry[slot] = cloneDeep(value);
-      return entry;
+      const note = selector.nextElementSibling;
+      if (note) note.hidden = explicit !== undefined;
+      if (slot === 'tap_action' && scope.type !== 'card') {
+        const summary = selector.closest?.('.override-group')?.querySelector('.override-group-summary');
+        if (summary) summary.textContent = ROW_ACTION_SLOTS.some(key => entry?.[key] !== undefined)
+          ? (component ? 'Custom actions' : 'Custom row actions') : 'Inherited';
+      }
     });
   }
 
@@ -2243,6 +2246,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     if (!stackKey || !componentKey) return;
     const compoundKey = `${stackKey}:${componentKey}`;
     this._expandedStackComponents.delete(compoundKey);
+    this._expandedOverrideGroups.delete(`${stackKey}:actions-${componentKey}`);
     this._visitedComponentKeys.delete(compoundKey);
     this._stackComponentSourceModes.delete(compoundKey);
     clearPaintSectionState(this._paintSections.component, { type: 'component', key: stackKey, componentKey });
@@ -2388,6 +2392,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const compoundKey = `${stackKey}:${componentKey}`;
     const compExpanded = this._expandedStackComponents.has(compoundKey);
     if (compExpanded) this._visitedComponentKeys.add(compoundKey);
+    const scope = { type: 'component', stackIndex, index: componentIndex, key: stackKey, componentKey };
     return renderStackComponentRow({
       stack,
       stackKey,
@@ -2401,7 +2406,8 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       modeOverride: this._stackComponentSourceModes.get(compoundKey),
       hass: this._hass,
       issues: diagnostics.components.get(componentIndex) ?? [],
-      paintMarkup: this._renderRepeatedPaintEditor({ type: 'component', stackIndex, index: componentIndex, key: stackKey, componentKey }),
+      paintMarkup: this._renderRepeatedPaintEditor(scope),
+      actionsMarkup: this._renderActionsGroup(scope),
     });
   }
 
@@ -2551,6 +2557,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     }).filter(Boolean);
 
     placeKeyedRows(list, rows, { keyAttribute: 'componentKey' });
+    this._syncActionSelectors(list);
     this._syncStackDiagnostics(stackKey, diagnostics);
     this._lastRenderedConfigJson = serializeConfig(this._draftConfig);
     for (const insertedRow of insertedRows) {
@@ -3292,7 +3299,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const nextGroups = new Set();
     this._expandedOverrideGroups.forEach((key) => {
       const [itemKey, group] = String(key).split(':');
-      if (entityKeys.has(itemKey) && group) nextGroups.add(`${itemKey}:${group}`);
+      if (group && (entityKeys.has(itemKey) || this._barSession.indexOf('stack', itemKey) >= 0)) nextGroups.add(key);
     });
     this._expandedOverrideGroups = nextGroups;
   }
@@ -3517,15 +3524,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       summary: this._referenceMarkersSection._getGenericMarkersSummary(scope),
       content: this._referenceMarkersSection.render(scope),
     });
-    const actionsGroup = this._renderOverrideGroup({
-      index,
-      scopeKey: key,
-      group: 'actions',
-      title: 'Actions',
-      summary: stack && ['tap_action', 'hold_action', 'double_tap_action'].some(slot => Object.prototype.hasOwnProperty.call(stack, slot))
-        ? 'Custom row actions' : 'Inherited',
-      content: ['tap_action', 'hold_action', 'double_tap_action'].map(slot => this._renderActionSelector(slot, scope)).join(''),
-    });
+    const actionsGroup = this._renderActionsGroup(scope);
 
     const actualOnly = proportional ? ' hidden inert' : '';
     return renderStackBody({
@@ -3716,16 +3715,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 	                          summary: this._targetSection._getTargetOverrideSummary(scope),
 	                          content: this._targetSection.render(scope, this._targetRenderOptions(scope)),
 	                        });
-                        const actionsGroup = this._renderOverrideGroup({
-                          index,
-                          group: 'actions',
-                          title: 'Actions',
-                          summary: (() => {
-                            const entry = this._getEntityRawEntry(index);
-                            return entry && ['tap_action', 'hold_action', 'double_tap_action'].some(slot => Object.prototype.hasOwnProperty.call(entry, slot)) ? 'Custom row actions' : 'Inherited';
-                          })(),
-                          content: ['tap_action', 'hold_action', 'double_tap_action'].map(slot => this._renderActionSelector(slot, scope)).join(''),
-                        });
+                        const actionsGroup = this._renderActionsGroup(scope);
 	                        const barAppearance = `<div id="entity-${index}-bar-appearance" class="entity-fields" role="group" aria-label="Bar Appearance">
                           ${renderBarAppearanceSection(this._createSectionContext(), scope, () => '', { root: this.shadowRoot, animation: true,
                             paletteValues: this._paintPaletteValues(scope), paintPresetRegistry: this._paintPresetRegistry,
@@ -3836,10 +3826,10 @@ ${this._renderFormattingSection({ type: 'card' })}
         <div class="section">
           <div class="section-head">
             <h3>Actions</h3>
-            <div class="section-note">Configure the default action for entity rows. Entity overrides inherit these settings.</div>
+            <div class="section-note">Set the default actions for Entities, Stacks and Components.</div>
           </div>
           <div class="field-grid">
-            ${['tap_action', 'hold_action', 'double_tap_action'].map(slot => this._renderActionSelector(slot)).join('')}
+            ${this._renderActionSelectors()}
           </div>
         </div>
       </div>
@@ -4544,27 +4534,17 @@ ${this._renderFormattingSection({ type: 'card' })}
       return;
     }
 
-    if (kind === 'card-action') {
-      const actionValue = event.detail && Object.prototype.hasOwnProperty.call(event.detail, 'value') ? detailValue : target?.value;
-      const normalizedAction = actionValue === null || actionValue === '' ? undefined : actionValue;
-      return void this._setValueAtPath([target.dataset.slot], normalizedAction);
-    }
-    if (kind === 'entity-action') {
-      const actionValue = event.detail && Object.prototype.hasOwnProperty.call(event.detail, 'value') ? detailValue : target?.value;
-      const normalizedAction = actionValue === null || actionValue === '' ? undefined : actionValue;
-      if (owned?.kind === 'stack') {
-        const slot = target.dataset.slot;
-        return void this._applyScopedMutation(
-          { type: 'stack', index: owned.index, key: owned.key },
-          stack => {
-            const next = cloneDeep(stack);
-            if (normalizedAction === undefined) delete next[slot];
-            else next[slot] = cloneDeep(normalizedAction);
-            return next;
-          },
-        );
-      }
-      return void this._setEntityAction(entityIndex, target.dataset.slot, normalizedAction);
+    if (kind === 'card-action' || kind === 'entity-action' || kind === 'component-action') {
+      const slot = target.dataset.slot;
+      if (!ROW_ACTION_SLOTS.includes(slot)) return;
+      const scope = kind === 'card-action' ? { type: 'card' } : kind === 'component-action' ? ownedComponent : barScope;
+      if (!scope) return;
+      const action = event.detail && Object.hasOwn(event.detail, 'value') ? detailValue : target.value;
+      return void this._applyScopedMutation(scope, entry => {
+        if (action == null || action === '') delete entry[slot];
+        else entry[slot] = cloneDeep(action);
+        return entry;
+      }, { skipPaintSync: true });
     }
 
     if (owned?.kind === 'stack' && kind?.startsWith('stack-') && !kind.startsWith('stack-paint-')) {

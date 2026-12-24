@@ -149,6 +149,10 @@ for(const host of hosts) {
    }
    await collect();
   }
+  if(host==='standalone'){
+   await d.mount(page,host,{stacks:[{mode:'actual',components:[{value:'sensor.power'}]}]});
+   for(const id of await d.discover(editor,'ha-selector'))discovered.add(id);
+  }
   await d.mount(page,host,d.seed(host),{picker:true,iconPicker:host==='standalone'});await collect();
   const declared=new Set(inventory.filter(c=>c.hosts.includes(host)).map(c=>c.id));
   expect([...discovered].filter(id=>!declared.has(id)),'new controls need manifest entries and real journeys').toEqual([]);
@@ -156,7 +160,7 @@ for(const host of hosts) {
   // A new routed control cannot silently pass discovery.
   await editor.evaluate(el=>{const input=document.createElement('input');input.dataset.field='uncovered-example';el.shadowRoot.append(input);});
   expect((await d.discover(editor)).filter(id=>!declared.has(id))).toEqual(['field:uncovered-example']);
-  const journeys=new Set(['fields','sources','palettes','inheritance','entities','pickers','disclosures','references','direction','paint-source','paint-preset','directional','history','decorative-effects','needle','legend','ranges']);
+  const journeys=new Set(['fields','sources','palettes','inheritance','entities','pickers','disclosures','references','direction','paint-source','paint-preset','directional','history','decorative-effects','needle','legend','ranges','actions']);
   for(const entry of inventory.filter(c=>c.hosts.includes(host)))expect(journeys.has(entry.journey),entry.id).toBe(true);
  });
  test(`${host}: Scale and Bar Direction default, edit and canonicalize only their owned keys`,async({page})=>{

@@ -148,6 +148,16 @@ kind('formatting-unit-attribute','Formatting','text','formatting.unit.entity.att
 field('stack-legend-mode','Legend','select','legend.mode','collapsed',{hosts:['standalone'],journey:'legend'});
 field('segment-label','Stack presentation','select','segment_labels.show_name',true,{hosts:['standalone'],journey:'legend'});
 kind('bar-legend','Legend','select','entities.0.legend',true,{hosts:['standalone'],journey:'legend',scope:'entity'});
+// editor-actions.spec.js exercises the native selector in each scope. Stack
+// and Entity rows share the entity-action route.
+for (const [name,scope,path] of [['card-action','root',''],['entity-action','entity','entities.0.'],
+  ['component-action','component','stacks.0.components.0.']]) {
+  for (const slot of ['tap_action','double_tap_action','hold_action']) {
+    kind(name,'Actions','ha-selector',path+slot,{action:'none'},{
+      id:`kind:${name}:${slot}`,slot,hosts:['standalone'],scope,journey:'actions',clear:true,
+    });
+  }
+}
 for (const name of ['entity-segment-color-text-fallback', 'entity-segment-draft-color-text-fallback']) {
  kind(name, 'Segments', 'legacy-color', null, 'rgb(10, 120, 200)', { hosts:['standalone'], scope:'entity', journey:'palettes', structural:true });
 }
@@ -180,7 +190,7 @@ for (const [section,names,hosts,journey] of [
  ['Bar Appearance',['reapply-paint-preset'],['standalone','feature'],'paint-preset'],
 ]) for (const name of names) add('action',name,section,'button',null,null,{hosts:name.includes('-entity-')?['standalone']:hosts,journey,structural:true,echo:journey!=='disclosures'});
 const inventory = controls.filter(c=>c.hosts.length);
-const selector = entry => `[data-${entry.route}="${entry.name}"]${entry.scope==='entity'?'[data-index="0"]':''}`;
+const selector = entry => `[data-${entry.route}="${entry.name}"]${entry.scope==='entity'?'[data-index="0"]':''}${entry.slot?`[data-slot="${entry.slot}"]`:''}`;
 const groups = { Target:'marker-target',Peak:'marker-peak',Floor:'marker-floor',References:'generic-markers',Baseline:'baseline',Needle:'needle',Segments:'segments','Gradient Stops':'gradient-stops' };
 module.exports={ inventory, selector, groups };
 if (require.main === module) {

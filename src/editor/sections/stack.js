@@ -305,6 +305,7 @@ function renderStackComponentBody({
   hass,
   issues,
   paintMarkup,
+  actionsMarkup,
 }) {
   const proportional = stack?.mode === 'proportional';
   const isAvailable = component?.available === true;
@@ -381,7 +382,8 @@ function renderStackComponentBody({
     </div>
     ${sourceBody}
     <div class="stack-component-diagnostics">${renderDiagnosticNotes(issues)}</div>
-    <div class="stack-component-paint">${paintMarkup}</div>`;
+    <div class="stack-component-paint">${paintMarkup}</div>
+    ${actionsMarkup}`;
 }
 
 export function renderStackComponentRow({
@@ -398,6 +400,7 @@ export function renderStackComponentRow({
   hass,
   issues,
   paintMarkup,
+  actionsMarkup,
 }) {
   const isAvailable = component?.available === true;
   const title = getComponentSummary(component, componentIndex);
@@ -413,6 +416,7 @@ export function renderStackComponentRow({
     hass,
     issues,
     paintMarkup,
+    actionsMarkup,
   });
   return `
     <div class="stack-component-shell" data-item-key="${componentKey}" data-component-key="${componentKey}" data-component-index="${componentIndex}" data-stack-key="${stackKey}">
