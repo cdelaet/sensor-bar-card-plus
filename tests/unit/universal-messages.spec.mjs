@@ -211,38 +211,77 @@ describe('universal message presentation', () => {
     }
   });
 
-  it('folds no-share consequences into the matching source and keeps independent failures across recovery', () => {
+  function proportionalMessages(stacks) {
     const { area } = makeArea();
-    const config = normalizeCardConfig({ stacks: [
-      { mode: 'proportional', components: [{}] },
-      { mode: 'proportional', capacity: { positive: { entity: 'sensor.limit' }, negative: { entity: 'sensor.other' } },
-        components: [{ value: { percent: 40 } }, { available: true }] },
-      { mode: 'proportional', components: [{ value: { entity: { id: 'sensor.meter', attribute: 'power' } } }, { available: true }] },
-    ] });
+    const config = normalizeCardConfig({ stacks: stacks.map(stack => ({ ...stack, mode: 'proportional' })) });
     const diagnostics = validateNormalizedConfig(config);
     const paintState = preparePaintState(createPaintInventory(config));
-    const show = states => {
+    const show = (states, warnings = diagnostics.warnings) => {
       const live = config.stacks.flatMap(stackConfig => buildStackRenderModel({
         stackConfig, cardConfig: config, hass: { states }, paintState,
       }).diagnostics);
-      syncUniversalMessageArea(area, { warnings: [...diagnostics.warnings, ...live] });
+      syncUniversalMessageArea(area, { warnings: [...warnings, ...live] });
       return [...area.querySelectorAll('.sbcp-message-explanation')].map(e => e.textContent);
     };
+    return { area, show };
+  }
+
+  it('folds no-share consequences into the matching source and keeps independent failures across recovery', () => {
+    const { area, show } = proportionalMessages([
+      { components: [{}] },
+      { capacity: { positive: { entity: 'sensor.limit' }, negative: { entity: 'sensor.other' } },
+        components: [{ value: { percent: 40 } }, { available: true }] },
+      { components: [{ value: { entity: { id: 'sensor.meter', attribute: 'power' } } }, { available: true }] },
+    ]);
     expect(show({ 'sensor.meter': { state: 'on', attributes: {} } })).toEqual([
       expect.stringMatching(/needs one value source.*No shares to display/),
       expect.stringMatching(/positive capacity.*entity not found.*No shares to display/),
       expect.stringMatching(/negative capacity.*entity not found.*No fallback is used\.$/),
       expect.stringMatching(/Component attribute .*not found.*No shares to display/),
     ]);
-    const liveOnly = buildStackRenderModel({
-      stackConfig: config.stacks[0], cardConfig: config, hass: { states: {} }, paintState,
-    }).diagnostics;
-    syncUniversalMessageArea(area, { warnings: liveOnly });
+    show({}, []);
     expect(area.textContent).toContain('No shares to display. Check missing Component values and capacity.');
     expect(show({ 'sensor.limit': { state: '100' }, 'sensor.other': { state: '0' },
       'sensor.meter': { state: 'on', attributes: { power: 20 } } })).toEqual([
       expect.stringMatching(/needs one value source.*No shares to display/),
     ]);
+  });
+
+  it('attaches missing shares only to applicable inputs in either order and through independent recovery', () => {
+    const grid = { value: 'sensor.grid' };
+    const solar = { value: 'sensor.solar' };
+    const { area, show } = proportionalMessages([
+      { name: 'Power', components: [grid, solar] },
+      { name: 'Reversed', components: [solar, grid] },
+      { name: 'Share', capacity: { positive: 'sensor.limit', negative: 'sensor.debt' },
+        components: [{ value: { percent: -15 } }, { value: { percent: 25 } }] },
+      { name: 'Negative only', components: [grid] },
+      { name: 'Remaining', components: [grid, { available: true }] },
+    ]);
+    const update = (reading, limit, debt) => {
+      show({ 'sensor.grid': { state: '-12' }, 'sensor.solar': { state: reading },
+        'sensor.limit': { state: limit }, 'sensor.debt': { state: debt } });
+      return [...area.querySelectorAll('.sbcp-message')].map(row => [
+        row.querySelector('.sbcp-message-area').textContent.trim(),
+        row.textContent.includes('No shares to display.'),
+      ]);
+    };
+    const gridWarning = ['sensor.grid · Power · components[0] · value', false];
+    const reversedWarning = ['sensor.grid · Reversed · components[1] · value', false];
+    const controls = [
+      ['sensor.grid · Negative only · components[0] · value', false],
+      ['sensor.grid · Remaining · components[0] · value', true],
+    ];
+    const outage = [gridWarning, ['sensor.solar · Power · components[1] · value', true],
+      ['sensor.solar · Reversed · components[0] · value', true], reversedWarning,
+      ['sensor.limit · Share · capacity · positive', true]];
+    const debtWarning = ['sensor.debt · Share · capacity · negative', false];
+    const normal = [gridWarning, reversedWarning, ...controls];
+    expect(update('45', '80', '0')).toEqual(normal);
+    expect(update('unavailable', 'unavailable', 'unavailable')).toEqual([...outage, debtWarning, ...controls]);
+    expect(update('unavailable', 'unavailable', '0')).toEqual([...outage, ...controls]);
+    expect(update('45', '80', 'unavailable')).toEqual([gridWarning, reversedWarning, debtWarning, ...controls]);
+    expect(update('45', '80', '0')).toEqual(normal);
   });
 
   it('provides reusable disclosure behavior with an expanded initial state', () => {

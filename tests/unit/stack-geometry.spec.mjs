@@ -442,9 +442,26 @@ describe('S4 proportional stack geometry', () => {
     expect(result.diagnostics).toEqual(expect.arrayContaining([
       expect.objectContaining({
         code: 'stacks.composition.no_usable_data',
+        causePath: 'stacks[0].capacity.positive',
         message: 'No shares to display. Remaining capacity cannot be calculated.',
       }),
     ]));
+
+    const negative = { value: { percent: -15 } };
+    const positive = { value: { percent: 25 } };
+    const capacity = { positive: { entity: 'sensor.limit' }, negative: { entity: 'sensor.debt' } };
+    const shares = (components, states) => proportionalGeometry({ mode: 'proportional', capacity, components }, states).geometry;
+    expect(shares([negative])).toMatchObject({ incomplete: false, diagnostics: [], segments: [] });
+    for (const components of [[negative, positive], [positive, negative]]) {
+      expect(shares(components)).toMatchObject({
+        incomplete: true, denominator: 0, segments: [],
+        diagnostics: [{ path: 'stacks[0].components', causePath: 'stacks[0].capacity.positive' }],
+      });
+      expect(shares(components, { 'sensor.limit': state(80) })).toMatchObject({
+        incomplete: false, denominator: 20, diagnostics: [],
+        segments: [{ componentIndex: components.indexOf(positive), startPct: 0, endPct: 100 }],
+      });
+    }
   });
 
   it('keeps hidden segments in the denominator as a gap', () => {
