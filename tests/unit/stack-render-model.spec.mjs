@@ -71,6 +71,11 @@ describe('S3 actual stack render model', () => {
     const missing = build({ ...raw, ranges }, { showLegend: true });
     expect(missing.barModel.ranges.fills[0].revealStyle).toContain('left:25%;width:60%');
     expect(missing.diagnostics.filter(d => d.code.startsWith('ranges.'))).toEqual([]);
+    const zero = { start: { entity: 'sensor.low', value: 0 }, end: ranges[0].end };
+    for (const room of [state('on'), state('unavailable', { high: 12 })]) {
+      const view = build({ ...raw, ranges: [zero] }, { showLegend: true, states: { 'sensor.room': room } });
+      expect(view.legendEntries.at(-1).value).toBe('0–55 W');
+    }
     expect(fallback(0, 40).legendEntries.at(-1).value).toBe('0–40 W');
   });
 
@@ -104,6 +109,10 @@ describe('S3 actual stack render model', () => {
       { value: 'sensor.a' }, { value: 'sensor.b' }, { available: true, side: 'negative' },
     ] }, { showLegend: true, states: { 'sensor.a': state(10, { unit_of_measurement: 'W' }), 'sensor.b': state(5) } });
     expect(mixed.legendEntries.map(entry => entry.value)).toEqual(['10 W', '5', 'Unavailable · Not applicable']);
+    const live = build({ ...raw, formatting: undefined }, { showLegend: true,
+      card: { formatting: { unit: { entity: 'sensor.symbol' } } }, states: { 'sensor.symbol': state('kW') } });
+    expect(live.legendEntries[0].value).toBe('-20 kW');
+    expect(live.segmentLabels[0].candidates).toContain('-20 kW');
   });
 
   it('builds keyed component layers and the primary value', () => {
@@ -658,7 +667,10 @@ describe('S3 actual stack render model', () => {
       capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
       markers: [{ at: 25, show_marker: false, label: { show: true, entity: 'sensor.label' } }],
       components: [{ name: 'App', value: { fixed: 30 } }],
-    }, { states: { 'sensor.label': state(80, { unit_of_measurement: 'x' }) } });
+    }, { card: { formatting: { unit: { entity: 'sensor.symbol' } } }, states: {
+      'sensor.label': state(80, { unit_of_measurement: 'x' }), 'sensor.symbol': state('GB'),
+    } });
+    expect(view.primary.unit).toBe('GB');
     const generic = view.markers.find((marker) => marker.type === 'generic');
     expect(generic.label.text).toContain('80');
     expect(generic.label.text).not.toContain('25');

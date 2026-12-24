@@ -487,6 +487,13 @@ test('theme changes remain inherited and passive glyphs leave parent interaction
     element.parentElement.style.setProperty('--secondary-background-color', '#ffffff');
     element.parentElement.style.setProperty('--primary-text-color', '#000000');
     element.parentElement.style.setProperty('--feature-border-radius', '4px');
+    const reveal = track.querySelector('.bar-fill-reveal');
+    const clips = ['0px', '3px', ''].map(radius => {
+      element.parentElement.style.setProperty('--sbcp-bar-radius', radius);
+      track.getAnimations({ subtree: true }).forEach(animation => animation.finish());
+      const clip = getComputedStyle(reveal).clipPath;
+      return [getComputedStyle(track).borderRadius, clip.split(' round ')[1] ?? clip];
+    });
     const after = getComputedStyle(track).backgroundColor;
     element.color = '#00ff00';
     await element.updateComplete;
@@ -498,13 +505,15 @@ test('theme changes remain inherited and passive glyphs leave parent interaction
     root.querySelector('.target-marker').dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
     return {
       changed: before !== after, baseline: getComputedStyle(baseline).backgroundColor,
-      radius: getComputedStyle(track).borderRadius,
+      radius: getComputedStyle(track).borderRadius, clips,
       assignedColor, inheritedColor: getComputedStyle(element).getPropertyValue('--feature-color'),
       pointerEvents: getComputedStyle(root.querySelector('.target-marker .marker-shape-svg path[data-shape="diamond"]')).pointerEvents,
       clicks, controls: root.querySelectorAll('#labels button, #labels input, #labels [tabindex]').length,
     };
   });
-  expect(result).toEqual({ changed: true, baseline: 'rgba(255, 255, 255, 0.96)', radius: '4px', assignedColor: '#00ff00', inheritedColor: '#ff0000', pointerEvents: 'none', clicks: 1, controls: 0 });
+  expect(result).toEqual({ changed: true, baseline: 'rgba(255, 255, 255, 0.96)', radius: '4px',
+    clips: [['0px', expect.stringMatching(/^inset\(/)], ['3px', '0px 3px 3px 0px)'], ['4px', '0px 6px 6px 0px)']],
+    assignedColor: '#00ff00', inheritedColor: '#ff0000', pointerEvents: 'none', clicks: 1, controls: 0 });
 });
 
 test('reloading the resource in the browser preserves elements and discovery entries', async ({ page }) => {

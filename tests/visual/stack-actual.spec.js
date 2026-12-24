@@ -47,13 +47,14 @@ const stackConfig = (overrides = {}) => ({
 scenario('Card Ranges stay keyed outside the reveal through clipping, source loss and recovery', async ({ page, source }) => {
   const limits = { start: 'input_number.low', end: { entity: { id: 'sensor.limits', attribute: 'high' } } };
   await mountCard(page, source, {
-    layout: { height: 32 }, formatting: { unit: 'W' },
+    layout: { height: 32 }, formatting: { unit: { entity: 'sensor.symbol', fixed: 'W' } },
     ranges: [{ ...limits, name: 'Window', paint: { fill_style: 'gradient', opacity: 35,
       gradient_stops: [{ pos: 0, color: '#000000' }, { pos: 100, color: '#ffffff' }] } }],
     entities: [{ entity: 'sensor.row', bar: { direction: 'reverse', needle: false }, scale: { min: 0, max: 100 } }],
     stacks: [{ name: 'Grid', mode: 'actual', scale: { min: -50, max: 50, direction: 'reverse' },
       components: [{ name: 'Import', value: { entity: 'sensor.load' } }], markers: [{ at: 35 }],
-      ranges: [{ ...limits, paint: { color: '#4455ff' } }, { start: -10, end: 25, name: 'Reserve',
+      ranges: [{ ...limits, paint: { color: '#4455ff' } }, { name: 'Reserve',
+        start: { entity: 'sensor.reserve_low', fixed: -10 }, end: { entity: 'sensor.reserve_high', percent: 75 },
         paint: { color: 'var(--reserve, #ffcc00)', opacity: 0 } }] }],
   }, { 'sensor.row': state(0), 'sensor.load': state(20), 'input_number.low': state(-10), 'sensor.limits': state('on', { high: 25 }) });
   const result = await page.evaluate(() => {
@@ -129,13 +130,31 @@ scenario('Card Ranges stay keyed outside the reveal through clipping, source los
   })).toBe(true);
   await expect(page.locator('.sbcp-stack-segment-label:visible')).toHaveText(['40']);
   await expect(page.locator('.generic-marker')).toBeAttached();
+  // Both sources are initially incompatible. Change only the inherited Unit to
+  // make them usable, then fail and restore the Unit without touching the load.
+  const live = await page.evaluate(() => {
+    const card = window.__card;
+    const root = card.shadowRoot;
+    const reserve = root.querySelector('.bar-range-outlines [data-layer="range:1"]');
+    const kw = state => ({ state, attributes: { unit_of_measurement: 'kW' } });
+    card.hass = { ...card._hass, states: { ...card._hass.states,
+      'sensor.reserve_low': kw('0'), 'sensor.reserve_high': kw('40') } };
+    return ['W', 'kW', 'unknown', 'kW'].map(state => {
+      card.hass = { ...card._hass, states: { ...card._hass.states, 'sensor.symbol': { state, attributes: {} } } };
+      return [reserve.isConnected, reserve.style.left, reserve.style.width,
+        ...[...root.querySelectorAll('.sbcp-stack-legend-value')].map(node => node.textContent)];
+    });
+  });
+  const fixed = [true, '25%', '35%', '-10–30 W', '40 W', '-10–30 W', '-10–25 W', '35 W'];
+  const dynamic = [true, '10%', '40%', '-10–30 kW', '40 kW', '-10–30 kW', '0–40 kW', '35 kW'];
+  expect(live).toEqual([fixed, dynamic, fixed, dynamic]);
 });
 
 scenario('Range Legend activates on an ordinary Needle and updates semantic limits while collapsed', async ({ page, source }) => {
   const config = {
-    entity: 'sensor.room', scale: { min: 14, max: 30 }, bar: { needle: true },
+    entity: 'sensor.room', scale: { min: 14, max: 30 }, bar: { needle: true }, formatting: { unit: { entity: 'sensor.symbol' } },
     ranges: [{ name: 'Heating limits', start: 'input_number.low',
-      end: { entity: { id: 'sensor.room', attribute: 'high' } }, paint: { color: '#14b8a6', opacity: 42 } },
+      end: { entity: { id: 'sensor.room', attribute: 'high' }, percent: 75 }, paint: { color: '#14b8a6', opacity: 42 } },
       { name: 'Night', start: 19, end: 23, paint: { color: '#b28cff', opacity: 0 } }],
   };
   const states = {
@@ -250,6 +269,22 @@ scenario('Range Legend activates on an ordinary Needle and updates semantic limi
   await expect(select).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('[data-legend-highlight]')).toHaveCount(0);
   expect((await heights()).every(height => height >= 44)).toBe(true);
+  const hidden = await page.evaluate(() => {
+    const card = window.__card;
+    const item = card.shadowRoot.querySelector('li[data-key="range:0"]');
+    const original = Storage.prototype.setItem;
+    let writes = 0;
+    Storage.prototype.setItem = function (...args) { writes++; return original.apply(this, args); };
+    try {
+      return ['°F', 'unavailable', '°F', '°C'].map(state => {
+        card.hass = { ...card._hass, states: { ...card._hass.states, 'sensor.symbol': { state, attributes: {} } } };
+        return [writes, item.isConnected, item.querySelector('.sbcp-stack-legend-value').textContent,
+          card.shadowRoot.querySelectorAll('.bar-range-outlines [data-layer="range:0"]').length];
+      });
+    } finally { Storage.prototype.setItem = original; }
+  });
+  expect(hidden).toEqual(['19–26 °F', '19–23 °C', '19–26 °F', '19–23 °C'].map(value => [0, true, value, 0]));
+  await expect(cycle).toHaveAccessibleName('Hidden. Show Heating limits');
   await page.evaluate(config => window.__card.setConfig({ ...config, legend: { mode: 'off' } }), config);
   await expect(legend).toHaveCount(0);
   await expect(page.locator('.bar-range-outlines > div')).toHaveCount(2);
@@ -2412,6 +2447,7 @@ scenario('proportional stack renders composition shares and patches keyed layers
 
 scenario('proportional Available renders at the composition outer end', async ({ page, source }) => {
   await mountCard(page, source, {
+    bar: { animated: false },
     stacks: [{
       name: 'Available first', mode: 'proportional',
       capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
@@ -2424,7 +2460,12 @@ scenario('proportional Available renders at the composition outer end', async ({
   const result = await page.evaluate(() => {
     const row = window.__card.shadowRoot.querySelector('[data-bar-key="stack:0"]');
     const style = id => row.querySelector(`[data-layer="${id}"]`)?.getAttribute('style') ?? '';
+    const radii = ['', '0px', '3px', ''].map(radius => {
+      row.style.setProperty('--sbcp-bar-radius', radius);
+      return [...row.querySelectorAll('.bar-paint-layer')].map(node => getComputedStyle(node).clipPath);
+    });
     return {
+      radii,
       load: style('component:1'),
       available: style('available:0'),
       layers: [...row.querySelectorAll('.bar-paint-layer')].map(node => node.dataset.layer),
@@ -2433,6 +2474,12 @@ scenario('proportional Available renders at the composition outer end', async ({
   expect(result.layers).toEqual(['component:1', 'available:0']);
   expect(result.load).toMatch(/clip-path:inset\(0 70% 0 0%/);
   expect(result.available).toMatch(/clip-path:inset\(0 0% 0 30%/);
+  const [unset, square, small, restored] = result.radii;
+  expect(unset[0]).toContain('round 6px 0px 0px 6px');
+  expect(unset[1]).toContain('round 0px 6px 6px 0px');
+  expect(square.every(clip => !clip.includes('round') && clip !== 'none')).toBe(true);
+  expect(small).toEqual(unset.map(clip => clip.replaceAll('6px', '3px')));
+  expect(restored).toEqual(unset);
 });
 
 scenario('proportional composition preserves missing indicators, overflow and display states', async ({ page, source }) => {

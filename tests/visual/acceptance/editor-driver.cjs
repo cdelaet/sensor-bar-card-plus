@@ -131,13 +131,14 @@ async function commit(page,editor,operation) {
  const before=await count(page);await operation();await expect.poll(()=>count(page)).toBeGreaterThan(before);await echo(page,editor);
  return saved(page);
 }
-async function replaceNumericDraft(page,editor,input,value,policy='native',markerPath) {
+async function replaceNumericDraft(page,editor,input,value,policy='native',clearPath) {
  await input.focus();
  const expected = await saved(page);
  let events = await count(page);
- if (markerPath) {
-  // These seeded rows have only a Value. A real clear emits once while focused.
-  read(expected, markerPath).at = null;
+ if (clearPath) {
+  // A real clear emits once while focused. The seed retains its Unit.
+  if(clearPath.endsWith('.decimal')) delete read(expected,clearPath.slice(0,-'.decimal'.length)).decimal;
+  else read(expected,clearPath).at = null;
   events += 1;
   await input.evaluate(el=>{el.focus();el.select();});await input.press('Backspace');
  }
@@ -261,7 +262,8 @@ async function fieldJourney(page,host,entry,options={}) {
   await expect(input).toHaveAttribute('placeholder',entry.scope==='entity'?'80 px':'use Hero size preset');
   expect(read(await saved(page),entry.path)).toBeUndefined();
   await commit(page,editor,()=>input.fill(value));
- } else if(entry.type==='number') await replaceNumericDraft(page,editor,input,value,entry.drafts);
+ } else if(entry.type==='number') await replaceNumericDraft(page,editor,input,value,entry.drafts,
+  entry.path?.endsWith('formatting.decimal') ? entry.path : undefined);
  else if(entry.type==='checkbox') {
   const initial=await input.isChecked();
   for(const checked of [!initial,initial]) {

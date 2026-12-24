@@ -518,6 +518,25 @@ describe('Q22a: unit compatibility (quantity portion)', () => {
     expect(model.effectiveUnit).toBe('kWh');
     expectQuantities(model, { value: 15, magnitude: 15, capacity: 100, availablePositive: 85, utilizationPositive: 15 });
     expect(diagnosticCodes(model)).not.toContain('stacks.units.incompatible');
+
+    // Reuse the same normalized Card source throughout loss and recovery.
+    for (const mode of ['actual', 'proportional']) {
+      const config = normalizedStack({ mode, components: [
+        { name: 'Energy', value: 'sensor.energy' }, { name: 'Power', value: 'sensor.power' },
+      ] }, { formatting: { unit: { entity: 'sensor.symbol' } } });
+      for (const symbol of ['J', 'unavailable', 'mJ']) {
+        const live = resolveStackModel({ config, hass: hassOf({
+          'sensor.energy': state(10, { unit_of_measurement: 'kWh' }),
+          'sensor.power': state(5, { unit_of_measurement: 'kW' }),
+          'sensor.symbol': state(symbol),
+        }) });
+        const explicit = symbol !== 'unavailable';
+        expect(live.geometryEligible).toBe(explicit);
+        expect(live.declaredUnit).toBe(explicit ? symbol : null);
+        expect(live.quantities.value).toBe(explicit ? 15 : null);
+        expect(live.units.distinct).toEqual(['kWh', 'kW']);
+      }
+    }
   });
 
   it('includes Hidden but not Excluded components in compatibility', () => {
@@ -903,6 +922,17 @@ describe('Q27: capacity-source unit metadata and recovery', () => {
     expect(component(model, 'Cache').signedValue).toBe(250);
     expect(model.quantities.value).toBe(350);
     expect(diagnosticCodes(model)).not.toContain('stacks.capacity.unit_incompatible');
+
+    const source = { entity: { id: 'sensor.meter', attribute: 'symbol' } };
+    for (const [symbol, unit, expected] of [['Wh', source, 350], [false, source, null],
+      [false, { ...source, fixed: 'Wh' }, 350]]) {
+      const live = resolve({ ...raw, formatting: { unit } }, {
+        'sensor.energy': energy(), 'sensor.budget': budget('kW'), 'sensor.meter': state(10, { symbol }),
+      });
+      expect(live.capacity.positive.known).toBe(expected !== null);
+      expect(component(live, 'Cache').known).toBe(expected !== null);
+      expect(live.quantities.value).toBe(expected);
+    }
   });
 });
 
