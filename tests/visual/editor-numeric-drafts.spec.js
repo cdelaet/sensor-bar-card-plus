@@ -53,7 +53,9 @@ for (const source of ['src', 'dist']) for (const host of ['feature', 'standalone
     expect(read(await saved(editor))).toBe(1);
     await input.fill('');
     await expect(input).toBeFocused();
-    expect(await saved(editor)).toEqual(before);
+    // The first scoped edit expands the Entity shorthand.
+    expect(await saved(editor)).toEqual(id === '#entity-0-paint-editor'
+      ? { ...before, entities: [{ entity: 'sensor.a' }] } : before);
   }
   await checkSteps('#card-paint-editor', 100, config => config.bar?.paint?.opacity);
   if (host === 'standalone') {

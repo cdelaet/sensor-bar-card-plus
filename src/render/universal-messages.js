@@ -91,6 +91,7 @@ function normalizeMessages(diagnostics) {
     .filter(diagnostic => diagnostic?.code === 'history.marker.invalid');
   for (const [defaultSeverity, entries] of [['warning', diagnostics?.warnings], ['error', diagnostics?.errors]]) {
     for (const diagnostic of entries ?? []) {
+      if (diagnostic?.code === 'baseline-suppresses-needle') continue;
       const invalidMarker = diagnostic?.code === 'peak_marker.invalid_window' ? 'peak'
         : diagnostic?.code === 'floor_marker.invalid_window' ? 'floor' : null;
       // Prefer the live Recorder status when it carries the same invalid
@@ -277,14 +278,15 @@ export function syncUniversalMessageArea(area, diagnostics) {
   }
   const signature = JSON.stringify(messages);
   const grouped = Object.fromEntries(SEVERITIES.map(severity => [severity, messages.filter(message => message.severity === severity).length]));
-  const summary = SEVERITIES.filter(severity => grouped[severity] > 0)
+  const positive = SEVERITIES.filter(severity => grouped[severity] > 0);
+  const summary = positive
     .map(severity => `${grouped[severity]} ${severity === 'info' ? 'information' : `${severity}${grouped[severity] === 1 ? '' : 's'}`}`)
     .join(', ');
   button._sbcpMessageSummary = summary;
   button._sbcpDisclosureLabel = expanded => button.setAttribute('aria-label', `${summary} ${expanded ? 'Hide' : 'Show'} messages`);
   button._sbcpDisclosureLabel(area._sbcpDisclosureExpanded);
   button.setAttribute('aria-expanded', String(area._sbcpDisclosureExpanded));
-  const countsMarkup = SEVERITIES.map(severity => `<span class="sbcp-message-count" data-severity="${severity}" aria-label="${severity === 'info' ? 'Information' : severity}: ${grouped[severity]}">
+  const countsMarkup = positive.map(severity => `<span class="sbcp-message-count" data-severity="${severity}" aria-label="${severity === 'info' ? 'Information' : severity}: ${grouped[severity]}">
     <span class="sbcp-message-icon" aria-hidden="true">${iconMarkup(severity)}</span><span>${grouped[severity]}</span>
   </span>`).join('');
   if (counts.innerHTML !== countsMarkup) counts.innerHTML = countsMarkup;

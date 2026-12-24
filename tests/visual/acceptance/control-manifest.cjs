@@ -154,7 +154,7 @@ field('feature-entity-override','Entities','checkbox','entity',null,{hosts:['fea
 kind('feature-entity-source','Entities','entity','entity','sensor.changed',{hosts:['feature'],journey:'entities',conditional:true});
 kind('feature-attribute','Entities','text','attribute','current_temperature',{hosts:['feature'],journey:'entities',clear:true});
 for (const [section,names,hosts,journey] of [
- ['Bars',['toggle-bar','toggle-add-bar-menu','add-stack'],['standalone'],'entities'],
+ ['Bars',['toggle-bar','add-stack'],['standalone'],'entities'],
  ['Entities',['add-entity','remove-entity','duplicate-entity','move-entity-up','move-entity-down','drag-bar'],['standalone'],'entities'],
  ['Entities',['toggle-entity-overrides','toggle-override-group'],['standalone'],'disclosures'],
  ['Markers',['toggle-card-group'],['standalone','feature'],'disclosures'],

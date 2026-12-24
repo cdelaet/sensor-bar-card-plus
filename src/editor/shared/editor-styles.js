@@ -765,31 +765,13 @@ export const editorStyles = `
 	          gap: 12px;
 	          min-width: 0;
 	        }
-	        .add-bar-menu-wrap {
-	          position: relative;
-	          display: inline-flex;
-	          flex-direction: column;
-	          align-items: flex-start;
-	          gap: 6px;
+	        .add-bar-actions {
+	          display: flex;
+	          flex-wrap: wrap;
+	          gap: 8px;
 	        }
-	        .add-bar-menu {
-	          display: grid;
-	          gap: 4px;
-	          min-width: 180px;
-	          padding: 6px;
-	          border-radius: 10px;
-	          border: 1px solid color-mix(in srgb, var(--divider-color, #888) 35%, transparent);
-	          background: var(--card-background-color, #fff);
-	          box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16);
-	          z-index: 4;
-	        }
-	        .add-bar-menu[hidden] {
-	          display: none;
-	        }
-	        .add-bar-menu button {
-	          text-align: left;
-	          width: 100%;
-	          min-height: 36px;
+	        .add-bar-actions button {
+	          padding-inline: 8px;
 	        }
 	        .stack-editor-body {
 	          display: grid;

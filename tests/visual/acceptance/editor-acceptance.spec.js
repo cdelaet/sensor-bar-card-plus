@@ -662,7 +662,6 @@ for(const host of hosts)test(`${host}: entity ownership and structural persisten
   expect((await d.saved(page)).entities[0].attribute).toBe('current_temperature');
   await d.commit(page,editor,()=>editor.locator('[data-kind="entity-attribute"][data-index="0"]').fill(''));
   expect((await d.saved(page)).entities[0].attribute).toBeUndefined();
-  await editor.locator('[data-action="toggle-add-bar-menu"]').click();
   await d.commit(page,editor,()=>editor.locator('[data-action="add-entity"]').click());expect((await d.saved(page)).entities).toHaveLength(3);
   const name=index=>editor.locator(`[data-kind="entity-name"][data-index="${index}"]`);
   await d.commit(page,editor,()=>name(2).fill('Third'));

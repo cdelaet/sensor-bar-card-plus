@@ -23,7 +23,7 @@ function collectEvents(editor) {
 }
 
 describe('S5b Stack editor and unified Bars section', () => {
-  it('renders Bars section, single Add bar menu, distinguishable headers, one-expanded-bar-at-a-time and auto-expand on add/duplicate', async () => {
+  it('renders Bars section, direct Add buttons, distinguishable headers, one-expanded-bar-at-a-time and auto-expand on add/duplicate', async () => {
     const { editor } = await setup({
       entities: [{ entity: 'sensor.a', name: 'Alpha' }],
       stacks: [{ name: 'Power', mode: 'actual', components: [{ value: { fixed: 20 } }] }],
@@ -46,16 +46,11 @@ describe('S5b Stack editor and unified Bars section', () => {
     expect(shells[0].dataset.expanded).toBe('false');
     expect(shells[1].dataset.expanded).toBe('true');
 
-    // Single Add bar menu opens and adds a new Stacked bar, auto-expanding it.
-    const menuToggle = editor.shadowRoot.querySelector('[data-action="toggle-add-bar-menu"]');
-    const menu = editor.shadowRoot.querySelector('.add-bar-menu');
-    expect(menu.hidden).toBe(true);
-    menuToggle.click();
-    expect(menu.hidden).toBe(false);
+    expect([...editor.shadowRoot.querySelectorAll('.add-bar-actions button')].map(button => button.textContent))
+      .toEqual(['+ Add entity bar', '+ Add stacked bar']);
     editor.shadowRoot.querySelector('[data-action="add-stack"]').click();
     await flush();
 
-    expect(menu.hidden).toBe(true);
     expect(events).toHaveLength(1);
     expect(events[0].stacks).toHaveLength(2);
     expect(events[0].stacks[1]).toMatchObject({ mode: 'actual', components: [] });
@@ -382,7 +377,7 @@ describe('S5b Stack editor and unified Bars section', () => {
     expect(promoted.querySelector('.paint-editor')).not.toBeNull();
   });
 
-  it('keeps authored incompatible D22 presets visible but non-selectable and dismisses Add bar menu on outside clicks', async () => {
+  it('keeps authored incompatible D22 presets visible but non-selectable', async () => {
     const presets = {
       pct_ok: { fill_style: 'bands', segments: [{ from: '0%', to: '100%', color: '#00ff00' }] },
       abs_only: { fill_style: 'bands', segments: [{ from: 0, to: 50, color: '#ff0000' }] },
@@ -403,16 +398,6 @@ describe('S5b Stack editor and unified Bars section', () => {
       expect(opt.textContent).toContain('(incompatible)');
       expect(opt.disabled).toBe(true);
     }
-
-    // Outside click dismisses Add bar menu.
-    editor.shadowRoot.querySelector('[data-action="toggle-add-bar-menu"]').click();
-    const menu = editor.shadowRoot.querySelector('.add-bar-menu');
-    expect(menu.hidden).toBe(false);
-    const outside = window.document.createElement('button');
-    window.document.body.append(outside);
-    outside.click();
-    await flush();
-    expect(menu.hidden).toBe(true);
   });
 
   it('skips palette templates for collapsed unvisited Stacks/Components, reuses Paint state and updates Component swatches on dynamic Scale changes', async () => {

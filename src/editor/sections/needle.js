@@ -111,6 +111,7 @@ export class NeedleSection {
         ${inherited ? inheritedOption(extent, inherited) : ''}
         ${['full', 'value'].map(value => `<option value="${value}"${extent === value ? ' selected' : ''}>${extentLabel(value)}</option>`).join('')}
       </select>
+      <div class="section-note">A resolved Baseline takes precedence over the Needle.</div>
     </div>`;
   }
 

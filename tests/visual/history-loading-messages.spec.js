@@ -191,7 +191,7 @@ for (const source of ['src', 'dist']) {
       expect(pending.warnings).toContain('segments.overlap');
       expect(pending.historyDiagnostics).toEqual([]);
       await expect(host.locator('.sbcp-messages')).toContainText('Fixed segments overlap');
-      await expect(host.locator('.sbcp-messages .sbcp-message-count[data-severity="info"] span:last-child')).toHaveText('0');
+      await expect(host.locator('.sbcp-messages .sbcp-message-count[data-severity="info"]')).toHaveCount(0);
     }
 
     await resolveRecorderCalls(page, 'failure');
@@ -270,7 +270,7 @@ for (const source of ['src', 'dist']) {
     for (const host of [page.locator('sensor-bar-card-plus'), page.locator('sensor-bar-card-plus-feature')]) {
       await expect(host.locator('.sbcp-messages')).toBeVisible();
       await expect(host.locator('.sbcp-messages .sbcp-message[data-severity="warning"]')).toHaveCount(2);
-      await expect(host.locator('.sbcp-messages .sbcp-message-count[data-severity="info"] span:last-child')).toHaveText('0');
+      await expect(host.locator('.sbcp-messages .sbcp-message-count[data-severity="info"]')).toHaveCount(0);
       await expect(host.locator('.sbcp-messages')).toContainText('Peak marker · Configured window: 15m');
       await expect(host.locator('.sbcp-messages')).toContainText('Floor marker · Configured window: 15m');
     }

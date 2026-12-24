@@ -51,6 +51,19 @@ export class NumericInputDrafts {
     const sourceValue = input.dataset.resolvableSourceValue === 'true';
     if (!sourceValue && input.type !== 'number') return false;
     if (rendering || input.isConnected === false) return true;
+    // A native step dispatches a plain input event. Typing, paste and
+    // deletion use InputEvent. For an empty zero-based field the native
+    // result distinguishes decrement (0) from increment (one step).
+    if (event.type === 'input' && event.isTrusted && !('inputType' in event)
+      && input.type === 'number' && !input.defaultValue && input.min === '0') {
+      const base = normalizeNumberValue(input.placeholder);
+      const step = Number(input.step) || 1;
+      const result = input.valueAsNumber;
+      if (base !== null && (result === 0 || result === step)) {
+        const max = input.max === '' ? Infinity : Number(input.max);
+        input.valueAsNumber = Math.max(0, Math.min(max, base + (result ? step : -step)));
+      }
+    }
     const key = draftKeyFor(input);
     const value = input.value;
     const number = normalizeNumberValue(value);

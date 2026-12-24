@@ -76,6 +76,43 @@ test.describe('shared bar infrastructure', () => {
       });
     });
 
+    test(`Range authoring on a single-Entity Card preserves Band gradient and tracks the live value (${source})`, async ({ page }) => {
+      const paint = { fill_style: 'band_gradient', color: '#3479ab', opacity: 73 };
+      const config = { entities: ['sensor.room'], bar: { paint, animated: false } };
+      const editor = await mount(page, source, config);
+      await editor.evaluate(el => {
+        const card = document.createElement('sensor-bar-card-plus');
+        el.addEventListener('config-changed', event => {
+          card.setConfig(event.detail.config);
+          card.hass = { states: { 'sensor.room': window.__sbcpCreateState(35) } };
+          document.body.append(card);
+        });
+      });
+      const ranges = editor.locator('#card-ranges');
+      await editor.locator('#card-group-ranges').click();
+      await ranges.locator('[data-action="range-add"]').click();
+      const needle = { show: true, fill_extent: 'value' };
+      expect(await page.evaluate(() => window.__barEvents)).toEqual([{
+        ...config, bar: { ...config.bar, needle }, ranges: [{ start: '25%', end: '75%', paint: { opacity: 0 } }],
+      }]);
+      const track = page.locator('sensor-bar-card-plus .bar-track');
+      await expect(track.locator('.needle-marker')).toBeVisible();
+      await expect(track.locator('.bar-range-fills > div')).toHaveCSS('opacity', '0');
+      await expect(track.locator('.bar-range-outlines > div')).toBeVisible();
+      await expect(editor.locator('#bar-needle-fill-extent')).toHaveValue('value');
+      await expect(editor.locator('#bar-needle-fill-extent').locator('..')).toContainText('Baseline takes precedence');
+      await ranges.locator('summary').first().click();
+      const opacity = ranges.locator('[data-paint-property="opacity"]');
+      await expect(opacity).toHaveValue('0');
+      await opacity.fill('');
+      await expect(opacity).toHaveAttribute('placeholder', '100');
+      await expect(track.locator('.bar-range-fills > div')).toHaveCSS('opacity', '1');
+      await opacity.press('ArrowDown');
+      await expect(track.locator('.bar-range-fills > div')).toHaveCSS('opacity', '0.99');
+      await ranges.locator('[data-action="range-remove"]').click();
+      expect((await page.evaluate(() => window.__barEvents.at(-1))).bar).toEqual({ ...config.bar, needle });
+    });
+
     test(`Range authoring keeps local lists, endpoint sources and Paint independent through preview and reopen (${source})`, async ({ page }) => {
       const config = {
         entities: ['sensor.room'],
@@ -108,14 +145,15 @@ test.describe('shared bar infrastructure', () => {
       await disclose(entity.locator('[data-action="toggle-entity-overrides"]'));
       await disclose(entity.locator('button[data-group="ranges"]'));
       await button(panel, 'add').press('Enter');
-      const bar = { needle: { show: true }, paint: { fill_style: 'solid', opacity: 0 } };
+      const bar = { needle: { show: true, fill_extent: 'value' } };
       expect(await page.evaluate(() => window.__barEvents)).toEqual([{ ...config,
-        entities: [{ entity: 'sensor.room', bar, ranges: [{ start: '25%', end: '75%' }] }] }]);
+        entities: [{ entity: 'sensor.room', bar, ranges: [{ start: '25%', end: '75%', paint: { opacity: 0 } }] }] }]);
       await expect(row.locator('button.override-group-toggle').first()).toBeFocused();
       const track = page.locator('sensor-bar-card-plus .bar-track').first();
       const fill = track.locator('.bar-range-fills > div');
       await expect(track.locator('.needle-marker')).toHaveCount(1);
-      await expect(fill).toHaveCSS('opacity', '1');
+      await expect(fill).toHaveCSS('opacity', '0');
+      await expect(control(row, 'paint-opacity')).toHaveValue('0');
       const name = control(row, 'name');
       await name.fill('Comfort');
       await expect(name).toBeFocused();
@@ -139,7 +177,12 @@ test.describe('shared bar infrastructure', () => {
       expect(await fill.evaluate(node => node.style.width)).toBe('55%');
       const paint = row.locator('.paint-editor');
       await paint.locator('summary').click();
+      page.once('dialog', dialog => dialog.dismiss());
       await control(row, 'paint-preset').selectOption('ocean');
+      expect((await payload()).entities[0].ranges[0].paint).toEqual({ opacity: 0 });
+      page.once('dialog', dialog => dialog.accept());
+      await control(row, 'paint-preset').selectOption('ocean');
+      expect((await payload()).entities[0].ranges[0].paint).toEqual({ preset: 'ocean' });
       await control(row, 'paint-opacity').fill('45');
       await expect(fill).toHaveCSS('opacity', '0.45');
       expect((await payload()).entities[0]).toEqual({ entity: 'sensor.room', bar, ranges: [
@@ -184,11 +227,12 @@ test.describe('shared bar infrastructure', () => {
       await expect(stack.locator('.stack-diagnostic').filter({ hasText: 'valid start' })).toHaveCount(0);
       await control(stack, 'name').fill('Reserve');
       await stack.locator('[data-paint-destination="range"] summary').click();
+      await expect(control(stack, 'paint-opacity')).toHaveValue('0');
       await control(stack, 'paint-opacity').fill('36');
       await expect(editor.locator('.stack-shell').last().locator('.range-panel')).toHaveCount(0);
       const saved = await payload();
-      expect(saved).toEqual({ ...config, ranges: [{ name: 'Shared', start: '25%', end: '75%' }],
-        entities: [{ entity: 'sensor.room', bar, ranges: [{ name: 'Local', start: '25%', end: '75%' }] }],
+      expect(saved).toEqual({ ...config, ranges: [{ name: 'Shared', start: '25%', end: '75%', paint: { opacity: 0 } }],
+        entities: [{ entity: 'sensor.room', bar, ranges: [{ name: 'Local', start: '25%', end: '75%', paint: { opacity: 0 } }] }],
         stacks: [{ ...config.stacks[0], ranges: [{ name: 'Reserve', start: { fixed: 15 }, end: '75%', paint: { opacity: 36 } }] }, config.stacks[1]],
       });
       await control(stack, 'name').fill('Discard');
@@ -1349,7 +1393,7 @@ test.describe('shared bar infrastructure', () => {
   });
 
   for (const source of ['src', 'dist']) {
-    test(`S5b Stack editor: Add bar menu, one expanded bar, mode preservation, components, D25 quantity, Paint and deletion confirmation (${source})`, async ({ page }) => {
+    test(`S5b Stack editor: Add buttons, one expanded bar, mode preservation, components, D25 quantity, Paint and deletion confirmation (${source})`, async ({ page }) => {
       const editor = await mount(page, source, {
         entities: [{ entity: 'sensor.one', name: 'One' }],
         stacks: [{
@@ -1403,14 +1447,14 @@ test.describe('shared bar infrastructure', () => {
       await expect(shells.nth(1).locator('[data-action="add-stack-available-component"]')).toBeDisabled();
       expect((await page.evaluate(() => window.__barEvents.at(-1))).stacks[0].components[1]).toEqual({ available: true, side: 'positive' });
 
-      // Add bar menu opens, Escape closes, and adding a Stacked bar auto-expands it.
-      const menuToggle = editor.locator('[data-action="toggle-add-bar-menu"]');
-      await menuToggle.click();
-      await expect(editor.locator('.add-bar-menu')).toBeVisible();
-      await page.keyboard.press('Escape');
-      await expect(editor.locator('.add-bar-menu')).toBeHidden();
-      await menuToggle.click();
-      await editor.locator('[data-action="add-stack"]').click();
+      const addEntity = editor.getByRole('button', { name: '+ Add entity bar', exact: true });
+      const addStack = editor.getByRole('button', { name: '+ Add stacked bar', exact: true });
+      expect((await addEntity.boundingBox()).y).toBe((await addStack.boundingBox()).y);
+      await page.evaluate(() => { window.__mount.style.width = '240px'; });
+      expect((await addEntity.boundingBox()).y).toBeLessThan((await addStack.boundingBox()).y);
+      expect(await editor.locator('.add-bar-actions').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await addStack.press('Enter');
+      await expect(shells.nth(2).locator('[data-kind="stack-name"]')).toBeFocused();
       await expect(shells).toHaveCount(3);
       await expect(shells.nth(2).locator(':scope > .bar-body')).toBeVisible();
       await expect(shells.nth(1).locator(':scope > .bar-body')).toBeHidden();
@@ -1565,7 +1609,7 @@ test.describe('shared bar infrastructure', () => {
       await expect.soft(notes).toBeVisible({ timeout: 1000 });
     });
 
-    test(`Stack acceptance corrections: Component keyboard reorder, palette retirement, native buffer, diagnostics, D22 disabled preset, outside click and dynamic swatch (${source})`, async ({ page }) => {
+    test(`Stack acceptance corrections: Component keyboard reorder, palette retirement, native buffer, diagnostics, D22 disabled preset, direct Entity Add and dynamic swatch (${source})`, async ({ page }) => {
       // 1. Component keyboard reorder focus & rejected raw slot preservation (Item 2).
       const editor = await mount(page, source, {
         bar: {
@@ -1801,22 +1845,10 @@ test.describe('shared bar infrastructure', () => {
       expect(guardCheck.compOptDisabled).toBe(true);
       expect(guardCheck.compOptText).toContain('(incompatible)');
 
-      // 5. Add bar menu dismisses on click outside the editor host (Item 9).
-      await editor.locator('[data-action="toggle-add-bar-menu"]').click();
-      await expect(editor.locator('.add-bar-menu')).toBeVisible();
-      await page.evaluate(() => {
-        const outside = document.createElement('button');
-        outside.id = 'outside-click-target';
-        outside.textContent = 'Outside';
-        document.body.prepend(outside);
-      });
-      await page.locator('#outside-click-target').click();
-      await expect(editor.locator('.add-bar-menu')).toBeHidden();
-
-      await editor.locator('[data-action="toggle-add-bar-menu"]').click();
+      // The direct Entity action still reveals and focuses its row after reconnection.
       await editor.evaluate(el => { const parent = el.parentNode; el.remove(); parent.append(el); });
-      await page.locator('#outside-click-target').click();
-      expect.soft(await editor.locator('.add-bar-menu').isVisible(), 'The reconnect leaves no menu without dismissal listeners').toBe(false);
+      await editor.locator('[data-action="add-entity"]').press('Space');
+      await expect(editor.locator('.entity-shell').last().locator('[data-kind="entity-input"]')).toBeFocused();
 
       // 6. Dynamic Scale bound update syncs BOTH Stack and Component swatches (Item 12).
       const swatchUpdate = await editor.evaluate(el => {

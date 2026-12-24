@@ -65,26 +65,38 @@ describe('shared resolvable source operations', () => {
     expect(editor._draftConfig.ranges).toEqual([range('Night'), range('Morning')]);
   });
 
-  it('only seeds transparent Needle Paint on first Add without local or inherited Bar settings', () => {
-    const editor = new classes.editor();
-    editor.disconnectedCallback();
-    for (const settings of [{ bar: { needle: false } }, { bar: { paint: { opacity: 0 } } },
-      { bar: { future: 1 } }, { animated: false }, { color: 'green' }, { severity: [] }]) {
+  it('adds an outline and seeds only a missing Needle without changing Bar Paint or inherited Ranges', () => {
+    const added = { start: '25%', end: '75%', paint: { opacity: 0 } };
+    const needle = { show: true, fill_extent: 'value' };
+    const add = (config, scope) => {
+      const editor = new classes.editor();
+      editor.disconnectedCallback();
+      editor.setConfig(config);
+      editor._editRangeList(scope, 'add');
+      return editor._draftConfig;
+    };
+    for (const settings of [{ bar: { needle: false } }, { bar: { needle: true } }, { bar: { needle: { color: 'red' } } },
+      { bar: { paint: { fill_style: 'band_gradient', color: 'green', opacity: 70 }, future: 1 } },
+      { bar: { paint: { opacity: 0 } } }, { animated: false }, { color: 'green' }, { severity: [] }]) {
       for (const inherited of [true, false]) {
         const entity = { entity: 'sensor.room', ...(inherited ? {} : settings) };
         const config = { ...(inherited ? settings : {}), entities: [entity] };
-        editor.setConfig(config);
-        editor._editRangeList(cardEntity, 'add');
-        expect(editor._draftConfig).toEqual({ ...config, entities: [{ ...entity, ranges: [{ start: '25%', end: '75%' }] }] });
+        const seeded = scope => settings.bar?.needle !== undefined ? {} : { bar: { ...scope.bar, needle } };
+        expect(add(config, cardEntity)).toEqual({ ...config, entities: [{ ...entity, ...seeded(entity), ranges: [added] }] });
+        expect(add(config, cardRoot)).toEqual({ ...config, ...seeded(config), ranges: [added] });
       }
     }
     const original = { start: 5, end: 9 };
     for (const inherited of [true, false]) {
-      editor.setConfig({ ...(inherited ? { ranges: [original] } : {}),
-        entities: [{ entity: 'sensor.room', ...(inherited ? {} : { ranges: [original] }) }] });
-      editor._editRangeList(cardEntity, 'add');
-      expect(editor._draftConfig.entities[0]).toEqual({ entity: 'sensor.room', ranges: [original, { start: '25%', end: '75%' }] });
+      const config = { ...(inherited ? { ranges: [original] } : {}),
+        entities: [{ entity: 'sensor.room', ...(inherited ? {} : { ranges: [original] }) }, 'sensor.other'] };
+      expect(add(config, cardEntity)).toEqual({ ...config, entities: [
+        { entity: 'sensor.room', bar: { needle }, ranges: [original, added] }, 'sensor.other'] });
+      expect(add(config, cardRoot)).toEqual({ ...config, ranges: [...(config.ranges ?? []), added] });
     }
+    const suppressed = { entities: [{ entity: 'sensor.a', ranges: [] }] };
+    expect(add(suppressed, cardRoot)).toEqual({ ...suppressed, ranges: [added] });
+    expect(add({ entity: 'sensor.a' }, cardRoot)).toEqual({ entity: 'sensor.a', bar: { needle }, ranges: [added] });
   });
 
   it('reads scalar, alias, percentage, entity/attribute and unknown source properties', () => {

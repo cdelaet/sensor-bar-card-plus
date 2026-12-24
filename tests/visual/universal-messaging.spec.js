@@ -36,9 +36,9 @@ test(`Card and Tile Feature share live diagnostics, keyboard disclosure, recover
     const area = host.locator('.sbcp-messages');
     await expect(area).toBeVisible();
     await expect(area).toContainText('Paint');
-    await expect(area.locator('.sbcp-message-count[data-severity="info"]')).toContainText('0');
+    await expect(area.locator('.sbcp-message-count[data-severity="info"]')).toHaveCount(0);
     await expect(area.locator('.sbcp-message-count[data-severity="warning"]')).not.toContainText('0');
-    await expect(area.locator('.sbcp-message-count[data-severity="error"]')).toContainText('0');
+    await expect(area.locator('.sbcp-message-count[data-severity="error"]')).toHaveCount(0);
     await expect(area).toContainText('Lower Target threshold is greater than upper Target threshold');
     await expect(area).toContainText('both Target paints are suppressed');
     await expect(area).toContainText('Bar Paint · color');
@@ -278,8 +278,8 @@ test(`history status messages retain severity, deduplicate, recover, and match b
     await expect(area).toBeVisible();
     await expect(area.locator('.sbcp-message')).toHaveCount(2);
     await expect(area.locator('.sbcp-message-count[data-severity="warning"] span:last-child')).toHaveText('2');
-    await expect(area.locator('.sbcp-message-count[data-severity="info"] span:last-child')).toHaveText('0');
-    await expect(area.locator('.sbcp-message-count[data-severity="error"] span:last-child')).toHaveText('0');
+    await expect(area.locator('.sbcp-message-count[data-severity="info"]')).toHaveCount(0);
+    await expect(area.locator('.sbcp-message-count[data-severity="error"]')).toHaveCount(0);
     await expect(area).toContainText('sensor.history · Peak marker · Configured window: today');
     await expect(area).toContainText('Required history intervals are missing');
     await expect(area).toContainText('may miss the true extremum');
@@ -305,7 +305,7 @@ test(`history status messages retain severity, deduplicate, recover, and match b
   for (const host of [card, feature]) {
     const area = host.locator('.sbcp-messages');
     await expect(area.locator('.sbcp-message')).toHaveCount(1);
-    await expect(area.locator('.sbcp-message-count[data-severity="info"] span:last-child')).toHaveText('0');
+    await expect(area.locator('.sbcp-message-count[data-severity="info"]')).toHaveCount(0);
     await expect(area.locator('.sbcp-message-count[data-severity="error"] span:last-child')).toHaveText('1');
     await expect(area).not.toContainText('Historical data is still loading');
     await expect(host.locator('.sbcp-disclosure-toggle')).toHaveAttribute('aria-expanded', 'true');

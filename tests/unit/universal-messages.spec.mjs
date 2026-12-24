@@ -27,7 +27,7 @@ describe('universal message presentation', () => {
 
     expect(area.hidden).toBe(false);
     expect(area.querySelectorAll('.sbcp-message')).toHaveLength(2);
-    expect(area.querySelector('.sbcp-message-count[data-severity="info"] span:last-child').textContent).toBe('0');
+    expect(area.querySelector('.sbcp-message-count[data-severity="info"]')).toBeNull();
     expect(area.querySelector('.sbcp-message-count[data-severity="warning"] span:last-child').textContent).toBe('1');
     expect(area.querySelector('.sbcp-message-count[data-severity="error"] span:last-child').textContent).toBe('1');
     expect(area.textContent).toContain('sensor.power · Target above Paint · preset');
@@ -58,7 +58,7 @@ describe('universal message presentation', () => {
     expect(area.hidden).toBe(false);
     expect(area.querySelectorAll('.sbcp-message')).toHaveLength(1);
     expect(area.querySelector('.sbcp-message-count[data-severity="warning"] span:last-child').textContent).toBe('1');
-    expect(area.querySelector('.sbcp-message-count[data-severity="error"] span:last-child').textContent).toBe('0');
+    expect(area.querySelector('.sbcp-message-count[data-severity="error"]')).toBeNull();
 
     syncUniversalMessageArea(area, { warnings: [warning], errors: [] });
     expect(area.querySelectorAll('.sbcp-message')).toHaveLength(1);

@@ -223,7 +223,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     this._cssColorDrafts = new Map();
     this._expandedBarKey = null;
     this._expandedBarInitialized = false;
-    this._addBarMenuOpen = false;
     this._stackIconCustomPending = new Set();
     this._stackCapacitySourceModes = new Map();
     this._stackComponentSourceModes = new Map();
@@ -502,7 +501,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     this._scheduledRenderViewport = null;
     this._reorderController?.cancel();
     this._componentReorderController?.cancel();
-    this._setAddBarMenuOpen(false);
     this._releaseDecorativeEffectsCalendar();
     cancelDeferredPaletteSyncs(this);
     releaseEditorPaintPresetConsumer(this);
@@ -771,6 +769,19 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       : this._renderOverrideGroup({ ...group, index: owner.index, scopeKey: owner.type === 'stack' ? owner.key : null });
   }
 
+  _shouldEnableRangeNeedle(owner) {
+    if (owner.type === 'stack') return false;
+    const entity = owner.type === 'entity' ? owner : { type: 'entity', index: 0 };
+    // A Card edit may seed its sole consumer, never unrelated bars or a
+    // local list which replaces (or suppresses) these Card Ranges.
+    if (owner.type === 'card' && (this._rawEntityList().length !== 1 || this._rawStackList().length
+      || this._getScopedValue(entity, ['ranges']) !== undefined)) return false;
+    return [{ type: 'card' }, entity].every(scope => {
+      const bar = this._getScopedValue(scope, ['bar']);
+      return bar === undefined || isObject(bar) && bar.needle === undefined;
+    });
+  }
+
   _editRangeList(owner, action, rangeKey) {
     if (owner.type !== 'card' && !owner.key) owner = { ...owner, key: this._barSession.keyAt(owner.type, owner.index) };
     if (owner.type === 'stack' && this._rawStackList()[owner.index]?.mode !== 'actual') return;
@@ -781,7 +792,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const index = scopes.findIndex(scope => scope.key === rangeKey);
     let focusKey = rangeKey;
     if (action === 'add') {
-      ranges.push({ start: '25%', end: '75%' });
+      ranges.push({ start: '25%', end: '75%', paint: { opacity: 0 } });
     } else if (action === 'up' || action === 'down') {
       const next = index + (action === 'up' ? -1 : 1);
       if (index < 0 || !entries[next]) return;
@@ -795,14 +806,11 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     } else if (action === 'clear') ranges.length = 0;
     else if (action !== (inherited ? 'override' : 'inherit')) return;
 
-    const context = this._createSectionContext();
-    const seed = action === 'add' && owner.type === 'entity' && !list.length
-      && [owner, { type: 'card' }].every(scope => !hasBarAppearanceOverride(context, scope)
-        && (context.read(scope, ['bar']) === undefined || isObject(context.read(scope, ['bar']))));
+    const seed = action === 'add' && this._shouldEnableRangeNeedle(owner);
     this._applyScopedMutation(owner, target => {
       if (action === 'inherit') delete target.ranges;
       else target.ranges = ranges;
-      if (seed) target.bar = { needle: { show: true }, paint: { fill_style: 'solid', opacity: 0 } };
+      if (seed) target.bar = { ...target.bar, needle: { show: true, fill_extent: 'value' } };
       return target;
     }, { skipPaintSync: !seed });
 
@@ -1366,7 +1374,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
           this._expandedBarInitialized = true;
           this._expandedBarKey = structural.expandedBarKey;
         }
-        if (structural.closeAddBarMenu) this._setAddBarMenuOpen(false);
         for (const removedKey of structural.removedKeys ?? []) this._pruneBarState(removedKey);
       }
 
@@ -1905,7 +1912,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
         nextCounter: options.nextCounter,
         removedKeys: options.removedKeys,
         expandedBarKey: options.expandedBarKey,
-        closeAddBarMenu: options.closeAddBarMenu,
         focus: options.focus,
         revealKey: options.revealKey ?? null,
         revealControl: options.revealControl ?? null,
@@ -2259,52 +2265,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     }
   }
 
-  _setAddBarMenuOpen(open) {
-    this._addBarMenuOpen = !!open;
-    const toggle = this.shadowRoot?.querySelector('[data-action="toggle-add-bar-menu"]');
-    const menu = this.shadowRoot?.querySelector('.add-bar-menu');
-    if (toggle) toggle.setAttribute('aria-expanded', String(this._addBarMenuOpen));
-    if (menu) {
-      menu.hidden = !this._addBarMenuOpen;
-      if (this._addBarMenuOpen) {
-        menu.querySelector('[role="menuitem"]')?.focus?.({ preventScroll: true });
-      }
-    }
-    if (this._addBarMenuOpen) this._attachAddBarMenuDocumentListeners();
-    else this._detachAddBarMenuDocumentListeners();
-  }
-
-  _attachAddBarMenuDocumentListeners() {
-    const doc = this.ownerDocument;
-    if (!doc || this._addBarMenuOutsideClickHandler) return;
-    this._addBarMenuOutsideClickHandler = event => {
-      if (!this._addBarMenuOpen) return;
-      const wrap = this.shadowRoot?.querySelector('.add-bar-menu-wrap');
-      const path = typeof event.composedPath === 'function' ? event.composedPath() : [];
-      if (wrap && (path.includes(wrap) || wrap.contains?.(event.target))) return;
-      this._setAddBarMenuOpen(false);
-    };
-    this._addBarMenuOutsideKeyHandler = event => {
-      if (!this._addBarMenuOpen || event.key !== 'Escape') return;
-      this._setAddBarMenuOpen(false);
-      this.shadowRoot?.querySelector('[data-action="toggle-add-bar-menu"]')?.focus?.({ preventScroll: true });
-    };
-    doc.addEventListener('click', this._addBarMenuOutsideClickHandler, true);
-    doc.addEventListener('keydown', this._addBarMenuOutsideKeyHandler, true);
-  }
-
-  _detachAddBarMenuDocumentListeners() {
-    const doc = this.ownerDocument;
-    if (doc && this._addBarMenuOutsideClickHandler) {
-      doc.removeEventListener('click', this._addBarMenuOutsideClickHandler, true);
-    }
-    if (doc && this._addBarMenuOutsideKeyHandler) {
-      doc.removeEventListener('keydown', this._addBarMenuOutsideKeyHandler, true);
-    }
-    this._addBarMenuOutsideClickHandler = null;
-    this._addBarMenuOutsideKeyHandler = null;
-  }
-
   _confirmDelete(message) {
     const confirm = this.ownerDocument?.defaultView?.confirm;
     return typeof confirm === 'function' && confirm.call(this.ownerDocument.defaultView, message) === true;
@@ -2327,7 +2287,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     return this._commitDesiredBars(entries, {
       nextCounter: counter.next,
       expandedBarKey: session.key,
-      closeAddBarMenu: true,
       revealKey: session.key,
       revealControl: '[data-kind="stack-name"]',
     });
@@ -3809,12 +3768,9 @@ ${this._renderDecorativeEffectsSection()}
                 <div id="bars-rows" class="bar-row-list">
 	                  ${this._renderBarRows()}
                 </div>
-                <div class="add-bar-menu-wrap">
-                  <button type="button" data-action="toggle-add-bar-menu" aria-haspopup="menu" aria-expanded="${this._addBarMenuOpen ? 'true' : 'false'}">Add bar ▾</button>
-                  <div class="add-bar-menu" role="menu"${this._addBarMenuOpen ? '' : ' hidden'}>
-                    <button type="button" role="menuitem" data-action="add-entity">Entity bar</button>
-                    <button type="button" role="menuitem" data-action="add-stack">Stacked bar</button>
-                  </div>
+                <div class="add-bar-actions">
+                  <button type="button" data-action="add-entity">+ Add entity bar</button>
+                  <button type="button" data-action="add-stack">+ Add stacked bar</button>
                 </div>
               </div>
           </div>
@@ -4283,9 +4239,6 @@ ${this._renderFormattingSection({ type: 'card' })}
     } else if (handlePaintSectionEvent(this._paintSections, event, 'click')) return;
     const target = event.target?.closest?.('[data-action]') ?? event.target;
     const action = target?.dataset?.action;
-    if (this._addBarMenuOpen && !event.target?.closest?.('.add-bar-menu-wrap')) {
-      this._setAddBarMenuOpen(false);
-    }
     if (!action) return;
     if (target?.disabled) return;
     if (presetManager && ['select-paint-preset', 'add-paint-preset', 'rename-paint-preset', 'delete-paint-preset'].includes(action)) {
@@ -4306,11 +4259,6 @@ ${this._renderFormattingSection({ type: 'card' })}
       return;
     }
 
-    if (action === 'toggle-add-bar-menu') {
-      this._setAddBarMenuOpen(!this._addBarMenuOpen);
-      return;
-    }
-
     if (action === 'toggle-bar') {
       const key = owned?.key ?? target.dataset.barKey;
       if (key) this._setExpandedBar(this._expandedBarKey === key ? null : key);
@@ -4326,7 +4274,6 @@ ${this._renderFormattingSection({ type: 'card' })}
       this._commitDesiredBars(entries, {
         nextCounter: counter.next,
         expandedBarKey: session.key,
-        closeAddBarMenu: true,
         revealKey: session.key,
         revealControl: '[data-kind="entity-picker"], [data-kind="entity-input"]',
       });
@@ -4501,11 +4448,6 @@ ${this._renderFormattingSection({ type: 'card' })}
   _handleKeydown(event) {
     if (this._isRendering || !canAuthorControl(event.target, this.shadowRoot)) return;
     if (this._numericDrafts.complete(event, this.shadowRoot, this._boundHandleInput)) return;
-    if (event.key === 'Escape' && this._addBarMenuOpen) {
-      this._setAddBarMenuOpen(false);
-      this.shadowRoot?.querySelector('[data-action="toggle-add-bar-menu"]')?.focus?.({ preventScroll: true });
-      return;
-    }
     const presetManager = event.target?.closest?.('.paint-preset-manager');
     if (presetManager) {
       handlePaintPaletteEvent(this._presetPaintSections, event, 'keydown');
