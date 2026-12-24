@@ -246,17 +246,10 @@ export function buildActualStackGeometry({ model, pathPrefix = 'stacks[0]' } = {
   };
 }
 
-function proportionalIncomplete(components) {
-  return components.some((component) => {
-    if (!component.included) return false;
-    if (component.available) {
-      return component.geometryApplicable === true && component.known !== true;
-    }
-    // An unknown proportional reading can only add valid positive load. A
-    // known negative side cannot become an applicable segment, so it does not
-    // make proportional geometry incomplete by itself (D24).
-    return component.known !== true && component.side !== 'negative';
-  });
+function missingProportionalInput(component) {
+  if (!component.included || component.known === true) return false;
+  // A known negative side cannot supply a proportional share (D24).
+  return component.available ? component.geometryApplicable === true : component.side !== 'negative';
 }
 
 function proportionalInvalid(components) {
@@ -373,13 +366,16 @@ function proportionalMissingIndicators({ components, segments, direction }) {
  */
 export function buildProportionalStackGeometry({ model, pathPrefix = 'stacks[0]' } = {}) {
   const diagnostics = [];
+  const components = model?.components ?? [];
+  const missing = components.find(missingProportionalInput);
+  const incomplete = Boolean(missing);
   const empty = (state, reason = null, extra = {}) => ({
     state: state === 'suppressed' ? 'suppressed' : 'empty',
     reason,
     segments: [],
     denominator: 0,
-    incomplete: proportionalIncomplete(model?.components ?? []),
-    invalid: proportionalInvalid(model?.components ?? []),
+    incomplete,
+    invalid: proportionalInvalid(components),
     missingIndicators: [],
     clipped: { positive: false, negative: false },
     clipEdges: [],
@@ -396,8 +392,6 @@ export function buildProportionalStackGeometry({ model, pathPrefix = 'stacks[0]'
     });
   }
 
-  const components = model.components ?? [];
-  const incomplete = proportionalIncomplete(components);
   const invalid = proportionalInvalid(components);
   const orderedComponents = [...components].sort((a, b) =>
     (a.available ? 1 : 0) - (b.available ? 1 : 0) || componentOrder(a, b));
@@ -424,12 +418,19 @@ export function buildProportionalStackGeometry({ model, pathPrefix = 'stacks[0]'
 
   if (denominator === 0) {
     if (incomplete) {
-      const missingAvailable = components.some((component) => component.available
-        && component.included && component.geometryApplicable && component.known !== true);
-      const input = components.find(component => component.included && !component.available && !component.modeValid);
-      const causePath = !input || input.sourceState === 'capacity_unresolved'
-        ? `${pathPrefix}.capacity.${input?.side ?? 'positive'}`
-        : `${pathPrefix}.components[${input.index}].value`;
+      const missingAvailable = components.some(component => component.available && missingProportionalInput(component));
+      // Available needs a complete total, so even an invalid negative can block it.
+      const input = missingAvailable
+        ? components.find(component => component.included && !component.available && !component.modeValid)
+        : missing;
+      let causePath;
+      if (input) {
+        causePath = input.sourceState === 'capacity_unresolved'
+          ? `${pathPrefix}.capacity.${input.side}`
+          : `${pathPrefix}.components[${input.index}].value`;
+      } else if (model.capacity?.positive?.known === false) {
+        causePath = `${pathPrefix}.capacity.positive`;
+      }
       diagnostics.push({
         code: 'stacks.composition.no_usable_data',
         path: `${pathPrefix}.components`,
