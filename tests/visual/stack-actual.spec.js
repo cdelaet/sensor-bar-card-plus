@@ -538,13 +538,15 @@ test.describe('Expanded Legend on touch', () => {
       bar: { animated: false }, formatting: { unit: 'W' }, legend: { mode: 'expanded' },
       stacks: [
         { name: 'Power', mode: 'actual', scale: { min: -50, max: 100 }, components: [
-          { name: 'Grid', value: 'sensor.grid' }, { name: 'Load', value: 30 }, { name: 'Export', value: -10 },
+          { name: 'Grid', value: 'sensor.grid' }, { name: 'Load', value: 30, tap_action: { action: 'more-info', entity: 'sensor.load' } }, { name: 'Export', value: -10 },
           { available: true, side: 'negative' },
         ] },
         { name: 'Power', mode: 'proportional', capacity: { positive: 100, negative: 20 },
+          tap_action: { action: 'navigate', navigation_path: '/usage' },
           display: { quantity: 'available.negative' }, components: [
-            { name: 'Kitchen', value: 30 }, { name: 'Office', value: 20 },
-            { available: true, side: 'positive' }, { available: true, side: 'negative' },
+            { name: 'Kitchen', value: 30 }, { name: 'Office', value: 20, tap_action: { action: 'none' } },
+            { available: true, side: 'positive', tap_action: { action: 'more-info', entity: 'sensor.free' } },
+            { available: true, side: 'negative' },
           ] },
       ],
     };
@@ -571,6 +573,17 @@ test.describe('Expanded Legend on touch', () => {
     await expect(entry(1, 3)).toContainText('-20 W · Not applicable');
     await expect(layer(1, 'available:3')).toHaveCount(0);
     const fixed = await clip(0, 'component:1');
+    await page.evaluate(() => {
+      window.__taps = [];
+      window.__card.addEventListener('hass-action', ({ detail: { config, action } }) =>
+        window.__taps.push([action, config.entity ?? config.tap_action.navigation_path]));
+    });
+    const tap = async (index, fraction) => page.touchscreen.tap(...await trackPoint(row(index), fraction));
+    const actions = () => page.evaluate(() => window.__taps.splice(0));
+    await tap(0, .4);
+    await tap(1, .4);
+    await tap(1, .7);
+    expect(await actions()).toEqual([['tap', 'sensor.grid'], ['tap', 'sensor.free']]);
     await select.tap();
     await expect(select).toHaveAttribute('aria-pressed', 'true');
     await expect(layer(0, 'component:0')).toHaveAttribute('data-legend-highlight', '');
@@ -582,6 +595,8 @@ test.describe('Expanded Legend on touch', () => {
     await expect(grid).toHaveAccessibleName('Hidden. Exclude Grid');
     await expect(layer(0, 'component:0')).toHaveCount(0);
     expect(await clip(0, 'component:1')).toBe(fixed);
+    await tap(0, .4);
+    expect(await actions()).toEqual([]);
     await expect(primary(0)).toHaveText('40W');
     await toggle.tap();
     await page.evaluate(() => {
@@ -605,6 +620,8 @@ test.describe('Expanded Legend on touch', () => {
     await grid.tap();
     await expect(primary(0)).toHaveText('0W');
     await expect(layer(0, 'component:0')).toHaveAttribute('data-legend-highlight', '');
+    await tap(0, .25);
+    expect(await actions()).toEqual([['tap', 'sensor.grid']]);
 
     const free = entry(1, 2).locator('[data-command="cycle"]');
     const original = await summary(1).textContent();
@@ -612,9 +629,14 @@ test.describe('Expanded Legend on touch', () => {
     await free.tap();
     await expect(layer(1, 'available:2')).toHaveCount(0);
     expect(await clip(1, 'component:0')).toBe(allocated);
+    await tap(1, .7);
+    expect(await actions()).toEqual([['tap', '/usage']]);
     await free.tap();
     await expect(free).toContainText('Excluded');
     expect(await clip(1, 'component:0')).not.toBe(allocated);
+    await tap(1, .4);
+    await tap(1, .7);
+    expect(await actions()).toEqual([['tap', '/usage']]);
     expect(await summary(1).textContent()).toBe(original);
     await expect(primary(1)).toHaveText('20W');
     await free.tap();
@@ -640,6 +662,7 @@ test.describe('Expanded Legend on touch', () => {
     await free.tap();
     const office = entry(1, 1).locator('[data-command="cycle"]');
     await office.tap();
+    expect(await actions()).toEqual([]);
     const restoredClip = await clip(0, 'component:2');
     const kitchen = await clip(1, 'component:0');
     await mountCard(page, source, config, { 'sensor.grid': state(-20) }, { reload: true });
@@ -1983,6 +2006,80 @@ scenario('painted Component taps select one source or override independently of 
   await stack.nth(1).locator('.icon-wrap').click();
   await clickAt(1, .85);
   expect(await take()).toEqual([navigate, navigate, navigate]);
+  await expect(stack.locator('[role="button"] [role="button"]')).toHaveCount(0);
+  const first = stack.first().getByRole('button', { name: 'Import', exact: true });
+  const second = stack.first().getByRole('button', { name: 'Export', exact: true });
+  await expect(stack.first().getByRole('button')).toHaveCount(2);
+  await expect(stack.nth(1).locator('[data-layer="component:0"]')).not.toHaveAttribute('tabindex', '0');
+  await first.press('Enter');
+  await page.keyboard.press('Tab');
+  await expect(second).toBeFocused();
+  expect(await second.evaluate(node => getComputedStyle(node).boxShadow)).not.toBe('none');
+  await page.keyboard.press('Space');
+  await page.keyboard.press('Tab');
+  await expect(stack.nth(1).getByRole('button', { name: 'Usage', exact: true })).toBeFocused();
+  await page.keyboard.press('Enter');
+  expect(await take()).toEqual([tap('sensor.grid'), tap('sensor.meter'), navigate]);
+});
+
+scenario('Component presses follow the moving clips and cancel when their target moves away', async ({ page, source }) => {
+  const stacks = ['actual', 'proportional'].map(mode => ({
+    mode, name: mode, scale: { min: mode === 'actual' ? -100 : 0, max: 100 },
+    components: [{ value: 'sensor.a' }, { value: 'sensor.b' }],
+  }));
+  await mountCard(page, source, {
+    stacks, legend: { mode: 'off' }, tap_action: { action: 'more-info' },
+    hold_action: { action: 'navigate', navigation_path: '/held' },
+  }, { 'sensor.a': state(20), 'sensor.b': state(70) });
+  const actual = page.locator('[data-bar-key="stack:0"]');
+  const proportional = page.locator('[data-bar-key="stack:1"]');
+  const change = (a, b) => page.evaluate(([a, b]) => {
+    const card = window.__card;
+    card.hass = { states: { 'sensor.a': { state: String(a), attributes: {} }, 'sensor.b': { state: String(b), attributes: {} } } };
+  }, [a, b]);
+  const take = () => page.evaluate(() => window.__moving.splice(0));
+  const click = async (row, fraction) => page.mouse.click(...await trackPoint(row, fraction));
+  await page.evaluate(() => {
+    window.__moving = [];
+    window.__first = window.__card.shadowRoot.querySelector('[data-layer="component:0"]');
+    window.__card.addEventListener('hass-action', ({ detail }) => window.__moving.push([detail.action, detail.config.entity]));
+  });
+  await change(70, 20);
+  const moving = await page.evaluate(() => {
+    window.__motion = window.__card.shadowRoot.querySelector('.rows').getAnimations({ subtree: true })
+      .filter(animation => animation.transitionProperty === 'clip-path');
+    for (const animation of window.__motion) {
+      animation.pause();
+      animation.currentTime = 200;
+    }
+    return window.__motion.length;
+  });
+  expect(moving).toBe(4);
+  // Both of these pairs straddle the interpolated join, but would select
+  // one and the same Component at either endpoint.
+  await click(actual, .65);
+  await click(actual, .80);
+  await click(proportional, .34);
+  await click(proportional, .65);
+  expect(await take()).toEqual([['tap', 'sensor.a'], ['tap', 'sensor.b'], ['tap', 'sensor.a'], ['tap', 'sensor.b']]);
+  await page.mouse.move(...await trackPoint(actual, .8));
+  await page.mouse.down();
+  await page.evaluate(() => window.__motion.forEach(animation => animation.finish()));
+  await page.waitForTimeout(550);
+  await page.mouse.up();
+  expect(await take()).toEqual([]);
+  await click(actual, .8);
+  await change(-70, 115);
+  await click(actual, .25);
+  await click(actual, .9);
+  expect(await take()).toEqual([['tap', 'sensor.a'], ['tap', 'sensor.a'], ['tap', 'sensor.b']]);
+  expect(await actual.locator('[data-layer="component:0"]').evaluate(node => node === window.__first)).toBe(true);
+  await page.mouse.down();
+  await change(125, 10);
+  await expect(actual.locator('[data-layer="component:1"]')).toHaveCount(0);
+  await page.mouse.up();
+  await click(actual, .9);
+  expect(await take()).toEqual([['tap', 'sensor.a']]);
 });
 
 scenario('explicit stack actions dispatch while implicit more-info stays disabled', async ({ page, source }) => {
@@ -2005,7 +2102,7 @@ scenario('explicit stack actions dispatch while implicit more-info stays disable
     const row = (key) => card.shadowRoot.querySelector(`[data-bar-key="${key}"]`);
     const press = async (key) => {
       window.__lastHassAction = null;
-      const target = row(key);
+      const target = row(key).querySelector('.stack-action');
       target.focus();
       target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, composed: true }));
       await new Promise(resolve => requestAnimationFrame(resolve));
@@ -2013,7 +2110,7 @@ scenario('explicit stack actions dispatch while implicit more-info stays disable
     };
     const navigate = await press('stack:0');
     const moreInfo = await press('stack:1');
-    const inertRole = row('stack:2').getAttribute('role');
+    const inertRole = row('stack:2').querySelector('[role="button"]');
     const inert = await press('stack:2');
     return { navigate, moreInfo, inertRole, inert };
   });
@@ -2166,6 +2263,10 @@ scenario('a one-source change patches only the affected bars', async ({ page, so
       };
     }
     const counts = { stack: {}, entity: 0 };
+    const binding = card._rowActionCleanup.get('stack:0');
+    let binds = 0;
+    const bind = card._bindRowActions.bind(card);
+    card._bindRowActions = (...args) => { binds++; return bind(...args); };
     const patchStack = card._patchStackRow.bind(card);
     const patchRow = card._patchRow.bind(card);
     card._patchStackRow = (row, bar, ...rest) => {
@@ -2197,9 +2298,12 @@ scenario('a one-source change patches only the affected bars', async ({ page, so
       'sensor.a': aStateUpdated,
     } };
     await frame();
-    card.hass = { states: { ...card._hass.states, 'sensor.unrelated': { state: '7' } } };
-    return { afterStack, entityAfterStack, afterEntity: { ...counts.stack }, entityAfterEntity: counts.entity, legendWrites, storage };
+    for (let i = 0; i < 60; i++) card.hass = { states: { ...card._hass.states, 'sensor.unrelated': { state: String(i) } } };
+    await frame();
+    return { afterStack, entityAfterStack, afterEntity: { ...counts.stack }, entityAfterEntity: counts.entity, legendWrites, storage,
+      binds, retained: !!binding && binding === card._rowActionCleanup.get('stack:0') };
   });
+  expect(result).toMatchObject({ binds: 0, retained: true });
   expect(result.storage).toEqual([]);
   expect(result.legendWrites).toBe(0);
   await expect(primary).toHaveText('20%');
