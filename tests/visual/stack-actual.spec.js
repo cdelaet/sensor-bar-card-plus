@@ -1935,6 +1935,56 @@ scenario('clip and capacity-overflow cues stay visible over full fills', async (
   expect(result.bothEdgesReverseOverflow).toBe('positive');
 });
 
+async function trackPoint(row, fraction) {
+  const box = await row.locator('.bar-track').boundingBox();
+  return [box.x + fraction * box.width, box.y + box.height / 2];
+}
+
+scenario('painted Component taps select one source or override independently of the Stack', async ({ page, source }) => {
+  await mountCard(page, source, {
+    entity: 'sensor.row', legend: { mode: 'off' },
+    stacks: [
+      { name: 'Power', mode: 'actual', scale: { min: -50, max: 50 }, components: [
+        { name: 'Import', value: 'sensor.grid' },
+        { name: 'Export', value: { entity: { id: 'sensor.meter', attribute: 'power' } } },
+        { value: 10 }, { available: true },
+      ] },
+      { name: 'Usage', icon: 'mdi:flash', mode: 'actual', scale: { min: 0, max: 100 },
+        tap_action: { action: 'navigate', navigation_path: '/energy' }, components: [
+          { value: 'sensor.grid', tap_action: { action: 'none' } },
+          { value: 25, tap_action: { action: 'more-info', entity: 'sensor.target' } },
+          { value: 15 },
+        ] },
+    ],
+  }, { 'sensor.row': state(99), 'sensor.grid': state(25), 'sensor.meter': state(4, { power: -30 }) });
+  const stack = page.locator('[data-bar-kind="stack"]');
+  await page.evaluate(() => {
+    window.__actions = [];
+    window.__card.addEventListener('hass-action', ({ detail: { config, action } }) =>
+      window.__actions.push([action, config.entity, config.tap_action]));
+  });
+  const take = () => page.evaluate(() => window.__actions.splice(0));
+  const clickAt = async (row, fraction) => page.mouse.click(...await trackPoint(stack.nth(row), fraction));
+  const tap = (entity, value = { action: 'more-info' }) => ['tap', entity, value];
+  const navigate = tap(null, { action: 'navigate', navigation_path: '/energy' });
+  await clickAt(0, .6);
+  await clickAt(0, .35);
+  await clickAt(0, .8);
+  await clickAt(0, .93);
+  await clickAt(0, .1);
+  expect.soft(await take(), 'Entity and Attribute only').toEqual([tap('sensor.grid'), tap('sensor.meter')]);
+  await clickAt(1, .1);
+  await clickAt(1, .38);
+  await clickAt(1, .55);
+  expect.soft(await take(), 'None, explicit target and inherited action').toEqual([
+    tap('sensor.target', { action: 'more-info', entity: 'sensor.target' }), navigate,
+  ]);
+  await stack.nth(1).locator('.label-left-text').click();
+  await stack.nth(1).locator('.icon-wrap').click();
+  await clickAt(1, .85);
+  expect(await take()).toEqual([navigate, navigate, navigate]);
+});
+
 scenario('explicit stack actions dispatch while implicit more-info stays disabled', async ({ page, source }) => {
   await mountCard(page, source, {
     entities: [{ entity: 'sensor.row' }],
