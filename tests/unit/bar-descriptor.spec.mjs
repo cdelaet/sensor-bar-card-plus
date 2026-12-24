@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { readLegendPreferences, saveLegendPreferences } from '../../src/card/legend-preferences.js';
 import {
   LIVE_BAR_ROW_SELECTOR,
   buildBarDescriptors,
@@ -79,8 +80,77 @@ describe('bar descriptors', () => {
     expect(bars[0].raw.entity).toBe('sensor.a');
   });
 
-  it('builds generation-scoped keys', () => {
+  it('keeps generation-scoped keys behind an exact Legend declaration match', () => {
     expect(entityBarKey(3)).toBe('entity:3');
+    const raw = {
+      entities: ['sensor.a', 'sensor.a'], markers: [{ at: 15 }],
+      ranges: [{ start: 5, end: 15 }],
+      stacks: [{ mode: 'actual', components: [
+        { name: 'Main', value: { entity: { id: 'sensor.a', attribute: 'watts' } } },
+        { name: 'Other', value: 'sensor.a' }, { available: true },
+      ] }],
+    };
+    const card = createCard();
+    const configure = config => {
+      card._config = normalized(config);
+      card._syncBarDescriptors(config);
+    };
+    configure(raw);
+    const row = key => card._barsByKey.get(key);
+    row('entity:1').legendStates = new Map([['generic-0', 'hidden'], ['range:0', 'hidden']]);
+    row('stack:0').legendStates = new Map([['component:0', 'excluded'], ['component:1', 'hidden']]);
+    let data;
+    vi.stubGlobal('localStorage', { getItem: () => data, setItem: (_, value) => { data = value; } });
+    const read = () => readLegendPreferences(card, 'slot');
+    try {
+      saveLegendPreferences({ ...card, isConnected: true, _legendKey: 'slot', _legendOpen: false, _legendDetails: true });
+      const saved = JSON.parse(data);
+      configure(structuredClone(raw));
+      const restored = read();
+      expect(restored).toMatchObject({ open: false, details: true });
+      expect(restored.states.has(row('entity:0'))).toBe(false);
+      expect([...restored.states.get(row('entity:1'))]).toEqual([['generic-0', 'hidden'], ['range:0', 'hidden']]);
+      expect([...restored.states.get(row('stack:0'))]).toEqual([['component:0', 'excluded'], ['component:1', 'hidden']]);
+      configure({ ...raw, legend: { mode: 'compact' } });
+      expect(read().open).toBeUndefined(); // Explicit Compact overrides Automatic even with the same resolved mode.
+      for (const edit of [
+        c => c.stacks[0].components.reverse(),
+        c => c.stacks[0].components.shift(),
+        c => c.stacks[0].components.push(c.stacks[0].components[0]),
+        c => { c.stacks[0].components[0].value.entity.attribute = 'amps'; },
+        c => { c.stacks[0].components[0].value = 'sensor.b'; },
+        c => { c.stacks[0].components[0].value.fixed = 5; },
+        c => { c.stacks[0].components[2].side = 'negative'; },
+        c => { c.stacks[0].legend = false; },
+        c => { c.markers[0].at = 25; },
+        c => { c.ranges[0].end = 35; },
+        c => { c.entities[1] = 'sensor.b'; },
+      ]) {
+        const next = structuredClone(raw);
+        edit(next);
+        configure(next);
+        expect.soft(read() === null, String(edit)).toBe(true);
+      }
+      configure(raw);
+      for (const bad of [
+        { version: 2 }, { open: 'false' }, { details: 1 }, { mode: 'off' }, { states: {} },
+        ...[['entity:1', 'generic-0', 'excluded'], ['entity:0', 'range:0', 'excluded'],
+          ['stack:0', 'component:9', 'excluded'], ['stack:0', 'component:0', 'other'],
+          ['stack:0', 'unknown', 'hidden'], ['stack:0', 'component:0', 'hidden']]
+          .map(row => ({ states: [...saved.states, row] })),
+      ]) {
+        data = JSON.stringify({ ...saved, ...bad });
+        expect.soft(read() === null, JSON.stringify(bad)).toBe(true);
+      }
+      data = '{';
+      expect(read()).toBeNull();
+      const denied = () => { throw new Error('Storage disabled'); };
+      vi.stubGlobal('localStorage', { getItem: denied, setItem: denied });
+      expect(read()).toBeNull();
+      expect(() => saveLegendPreferences({ ...card, isConnected: true, _legendKey: 'slot' })).not.toThrow();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('exposes the live-row selector without matching missing placeholders', () => {
