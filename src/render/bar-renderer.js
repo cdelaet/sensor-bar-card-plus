@@ -131,6 +131,13 @@ function reconcilePaintLayers(container, layers) {
       node = container.ownerDocument.createElement('div');
       node.className = 'bar-paint-layer';
       node.dataset.layer = layer.id;
+      // Action ownership is fixed for the lifetime of this keyed layer.
+      if (layer.componentIndex !== undefined) node.dataset.componentIndex = layer.componentIndex;
+      if (layer.actionLabel) {
+        node.setAttribute('role', 'button');
+        node.setAttribute('tabindex', '0');
+        node.setAttribute('aria-label', layer.actionLabel);
+      }
     }
     const style = layerPaintStyle(layer) + layer.revealStyle;
     // Compare the authored attribute; CSSOM serializes cssText differently.
@@ -147,9 +154,11 @@ function reconcilePaintLayers(container, layers) {
 function renderPaintLayers(layers) {
   return layers.map(layer => {
     const style = escapeHtml(layerPaintStyle(layer) + layer.revealStyle);
-    const label = layer.label ? ` role="img" aria-label="${escapeHtml(layer.label)}"` : '';
+    const component = layer.componentIndex !== undefined ? ` data-component-index="${layer.componentIndex}"` : '';
+    const label = layer.actionLabel ? ` role="button" tabindex="0" aria-label="${escapeHtml(layer.actionLabel)}"`
+      : layer.label ? ` role="img" aria-label="${escapeHtml(layer.label)}"` : '';
     return `
-                  <div class="bar-paint-layer" data-layer="${layer.id}" style="${style}"${label}></div>`;
+                  <div class="bar-paint-layer" data-layer="${layer.id}" style="${style}"${component}${label}></div>`;
   }).join('');
 }
 

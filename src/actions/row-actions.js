@@ -19,14 +19,16 @@ const ACTION_NAMES = Object.freeze({
 const HOLD_DELAY_MS = 500;
 const DOUBLE_TAP_DELAY_MS = 250;
 
-export function resolveRowAction(cardConfig, rowConfig, slot) {
+export function resolveRowAction(cardConfig, rowConfig, slot, { component, hasEntity = true } = {}) {
   if (!ROW_ACTION_SLOTS.includes(slot)) return { action: 'none' };
+  // Normalized Stack and Component records also have keys for omitted slots.
+  if (component?.[slot] !== undefined) return component[slot];
   const row = rowConfig && typeof rowConfig === 'object' && !Array.isArray(rowConfig)
     ? rowConfig
     : null;
-  if (row && Object.prototype.hasOwnProperty.call(row, slot)) return row[slot];
+  if (row && Object.prototype.hasOwnProperty.call(row, slot) && row[slot] !== undefined) return row[slot];
   if (Object.prototype.hasOwnProperty.call(cardConfig ?? {}, slot)) return cardConfig[slot];
-  return DEFAULT_ACTIONS[slot];
+  return hasEntity ? DEFAULT_ACTIONS[slot] : DEFAULT_ACTIONS.hold_action;
 }
 
 export function isRowActionEnabled(actionConfig) {
@@ -50,28 +52,27 @@ function isInteractivePath(event, row) {
 }
 
 /** Attach the small pointer/keyboard gesture adapter used by standalone rows. */
-export function attachRowActionHandlers(row, { resolveAction, dispatchAction, label } = {}) {
+export function attachRowActionHandlers(row, { resolveAction, dispatchAction, label, focusTarget = row, getTarget } = {}) {
   if (!row || typeof row.addEventListener !== 'function' || typeof row.setAttribute !== 'function'
     || typeof row.removeAttribute !== 'function' || typeof resolveAction !== 'function'
     || typeof dispatchAction !== 'function') return () => {};
 
-  const actionFor = (slot) => resolveAction(slot);
-  const enabled = (slot) => isRowActionEnabled(actionFor(slot));
-  const setFocusable = enabled('tap_action');
-  if (setFocusable) {
-    row.setAttribute('role', 'button');
-    row.setAttribute('tabindex', '0');
-    if (label) row.setAttribute('aria-label', label);
+  const targetFor = node => getTarget?.(node) ?? row;
+  const enabled = (slot, target) => isRowActionEnabled(resolveAction(slot, target));
+  if (enabled('tap_action', row)) {
+    focusTarget.setAttribute('role', 'button');
+    focusTarget.setAttribute('tabindex', '0');
+    if (label) focusTarget.setAttribute('aria-label', label);
   } else {
-    row.removeAttribute('role');
-    row.removeAttribute('tabindex');
-    row.removeAttribute('aria-label');
+    focusTarget.removeAttribute('role');
+    focusTarget.removeAttribute('tabindex');
+    focusTarget.removeAttribute('aria-label');
   }
 
   let activePointer = null;
   let holdTimer = null;
   let pendingTapTimer = null;
-  let pendingTap = false;
+  let pendingTap = null;
   let completedPointerClick = false;
   let completedPointerClickTimer = null;
   let ignoreVirtualClickUntil = 0;
@@ -81,9 +82,12 @@ export function attachRowActionHandlers(row, { resolveAction, dispatchAction, la
     holdTimer = null;
   };
   const ownerDocument = row.ownerDocument;
+  const location = () => ownerDocument?.location?.href;
   const matchesActivePointer = (event) => activePointer
     && (activePointer.id === undefined || event.pointerId === activePointer.id);
   const endPointer = () => {
+    if (activePointer?.target && activePointer.target !== row) activePointer.target.removeEventListener('pointerleave', onPointerCancel);
+    if (getTarget) row.removeEventListener('pointermove', onPointerMove);
     activePointer = null;
     clearHold();
     ownerDocument?.removeEventListener('pointerup', onOutsidePointerEnd, true);
@@ -92,7 +96,7 @@ export function attachRowActionHandlers(row, { resolveAction, dispatchAction, la
   const clearPendingTap = () => {
     if (pendingTapTimer !== null) clearTimeout(pendingTapTimer);
     pendingTapTimer = null;
-    pendingTap = false;
+    pendingTap = null;
   };
   const clearCompletedPointerClick = () => {
     if (completedPointerClickTimer !== null) clearTimeout(completedPointerClickTimer);
@@ -106,57 +110,78 @@ export function attachRowActionHandlers(row, { resolveAction, dispatchAction, la
     // after that dispatch so it cannot suppress a later assistive activation.
     completedPointerClickTimer = setTimeout(clearCompletedPointerClick, 0);
   };
-  const fire = (slot) => {
-    const config = actionFor(slot);
+  const fire = (slot, target) => {
+    const config = resolveAction(slot, target);
     if (!isRowActionEnabled(config)) return;
-    dispatchAction({ config, action: ACTION_NAMES[slot] });
+    dispatchAction({ config, action: ACTION_NAMES[slot] }, target);
   };
 
+  // The actual clipped layer owns the press, even when it moves. Check the
+  // browser's current hit at Hold/release, including implicit touch capture.
+  const currentHit = (pointer, event) => {
+    if (!getTarget || !event.isTrusted) return true;
+    const hit = row.getRootNode().elementFromPoint(event.clientX, event.clientY);
+    return row.contains(hit) && targetFor(hit) === pointer.target;
+  };
+  const onPointerMove = event => {
+    if (!matchesActivePointer(event)) return;
+    if (!currentHit(activePointer, event)) onPointerCancel(event);
+    else activePointer.event = event;
+  };
+  const finishTap = () => {
+    const pointer = pendingTap;
+    clearPendingTap();
+    if (pointer.href === location() && pointer.target.isConnected !== false) fire('tap_action', pointer.target);
+  };
   const onPointerDown = (event) => {
     if (event.button !== undefined && event.button !== 0) return;
-    if (isInteractivePath(event, row)) return;
+    const target = targetFor(event.target);
+    if (isInteractivePath(event, target)) return;
+    if (pendingTap && pendingTap.target !== target) finishTap();
+    if (activePointer) endPointer();
     clearCompletedPointerClick();
-    activePointer = { id: event.pointerId, held: false, startedAt: event.timeStamp };
-    clearHold();
+    activePointer = { id: event.pointerId, held: false, startedAt: event.timeStamp, target, event, href: location() };
+    if (target !== row) target.addEventListener('pointerleave', onPointerCancel);
+    if (getTarget) row.addEventListener('pointermove', onPointerMove);
     ownerDocument?.addEventListener('pointerup', onOutsidePointerEnd, true);
     ownerDocument?.addEventListener('pointercancel', onOutsidePointerEnd, true);
     // Classify the physical gesture independently of whether its hold action
     // is enabled. `fire` suppresses the configured `none` consequence.
     holdTimer = setTimeout(() => {
       if (!activePointer) return;
+      if (activePointer.href !== location() || !currentHit(activePointer, activePointer.event)) return endPointer();
       activePointer.held = true;
       clearPendingTap();
-      fire('hold_action');
+      fire('hold_action', target);
     }, HOLD_DELAY_MS);
   };
 
   const onPointerUp = (event) => {
     if (!matchesActivePointer(event)) return;
     const pointer = activePointer;
+    if (pointer.href !== location() || pointer.target !== targetFor(event.target) || !currentHit(pointer, event)) {
+      return onPointerCancel(event);
+    }
     const holdThresholdReached = event.timeStamp - pointer.startedAt >= HOLD_DELAY_MS;
     if (holdThresholdReached && !pointer.held) {
       pointer.held = true;
       clearPendingTap();
-      fire('hold_action');
+      fire('hold_action', pointer.target);
     }
     endPointer();
     consumePointerClick();
-    if (pointer.held || isInteractivePath(event, row)) return;
-    if (enabled('double_tap_action')) {
+    if (pointer.held || isInteractivePath(event, pointer.target)) return;
+    if (enabled('double_tap_action', pointer.target)) {
       if (pendingTap) {
         clearPendingTap();
-        fire('double_tap_action');
+        fire('double_tap_action', pointer.target);
       } else {
-        pendingTap = true;
-        pendingTapTimer = setTimeout(() => {
-          pendingTap = false;
-          pendingTapTimer = null;
-          fire('tap_action');
-        }, DOUBLE_TAP_DELAY_MS);
+        pendingTap = pointer;
+        pendingTapTimer = setTimeout(finishTap, DOUBLE_TAP_DELAY_MS);
       }
       return;
     }
-    fire('tap_action');
+    fire('tap_action', pointer.target);
   };
 
   const onPointerCancel = (event) => {
@@ -172,12 +197,13 @@ export function attachRowActionHandlers(row, { resolveAction, dispatchAction, la
   };
 
   const onKeyDown = (event) => {
-    if (!setFocusable || event.repeat || isInteractivePath(event, row)) return;
+    const target = targetFor(event.target);
+    if (event.repeat || !enabled('tap_action', target) || isInteractivePath(event, target)) return;
     if (event.key !== 'Enter' && event.key !== ' ') return;
     event.preventDefault();
     clearCompletedPointerClick();
     ignoreVirtualClickUntil = Date.now() + 500;
-    fire('tap_action');
+    fire('tap_action', target);
   };
 
   const onClick = (event) => {
@@ -187,8 +213,9 @@ export function attachRowActionHandlers(row, { resolveAction, dispatchAction, la
       clearCompletedPointerClick();
       return;
     }
-    if (event.detail !== 0 || Date.now() < ignoreVirtualClickUntil || isInteractivePath(event, row)) return;
-    fire('tap_action');
+    const target = targetFor(event.target);
+    if (event.detail !== 0 || Date.now() < ignoreVirtualClickUntil || isInteractivePath(event, target)) return;
+    fire('tap_action', target);
   };
 
   row.addEventListener('pointerdown', onPointerDown);

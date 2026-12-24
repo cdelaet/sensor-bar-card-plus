@@ -62,7 +62,13 @@ export const barTrackStyles = `
         }
         .bar-fill-reveal .bar-paint-layer[data-layer^="component:"],
         .bar-fill-reveal .bar-paint-layer[data-layer^="available:"] {
+          pointer-events: auto;
           transition: clip-path var(--sbcp-reveal-duration, 600ms) cubic-bezier(0.4,0,0.2,1);
+        }
+        /* The layer is track-sized. Its animated clip also clips this focus cue. */
+        .bar-paint-layer[data-component-index]:focus-visible {
+          outline: none;
+          box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 4px #000;
         }
         .bar-fill-reveal.no-anim .bar-paint-layer {
           transition: none;

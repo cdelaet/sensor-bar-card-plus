@@ -414,21 +414,22 @@ export class SensorBarCard extends HTMLElement {
     const existing = this._rowActionCleanup.get(descriptor.key);
     if (existing?.node === row) return;
     existing?.cleanup();
-    const entityId = descriptor.config?.entity ?? row.dataset?.entity ?? null;
-    const resolveAction = (slot) => {
-      const rowHasAction = descriptor.raw && Object.prototype.hasOwnProperty.call(descriptor.raw, slot);
-      const cardHasAction = Object.prototype.hasOwnProperty.call(this._actionConfig ?? {}, slot);
-      // A stack has no entity and therefore no implicit more-info target.
-      if (descriptor.kind === 'stack' && !rowHasAction && !cardHasAction) return { action: 'none' };
-      return resolveRowAction(this._actionConfig, descriptor.raw ?? null, slot);
-    };
+    const stack = descriptor.kind === 'stack';
+    const focusTarget = stack ? row.querySelector('.stack-action') : row;
+    const componentFor = node => stack && node.dataset?.componentIndex !== undefined
+      ? descriptor.config.components.find(component => component.index === Number(node.dataset.componentIndex)) : null;
+    const entityFor = node => stack ? componentFor(node)?.source?.entity ?? null : descriptor.config?.entity ?? row.dataset?.entity ?? null;
     const cleanup = attachRowActionHandlers(row, {
-      resolveAction,
-      label: row.getAttribute?.('aria-label') ?? entityId,
-      dispatchAction: ({ config: actionConfig, action }) => {
+      focusTarget,
+      getTarget: stack ? node => node === focusTarget || node?.dataset?.componentIndex !== undefined ? node : row : null,
+      resolveAction: (slot, node) => resolveRowAction(this._actionConfig, descriptor.raw, slot, {
+        component: componentFor(node), hasEntity: !stack || !!entityFor(node),
+      }),
+      label: stack ? descriptor.config.name ?? 'Stack' : row.getAttribute?.('aria-label') ?? entityFor(row),
+      dispatchAction: ({ config: actionConfig, action }, node) => {
         const eventConfig = {
           ...this._actionConfig,
-          entity: actionConfig?.entity ?? entityId,
+          entity: actionConfig?.entity ?? entityFor(node),
           [action === 'double_tap' ? 'double_tap_action' : `${action}_action`]: actionConfig,
         };
         const event = new CustomEvent('hass-action', {
@@ -953,6 +954,13 @@ export class SensorBarCard extends HTMLElement {
           padding: 2px 4px;
         }
         .row:last-child { margin-bottom: 0; }
+        .stack-action {
+          position: absolute;
+          inset: 0;
+          border-radius: inherit;
+          pointer-events: none;
+        }
+        .row[data-bar-kind="stack"] .inside-name { pointer-events: auto; }
         .row[data-marker-label-lane-below="true"]:not(:last-child) {
           margin-bottom: calc(10px + max(0px, var(--sbcp-marker-label-lane-size) - 12px));
         }
@@ -3747,6 +3755,7 @@ ${barMarkerStyles}
       hass: this._hass,
       stackConfig: bar.config,
       cardConfig: this._config,
+      cardActions: this._actionConfig,
       previousScale: this._rowScales.get(bar.config),
       host: this,
       paintState: this._paintState,
@@ -3846,6 +3855,7 @@ ${barMarkerStyles}
 
     return `
       <div class="row" data-row-index="${index}" data-bar="true" data-bar-key="${bar.key}" data-bar-kind="stack" data-bar-generation="${this._barGeneration}" data-stack-index="${bar.config.stack_index ?? 0}" data-stack-mode="${view.model.mode}" data-stack-composition="${view.compositionState ?? 'none'}" data-stack-overflow="${overflow}" data-stack-clipped="${clipped}" data-base-height="${h}" data-height-explicit="${view.attributes.heightExplicit ? 'true' : 'false'}" data-bar-animated="${view.attributes.barAnimated ? 'true' : 'false'}" data-marker-label-lane-above="${markerLabelLaneOccupancy.above ? 'true' : 'false'}" data-marker-label-lane-below="${markerLabelLaneOccupancy.below ? 'true' : 'false'}">
+        <span class="stack-action"></span>
         <div class="row-stack" style="--sbcp-row-height:${h}px;">
           ${aboveLabel}
           ${heroHeader}

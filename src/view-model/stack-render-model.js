@@ -28,6 +28,7 @@ import {
 import { resolveDirectionalTargets } from './directional-targets.js';
 import { projectScalePercent, toScalePct } from './scale-projection.js';
 import { buildStackGeometry } from './stack-geometry.js';
+import { isRowActionEnabled, resolveRowAction } from '../actions/row-actions.js';
 import { STACK_PAINT, COMPONENT_PAINT } from './paint-destinations.js';
 import { resolveStackPalette } from './stack-palette.js';
 import {
@@ -169,6 +170,7 @@ export function buildStackRenderModel({
   hass = null,
   stackConfig,
   cardConfig,
+  cardActions = cardConfig,
   previousScale = null,
   host = null,
   paintState,
@@ -232,10 +234,10 @@ export function buildStackRenderModel({
       : toScalePct(segment.midValue, min, max);
     const options = { ...scale, samplePercent, ...(paint.solid_fill ? { resolveColor } : {}) };
     const { paintStyle, color, uniformColor } = compilePaintLayer(paint, options);
-    segmentPaintInfo.set(segment.id, { paint, samplePercent, color, uniformColor, paintStyle, segment });
     if (record.authored) paintInfo.set(segment.id, { paint, samplePercent, color });
-    paintLayers.push({
+    const layer = {
       id: segment.id,
+      componentIndex: segment.componentIndex,
       zIndex: 1,
       paintStyle,
       revealStyle: getStaticLayerRevealStyle({
@@ -243,7 +245,9 @@ export function buildStackRenderModel({
         end: segment.endPct,
         hidden: false,
       }, getCompositionCornerRadii(segment, paintedStart, paintedEnd)),
-    });
+    };
+    paintLayers.push(layer);
+    segmentPaintInfo.set(segment.id, { paint, samplePercent, color, uniformColor, paintStyle, segment, layer });
   }
 
   const zeroScalePct = proportional ? null : toScalePct(0, min, max);
@@ -341,13 +345,18 @@ export function buildStackRenderModel({
     && (fields.show_name || fields.show_value || fields.show_unit);
   const legendEntries = showLegend ? [] : NO_LEGEND_ENTRIES;
   const segmentLabels = [];
-  if (showLegend || showLabels) {
-    for (const component of model.components) {
+  if (showLegend || paintedSegments.length) {
+    for (const [index, component] of model.components.entries()) {
       const id = component.available ? `available:${component.index}` : component.key;
       const info = segmentPaintInfo.get(id);
       if (!showLegend && !info) continue;
       const name = component.name ?? (component.available
         ? (component.configuredSide === 'negative' ? 'Available (negative)' : 'Available') : null);
+      const label = name ?? component.entityId ?? `Component ${component.index + 1}`;
+      if (info && isRowActionEnabled(resolveRowAction(cardActions, stackConfig, 'tap_action', {
+        component: stackConfig.components[index], hasEntity: !!component.entityId,
+      }))) info.layer.actionLabel = label;
+      if (!showLegend && !showLabels) continue;
       const reading = createNumericPresentation(component.signedValue, component.unit ?? model.declaredUnit,
         stackConfig.formatting?.decimal, hass?.locale);
       if (showLegend) {
@@ -359,7 +368,7 @@ export function buildStackRenderModel({
           : !model.geometryEligible && component.included && component.unit ? 'Incompatible units' : '';
         const value = component.known ? reading.text : 'Unavailable';
         legendEntries.push({ id: component.key, kind: 'component', layerId: id,
-          name: name ?? component.entityId ?? `Component ${component.index + 1}`, paintStyle,
+          name: label, paintStyle,
           value: status ? `${value} · ${status}` : value });
       }
       if (!showLabels || !info) continue;
