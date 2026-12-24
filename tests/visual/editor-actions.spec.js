@@ -53,6 +53,22 @@ test('Actions selectors round-trip without replacing the focused editor control'
   await expect.poll(() => editor.evaluate(element => element.shadowRoot.activeElement?.dataset?.slot)).toBe('tap_action');
   expect(await page.evaluate(() => window.__editorConfig.entities[0].tap_action)).toEqual({ action: 'none', reason: 'user choice' });
   expect(await page.evaluate(() => window.__editorConfig.entities[1].tap_action)).toBeUndefined();
+  for (const slot of ['hold_action', 'double_tap_action']) {
+    const root = editor.locator(`ha-selector[data-kind="card-action"][data-slot="${slot}"]`);
+    const row = editor.locator(`ha-selector[data-kind="entity-action"][data-index="0"][data-slot="${slot}"]`);
+    const change = (control, value) => control.evaluate((node, value) => node.dispatchEvent(new CustomEvent('value-changed', {
+      detail: { value }, bubbles: true, composed: true,
+    })), value);
+    await change(root, { action: 'navigate', navigation_path: '/energy' });
+    expect(await row.evaluate(node => node.selector.ui_action.default_action)).toBe('navigate');
+    await change(row, { action: 'none' });
+    expect(await page.evaluate(key => window.__editorConfig.entities[0][key], slot)).toEqual({ action: 'none' });
+    await change(row, undefined);
+    await change(root, undefined);
+    expect(await page.evaluate(key => [Object.hasOwn(window.__editorConfig, key),
+      Object.hasOwn(window.__editorConfig.entities[0], key)], slot)).toEqual([false, false]);
+    expect(await row.evaluate(node => node.selector.ui_action.default_action)).toBe('none');
+  }
 });
 
 const d = require('./acceptance/editor-driver.cjs');
@@ -133,6 +149,14 @@ for (const source of ['src', 'dist']) {
     expect(await inspect(selector(1))).toEqual(['toggle', null]);
     await change(parent, undefined);
     expect(await inspect(selector(2))).toEqual(['none', null]);
+    const stackHold = stack.locator('ha-selector[data-kind="entity-action"][data-slot="hold_action"]');
+    const stackDouble = stack.locator('ha-selector[data-kind="entity-action"][data-slot="double_tap_action"]');
+    await change(stackHold, none);
+    expect(await inspect(selector(0, 'hold_action'))).toEqual(['none', advanced]);
+    await change(stackHold, undefined);
+    await change(stackDouble, undefined);
+    expect(await inspect(selector(1, 'double_tap_action'))).toEqual(['none', null]);
+    await change(stackDouble, config.stacks[0].double_tap_action);
     await open(1);
     await change(selector(1), none);
     await open(2);

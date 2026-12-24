@@ -2091,6 +2091,7 @@ scenario('Component presses follow the moving clips and cancel when their target
 });
 
 scenario('explicit stack actions dispatch while implicit more-info stays disabled', async ({ page, source }) => {
+  await page.clock.install();
   await mountCard(page, source, {
     entities: [{ entity: 'sensor.row' }],
     stacks: [
@@ -2103,6 +2104,16 @@ scenario('explicit stack actions dispatch while implicit more-info stays disable
       { name: 'Inert', mode: 'actual',
         capacity: { positive: { fixed: 100 }, negative: { fixed: 0 } },
         components: [{ name: 'A', value: { fixed: 20 } }] },
+      { name: 'Inside', mode: 'actual', layout: { label: { position: 'inside' } }, scale: { min: 0, max: 100 },
+        tap_action: { action: 'navigate', navigation_path: '/stack' },
+        hold_action: { action: 'more-info', entity: 'sensor.total' },
+        double_tap_action: { action: 'more-info', entity: 'sensor.reserve' },
+        components: [
+          null, // A rejected declaration must not shift later action ownership.
+          { value: 'sensor.row', tap_action: { action: 'none' }, hold_action: { action: 'none' },
+            double_tap_action: { action: 'more-info', entity: 'sensor.details' } },
+          { value: '25%', name: 'Base & "reserve"' }, { available: true },
+        ] },
     ],
   }, { 'sensor.row': state(50) });
   const result = await page.evaluate(async () => {
@@ -2127,6 +2138,26 @@ scenario('explicit stack actions dispatch while implicit more-info stays disable
   expect(result.moreInfo?.detail?.config?.tap_action).toMatchObject({ action: 'more-info', entity: 'sensor.row' });
   expect(result.inertRole).toBeNull();
   expect(result.inert).toBeNull();
+  const inside = page.locator('[data-bar-key="stack:3"]');
+  await expect(inside.getByRole('button', { name: 'Base & "reserve"' })).toHaveCount(1);
+  await inside.evaluate(row => {
+    window.__secondary = [];
+    window.__card.addEventListener('hass-action', ({ detail: { config, action } }) =>
+      window.__secondary.push([action, config.entity ?? config.tap_action.navigation_path]));
+  });
+  await inside.locator('.inside-name').click();
+  await page.clock.fastForward(260);
+  await page.mouse.dblclick(...await trackPoint(inside, .35));
+  await page.mouse.dblclick(...await trackPoint(inside, .85));
+  for (const fraction of [.35, .65]) {
+    await page.mouse.move(...await trackPoint(inside, fraction));
+    await page.mouse.down();
+    await page.clock.fastForward(510);
+    await page.mouse.up();
+  }
+  expect(await page.evaluate(() => window.__secondary)).toEqual([
+    ['tap', '/stack'], ['double_tap', 'sensor.details'], ['double_tap', 'sensor.reserve'], ['hold', 'sensor.total'],
+  ]);
 });
 
 scenario('Target and independent reference labels patch immediately through source loss and recovery', async ({ page, source }) => {
