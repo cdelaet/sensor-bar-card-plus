@@ -253,7 +253,7 @@ function patchSummary(group, summary) {
   });
 }
 
-export function syncLegend(anchor, { open, groups, measureWidth, details, selection, onAction }) {
+export function syncLegend(anchor, { mode, open, groups, measureWidth, details, selection, onAction }) {
   let root = anchor.parentElement.querySelector('.sbcp-stack-legend');
   if (!groups.length) {
     if (!root) return;
@@ -271,6 +271,7 @@ export function syncLegend(anchor, { open, groups, measureWidth, details, select
     root = anchor.previousElementSibling;
     bindLegend(root, measureWidth, onAction);
   }
+  setAttribute(root, 'data-mode', mode);
   const signature = JSON.stringify([groups, details, selection]);
   if (root._sbcpLegendSignature === signature) return;
   root._sbcpLegendSignature = signature;

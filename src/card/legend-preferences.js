@@ -27,7 +27,8 @@ function cardSlot(card) {
 }
 
 export function legendPreferenceKey(card) {
-  if (!card.isConnected || !card._hass || card.preview || card.editMode) return null;
+  // HA sets preview first, then mirrors it to the legacy editMode property.
+  if (!card.isConnected || !card._hass || (card.preview ?? card.editMode)) return null;
   return 'sbcp.legend:' + JSON.stringify([card._hass.user?.id, location.pathname, cardSlot(card)]);
 }
 

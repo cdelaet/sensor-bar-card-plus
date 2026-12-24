@@ -545,6 +545,16 @@ export class SensorBarCard extends HTMLElement {
     return normalizePeakMarkerConfig(entityConfig, cardConfig);
   }
 
+  get preview() {
+    return this._preview;
+  }
+
+  set preview(value) {
+    if (this._preview === value) return;
+    this._preview = value;
+    if (this.isConnected && this._restoreLegendPreferences()) this._update();
+  }
+
   set hass(hass) {
     const oldHass = this._hass;
     this._hass = hass;
@@ -1636,13 +1646,14 @@ ${barMarkerStyles}
     if (key === this._legendKey) return false;
     this._legendKey = key;
     const saved = key && readLegendPreferences(this, key);
-    const open = saved?.open ?? this._legendMode !== 'collapsed';
-    const details = saved?.details ?? this._legendMode === 'expanded';
-    let changed = open !== this._legendOpen || details !== this._legendDetails
-      || !!this._legendSelection || !!this._legendHighlight;
+    const open = saved?.open ?? (this._legendMode !== 'collapsed');
+    const details = saved?.details ?? (this._legendMode === 'expanded');
+    const active = this._legendSelection || this._legendHighlight;
+    let changed = open !== this._legendOpen || details !== this._legendDetails || !!active;
     this._legendOpen = open;
     this._legendDetails = details;
     this._legendSelection = this._legendHighlight = null;
+    if (active) this._highlightLegendEntry();
     for (const bar of this._renderBars) {
       const states = saved?.states.get(bar);
       if (states || bar.legendStates) changed = true;
@@ -1734,7 +1745,7 @@ ${barMarkerStyles}
       groups.push(group);
     }
     const result = syncLegend(area, {
-      groups, open: this._legendOpen, details: this._legendDetails, selection: this._legendSelection,
+      groups, mode: this._legendMode, open: this._legendOpen, details: this._legendDetails, selection: this._legendSelection,
       measureWidth: (label, text) => this._measureTextWidthWithStyles(label, text),
       onAction: (action, key, id) => this._legendAction(action, key, id),
     });
