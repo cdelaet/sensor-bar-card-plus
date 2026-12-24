@@ -1969,7 +1969,7 @@ scenario('painted Component taps select one source or override independently of 
     stacks: [
       { name: 'Power', mode: 'actual', scale: { min: -50, max: 50 }, components: [
         { name: 'Import', value: 'sensor.grid' },
-        { name: 'Export', value: { entity: { id: 'sensor.meter', attribute: 'power' } } },
+        { name: 'Export', value: { entity: { id: 'sensor.meter', attribute: 'power' } }, paint: { opacity: 35 } },
         { value: 10 }, { available: true },
       ] },
       { name: 'Usage', icon: 'mdi:flash', mode: 'actual', scale: { min: 0, max: 100 },
@@ -2015,8 +2015,10 @@ scenario('painted Component taps select one source or override independently of 
   await page.keyboard.press('Tab');
   await expect(second).toBeFocused();
   expect(await second.evaluate(node => getComputedStyle(node).boxShadow)).not.toBe('none');
+  await expect(second).toHaveCSS('opacity', '1');
   await page.keyboard.press('Space');
   await page.keyboard.press('Tab');
+  await expect(second).toHaveCSS('opacity', '0.35');
   await expect(stack.nth(1).getByRole('button', { name: 'Usage', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
   expect(await take()).toEqual([tap('sensor.grid'), tap('sensor.meter'), navigate]);

@@ -2037,7 +2037,7 @@ For More Info, an explicit `entity` inside the action wins. Without one, a Compo
 
 Hold starts at 500 ms. When Double Tap is enabled, the Card waits up to 250 ms for another tap on the same Component or Stack surface. Use **Tab** to focus a Tap action and **Enter** or **Space** to invoke it. Give Components distinct names so they are easy to identify. These controls work with the Legend off.
 
-The painted segment follows its visible boundaries during animation. Hidden and Excluded Components have no active segment. A gap left by Hidden belongs to the Stack. After exclusion, a segment that moves into the space receives the press. Legend controls only change selection or visibility.
+The hit area follows the segment during animation. Keyboard focus temporarily shows the Component at full opacity above Range fills so its focus indicator stays visible. Moving focus restores the configured Paint. Hidden and Excluded Components have no active segment. A gap left by Hidden belongs to the Stack. After exclusion, a segment that moves into the space receives the press. Legend controls only change selection or visibility.
 
 ## Universal Messages
 

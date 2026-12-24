@@ -65,9 +65,13 @@ export const barTrackStyles = `
           pointer-events: auto;
           transition: clip-path var(--sbcp-reveal-duration, 600ms) cubic-bezier(0.4,0,0.2,1);
         }
-        /* The layer is track-sized. Its animated clip also clips this focus cue. */
+        /* Keep the clipped focus cue visible regardless of inline Paint
+           opacity or an opaque Range fill. Range outlines still paint last. */
         .bar-paint-layer[data-component-index]:focus-visible {
-          outline: none;
+          opacity: 1 !important;
+          z-index: 2 !important;
+          outline: 2px solid transparent;
+          outline-offset: -2px;
           box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 4px #000;
         }
         .bar-fill-reveal.no-anim .bar-paint-layer {
