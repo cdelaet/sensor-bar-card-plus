@@ -184,7 +184,8 @@ scenario('Range Legend activates on an ordinary Needle and updates semantic limi
   await expect(details).toHaveText('Compact');
   const heights = () => firstRange.evaluate(item => [item, ...item.children].map(node => node.offsetHeight));
   const desktop = await heights();
-  expect.soft(desktop).toEqual(desktop.map(height => Math.min(30, Math.max(28, height))));
+  expect.soft(Math.min(...desktop)).toBeGreaterThanOrEqual(28);
+  expect.soft(Math.max(...desktop)).toBeLessThanOrEqual(30);
   await expect(select).toHaveCSS('font-size', '12px');
   await select.hover();
   await expect(outline).toHaveCSS('z-index', '1');
@@ -194,6 +195,9 @@ scenario('Range Legend activates on an ordinary Needle and updates semantic limi
   await details.press('Tab');
   await expect(select).toBeFocused();
   await expect(select).toHaveCSS('outline-style', 'solid');
+  await page.evaluate(() => { document.querySelector('#mount').style.width = '128px'; });
+  expect(await legend.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await page.evaluate(() => { document.querySelector('#mount').style.width = '720px'; });
   await expect(outline).toHaveCSS('z-index', '1');
   await select.press('Space');
   await expect(select).toHaveAttribute('aria-pressed', 'true');
@@ -421,6 +425,75 @@ scenario('Compact Stack Legend groups signed readings and keeps disclosure and e
   await expect(title).toBeHidden();
   await expect(remaining).toHaveText('+1');
   await expect(legend.locator('.sbcp-stack-legend-heading')).toBeHidden();
+});
+
+test('Legend preferences stay with the user, view and Card when identical Cards move between columns', async ({ page }) => {
+  await page.goto(harness('src'));
+  const result = await page.evaluate(async () => {
+    await customElements.whenDefined('sensor-bar-card-plus');
+    const config = { legend: { mode: 'expanded' }, stacks: [{ mode: 'actual', components: [
+      { name: 'First', value: 20 }, { name: 'Second', value: 30 },
+    ] }] };
+    const hass = id => ({ user: { id }, states: {} });
+    const find = (card, selector) => card.shadowRoot.querySelector('.sbcp-stack-legend ' + selector);
+    const click = (card, command) => find(card, '[data-command="' + command + '"]').click();
+    const read = card => [
+      find(card, '.sbcp-disclosure-toggle').ariaExpanded,
+      find(card, '[data-command="details"]').textContent,
+      !!card.shadowRoot.querySelector('[data-layer="component:0"]'),
+    ];
+    const mount = (view, reverse = false) => {
+      history.replaceState(null, '', '/dashboard/' + view);
+      const layout = document.createElement('hui-masonry-view');
+      layout.path = ['views', 0];
+      layout.cards = [document.createElement('hui-card'), document.createElement('hui-card')];
+      const root = layout.attachShadow({ mode: 'open' });
+      root.append(...(reverse ? [...layout.cards].reverse() : layout.cards));
+      document.querySelector('#mount').replaceChildren(layout);
+      return layout.cards.map((wrapper, i) => {
+        const card = document.createElement('sensor-bar-card-plus');
+        if (i) wrapper.append(card);
+        card.setConfig(config);
+        card.hass = hass('alice');
+        if (!i) wrapper.append(card);
+        return card;
+      });
+    };
+    const [a, b] = mount('one');
+    click(a, 'cycle');
+    click(a, 'cycle');
+    click(a, 'details');
+    find(b, '.sbcp-disclosure-toggle').click();
+    const other = mount('two');
+    const defaults = other.map(read);
+    click(other[1], 'cycle');
+    const pair = mount('one', true);
+    const restored = pair.map(read);
+    find(pair[1], '.sbcp-disclosure-toggle').click();
+    click(pair[1], 'select');
+    const highlighted = () => !!pair[1].shadowRoot.querySelector('[data-legend-highlight]');
+    const selected = highlighted();
+    pair[1].hass = hass('bob');
+    const cleared = !highlighted();
+    const card = pair[0];
+    card.hass = hass('bob');
+    const newUser = read(card);
+    card.hass = hass('alice');
+    const returning = read(card);
+    card.preview = true;
+    card.editMode = true;
+    const preview = read(card);
+    find(card, '.sbcp-disclosure-toggle').click();
+    card.preview = false;
+    card.editMode = false;
+    const live = read(card);
+    return { defaults, restored, selected, cleared, newUser, returning, preview, live, secondView: mount('two').map(read) };
+  });
+  const fresh = ['true', 'Compact', true];
+  const compact = ['true', 'Details', false];
+  expect(result).toEqual({ defaults: [fresh, fresh], restored: [compact, ['false', 'Compact', true]],
+    selected: true, cleared: true, newUser: fresh, returning: compact, preview: fresh, live: compact,
+    secondView: [fresh, ['true', 'Compact', false]] });
 });
 
 test.describe('Expanded Legend on touch', () => {
@@ -1999,6 +2072,14 @@ scenario('a one-source change patches only the affected bars', async ({ page, so
   const result = await page.evaluate(async () => {
     const card = window.__card;
     const rowState = card._hass.states['sensor.row'];
+    const storage = [];
+    for (const method of ['getItem', 'setItem', 'removeItem']) {
+      const original = Storage.prototype[method];
+      Storage.prototype[method] = function (key, ...args) {
+        if (key.startsWith('sbcp.legend:')) storage.push(method);
+        return original.call(this, key, ...args);
+      };
+    }
     const counts = { stack: {}, entity: 0 };
     const patchStack = card._patchStackRow.bind(card);
     const patchRow = card._patchRow.bind(card);
@@ -2031,8 +2112,10 @@ scenario('a one-source change patches only the affected bars', async ({ page, so
       'sensor.a': aStateUpdated,
     } };
     await frame();
-    return { afterStack, entityAfterStack, afterEntity: { ...counts.stack }, entityAfterEntity: counts.entity, legendWrites };
+    card.hass = { states: { ...card._hass.states, 'sensor.unrelated': { state: '7' } } };
+    return { afterStack, entityAfterStack, afterEntity: { ...counts.stack }, entityAfterEntity: counts.entity, legendWrites, storage };
   });
+  expect(result.storage).toEqual([]);
   expect(result.legendWrites).toBe(0);
   await expect(primary).toHaveText('20%');
   await expect(utilization).toHaveText(['10%', '0%', '20%']);

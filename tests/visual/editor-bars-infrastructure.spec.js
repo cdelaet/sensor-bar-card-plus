@@ -323,6 +323,7 @@ test.describe('shared bar infrastructure', () => {
         const preview = document.createElement('sensor-bar-card-plus');
         preview.setConfig(raw);
         preview.hass = { states: { 'sensor.room': { state: '19', attributes: { unit_of_measurement: '°C' } } } };
+        preview.preview = true;
         document.body.append(preview);
         el.addEventListener('config-changed', event => preview.setConfig(event.detail.config));
       }, config);
@@ -343,6 +344,10 @@ test.describe('shared bar infrastructure', () => {
       await expect(mode.locator('option')).toHaveText(['Automatic (Compact)', 'Off', 'Collapsed', 'Compact', 'Expanded']);
       await expect(entity.locator('option')).toHaveText(['Automatic (On)', 'On', 'Off']);
       await expect(groups).toHaveCount(2);
+      await legend.locator('[data-command="details"]').click();
+      await groups.last().locator('[data-command="cycle"]').click();
+      await legend.getByRole('button', { name: 'Legend' }).click();
+      expect(await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('sbcp.legend:')))).toEqual([]);
       const on = { ...config, entities: [{ ...config.entities[0], legend: true }] };
       await choose(entity, 'true', on);
       const showStack = async () => {
