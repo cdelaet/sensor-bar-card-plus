@@ -20,6 +20,50 @@ async function mount(page, source, host, config = {}) {
 }
 const saved = editor => editor.evaluate(el => structuredClone(el._draftConfig ?? el._config));
 
+for (const source of ['src', 'dist']) for (const host of ['feature', 'standalone']) test(`Opacity steps from the effective value ${host} ${source}`, async ({ page }) => {
+  const editor = await mount(page, source, host);
+  async function checkSteps(id, hint, read) {
+    const paint = editor.locator(id);
+    await ensureDisclosureOpen(paint);
+    const input = paint.locator('[data-paint-property="opacity"]');
+    const before = await saved(editor);
+    const events = await page.evaluate(() => window.__numericEvents.length);
+    await input.click();
+    await expect(input).toHaveValue('');
+    await expect(input).toHaveAttribute('placeholder', String(hint));
+    expect(await page.evaluate(() => window.__numericEvents.length)).toBe(events);
+    const { width, height } = await input.boundingBox();
+    // Hit the lower half of the native stepper inside the field's padding.
+    await input.click({ position: { x: width - 18, y: height / 2 + 4 } });
+    expect.soft(await input.inputValue(), 'native decrement').toBe(String(hint - 1));
+    expect.soft(read(await saved(editor))).toBe(hint - 1);
+    await input.fill('');
+    await expect(input).toHaveAttribute('placeholder', String(hint));
+    expect(read(await saved(editor))).toBeUndefined();
+    await input.press('ArrowDown');
+    expect.soft(await input.inputValue(), 'keyboard decrement').toBe(String(hint - 1));
+    expect.soft(read(await saved(editor))).toBe(hint - 1);
+    await input.press('ArrowDown');
+    expect.soft(read(await saved(editor))).toBe(hint - 2);
+    await input.fill('');
+    await input.press('ArrowUp');
+    expect.soft(read(await saved(editor))).toBe(Math.min(100, hint + 1));
+    await input.fill('');
+    await input.press('1');
+    expect(read(await saved(editor))).toBe(1);
+    await input.fill('');
+    await expect(input).toBeFocused();
+    expect(await saved(editor)).toEqual(before);
+  }
+  await checkSteps('#card-paint-editor', 100, config => config.bar?.paint?.opacity);
+  if (host === 'standalone') {
+    await editor.locator('#bar-opacity').fill('50');
+    await ensureDisclosureOpen(editor.locator('[data-action="toggle-entity-overrides"]'));
+    await ensureDisclosureOpen(editor.locator('#entity-0-group-bar'));
+    await checkSteps('#entity-0-paint-editor', 50, config => config.entities[0].bar?.paint?.opacity);
+  }
+});
+
 for (const source of ['src', 'dist']) for (const host of ['feature', 'standalone']) test(`Reference numeric draft ${host} ${source}: backspace 50 to empty, echo and replace with 75`, async ({ page }) => {
   const editor = await mount(page, source, host);
   await ensureDisclosureOpen(editor.locator('#card-group-generic-markers'));
