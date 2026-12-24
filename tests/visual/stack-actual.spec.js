@@ -9,10 +9,12 @@ function scenario(name, fn) {
   }
 }
 
-async function mountCard(page, source, config, states) {
-  await page.goto(harness(source));
-  return page.evaluate(async ({ config, states }) => {
+async function mountCard(page, source, config, states, { reload = false, hybrid = false } = {}) {
+  if (reload) await page.reload();
+  else await page.goto(harness(source));
+  return page.evaluate(async ({ config, states, hybrid }) => {
     await customElements.whenDefined('sensor-bar-card-plus');
+    if (hybrid) Object.defineProperty(navigator, 'maxTouchPoints', { value: 2 });
     const mount = document.querySelector('#mount');
     mount.innerHTML = '';
     const card = document.createElement('sensor-bar-card-plus');
@@ -22,7 +24,7 @@ async function mountCard(page, source, config, states) {
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     window.__card = card;
     return true;
-  }, { config, states });
+  }, { config, states, hybrid });
 }
 
 const frame = async (page) => page.evaluate(() =>
@@ -136,9 +138,10 @@ scenario('Range Legend activates on an ordinary Needle and updates semantic limi
       end: { entity: { id: 'sensor.room', attribute: 'high' } }, paint: { color: '#14b8a6', opacity: 42 } },
       { name: 'Night', start: 19, end: 23, paint: { color: '#b28cff', opacity: 0 } }],
   };
-  await mountCard(page, source, config, {
+  const states = {
     'sensor.room': state(18, { unit_of_measurement: '°C', high: 23 }), 'input_number.low': state(19),
-  });
+  };
+  await mountCard(page, source, config, states);
   const legend = page.locator('.sbcp-stack-legend');
   const button = legend.getByRole('button', { name: 'Legend' });
   const values = legend.locator('.sbcp-stack-legend-value');
@@ -179,6 +182,10 @@ scenario('Range Legend activates on an ordinary Needle and updates semantic limi
   const original = await outline.getAttribute('style');
   await details.press('Enter');
   await expect(details).toHaveText('Compact');
+  const heights = () => firstRange.evaluate(item => [item, ...item.children].map(node => node.offsetHeight));
+  const desktop = await heights();
+  expect.soft(desktop).toEqual(desktop.map(height => Math.min(30, Math.max(28, height))));
+  await expect(select).toHaveCSS('font-size', '12px');
   await select.hover();
   await expect(outline).toHaveCSS('z-index', '1');
   await expect(fill).toHaveCSS('z-index', '0');
@@ -226,6 +233,19 @@ scenario('Range Legend activates on an ordinary Needle and updates semantic limi
     return [absent, restored?.querySelector('button').getAttribute('aria-expanded'), restored?.hasAttribute('data-details')];
   });
   expect(presence).toEqual([true, 'false', true]);
+  await button.press('Enter');
+  await select.press('Enter');
+  await cycle.press('Space');
+  await cycle.press('Escape');
+  await mountCard(page, source, config, states, { reload: true, hybrid: true });
+  expect(await button.getAttribute('aria-expanded')).toBe('false');
+  await button.press('Enter');
+  await expect(details).toHaveText('Compact');
+  await expect(cycle).toHaveAccessibleName('Hidden. Show Heating limits');
+  await expect(outline).toHaveCount(0);
+  await expect(select).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('[data-legend-highlight]')).toHaveCount(0);
+  expect((await heights()).every(height => height >= 44)).toBe(true);
   await page.evaluate(config => window.__card.setConfig({ ...config, legend: { mode: 'off' } }), config);
   await expect(legend).toHaveCount(0);
   await expect(page.locator('.bar-range-outlines > div')).toHaveCount(2);
@@ -296,6 +316,13 @@ scenario('Marker-only Legend follows resolved instances through Target deduplica
   await limit(30);
   await expect(legend.getByRole('button', { name: 'Legend' })).toBeFocused();
   await expect(page.locator('[data-legend-highlight]')).toHaveCount(0);
+  await apply();
+  expect(await groups.first().locator('[data-command="cycle"]').allTextContents()).toEqual(['⊘ Hidden', '⊘ Hidden']);
+  await expect(a.locator('.generic-marker')).toHaveCSS('display', 'none');
+  await expect(page.locator('[data-bar-key="entity:1"] .generic-marker')).not.toHaveCSS('display', 'none');
+  await apply('collapsed');
+  await expect(legend.getByRole('button', { name: 'Legend' })).toHaveAttribute('aria-expanded', 'false');
+  await expect(legend.locator('[data-command="details"]')).toHaveText('Details');
   await apply('off');
   await expect(legend).toHaveCount(0);
   await expect(a.locator('.generic-marker')).not.toHaveCSS('display', 'none');
@@ -498,6 +525,29 @@ test.describe('Expanded Legend on touch', () => {
         await expect(summary(0).getByRole('rowheader')).toHaveText(['Overall', 'Positive', 'Negative']);
       }
     }
+    await page.evaluate(() => { document.querySelector('#mount').style.width = '720px'; });
+    await grid.tap();
+    await grid.tap();
+    await free.tap();
+    await free.tap();
+    const office = entry(1, 1).locator('[data-command="cycle"]');
+    await office.tap();
+    const restoredClip = await clip(0, 'component:2');
+    const kitchen = await clip(1, 'component:0');
+    await mountCard(page, source, config, { 'sensor.grid': state(-20) }, { reload: true });
+    expect(await primary(0).textContent()).toBe('20W');
+    await expect(grid).toHaveAccessibleName('Excluded. Show Grid');
+    await expect(utilization).toHaveText(['26,67%', '30%', '20%']);
+    await expect(entry(0, 3)).toContainText('-40 W');
+    await expect(layer(0, 'component:0')).toHaveCount(0);
+    expect(await clip(0, 'component:2')).toBe(restoredClip);
+    await expect(office).toHaveAccessibleName('Hidden. Exclude Office');
+    await expect(free).toContainText('Excluded');
+    await expect(layer(1, 'component:1')).toHaveCount(0);
+    await expect(layer(1, 'available:2')).toHaveCount(0);
+    expect(await clip(1, 'component:0')).toBe(kitchen);
+    expect(await summary(1).textContent()).toBe(original);
+    await expect(select).toHaveAttribute('aria-pressed', 'false');
     await page.evaluate(config => {
       config.stacks[0].legend = false;
       window.__card.setConfig(config);
