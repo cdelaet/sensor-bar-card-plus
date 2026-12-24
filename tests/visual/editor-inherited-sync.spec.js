@@ -242,6 +242,7 @@ for (const source of ['src', 'dist']) {
   test(`${source}: Card Formatting updates preserve local Entity overrides and clearing restores inheritance`, async ({ page }) => {
     const saved = config();
     saved.entities[0].formatting = { unit: 'Wh', decimal: 0 };
+    saved.stacks = [{ mode: 'actual', components: [{ value: 30 }] }];
     const editor = await mountEditor(page, source, saved);
     await editor.locator('[data-action="toggle-entity-overrides"][data-index="0"]').click();
     await openGroup(editor, '#entity-0-group-formatting');
@@ -272,6 +273,42 @@ for (const source of ['src', 'dist']) {
     await expectInherited(reopened.locator('#entity-0-formatting-decimal'), '3');
     await expect(reopened.locator('#entity-0-formatting-inherit')).toBeChecked();
     expect(await reopened.evaluate(el => el._draftConfig.entities[0])).toEqual({ entity: 'sensor.a' });
+
+    await reopened.locator('#formatting-unit-entity').fill('sensor.meter');
+    await reopened.locator('#formatting-unit-attribute').fill('symbol');
+    await reopened.locator('#formatting-unit-attribute').press('Tab');
+    const local = reopened.locator('#entity-0-formatting-unit-entity');
+    await expectInherited(local, 'sensor.meter (symbol)');
+    await expectInherited(reopened.locator('#entity-0-formatting-unit'), 'kW');
+    expect(await reopened.evaluate(el => el._draftConfig.entities[0])).toEqual({ entity: 'sensor.a' });
+    await local.fill('sensor.local');
+    await expect(reopened.locator('#entity-0-formatting-inherit')).not.toBeChecked();
+    expect(await reopened.evaluate(el => el._draftConfig.entities[0].formatting.unit)).toEqual({ entity: 'sensor.local' });
+    await local.fill('');
+    await expect(reopened.locator('#entity-0-formatting-inherit')).toBeChecked();
+    const stack = reopened.locator('.stack-shell');
+    await openGroup(stack, '[data-action="toggle-bar"]');
+    await openGroup(stack, 'button[data-group="formatting"]');
+    const picker = stack.locator('[id$="-formatting-unit-entity"]');
+    await expectInherited(picker, 'sensor.meter (symbol)');
+    await picker.fill('sensor.stack');
+    await stack.locator('[id$="-formatting-unit-attribute"]').fill('energy_unit');
+    await stack.locator('[id$="-formatting-unit"]').fill('Wh');
+    await expect(stack.locator('[id$="-formatting-inherit"]')).not.toBeChecked();
+    await expect(stack.locator('[id$="-group-formatting-summary"]')).toHaveText('Unit sensor.stack (energy_unit)');
+    const after = await reopened.evaluate(el => el._draftConfig);
+    expect(after.formatting).toEqual({ decimal: 3, unit: { entity: { id: 'sensor.meter', attribute: 'symbol' }, fixed: 'kW' } });
+    expect(after.entities).toEqual([{ entity: 'sensor.a' }]);
+    expect(after.stacks).toEqual([{ ...saved.stacks[0], formatting: { unit: {
+      entity: { id: 'sensor.stack', attribute: 'energy_unit' }, fixed: 'Wh',
+    } } }]);
+    const fresh = await reopenEditor(page, reopened);
+    await expect(fresh.locator('#formatting-unit-attribute')).toHaveValue('symbol');
+    await expect(fresh.locator('.stack-shell [id$="-formatting-unit-attribute"]')).toHaveValue('energy_unit');
+    await fresh.locator('#formatting-unit').fill('');
+    expect(await fresh.evaluate(el => el._draftConfig.formatting.unit)).toEqual({ entity: { id: 'sensor.meter', attribute: 'symbol' } });
+    await fresh.locator('#formatting-unit-entity').fill('');
+    expect(await fresh.evaluate(el => el._draftConfig.formatting)).toEqual({ decimal: 3 });
   });
 
   test(`${source}: Card Formatting synchronization preserves a focused Entity decimal draft`, async ({ page }) => {

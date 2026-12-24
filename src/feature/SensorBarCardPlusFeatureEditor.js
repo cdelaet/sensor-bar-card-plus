@@ -15,7 +15,7 @@ import { cancelDeferredPaletteSyncs, deferPaletteSyncUntilClick, trackPalettePoi
 import { renderScaleSection, syncScaleControls, handleScaleField } from '../editor/sections/scale.js';
 import { getDirectionSelection } from '../editor/shared/direction-control.js';
 import {
-  renderFormattingSection, handleFormattingField, getFormattingValue,
+  renderFormattingSection, renderFormattingUnit, syncFormattingControls, handleFormattingField,
 } from '../editor/sections/formatting.js';
 import {
   renderBarAppearanceSection, handleBarAppearanceField,
@@ -451,10 +451,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
         <label>Attribute</label>
         ${renderEntityAttributeInput('feature-attribute', null, this._config.attribute, this._effectiveEntity, this._hass, {}, 'attribute key', 'feature-attribute')}
       </div>` : ''}
-      <div class="field-row">
-        <label for="formatting-unit">Unit</label>
-        <input id="formatting-unit" type="text" data-field="formatting-unit" value="${escapeAttribute(getFormattingValue(this._createSectionContext(), root, 'unit'))}" placeholder="Entity unit" data-live-clear="true">
-      </div>
+      ${renderFormattingUnit(this._createSectionContext(), root)}
     </div>`;
   }
 
@@ -644,13 +641,12 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     this._gradientStopsSection.syncRows(root, rowOptions);
     const sourceOptions = { numericDrafts: this._numericDrafts, replaced: this._configReplaced };
     syncScaleControls(context, this.shadowRoot, root, sourceOptions);
+    syncFormattingControls(context, this.shadowRoot, root, sourceOptions);
     this._baselineSection.syncSourceControls(this.shadowRoot, root, sourceOptions);
     const values = {
       'scale-direction': getDirectionSelection(context, root, ['scale', 'direction']),
       'bar-direction': getDirectionSelection(context, root, ['bar', 'direction']),
       'bar-needle-mode': this._needleSection._getScopedNeedleConfig(root).mode === 'enabled',
-      'formatting-unit': getFormattingValue(context, root, 'unit'),
-      'formatting-decimal': getFormattingValue(context, root, 'decimal'),
     };
     for (const key of ['peak', 'floor']) {
       this._extremaSection.syncControls(this.shadowRoot, root, key, this._numericDrafts, this._configReplaced);

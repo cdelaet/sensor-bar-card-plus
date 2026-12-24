@@ -115,6 +115,10 @@ for(const host of hosts) {
   config.bar.segments[0].color='red';
   const editor=await d.mount(page,host,config),discovered=new Set();
   async function collect(){for(const id of await d.discover(editor))discovered.add(id);}
+  await collect();
+  await editor.locator('#formatting-unit-entity').fill('sensor.meter');
+  await editor.locator('#formatting-unit-attribute').fill('symbol');
+  expect((await d.saved(page)).formatting.unit).toEqual({entity:{id:'sensor.meter',attribute:'symbol'},fixed:'W'});
   await collect();await refs(editor);
   await d.openDisclosure(editor.locator('#card-group-marker-target'));
   for(const side of ['above','below']) {

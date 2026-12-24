@@ -33,6 +33,17 @@ for (const source of ['src', 'dist']) test(`public discovery and inherited/expli
   await expect(editor.locator('#feature-entity-status')).toHaveText('Using parent card entity: sensor.parent');
   expect(await page.evaluate(() => window.__featureEditorEvents)).toHaveLength(0);
   await editor.locator('#formatting-unit').fill('W');
+  await editor.locator('#formatting-unit-entity').fill('sensor.meter');
+  await editor.locator('#formatting-unit-attribute').fill('symbol');
+  await editor.locator('#formatting-unit-attribute').press('Enter');
+  const saved = await configOf(editor);
+  expect(saved).toEqual({ type, formatting: { unit: { entity: { id: 'sensor.meter', attribute: 'symbol' }, fixed: 'W' } } });
+  await mountEditor(page, { source, config: saved });
+  await expect(editor.locator('#formatting-unit-entity')).toHaveValue('sensor.meter');
+  await expect(editor.locator('#formatting-unit-attribute')).toHaveValue('symbol');
+  await editor.locator('#formatting-unit-entity').fill('');
+  await expect(editor.locator('#formatting-unit-attribute')).toHaveCount(0);
+  expect(await configOf(editor)).toEqual({ type, formatting: { unit: 'W' } });
   expect((await configOf(editor)).entity).toBeUndefined();
   await editor.getByLabel('Use explicit entity').check();
   await editor.getByLabel('Entity override', { exact: true }).fill('input_number.override');

@@ -34,7 +34,7 @@ import {
   getScaleOverrideSummary, hasScaleOverride, renderScaleSection, syncScaleControls, handleScaleField,
 } from './sections/scale.js';
 import {
-  getFormattingValue, formattingHint,
+  syncFormattingControls,
   hasFormattingOverride, getFormattingSummary,
   renderFormattingSection, handleFormattingField,
 } from './sections/formatting.js';
@@ -1487,7 +1487,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     if (options.paintScope?.type !== 'range' && !options.rerender) this._syncAutomaticCaptions();
     if (options.paintScope?.type === 'stack') {
       this._syncLayoutControls(options.paintScope);
-      this._syncScaleAndBaselineControls(this._createSectionContext(), options.paintScope);
+      this._syncScopedSourceControls(this._createSectionContext(), options.paintScope);
     } else if (options.paintScope?.type !== 'range') {
       this._refreshCardDerivedUi();
       this._refreshEntityDerivedUi();
@@ -1514,13 +1514,9 @@ export class SensorBarCardPlusEditor extends HTMLElement {
           if (control) syncDirectionControl(control, context, scope, [group, 'direction']);
         }
       }
-      this._syncScaleAndBaselineControls(context, scope);
+      this._syncScopedSourceControls(context, scope);
       for (const key of ['peak', 'floor']) {
         this._extremaSection.syncControls(this.shadowRoot, scope, key, this._numericDrafts);
-      }
-      for (const key of ['unit', 'decimal']) {
-        const input = this._getShadowElementById(`${prefix}formatting-${key}`);
-        if (input) this._numericDrafts.sync(input, getFormattingValue(context, scope, key), formattingHint(context, scope, key));
       }
     };
     update({ type: 'card' }, '');
@@ -1942,20 +1938,25 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     });
   }
 
-  _syncScaleAndBaselineControls(context, scope, root = this.shadowRoot) {
+  _syncScopedSourceControls(context, scope, root = this.shadowRoot) {
     const options = { numericDrafts: this._numericDrafts };
     syncScaleControls(context, root, scope, options);
+    syncFormattingControls(context, root, scope, options);
+    if (scope.type === 'stack') {
+      this._setElementChecked(`stack-${scope.key}-formatting-inherit`, !this._hasFormattingOverride(scope));
+      this._setElementText(`stack-${scope.key}-group-formatting-summary`, this._getFormattingSummary(scope));
+    }
     if (scope.type !== 'stack') this._baselineSection.syncSourceControls(root, scope, options);
   }
 
   _initializeMountedControls({ root = this.shadowRoot, numericFocus = null, paintScope = null, syncPaint = true } = {}) {
     if (!root) return;
     const context = this._createSectionContext();
-    if (root === this.shadowRoot) this._syncScaleAndBaselineControls(context, { type: 'card' }, root);
+    if (root === this.shadowRoot) this._syncScopedSourceControls(context, { type: 'card' }, root);
     const rows = root.matches?.('[data-item-key]') ? [root] : root.querySelectorAll('#bars-rows > [data-item-key]');
     for (const row of rows) {
       const scope = this._resolveControlScope(row);
-      if (scope) this._syncScaleAndBaselineControls(context, scope, row);
+      if (scope) this._syncScopedSourceControls(context, scope, row);
     }
     if (!root.matches?.('.stack-component-shell')) this._syncAutomaticCaptions();
     this._syncBarSourceControls(root);

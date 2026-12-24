@@ -300,6 +300,10 @@ test.describe('shared bar infrastructure', () => {
       const attribute = rows.first().locator('ha-entity-attribute-picker');
       expect(await attribute.evaluate(el => [el.entityId, !!el.hass])).toEqual(['sensor.limit', true]);
       await attribute.evaluate(select, 'high');
+      const start = rows.first().locator('ha-entity-picker[data-kind="range-start-entity"]');
+      await start.evaluate(select, 'sensor.limit');
+      await start.evaluate(select, undefined);
+      await expect(rows.first().locator('[data-kind="range-start-value"]')).toHaveValue('5');
       const handle = owner.locator('[data-action="drag-bar"]');
       await handle.press('Space');
       await handle.press('ArrowDown');
@@ -312,7 +316,7 @@ test.describe('shared bar infrastructure', () => {
       await stop.press('Enter');
       const result = await page.evaluate(() => window.__barEvents.at(-1));
       expect(result.entities[1].ranges).toEqual([
-        { start: { value: 5 }, end: { entity: { id: 'sensor.limit', attribute: 'high' } }, extra: 'keep',
+        { start: { fixed: 5 }, end: { entity: { id: 'sensor.limit', attribute: 'high' } }, extra: 'keep',
           paint: { fill_style: 'bands', segments: [{ ...segments[0], to: 35 }, segments[1]] } },
         { start: 8, end: { percent: 60 }, paint: { fill_style: 'gradient', gradient_stops: [gradient_stops[0], { ...gradient_stops[1], pos: 95 }] } },
       ]);
