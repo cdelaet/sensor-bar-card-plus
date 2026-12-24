@@ -104,9 +104,13 @@ Each standalone card row starts with a sensor state or a scalar entity attribute
 
 Card settings provide defaults for supported row settings. Entity rows can override layout, scale, bar, Baseline, Target, Peak, Floor, generic markers, and formatting; card-only settings such as `title` and `entities` are not row overrides. Lists such as markers replace the inherited list. See [Configuration: scope and inheritance](docs/configuration.md#scope-inheritance-and-replacement) for the detailed rules.
 
+[Formatting Unit](docs/configuration.md#unit-override) can follow an Entity state or Attribute. Enter fixed text such as `kWh` in **Unit** and optionally choose a **Unit entity**. A usable source takes priority. If the source fails, the text remains available as a fallback. With no override, the bar uses its automatic unit. Changing the label never converts the reading.
+
 Configuration and runtime diagnostics appear in a shared **Messages** area at the bottom of the card or Feature. It stays hidden when there are no active messages and collapsed by default; messages describe affected configuration, severity, fallback or consequence, and clear when the issue recovers.
 
 ## Rendering and fill styles
+
+To square the corners of both track and fill, set `--sbcp-bar-radius: 0px;` through card-mod. See [corner radius](docs/configuration.md#corner-radius) for standalone Card and native Tile placement.
 
 ### Reveal fill
 
@@ -117,6 +121,8 @@ Reveal fill runs from its fill origin to the current value. By default, the bar 
 A Needle marks the current value. By default the full track stays painted, even at low readings. Choose **Fill extent → To value** in the Card or Tile Feature editor to move the fill edge with the Needle. A resolved Baseline suppresses the Needle. [Needle configuration](docs/configuration.md#needle)
 
 ### Fill styles
+
+The **Fill style** list shows where the setting comes from. **Default (Bands)** uses the built-in style, **Inherit (Gradient)** follows the parent and **Preset (Gradient)** follows a selected preset. Choosing **Gradient** directly sets a local override.
 
 The fill style controls how the track is colored:
 
@@ -172,7 +178,7 @@ Baseline does not change the scale or the meaning of its values. Its full field 
 
 ## Card Ranges
 
-Show a comfort band or operating window on an Entity bar or actual Stack with [Ranges](docs/configuration.md#card-ranges). In the Visual Editor, open **Ranges** on the Card, in an Entity’s **Overrides**, or on an actual Stack. Choose **Add Range** and set its endpoints from fixed values, Scale percentages, live entities or attributes. New Ranges start as outlines. Raise **Range Paint → Opacity** to tint the interval while keeping the underlying Bar or Stack visible. Adding a Range to an Entity also enables a tracking Needle if no Needle setting exists. This also applies at Card level when a single Entity inherits the Card list. By default the Legend shows the live limits even when the Scale clips the band. Try the [interactive showcase](examples/dashboards/sensor-bar-card-plus-v1.12-showcase.md#evaluate-card-ranges).
+Show a comfort band or operating window on an Entity bar or actual Stack with [Ranges](docs/configuration.md#card-ranges). In the Visual Editor, open **Ranges** on the Card, in an Entity’s **Overrides**, or on an actual Stack. Choose **Add Range** to start with 25% and 75% of the Scale. Choose an Entity or Attribute for either limit to follow it live. The number or percentage stays as a fallback. Clear that field if the Range should disappear when its source fails. New Ranges start as outlines. Raise **Range Paint → Opacity** to tint the interval while keeping the underlying Bar or Stack visible. Adding a Range to an Entity also enables a tracking Needle if no Needle setting exists. This also applies at Card level when a single Entity inherits the Card list. By default the Legend shows the live limits even when the Scale clips the band. Try the [interactive showcase](examples/dashboards/sensor-bar-card-plus-v1.12-showcase.md#evaluate-card-ranges).
 
 ## Markers: targets, extrema and references
 

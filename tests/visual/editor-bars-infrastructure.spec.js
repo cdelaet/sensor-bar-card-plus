@@ -180,6 +180,9 @@ test.describe('shared bar infrastructure', () => {
       expect(await control(row, 'end-value').inputValue()).toBe('75%');
       await control(row, 'end-attribute').fill('high');
       expect(await fill.evaluate(node => node.style.width)).toBe('55%');
+      await control(row, 'end-value').fill('');
+      expect((await payload()).entities[0].ranges[0].end).toEqual({ entity: { id: 'sensor.room', attribute: 'high' } });
+      expect(await fill.evaluate(node => node.style.width)).toBe('55%');
       await control(row, 'end-value').fill('70');
       expect(await fill.evaluate(node => node.style.width)).toBe('55%');
       await control(row, 'end-entity').fill('');
@@ -300,6 +303,9 @@ test.describe('shared bar infrastructure', () => {
       const attribute = rows.first().locator('ha-entity-attribute-picker');
       expect(await attribute.evaluate(el => [el.entityId, !!el.hass])).toEqual(['sensor.limit', true]);
       await attribute.evaluate(select, 'high');
+      expect(await page.evaluate(() => window.__barEvents.at(-1).entities[0].ranges[0])).toMatchObject({
+        start: { value: 5 }, end: { entity: { id: 'sensor.limit', attribute: 'high' } },
+      });
       const start = rows.first().locator('ha-entity-picker[data-kind="range-start-entity"]');
       await start.evaluate(select, 'sensor.limit');
       await start.evaluate(select, undefined);

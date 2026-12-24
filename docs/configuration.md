@@ -367,7 +367,7 @@ A segment displays the first fitting label in this order, using only enabled fie
 
 Use `ranges` on the standalone Card, on an `entities[]` row or on an actual `stacks[]` entry. Omit the list to inherit the Card list. A local list replaces it completely, including its Paints. Use `ranges: []` to clear it. A malformed local list produces a warning and leaves that bar without Ranges. Proportional Stacks and Tile Features do not support Ranges.
 
-**Visual Editor.** Open **Ranges** on the Card, under an Entity’s **Overrides**, or in an actual Stack. **Add Range** starts at 25% and ends at 75% of the Scale. Each new Range has an explicit `paint.opacity: 0` so only its outline shows. Raise Opacity to fill it. An omitted opacity in YAML still defaults to 100% without a preset. Enter a number or a percentage including the `%` sign for each limit, or choose an Entity. Choosing an Entity replaces the number or percentage and reveals its optional Attribute. Entering a value replaces the Entity and Attribute. Open **Paint** inside the Range to choose a preset, adjust opacity or edit colours, Segments and Gradient Stops independently of Bar Paint. Use the arrows to change the drawing order.
+**Visual Editor.** Open **Ranges** on the Card, under an Entity’s **Overrides**, or in an actual Stack. **Add Range** starts at 25% and ends at 75% of the Scale. Each new Range has an explicit `paint.opacity: 0` so only its outline shows. Raise Opacity to fill it. An omitted opacity in YAML still defaults to 100% without a preset. Enter a number or a percentage including the `%` sign for each limit. Choosing or changing an Entity or Attribute keeps that field as the fallback. Use **×** to remove the Entity and its Attribute while keeping the fallback. Editing or clearing the fallback leaves the live source in place. Opening a live-only Range adds no fallback. Open **Paint** inside the Range to choose a preset, adjust opacity or edit colours, Segments and Gradient Stops independently of Bar Paint. Use the arrows to change the drawing order.
 
 On an Entity or actual Stack, **Override** copies the Card list for local editing. **Add Range** while inheriting also copies that list before appending the new interval. **Clear** or removing the last local Range leaves an empty list. **Inherit** discards the local list and follows the Card again.
 
@@ -375,7 +375,7 @@ When you add a Range to an Entity with no local or inherited Needle setting, the
 
 Removing a Range keeps the Needle setting. Loading YAML, copying a list with **Override**, adding a Range to a Stack or adding a shared Range to a multi-bar Card leaves Needle settings alone.
 
-Each item has an optional `name`, required `start` and `end`, and optional `paint`. Choose exactly one source per endpoint. The two endpoints can use different forms.
+Each item has an optional `name`, required `start` and `end`, and optional `paint`. Each endpoint accepts one number or Scale percentage, one live source, or a live source with one of those fallbacks. Start and End resolve independently.
 
 | Source | Examples |
 | --- | --- |
@@ -383,14 +383,28 @@ Each item has an optional `name`, required `start` and `end`, and optional `pain
 | Percentage of the entire resolved Scale, 0 to 100 inclusive | `'25%'`, `{percent: 25}` |
 | Entity state | `input_number.lower`, `{entity: input_number.lower}` |
 | Attribute | `{entity: {id: climate.hall, attribute: target_temp_high}}` |
+| State with fixed fallback | `{entity: input_number.lower, fixed: 0}` |
+| Attribute with Scale fallback | `{entity: {id: climate.hall, attribute: target_temp_high}, percent: 75}` |
 
-Use finite numbers or numeric strings. An unavailable source also invalidates its Attributes. Known units must agree with each other and the bar's effective unit after trimming, including case. Entity and Attribute sources use the source entity's `unit_of_measurement`. Missing metadata is allowed. No conversion or fallback occurs. Invalid, missing, equal, reversed or incompatible endpoints hide only the affected Range and produce a warning. A valid update restores it.
+A finite reading, including zero or a negative number, takes priority even outside the Scale. If the Entity is missing, unknown or unavailable, the Attribute is missing, the value is nonnumeric or a known unit conflicts with the bar, the endpoint uses its fallback. A percentage follows the entire current Scale. A source that recovers takes priority again. Existing live-only limits have no implicit fallback.
+
+Entity and Attribute readings use their source's `unit_of_measurement`. Known units must match the bar's effective unit after trimming, including case. Missing metadata is allowed. When the bar has no known unit and the two live readings disagree, the Card reports incompatible units. The Card performs no conversion. A missing or invalid endpoint, incompatible pair or resolved Start greater than or equal to End hides just that Range and produces a warning. The Card never swaps the endpoints.
 
 Each interval follows Scale Direction, clips at the Scale edges and crosses zero continuously. Bar Direction and the primary reading do not move it. An unavailable reading keeps its track, while an absent primary entity still uses the missing-entity placeholder. Intervals entirely outside the Scale draw nothing.
 
 Range Paint defaults to the solid accent colour at 100% opacity. Gradients use the whole Scale. Range fills paint over the Bar, including Target Paint, or the actual Stack. All opaque Range outlines draw above the fills. Labels, the Needle and Reference Markers stay in front. At runtime, the Needle follows the Bar settings. Use translucent Range Paint to keep the underlying reading visible. Set `paint.opacity` to `0` for an outline alone. Later entries draw over earlier entries, including coincident outlines. Ranges consume no marker slots and have no actions.
 
 The Legend lists each Range separately, including coincident intervals. It shows the resolved start and end in the bar’s number format, even when part or all of the interval falls outside the Scale. An outline-only Range has a hollow swatch. If resolution fails, the entry shows a status such as **Unavailable**, **Invalid order** or **Incompatible units** until the source recovers. [Example](examples.md#comfort-band)
+
+### Corner radius
+
+The inherited CSS property `--sbcp-bar-radius` sets the track and rounded fill corners together. Use **one nonnegative CSS length**, such as `3px`, `0` or `0px`. The Baseline-facing ends and internal Stack joins stay square. Smaller fills can clamp the radius to fit.
+
+With the property unset, the standalone track and rounded fills use 6px. The Tile track follows `--feature-border-radius` with a 12px fallback. Its fill keeps the 6px default. Remove the declaration to restore these defaults.
+
+Set the property with card-mod on the standalone Card's `ha-card` or `:host`. For a Feature, apply it on the **parent Tile**, alongside `features`, on the Tile's `ha-card` or `:host`. The Feature inherits the property. See [both examples](examples.md#square-or-rounded-corners). SBCP has no YAML field or Visual Editor control for this property.
+
+**Invalid CSS is unsupported.** Negative lengths, percentages, multiple radii, slash syntax and malformed values are outside this contract. A malformed override can invalidate clipping, allowing a fill or a Component to paint outside its interval. Remove the override if this happens.
 
 ### Universal Paint
 
@@ -475,7 +489,7 @@ At Entity scope an omitted `preset` keeps ordinary Card-to-Entity inheritance, i
 
 The CSS text field contains the locally authored color. The adjacent swatch shows the resolved color, including theme variables. An empty opacity field shows the inherited, preset or default percentage as its hint. Typing the same percentage creates a local override. A valid edit to an existing Segment boundary or Gradient Stop position updates the preview while the field is focused. Required positions can retain an unfinished draft. An optional Segment end supports **Auto**.
 
-The shared editor exposes **Enable Paint**, **Paint preset**, **Fill style**, **Base color**, **Solid fill**, **Segments**, **Gradient Stops**, and **Opacity**, as applicable to the selected destination. Enable Paint is distinct from enabling its marker or threshold. Inherited values remain distinguishable from local overrides. The Reset action affects only the current Paint destination. Home Assistant Save applies the configuration; Cancel discards the editor draft.
+The shared editor exposes **Enable Paint**, **Paint preset**, **Fill style**, **Base color**, **Solid fill**, **Segments**, **Gradient Stops**, and **Opacity**, as applicable to the selected destination. Enable Paint is distinct from enabling its marker or threshold. The first **Fill style** option shows the style that applies after clearing a local choice. **Default (Bands)** means built-in Bands, **Inherit (Gradient)** follows the parent, and **Preset (Gradient)** follows the directly selected preset. A plain **Gradient** selection is explicit. The Reset action affects only the current Paint destination. Home Assistant Save applies the configuration; Cancel discards the editor draft.
 
 If a dashboard preset refreshes during a Segment boundary or Gradient Stop position edit, the editor keeps the palette rows you were editing. Committing the edit creates a local palette override from those rows.
 
@@ -571,7 +585,9 @@ If a dashboard preset refreshes during a Segment boundary or Gradient Stop posit
 | Path | Default | Values | Description | Card Feature |
 |---|---:|---|---|---|
 | `formatting.decimal` | locale-aware numeric display | number | Sets an explicit number of decimal places, including trailing zeroes. | Yes |
-| `formatting.unit` | entity unit | string | Display unit text override; does not convert the numeric value. | Yes |
+| `formatting.unit` | automatic | string or Entity source object | [Unit text](#unit-override) from a literal, state or Attribute. No numerical conversion. | Yes |
+| `formatting.unit.entity` | absent | Entity ID or `{id, attribute}` | Reads nonempty text from the chosen state or Attribute. | Yes |
+| `formatting.unit.fixed` | absent | string | Optional fallback when the source has no usable text. | Yes |
 
 Legacy flat options are listed separately in the Legacy Compatibility and Migration section. They remain supported, but new dashboards should prefer the structured paths above.
 
@@ -1902,7 +1918,24 @@ entities:
 
 ### Unit Override
 
-By default the card displays the entity's unit of measurement. Use `formatting.unit` to override the displayed unit text when you want a shorter or more readable label. This does not convert the numeric value: choose a sensor whose value is already expressed in the unit you want to display. For example, setting the unit to `kW` on a sensor reporting `1200` watts displays `1200 kW`, not `1.2 kW`. The example below only changes unit text; its source entities are assumed to already report values in their respective displayed units.
+Omit `formatting.unit` for Automatic at Card or Feature level. An Entity or Stack inherits the Card's complete Unit setting until you supply a local one. Supplying a local source replaces both the parent source and its fallback. Precision inherits independently. The flat `unit` alias still works.
+
+A plain string is always literal text, even `sensor.symbol`. To read that Entity's state, use `formatting: {unit: {entity: sensor.symbol}}`. To read an Attribute with a fixed fallback, use the following fragment.
+
+```yaml
+formatting:
+  unit:
+    entity: {id: sensor.meter, attribute: energy_unit}
+    fixed: kWh
+```
+
+The Card trims the live text. Missing or unavailable sources, blank strings, `unknown`, `unavailable` and non-string values fall back to the fixed text, then to Automatic. Changes take effect independently of the numeric reading. In the editor, enter text under **Unit**, choose **Unit entity** and optionally **Unit attribute**. Removing the Entity keeps your fixed text. Clear both fields to restore inheritance or Automatic.
+
+- Ordinary bars automatically use the primary Entity's unit. The effective unit also applies to Ranges and applicable Marker labels. An independent Reference Marker label retains its own source unit. The Tile Feature uses its own formatting for its accessible description and applicable labels. The parent Tile controls its primary display.
+- Stacks infer a common unit from participating Components. A usable explicit unit, including a fixed fallback, asserts compatibility for the existing Stack and capacity calculations. Only choose it if the numbers are already comparable. When an override disappears, normal compatibility checks resume. Conflicting known Component units can suppress the aggregate and composition. Component readings retain their own source metadata. Utilization remains a percentage.
+- Changing Unit never rescales a number. A reading of 1200 with Unit `kW` displays as `1200 kW`. Use a source already expressed in the intended unit.
+
+The following example uses fixed text for two separate Entities.
 
 ```yaml
 type: custom:sensor-bar-card-plus

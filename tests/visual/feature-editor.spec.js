@@ -118,6 +118,7 @@ test('Area/no-parent entity requirement and narrow layout stay usable', async ({
 test('HA picker value-changed shape supports explicit and Scale sources', async ({ page }) => {
   await page.addInitScript(() => {
     customElements.define('ha-entity-picker', class extends HTMLElement {});
+    customElements.define('ha-entity-attribute-picker', class extends HTMLElement {});
   });
   const editor = await mountEditor(page, { context: {} });
   await editor.locator('ha-entity-picker[data-kind="feature-entity-source"]').evaluate(picker => {
@@ -128,6 +129,24 @@ test('HA picker value-changed shape supports explicit and Scale sources', async 
     picker.dispatchEvent(new CustomEvent('value-changed', { bubbles: true, composed: true, detail: { value: 'sensor.maximum' } }));
   });
   expect((await configOf(editor)).scale.max).toEqual({ entity: 'sensor.maximum' });
+  const choose = (picker, value) => {
+    picker.value = value;
+    picker.dispatchEvent(new CustomEvent('value-changed', {
+      bubbles: picker.localName !== 'ha-entity-picker', detail: { value },
+    }));
+  };
+  await editor.locator('#formatting-unit').fill('sensor.literal');
+  const unit = editor.locator('ha-entity-picker#formatting-unit-entity');
+  await unit.evaluate(choose, 'sensor.meter');
+  const attribute = editor.locator('ha-entity-attribute-picker#formatting-unit-attribute');
+  expect(await attribute.evaluate(el => [el.entityId, !!el.hass])).toEqual(['sensor.meter', true]);
+  await attribute.evaluate(choose, 'symbol');
+  expect((await configOf(editor)).formatting.unit).toEqual({
+    entity: { id: 'sensor.meter', attribute: 'symbol' }, fixed: 'sensor.literal',
+  });
+  await unit.evaluate(choose, undefined);
+  expect((await configOf(editor)).formatting.unit).toBe('sensor.literal');
+  await expect(attribute).toHaveCount(0);
   expect(await editor.locator('ha-entity-picker[data-kind="scale-max-entity-source"]').evaluate(picker => picker.allowCustomEntity && picker.hass.states != null)).toBe(true);
   await editor.locator('ha-entity-picker[data-kind="feature-entity-source"]').evaluate(picker => {
     picker.dispatchEvent(new CustomEvent('value-changed', { bubbles: true, composed: true, detail: { value: '' } }));

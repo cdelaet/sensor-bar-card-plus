@@ -627,17 +627,63 @@ bar:
   paint: {fill_style: solid, color: '#65717e'}
 ```
 
+## Square or rounded corners
+
+With card-mod installed, set one CSS length on the standalone Card. Zero squares both the track and the exposed fill corners.
+
+```yaml
+type: custom:sensor-bar-card-plus
+entity: sensor.battery_charge
+card_mod:
+  style: |
+    ha-card {
+      --sbcp-bar-radius: 0px;
+    }
+```
+
+For a native Tile, put `card_mod` on the parent Tile alongside `features`. This example gives the Feature 3px corners.
+
+```yaml
+type: tile
+entity: sensor.battery_charge
+features:
+  - type: custom:sensor-bar-card-plus-feature
+card_mod:
+  style: |
+    ha-card {
+      --sbcp-bar-radius: 3px;
+    }
+```
+
+Remove the CSS property to restore the usual Card or Tile appearance. Malformed CSS can disable clipping. See the [supported values and defaults](configuration.md#corner-radius).
+
+## Live energy unit
+
+Read the unit text from a meter while displaying today's energy reading. If the meter stops supplying usable text, the label returns to kWh. This assumes the values already use the displayed unit. For a live source without a fixed fallback, omit `fixed` to return to the primary sensor's unit instead.
+
+```yaml
+type: custom:sensor-bar-card-plus
+entity: sensor.energy_today
+scale: {min: 0, max: 40}
+formatting:
+  unit:
+    entity: {id: sensor.meter, attribute: energy_unit}
+    fixed: kWh
+```
+
+The [daily energy window recipe](../examples/recipes/energy/daily-window.yaml) combines the same label with two live limits.
+
 ## Comfort band
 
-The living room follows a helper and the thermostat's upper setpoint. The bedroom replaces that band with a fixed outline. Change the IDs to match your installation.
+The living room follows a helper and the thermostat's upper setpoint. If the helper fails, 25% of the 14–30 Scale gives a lower limit of 18. If the thermostat fails, the upper limit falls back to 24. The bedroom replaces the shared band with a fixed outline. Change the IDs to match your installation.
 
 ```yaml
 type: custom:sensor-bar-card-plus
 scale: {min: 14, max: 30}
 ranges:
   - name: Heating limits
-    start: {entity: input_number.heating_low}
-    end: {entity: {id: climate.living_room, attribute: target_temp_high}}
+    start: {entity: input_number.heating_low, percent: 25}
+    end: {entity: {id: climate.living_room, attribute: target_temp_high}, fixed: 24}
     paint: {color: '#14b8a6', opacity: 40}
 entities:
   - sensor.living_room_temperature
@@ -649,9 +695,9 @@ entities:
         paint: {color: '#b28cff', opacity: 0}
 ```
 
-To build this example visually, set the Card Scale to 14–30 and add the two temperature Entities. Open **Ranges** on the Card and choose **Add Range**. The outline starts at 0% Range opacity. Name it **Heating limits**. Select the lower helper as **Start entity** and the thermostat as **End entity**, then choose `target_temp_high` for **End attribute**. In the Range’s **Paint**, enter `#14b8a6` and 40% opacity.
+To build this example visually, set the Card Scale to 14–30 and add the two temperature Entities. Open **Ranges** on the Card and choose **Add Range**. The outline starts at 0% Range opacity. Name it **Heating limits**. Select the lower helper as **Start entity** and the thermostat as **End entity**, then choose `target_temp_high` for **End attribute**. Keep **Start value or %** at 25% and change **End value or %** from 75% to 24. In the Range’s **Paint**, enter `#14b8a6` and 40% opacity.
 
-Open the bedroom’s **Overrides → Ranges → Override**. Edit the copied Range, rename it **Night comfort**, enter 16 and 20, and change its Paint to `#b28cff` at 0% opacity. The living room still follows the Card.
+Open the bedroom’s **Overrides → Ranges → Override**. Edit the copied Range, rename it **Night comfort**, clear both Entity pickers with **×**, enter 16 and 20, and change its Paint to `#b28cff` at 0% opacity. The living room still follows the Card.
 
 The Legend shows the live heating limits and a hollow Night comfort swatch. To compare the same limits on a filled bar and a Needle, see the [interactive showcase](../examples/dashboards/sensor-bar-card-plus-v1.12-showcase.md#evaluate-card-ranges).
 
