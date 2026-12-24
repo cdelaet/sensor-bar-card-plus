@@ -339,7 +339,17 @@ Each side still shows its own utilization and can exceed capacity even when Over
 
 Excluding an Available Component changes its representation and any proportional share allocation. It leaves consumption, capacity, calculated availability and utilization unchanged. Negative-side Available stays calculable on a proportional Stack and is marked **Not applicable** to its geometry.
 
-Use **Compact** to return to the short list. Press **Enter** or **Space** on a focused button to activate it and **Escape** inside the open Legend to collapse it. Readings keep updating in every presentation. Selection and visibility survive those updates and switching presentations. Editing or reloading the Card can reset them. These interactions never write to YAML. [Marker-only example](examples.md#marker-only-legend)
+Use **Compact** to return to the short list. Press **Enter** or **Space** on a focused button to activate it and **Escape** inside the open Legend to collapse it. Readings keep updating in every presentation. On mouse or trackpad desktops a single-line Details entry uses about 28 px. Touchscreens, including laptops with touch, retain 44 px controls. Longer labels and values can wrap. [Marker-only example](examples.md#marker-only-legend)
+
+#### Legend preferences
+
+The browser remembers whether each Legend is open or folded and which view to show when you reopen it. It also remembers Hidden and Excluded entries across navigation, reloads and later sessions. **An excluded Component still changes the Stack when you return.** To include it again, open **Details** and press **Excluded**. To show a hidden Component, press **Hidden**, then **Excluded**. A hidden Range or Marker needs just one press.
+
+Preferences stay in this browser for this Home Assistant site, dashboard view, Card position and user when available. They do not change YAML or sync between browsers. Selections, highlights and Editor preview interactions stay temporary. A different configured `legend.mode` sets the starting presentation. Card Off and per-bar Off still take precedence.
+
+Moving a Card, reordering entries or changing their sources can reset the choices. Identical Cards are distinguished by position. If the saved definitions no longer match, the Card starts with its configured presentation and all entries Visible. If browser storage is blocked, the controls still work for the current Card.
+
+#### Stack labels
 
 Configure `segment_labels` at Card scope in **Layout → Stack presentation**, or per Stack in **In-segment labels**. Each field inherits independently. Defaults are `show_value: true`, `show_name: false` and `show_unit: false`.
 

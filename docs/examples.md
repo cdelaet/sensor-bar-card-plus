@@ -675,7 +675,7 @@ entities:
     floor: {enabled: true, window: today}
 ```
 
-Choose **Details** to see the history windows. Select **Reserve** to highlight the pin. Press **Visible** to hide it, then **Hidden** to restore it. To open directly in Details, set `legend: {mode: expanded}` at Card level. You can then omit the Entity's `legend: true`. [Playground recipe](../examples/recipes/markers/battery-charge-guides.yaml) · [All Legend settings](configuration.md#stack-legend-and-in-segment-labels)
+Choose **Details** to see the history windows. Select **Reserve** to highlight the pin. Press **Visible** to hide it, fold the Legend and reload. Reopen the Legend in Details. Reserve stays hidden and the selection clears. Press **Hidden** to show the pin again. To start in Details, set `legend: {mode: expanded}` at Card level. You can then omit the Entity's `legend: true`. [Playground recipe](../examples/recipes/markers/battery-charge-guides.yaml) · [All Legend settings](configuration.md#stack-legend-and-in-segment-labels)
 
 ## Generic references
 

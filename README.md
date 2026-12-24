@@ -223,7 +223,9 @@ Actual Stacks share those four slots per lane between their Target and Reference
 
 A standalone Card with Stacks or Ranges opens one Legend for its Components, Ranges and Markers. On a Card with only Markers, set `legend: true` on an Entity to turn it on. Set `legend: false` on any Entity or Stack to leave that bar out of the Legend while keeping it on the dashboard.
 
-Open **Details** to inspect Stack capacity, available capacity and utilization, or to highlight an entry on its bar. **Hidden** keeps a Component's space and contribution. **Excluded** recalculates the Stack without it. These choices last through reading updates and leave the dashboard configuration untouched.
+Open **Details** to inspect Stack capacity, available capacity and utilization, or to highlight an entry on its bar. **Hidden** keeps a Component's space and contribution. **Excluded** recalculates the Stack without it. Choose **Excluded** again to bring the Component back.
+
+Your browser remembers each Card’s open or folded Legend, its last **Compact** or **Details** view and the status of each entry. Exclusions still affect totals after you return or reload. Selection and highlighting are temporary. Dashboard YAML stays unchanged. See [what the browser remembers](docs/configuration.md#legend-preferences).
 
 Stack segments show values where space permits. Choose the label fields for the Card or an individual Stack. [Legend and label settings](docs/configuration.md#stack-legend-and-in-segment-labels) · [Interactive showcase](examples/dashboards/sensor-bar-card-plus-v1.12-showcase.md#evaluate-the-universal-legend)
 
