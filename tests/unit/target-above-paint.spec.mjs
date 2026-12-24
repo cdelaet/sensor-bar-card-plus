@@ -90,9 +90,9 @@ describe('Above Target Stage 1 normalization and compatibility', () => {
     expect(ready.appearance.target_above.paint).toMatchObject({ fill_style: 'gradient', opacity: 0 });
     const missing = model(config, 80, {}, { status: 'ready', presets: {} });
     expect(missing.appearance.target_above.paint).toMatchObject({ fill_style: 'solid', opacity: 0 });
-    expect(missing.diagnostics).toContainEqual(expect.objectContaining({
-      code: 'paint_preset_missing', entity, path: `entities.${entity}.target.when_above.paint.preset`,
-    }));
+    expect(missing.diagnostics).toEqual([expect.objectContaining({
+      code: 'paint_preset_missing', entity: null, path: 'target.when_above.paint.preset', reference: 'warm', fallback: 'default',
+    })]);
     expect(missing.layer.paintStyle).not.toContain('#ffffff');
   });
 });

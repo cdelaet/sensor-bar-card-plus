@@ -65,9 +65,9 @@ describe('independent Baseline paint layers', () => {
     const { baseline } = prepared.scopes.get(config.entities[0]).appearance;
     expect(baseline.above.paint).toMatchObject({ fill_style: 'gradient', color: '#ff0000', opacity: 0 });
     expect(baseline.below.paint.color).toBe('var(--accent-color, #4a9eff)');
-    expect(prepared.diagnostics).toContainEqual(expect.objectContaining({
-      code: 'paint_preset_missing', path: 'entities.sensor.x.baseline.below.paint.preset', reference: 'missing', fallback: 'default',
-    }));
+    expect(prepared.diagnostics).toEqual([expect.objectContaining({
+      code: 'paint_preset_missing', entity: null, path: 'baseline.below.paint.preset', reference: 'missing', fallback: 'default',
+    })]);
     expect(prepared.scopes.get(config.entities[1]).appearance.baseline.below.paint).toBeNull();
     expect(prepared.diagnostics.some(issue => issue.entity === 'sensor.disabled')).toBe(false);
   });
