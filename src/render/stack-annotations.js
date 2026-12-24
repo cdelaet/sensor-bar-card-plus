@@ -69,6 +69,9 @@ export const stackAnnotationStyles = `
   .sbcp-stack-legend button[data-command="cycle"] span {
     width: 100%; padding: 4px 0; border-radius: 6px; background: color-mix(in srgb, currentColor 6%, transparent);
   }
+  @media (pointer: fine) and (hover: hover) and (not (any-pointer: coarse)) {
+    .sbcp-stack-legend:not([data-touch]) li button[data-command] { min-height: 28px; padding-block: 1px; }
+  }
   .sbcp-stack-legend-flag { font-weight: 600; }
   .sbcp-stack-legend-detail { width: 100%; color: var(--secondary-text-color, inherit); }
   .sbcp-stack-legend-summary {
@@ -150,7 +153,10 @@ function patchSwatch(swatch, { paintStyle, outline, glyph }) {
 }
 
 function bindLegend(root, measureWidth, onAction) {
+  // Hybrid devices can report a fine primary pointer even with a touchscreen.
+  root.toggleAttribute('data-touch', navigator.maxTouchPoints > 0);
   initializeDisclosure(root, expanded => {
+    onAction(expanded ? 'open' : 'close');
     if (expanded) return;
     root._sbcpDisclosureButton.focus({ preventScroll: true });
     onAction('highlight');
@@ -247,27 +253,22 @@ function patchSummary(group, summary) {
   });
 }
 
-export function syncLegend(anchor, { mode, groups, measureWidth, details, selection, onAction }) {
+export function syncLegend(anchor, { open, groups, measureWidth, details, selection, onAction }) {
   let root = anchor.parentElement.querySelector('.sbcp-stack-legend');
   if (!groups.length) {
     if (!root) return;
-    // A missing primary entity may temporarily remove the last group. Keep
-    // the disclosure choice without retaining an empty or detached panel.
-    const open = root._sbcpDisclosureExpanded;
     if (root.contains(root.getRootNode().activeElement)) root.closest('ha-card')?.focus({ preventScroll: true });
     root.remove();
-    if (mode !== 'off') return { resumeMode: open ? (details ? 'expanded' : 'compact') : 'collapsed' };
     return;
   }
-  if (root?.dataset.mode !== mode) {
+  if (root?._sbcpDisclosureExpanded !== open) {
     root?.remove();
     anchor.insertAdjacentHTML('beforebegin', renderDisclosure({ id: 'sbcp-stack-legend-panel',
-      className: 'sbcp-stack-legend', expanded: mode !== 'collapsed',
+      className: 'sbcp-stack-legend', expanded: open,
       heading: '<span class="sbcp-stack-legend-title">Legend</span>'
         + '<span class="sbcp-stack-legend-preview" aria-hidden="true"><span class="sbcp-stack-legend-preview-entries"></span>'
         + '<span class="sbcp-stack-legend-more" hidden></span></span>' }));
     root = anchor.previousElementSibling;
-    root.dataset.mode = mode;
     bindLegend(root, measureWidth, onAction);
   }
   const signature = JSON.stringify([groups, details, selection]);

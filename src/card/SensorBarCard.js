@@ -5,6 +5,7 @@ import { barTrackStyles, barMarkerStyles, getBarAnimationStyles } from '../rende
 import { initializeUniversalMessageArea, renderUniversalMessageArea, syncUniversalMessageArea, universalMessageStyles } from '../render/universal-messages.js';
 import { fitStackLabels, fitLegendPreview, hideStackLabels, stackAnnotationStyles, syncLegend } from '../render/stack-annotations.js';
 import { resolveLegendMode } from '../config/stack-presentation.js';
+import { legendPreferenceKey, readLegendPreferences, saveLegendPreferences } from './legend-preferences.js';
 import { attachTooltips } from '../render/tooltip-controller.js';
 import {
   clampSupportedRowHeight,
@@ -260,6 +261,9 @@ export class SensorBarCard extends HTMLElement {
   }
 
   connectedCallback() {
+    // HA can supply config and readings before the Card has a dashboard slot.
+    // Reconcile any detached markup synchronously before the first paint.
+    if (this._restoreLegendPreferences()) this._update();
     this._historicalRuntime.attach();
     this._syncPaintPresetRegistry();
     this._tooltipController = attachTooltips(this.shadowRoot);
@@ -544,11 +548,12 @@ export class SensorBarCard extends HTMLElement {
   set hass(hass) {
     const oldHass = this._hass;
     this._hass = hass;
+    const legendChanged = (!oldHass || oldHass.user?.id !== hass?.user?.id) && this._restoreLegendPreferences();
     this._syncPaintPresetRegistry();
     this._syncHistoryRuntime(hass);
     if (!this._hasEntityCollection) return;
 
-    if (!oldHass) {
+    if (!oldHass || legendChanged) {
       this._update();
       this._syncSeasonal();
       return;
@@ -1625,6 +1630,27 @@ ${barMarkerStyles}
     this._schedulePostLayoutDensityPass();
   }
 
+  _restoreLegendPreferences() {
+    if (!this._legendMode || this._legendMode === 'off') return false;
+    const key = legendPreferenceKey(this);
+    if (key === this._legendKey) return false;
+    this._legendKey = key;
+    const saved = key && readLegendPreferences(this, key);
+    const open = saved?.open ?? this._legendMode !== 'collapsed';
+    const details = saved?.details ?? this._legendMode === 'expanded';
+    let changed = open !== this._legendOpen || details !== this._legendDetails
+      || !!this._legendSelection || !!this._legendHighlight;
+    this._legendOpen = open;
+    this._legendDetails = details;
+    this._legendSelection = this._legendHighlight = null;
+    for (const bar of this._renderBars) {
+      const states = saved?.states.get(bar);
+      if (states || bar.legendStates) changed = true;
+      bar.legendStates = states;
+    }
+    return changed;
+  }
+
   _setLegendGroup(bar, view, entries) {
     if (bar.legendStates && view) {
       for (const entry of entries) entry.state = bar.legendStates.get(entry.id);
@@ -1642,9 +1668,15 @@ ${barMarkerStyles}
   }
 
   _legendAction(action, key, id) {
+    if (action === 'open' || action === 'close') {
+      this._legendOpen = action === 'open';
+      saveLegendPreferences(this);
+      return;
+    }
     if (action === 'details') {
       this._legendDetails = !this._legendDetails;
       this._legendHighlight = null;
+      saveLegendPreferences(this);
     } else if (action === 'highlight') {
       this._legendHighlight = key ? { key, id } : null;
       this._highlightLegendEntry();
@@ -1659,6 +1691,7 @@ ${barMarkerStyles}
         if (next) states.set(id, next);
         else states.delete(id);
         bar.legendStates = states.size ? states : undefined;
+        saveLegendPreferences(this);
         this._update(null, new Set([key]));
         return;
       }
@@ -1701,11 +1734,10 @@ ${barMarkerStyles}
       groups.push(group);
     }
     const result = syncLegend(area, {
-      groups, mode: this._legendMode, details: this._legendDetails, selection: this._legendSelection,
+      groups, open: this._legendOpen, details: this._legendDetails, selection: this._legendSelection,
       measureWidth: (label, text) => this._measureTextWidthWithStyles(label, text),
       onAction: (action, key, id) => this._legendAction(action, key, id),
     });
-    if (result?.resumeMode) this._legendMode = result.resumeMode;
     if (result?.fitPreview) this._schedulePostLayoutDensityPass();
     if (interaction || this._legendHighlight || this._legendSelection) this._highlightLegendEntry();
   }
@@ -3303,10 +3335,13 @@ ${barMarkerStyles}
         this._legendMode = mode;
       }
     }
+    this._legendKey = null;
+    this._legendOpen = this._legendMode !== 'collapsed';
     this._legendDetails = this._legendMode === 'expanded';
     this._legendSelection = this._legendHighlight = null;
     this._legendDirty = hadLegend;
     this._barsByKey = new Map(this._bars.map((bar) => [bar.key, bar]));
+    this._restoreLegendPreferences();
     this._dependencySet = compileBarDependencies(this._bars);
     this._stackViewCache = new WeakMap();
     // Configuration-derived host demands. Compiled once per generation so the
