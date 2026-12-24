@@ -54,3 +54,106 @@ test('Actions selectors round-trip without replacing the focused editor control'
   expect(await page.evaluate(() => window.__editorConfig.entities[0].tap_action)).toEqual({ action: 'none', reason: 'user choice' });
   expect(await page.evaluate(() => window.__editorConfig.entities[1].tap_action)).toBeUndefined();
 });
+
+const d = require('./acceptance/editor-driver.cjs');
+
+for (const source of ['src', 'dist']) {
+  test(`Component Actions inherit, clear and stay with the edited declaration (${source})`, async ({ page }) => {
+    await page.addInitScript(() => customElements.define('ha-selector', class extends HTMLElement {
+      connectedCallback() { this.tabIndex = 0; this.style.display = 'block'; this.style.height = '32px'; }
+    }));
+    const config = {
+      hold_action: { action: 'url', url_path: '/history' },
+      stacks: [{ name: 'Power', mode: 'actual', future: 42, double_tap_action: { action: 'navigate', navigation_path: '/energy' },
+        components: [
+          { name: 'Load', value: { entity: { id: 'sensor.power', attribute: 'watts' } }, extra: { keep: true } },
+          { name: 'Base', value: 15 }, { available: true },
+        ] }],
+    };
+    const editor = await d.mount(page, 'standalone', config, { source });
+    const components = editor.locator('.stack-component-shell');
+    const stack = editor.locator('.bar-shell[data-bar-kind="stack"]');
+    const selector = (index, slot = 'tap_action') =>
+      components.nth(index).locator(`ha-selector[data-kind="component-action"][data-slot="${slot}"]`);
+    const open = async index => {
+      const row = components.nth(index);
+      await d.openDisclosure(row.locator('[data-action="toggle-stack-component"]'));
+      await d.openDisclosure(row.getByRole('button', { name: /Actions/ }));
+    };
+    const inspect = control => control.evaluate(node => [node.selector.ui_action.default_action, node.value ?? null]);
+    const change = async (control, value) => {
+      const before = await d.count(page);
+      await control.focus();
+      const saved = await d.commit(page, editor, () => control.evaluate((node, value) => {
+        node.dispatchEvent(new CustomEvent('value-changed', { detail: { value }, bubbles: true, composed: true }));
+      }, value));
+      expect(await d.count(page)).toBe(before + 1);
+      await expect(control).toBeFocused();
+      return saved;
+    };
+    expect(await components.locator('ha-selector').count()).toBe(9);
+    await open(0);
+    expect(await inspect(selector(0))).toEqual(['more-info', null]);
+    expect(await inspect(selector(0, 'hold_action'))).toEqual(['url', null]);
+    expect(await inspect(selector(0, 'double_tap_action'))).toEqual(['navigate', null]);
+    expect(await inspect(selector(1))).toEqual(['none', null]);
+    expect(await inspect(selector(2))).toEqual(['none', null]);
+    expect(await d.count(page)).toBe(0);
+    expect(await d.saved(page)).toEqual(config);
+    await editor.evaluate(el => {
+      const preview = document.createElement('sensor-bar-card-plus');
+      preview.preview = true;
+      preview.hass = { states: { 'sensor.power': { state: '42', attributes: { watts: 25 } } } };
+      el.after(preview);
+      el.addEventListener('config-changed', e => preview.setConfig(e.detail.config));
+    });
+    const layer = page.locator('sensor-bar-card-plus [data-layer="component:0"]');
+    const info = { action: 'more-info', entity: 'sensor.other' };
+    const advanced = { action: 'perform-action', perform_action: 'light.turn_on', target: { entity_id: 'light.desk' },
+      data: { brightness: 70 }, confirmation: { text: 'Proceed?' }, future: { keep: true } };
+    const none = { action: 'none' };
+    await selector(0).evaluate(node => { window.__tap = node; });
+    await change(selector(0), none);
+    await expect(layer).not.toHaveAttribute('tabindex', '0');
+    await change(selector(0, 'hold_action'), advanced);
+    await change(selector(0, 'double_tap_action'), none);
+    await change(selector(0), undefined);
+    await expect(layer).toHaveAttribute('tabindex', '0');
+    await layer.press('Enter');
+    expect(await page.evaluate(() => window.__lastHassAction.detail.config.entity)).toBe('sensor.power');
+    await change(selector(0), info);
+    await layer.press('Space');
+    expect(await page.evaluate(() => window.__lastHassAction.detail.config.entity)).toBe('sensor.other');
+    const original = { ...config.stacks[0].components[0], tap_action: info, hold_action: advanced, double_tap_action: none };
+    expect((await d.saved(page)).stacks[0].components[0]).toEqual(original);
+    const parent = stack.locator('ha-selector[data-kind="entity-action"][data-slot="tap_action"]');
+    await d.openDisclosure(stack.locator('button[data-group="actions"]').last());
+    await change(parent, { action: 'toggle' });
+    expect(await inspect(selector(0))).toEqual(['toggle', info]);
+    expect(await inspect(selector(1))).toEqual(['toggle', null]);
+    await change(parent, undefined);
+    expect(await inspect(selector(2))).toEqual(['none', null]);
+    await open(1);
+    await change(selector(1), none);
+    await open(2);
+    await change(selector(2), info);
+    await d.commit(page, editor, () => components.first().locator('[data-action="move-stack-component-down"]').click());
+    expect(await selector(1).evaluate(node => node === window.__tap)).toBe(true);
+    await d.commit(page, editor, () => components.nth(1).locator('[data-action="duplicate-stack-component"]').click());
+    const saved = await change(selector(1), undefined);
+    const cleared = { ...original };
+    delete cleared.tap_action;
+    expect(saved).toEqual({ ...config, stacks: [{ ...config.stacks[0], components: [
+      { ...config.stacks[0].components[1], tap_action: none }, cleared, { ...original, name: 'Load copy' }, { available: true, tap_action: info },
+    ] }] });
+    const before = await d.count(page);
+    await d.reopen(page, editor);
+    await open(1);
+    expect(await inspect(selector(1))).toEqual(['more-info', null]);
+    expect(await inspect(selector(1, 'hold_action'))).toEqual(['url', advanced]);
+    expect(await inspect(selector(2))).toEqual(['more-info', info]);
+    await d.foreign(editor, { ...saved, tap_action: { action: 'navigate', navigation_path: '/new' } });
+    expect(await inspect(selector(1))).toEqual(['navigate', null]);
+    expect(await d.count(page)).toBe(before);
+  });
+}

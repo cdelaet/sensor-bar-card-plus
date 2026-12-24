@@ -275,9 +275,12 @@ describe('Sensor Bar Card Plus editor', () => {
     const cardTap = editor.shadowRoot.querySelectorAll('ha-selector[data-kind="card-action"]')[0];
     const rowTap = editor.shadowRoot.querySelectorAll('ha-selector[data-kind="entity-action"]')[0];
     expect(cardTap.value).toEqual(advanced);
-    expect(cardTap.selector.ui_action.default_action).toEqual({ action: 'more-info' });
+    // HA uses default_action as an icon and localization key. Only the
+    // selector's authored value carries the full action configuration.
+    expect(cardTap.selector.ui_action.default_action).toBe('more-info');
     expect(rowTap.value).toBeUndefined();
-    expect(rowTap.selector.ui_action.default_action).toEqual(advanced);
+    expect(rowTap.selector.ui_action.default_action).toBe('perform-action');
+    expect(editor._draftConfig.entities[0].tap_action).toBeUndefined();
     expect(editor._draftConfig.tap_action).toEqual(advanced);
     expect(editor._draftConfig.hold_action).toBeUndefined();
     expect(events).toHaveLength(0);
@@ -291,6 +294,7 @@ describe('Sensor Bar Card Plus editor', () => {
     dispatchValueChanged(rowTap, { action: 'toggle', custom_row_action: 'keep' });
     expect(editor.shadowRoot.querySelectorAll('ha-selector[data-kind="entity-action"]')[0]).toBe(rowTap);
     expect(events.at(-1).detail.config.entities[0].tap_action).toEqual({ action: 'toggle', custom_row_action: 'keep' });
+    expect(events.at(-1).detail.config.tap_action).toEqual({ ...advanced, custom_field: { keep: false } });
     expect(events.at(-1).detail.config.entities[1].hold_action).toEqual({ action: 'none', custom_none_field: true });
   });
 
