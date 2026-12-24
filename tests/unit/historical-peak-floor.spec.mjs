@@ -222,7 +222,7 @@ describe('historical Peak/Floor', () => {
     const html = renderMarker(row('peak', result).markers.find(m => m.type === 'peak'));
     expect(html).not.toMatch(/data-sbcp-tooltip|history-indicator|data-history-status/);
     expect(row('peak', result).historyDiagnostics.find(diagnostic => diagnostic.area.startsWith('Peak'))).toEqual(
-      expect.objectContaining({ severity: 'warning', message: expect.stringContaining('may miss the true extremum') }));
+      expect.objectContaining({ severity: 'warning', message: expect.stringContaining('may miss the true high') }));
   });
 
   it('registers shared historical max and min for card and feature and preserves them across recreation', async () => {

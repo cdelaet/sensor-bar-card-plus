@@ -612,7 +612,7 @@ describe('configuration-time Paint inventory and prepared state', () => {
     const { normalized, prepared } = editor._preparedEditorPaint();
     expect(prepared.root.records.get('baseline-above').paint.color).toBe('#123456');
     expect(prepared.diagnostics).toContainEqual(expect.objectContaining({
-      code: 'paint_preset_missing', path: 'bar.paint.preset', fallback: 'inherited',
+      code: 'paint_preset_missing', path: 'bar.paint.preset', fallback: 'bar',
     }));
     const stack = normalized.stacks[0];
     expect(prepared.scopes.get(stack).records.has('stack')).toBe(true);

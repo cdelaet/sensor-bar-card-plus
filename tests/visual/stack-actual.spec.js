@@ -1068,7 +1068,7 @@ scenario('actual stack geometry respects reverse, clipping, overflow, off-zero a
   expect.soft(result.messages.filter(({ area }) => area.startsWith('Clip ·')).map(({ area }) => area))
     .toEqual(['Clip · scale', 'Clip · capacity']);
   expect.soft(result.messages.filter(({ area }) => area === 'Offset · scale').map(({ explanation }) => explanation))
-    .toEqual([expect.stringContaining('Scale-derived default'), 'The positive composition is entirely outside the visible Scale.']);
+    .toEqual(['The positive composition is entirely outside the visible Scale.']);
   expect.soft(result.messages.filter(({ area }) => area.startsWith('Reverse ·')).map(({ area }) => area))
     .toEqual(['Reverse · capacity']);
 
@@ -2448,7 +2448,7 @@ scenario('dirty-row patches preserve unrelated runtime diagnostics', async ({ pa
   expect(result.initial.stackTargets).toEqual(['target.invalid_ordering']);
   expect(helperWarnings(result.afterDirtyPatch)).toBe(2);
   expect(result.afterDirtyPatch.stackTargets).toEqual(['target.invalid_ordering']);
-  expect(result.afterDirtyPatch.messages.some(text => text.includes('Dropdown Helper'))).toBe(true);
+  expect(result.afterDirtyPatch.messages.some(text => text.includes('Window helper'))).toBe(true);
   expect(helperWarnings(result.afterPresenceLoss)).toBe(1);
   expect(result.afterPresenceLoss.stackTargets).toEqual(['target.invalid_ordering']);
   expect(result.afterPresenceLoss.messages.some(text => text.includes('sensor.a'))).toBe(false);
@@ -2904,12 +2904,12 @@ scenario('proportional Paint falls back when absolute anchors are unsupported', 
   expect(result.warnings).toEqual(expect.arrayContaining([
     expect.objectContaining({
       code: 'paint_anchors_absolute_proportional',
-      message: 'Only percentage-based Paint anchors are supported in proportional stacks.',
+      message: 'Use percentages for color band limits on proportional Stacks.',
       path: 'stacks[0].components[0].paint.segments',
     }),
   ]));
   expect(result.messages.some(message => message.includes(
-    'Only percentage-based Paint anchors are supported in proportional stacks.',
+    'Use percentages for color band limits on proportional Stacks.',
   ))).toBe(true);
 });
 
@@ -3007,6 +3007,11 @@ scenario('proportional annotations create no work and the missing indicator stay
     'stacks.proportional.ranges_not_applicable',
   ]));
   expect(result.updates).toBe(0);
+
+  const explanations = page.locator('.sbcp-message-explanation');
+  expect(await explanations.allTextContents()).toEqual(['Component reading unavailable. The Stack total is unavailable.']);
+  await page.evaluate(() => { window.__card.hass = { states: { 'sensor.unknown': { state: '5', attributes: {} } } }; });
+  await expect(explanations).toHaveCount(0);
 
   await test.step('a malformed fixed Target preserves proportional content and its applicability message', async () => {
     await mountCard(page, source, { stacks: [{

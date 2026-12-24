@@ -442,7 +442,7 @@ describe('S4 proportional stack geometry', () => {
     expect(result.diagnostics).toEqual(expect.arrayContaining([
       expect.objectContaining({
         code: 'stacks.composition.no_usable_data',
-        message: 'No composition can be rendered because the available capacity is unavailable.',
+        message: 'No shares to display. Remaining capacity cannot be calculated.',
       }),
     ]));
   });

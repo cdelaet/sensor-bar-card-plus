@@ -671,6 +671,7 @@ describe('Q26: quantity finite arithmetic, isolation and recovery', () => {
         { name: 'MaxA', value: { fixed: Number.MAX_VALUE } },
         { name: 'MaxB', value: { fixed: Number.MAX_VALUE } },
         { name: 'Neg', value: { fixed: -5 } },
+        { name: 'Free', available: true },
       ],
     });
     expect(model.completeness.contribution).toBe(true);
@@ -691,6 +692,8 @@ describe('Q26: quantity finite arithmetic, isolation and recovery', () => {
     expect(model.overflow).toEqual({ positive: true, negative: false, aggregate: true });
     expect(model.geometry).toEqual({ state: 'suppressed', mode: 'actual', reason: 'numeric_overflow' });
     expect(model.partialSums).toEqual({ positive: null, negative: 5 });
+    expect(component(model, 'Free').known).toBe(false);
+    expect(model.diagnostics.map(issue => issue.field)).toEqual(['partial']);
     expect(model.partialOverflow).toEqual({ positive: true, negative: false });
     expect(diagnosticCodes(model)).toContain('stacks.quantity.numeric_overflow');
     expectNoNonFinite(model);
@@ -869,7 +872,7 @@ describe('Q26: quantity finite arithmetic, isolation and recovery', () => {
       utilization: 0,
     });
     expect(model.overflow).toEqual({ positive: false, negative: false, aggregate: false });
-    expect(diagnosticCodes(model)).toContain('stacks.quantity.numeric_overflow');
+    expect(model.diagnostics).toMatchObject([{ code: 'stacks.quantity.numeric_overflow', field: 'capacity' }]);
     expectNoNonFinite(model);
   });
 });

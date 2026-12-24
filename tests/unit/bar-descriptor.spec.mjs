@@ -183,10 +183,10 @@ describe('released configuration outcomes (foundation contract)', () => {
     expect(config.entities[0].entity).toBe('sensor.a');
   });
 
-  it('warns for a malformed entity collection and renders no rows', () => {
+  it('reports an error for a malformed entity collection and renders no rows', () => {
     const config = normalized({ entities: {} });
     expect(config.entities).toHaveLength(0);
-    expect((validateNormalizedConfig(config).warnings ?? []).map(w => w.code))
+    expect((validateNormalizedConfig(config).errors ?? []).map(w => w.code))
       .toContain('entities.invalid_structure');
   });
 

@@ -18,7 +18,7 @@ for (const source of ['src', 'dist']) {
         context: { entity_id: 'sensor.messaging' } });
       const results = {
         peak: { value: null, status: 'pending' },
-        floor: { value: null, status: 'unavailable' },
+        floor: { value: null, status: 'unavailable', provenance: { coverage: { reason: 'Statistics do not provide min/max' } } },
       };
       for (const host of [card, feature]) host._historicalRuntime.getResult = id => results[JSON.parse(id)[2]];
       card._update();

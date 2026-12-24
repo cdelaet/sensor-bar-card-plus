@@ -15,6 +15,7 @@ import { getFiniteNumber } from '../../src/config/values.js';
 import { createCard } from '../support/load-card-class.cjs';
 
 const warnings = (config) => validateNormalizedConfig(config).warnings ?? [];
+const errorCodes = config => validateNormalizedConfig(config).errors.map(issue => issue.code);
 const codes = (config) => warnings(config).map((warning) => warning.code);
 
 const stackCard = (stack, extra = {}) => normalizeCardConfig({ stacks: [stack], ...extra });
@@ -218,9 +219,9 @@ describe('stack components, Available and display', () => {
   it('requires an explicit valid mode', () => {
     const missing = stackCard({ components: [] });
     expect(missing.stacks[0].mode).toBeNull();
-    expect(codes(missing)).toContain('stacks.mode.missing');
+    expect(errorCodes(missing)).toContain('stacks.mode.missing');
     const invalid = stackCard({ mode: 'relative' });
-    expect(codes(invalid)).toContain('stacks.mode.invalid');
+    expect(errorCodes(invalid)).toContain('stacks.mode.invalid');
     const valid = stackCard({ mode: 'proportional' });
     expect(valid.stacks[0].mode).toBe('proportional');
   });
@@ -275,13 +276,16 @@ describe('stack capacity overrides', () => {
     const structure = stackCard({ mode: 'actual', capacity: [] });
     expect(structure.stacks[0].capacity.invalid_structure).toBe(true);
     expect(codes(structure)).toContain('stacks.capacity.invalid_structure');
-    const entity = stackCard({ mode: 'actual', capacity: { positive: { entity: 'not an id' } } });
+    const entity = stackCard({ mode: 'actual', capacity: {
+      positive: { entity: 'not an id', fixed: 5 }, negative: { fixed: -1 },
+    } });
     expect(entity.stacks[0].capacity.positive.source.entity_invalid).toBe(true);
     expect(entity.stacks[0].capacity.positive.source.static_fallback).toBe(true);
-    expect(codes(entity)).toEqual(expect.arrayContaining([
-      'stacks.capacity.invalid_entity',
-      'stacks.capacity.invalid_static',
-    ]));
+    expect(warnings(entity).map(({ code, path }) => [code, path])).toEqual([
+      ['stacks.capacity.ambiguous_source', 'stacks[0].capacity.positive'],
+      ['stacks.capacity.invalid_entity', 'stacks[0].capacity.positive'],
+      ['stacks.capacity.invalid_static', 'stacks[0].capacity.negative'],
+    ]);
   });
 
   it('treats an empty capacity side as a silent Scale default', () => {
@@ -575,18 +579,20 @@ describe('configuration outcome matrix (DESIGN §3.2)', () => {
   it('diagnoses a malformed stacks collection and non-object entries only', () => {
     const malformed = normalizeCardConfig({ entities: [], stacks: {} });
     expect(malformed.stacks).toHaveLength(0);
-    expect(codes(malformed)).toContain('stacks.invalid_structure');
+    expect(errorCodes(malformed)).toContain('stacks.invalid_structure');
 
     for (const value of [false, null]) {
       const config = normalizeCardConfig({ entities: [], stacks: value });
       expect(config.stacks).toHaveLength(0);
-      expect(codes(config)).toContain('stacks.invalid_structure');
+      expect(errorCodes(config)).toContain('stacks.invalid_structure');
     }
 
     const entries = normalizeCardConfig({ entities: [], stacks: [null, { mode: 'actual' }] });
     expect(entries.stacks).toHaveLength(1);
     expect(entries.stacks[0].stack_index).toBe(1);
-    expect(codes(entries)).toContain('stacks.invalid_item');
+    expect(errorCodes(entries)).toContain('stacks.invalid_item');
+    expect(errorCodes(stackCard({ mode: 'actual', components: {} }))).toEqual(['stacks.component.invalid_list']);
+    expect(errorCodes(stackCard({ mode: 'actual', components: [1, { value: 5 }] }))).toEqual(['stacks.component.invalid_item']);
     expect(buildBarDescriptors(entries, {}).map((bar) => bar.key)).toEqual(['stack:1']);
   });
 });
@@ -625,7 +631,10 @@ describe('S4 proportional annotation applicability', () => {
     expect(warnings(malformed)).toContainEqual(expect.objectContaining({
       code: 'stacks.proportional.target_not_applicable', path: 'stacks[0].target',
     }));
-    const disabled = stackCard({ mode: 'proportional', target: { enabled: false, at: 50 } });
+    const disabled = stackCard({ mode: 'proportional', target: { enabled: false, at: 50 },
+      peak: { enabled: false, window: 'today' }, floor: { enabled: false } });
+    expect(codes(disabled)).not.toContain('stacks.proportional.peak_not_applicable');
+    expect(codes(disabled)).not.toContain('stacks.proportional.floor_not_applicable');
     expect(codes(disabled)).not.toContain('stacks.proportional.target_not_applicable');
   });
 

@@ -256,7 +256,7 @@ test('dashboard discovery is shared and does not re-read on sensor updates', asy
   expect(await page.evaluate(() => window.__visualHistory.dashboardReads.count)).toBe(reads);
 });
 
-test('duplicate dashboard seasonal definitions are reported through Messages', async ({ page }) => {
+test('duplicate dashboard seasonal definitions stay out of Messages after registry discovery', async ({ page }) => {
   await page.goto('/tests/visual/fixtures/harness.html');
   await page.evaluate(async ({ states }) => {
     const definition = { type: 'custom:sensor-bar-card-plus', dashboard_settings: { easter_eggs: 'always' } };
@@ -271,9 +271,9 @@ test('duplicate dashboard seasonal definitions are reported through Messages', a
     });
   }, { states });
   const messages = page.locator('sensor-bar-card-plus').locator('.sbcp-messages');
-  await expect.poll(() => messages.isVisible(), { timeout: 4000 }).toBe(true);
-  await expect(messages).toContainText('defined by 2 Cards');
-  await expect(messages).toContainText('Seasonal decorations');
+  await expect.poll(() => page.locator('sensor-bar-card-plus').evaluate(card =>
+    card._paintPresetRegistry?.dashboardSettingConflicts?.easter_eggs)).toBe(2);
+  await expect(messages).toBeHidden();
 });
 
 test('seasonal effects follow the local Christmas calendar', async ({ page }) => {

@@ -944,7 +944,7 @@ describe('S4 proportional stack render model', () => {
       expect.objectContaining({
         code: 'paint_anchors_absolute_proportional',
         path: 'stacks[0].components[0].paint.segments',
-        message: 'Only percentage-based Paint anchors are supported in proportional stacks.',
+        message: 'Use percentages for color band limits on proportional Stacks.',
       }),
     ]));
     const absoluteView = buildStackRenderModel({

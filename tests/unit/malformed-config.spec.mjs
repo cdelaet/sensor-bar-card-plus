@@ -65,7 +65,7 @@ describe('malformed configuration recovery', () => {
 
     expect(config.entities).toEqual([]);
     expect(config.entities_invalid).toBe(true);
-    expect(validateNormalizedConfig(config).warnings.map(item => item.code)).toContain('entities.invalid_structure');
+    expect(validateNormalizedConfig(config).errors.map(item => item.code)).toContain('entities.invalid_structure');
     const setConfigCard = createCard();
     setConfigCard._render = () => {};
     expect(() => setConfigCard.setConfig({ entities: {} })).not.toThrow();

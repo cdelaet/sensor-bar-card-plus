@@ -76,7 +76,7 @@ for (const source of ['src', 'dist']) {
     await expect(messages(1).locator('.sbcp-message')).toHaveCount(1);
     await expect(messages(2)).toBeHidden();
     await expect(messages(0)).toContainText('defined by 2 Cards');
-    await expect(messages(0)).toContainText('defined more than once in this dashboard and cannot be used');
+    await expect(messages(0)).toContainText('Keep one definition.');
     await expect(messages(1)).toContainText('defined by 2 Cards');
     await expect(warningCount(0)).toHaveText('2');
     await expect(warningCount(1)).toHaveText('1');
@@ -114,13 +114,13 @@ for (const source of ['src', 'dist']) {
       entity: 'sensor.power',
       target: { when_above: { at: 'sensor.power' }, when_below: { at: 50 } },
     }));
-    await expect(messages(2)).toContainText('Lower Target threshold is greater');
+    await expect(messages(2)).toContainText('Lower Target exceeds upper Target');
     await card(2).evaluate(element => {
       const parent = element.parentNode;
       element.remove();
       parent.append(element);
     });
-    await expect(messages(2)).toContainText('Lower Target threshold is greater');
+    await expect(messages(2)).toContainText('Lower Target exceeds upper Target');
     await card(2).evaluate(element => {
       element.hass = { ...element._hass, states: { 'sensor.power': window.__sbcpCreateState(70) } };
     });

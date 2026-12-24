@@ -190,7 +190,7 @@ for (const source of ['src', 'dist']) {
       expect(pending.visible).toBe(true);
       expect(pending.warnings).toContain('segments.overlap');
       expect(pending.historyDiagnostics).toEqual([]);
-      await expect(host.locator('.sbcp-messages')).toContainText('Fixed segments overlap');
+      await expect(host.locator('.sbcp-messages')).toContainText('Fixed color bands overlap');
       await expect(host.locator('.sbcp-messages .sbcp-message-count[data-severity="info"]')).toHaveCount(0);
     }
 
@@ -208,8 +208,9 @@ for (const source of ['src', 'dist']) {
           : [...(element._diagnostics.warnings ?? []), ...(element._diagnostics.errors ?? [])]
             .filter(item => item.code?.startsWith('history.marker.')).map(item => item.code),
       }));
-      expect(counts.warnings).toBeGreaterThanOrEqual(1);
-      expect(counts.errors).toBe(2);
+      expect(counts.warnings).toBe(3);
+      expect(counts.errors).toBe(0);
+      await expect(host.locator('.sbcp-messages button')).toHaveAccessibleName('3 warnings Show messages');
       expect(counts.infos).toBe(0);
       expect(counts.diagnosticCodes).toContain('segments.overlap');
       expect(counts.historyCodes).toEqual(['history.marker.unavailable', 'history.marker.unavailable']);
@@ -227,9 +228,46 @@ for (const source of ['src', 'dist']) {
       && window.__historyLoading.hosts.every(host => [...host._historicalRuntime.entries.keys()]
         .every(id => host._historicalRuntime.results.get(id)?.status === 'unavailable')));
     for (const host of [page.locator('sensor-bar-card-plus'), page.locator('sensor-bar-card-plus-feature')]) {
-      await expect(host.locator('.sbcp-messages .sbcp-message[data-severity="error"]')).toHaveCount(2);
+      await expect(host.locator('.sbcp-messages .sbcp-message[data-severity="warning"]')).toHaveCount(3);
       await expect(host.locator('.sbcp-messages')).toContainText('History is temporarily unavailable');
-      await expect(host.locator('.sbcp-messages')).toContainText('Fixed segments overlap');
+      await expect(host.locator('.sbcp-messages')).toContainText('Fixed color bands overlap');
+    }
+  });
+
+  test(`effective helper window replaces an invalid backup until the helper fails (${source})`, async ({ page }) => {
+    await page.goto(`/tests/visual/fixtures/harness.html?source=${source}`);
+    await page.evaluate(async () => {
+      const config = { peak: { enabled: true, window: 'bad', window_entity: 'input_select.period' },
+        floor: { enabled: false, window: 'bad' } };
+      const states = { 'sensor.power': window.__sbcpCreateState(40), 'input_select.period': { state: '15m', attributes: {} } };
+      const card = await window.__sbcpRenderCard({ config: { ...config, entities: ['sensor.power'] }, states });
+      const tile = await window.__sbcpRenderFeature({ config, states, context: { entity_id: 'sensor.power' } });
+      window.__selectPeriod = async state => {
+        for (const host of [card, tile]) {
+          host._historicalRuntime.getResult = () => ({ status: 'available', value: 60 });
+          host.hass = { states: { ...states, 'input_select.period': { state, attributes: {} } } };
+        }
+        await tile.updateComplete;
+      };
+      await window.__selectPeriod('1h');
+    });
+    const hosts = [page.locator('sensor-bar-card-plus'), page.locator('sensor-bar-card-plus-feature')];
+    for (const host of hosts) {
+      await expect(host.locator('.peak-marker')).not.toHaveCSS('display', 'none');
+      expect(await host.locator('.sbcp-message').allTextContents()).toEqual([]);
+    }
+    await page.evaluate(() => window.__selectPeriod('unknown'));
+    for (const host of hosts) {
+      const area = host.locator('.sbcp-messages');
+      await expect(area.locator('button')).toHaveAccessibleName('1 warning, 1 error Show messages');
+      await expect(area).toContainText('Window helper input_select.period is unavailable');
+      await expect(area).toContainText('Cannot show Peak. Check the history window “bad”.');
+      await expect(area).not.toContainText('Floor');
+    }
+    await page.evaluate(() => window.__selectPeriod('15m'));
+    for (const host of hosts) {
+      await expect(host.locator('.peak-marker')).not.toHaveCSS('display', 'none');
+      await expect(host.locator('.sbcp-message')).toHaveCount(0);
     }
   });
 

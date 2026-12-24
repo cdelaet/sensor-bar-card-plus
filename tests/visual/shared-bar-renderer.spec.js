@@ -40,8 +40,7 @@ test('invalid configured windows produce one error message with their configured
     await expect(messages.locator('.sbcp-message')).toHaveCount(1);
     await expect(messages.locator('.sbcp-message[data-severity="error"]')).toHaveCount(1);
     await expect(messages).toContainText('sensor.power · Peak marker · Configured window: 1441m');
-    await expect(messages).toContainText('invalid or unsupported');
-    await expect(messages).toContainText('Peak marker is unavailable');
+    await expect(messages).toContainText('Cannot show Peak. Check the history window “1441m”.');
   }
 });
 
