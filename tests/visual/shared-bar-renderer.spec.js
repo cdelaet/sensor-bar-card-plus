@@ -125,7 +125,7 @@ for (const fillStyle of ['solid', 'bands', 'soft_bands', 'gradient', 'band_gradi
         recovered: read('.baseline-indicator').display,
         movedNeedle,
         updatedTrackSize: { width: updatedTrack.width, height: updatedTrack.height },
-        clip: root.querySelector('.bar-fill-reveal').style.clipPath,
+        clip: getComputedStyle(root.querySelector('.bar-fill-reveal')).clipPath,
         duration: root.querySelector('.bar-fill-reveal').style.getPropertyValue('--sbcp-reveal-duration'),
         stable: nodes.every((node, index) => node === container.querySelectorAll('*')[index]),
         needleStable: needleNodes.every((node, index) => node === needleHost.container.querySelectorAll('*')[index]),

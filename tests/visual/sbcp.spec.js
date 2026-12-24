@@ -3307,9 +3307,13 @@ test('Reveal Fill crossing selects adaptive timing and preserves settled Baselin
       },
     };
     const row = card.shadowRoot.querySelector('.row[data-entity="sensor.transitioning"]');
+    const reveal = row.querySelector('.bar-fill-reveal');
+    const revealDuration = getComputedStyle(reveal).transitionDuration;
+    // Inspect the settled CSS geometry, including inherited custom properties.
+    reveal.getAnimations().forEach(animation => animation.finish());
     return {
-      revealDuration: getComputedStyle(row.querySelector('.bar-fill-reveal')).transitionDuration,
-      revealClip: row.querySelector('.bar-fill-reveal').style.clipPath,
+      revealDuration,
+      revealClip: getComputedStyle(reveal).clipPath,
       markerDuration: getComputedStyle(row.querySelector('.peak-marker')).transitionDuration,
     };
   });
@@ -3319,6 +3323,18 @@ test('Reveal Fill crossing selects adaptive timing and preserves settled Baselin
   expect(clip).not.toBeNull();
   expect(Number(clip[1])).toBeCloseTo(10.4167, 4);
   expect(state.markerDuration).toBe('0.6s');
+  const corners = await mount.locator('.bar-track').evaluate(track => {
+    const reveal = track.querySelector('.bar-fill-reveal');
+    return ['', '0px', '3px', ''].map(radius => {
+      track.getRootNode().host.style.setProperty('--sbcp-bar-radius', radius);
+      reveal.getAnimations().forEach(animation => animation.finish());
+      return [getComputedStyle(track).borderRadius, getComputedStyle(reveal).clipPath];
+    });
+  });
+  expect(corners).toEqual([
+    ['6px', state.revealClip], ['0px', state.revealClip.replace(/ round .+\)$/, ')')],
+    ['3px', state.revealClip.replaceAll('6px', '3px')], ['6px', state.revealClip],
+  ]);
 });
 
 test('adaptive Reveal timing leaves Needle timing and disabled animation unchanged', async ({ page }) => {

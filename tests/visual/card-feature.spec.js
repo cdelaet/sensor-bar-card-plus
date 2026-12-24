@@ -370,7 +370,7 @@ test('Baseline, Target overlay, Needle suppression and source recovery use share
   const result = await feature(page).evaluate(async element => {
     const root = element.shadowRoot;
     const before = {
-      clip: root.querySelector('.bar-fill-reveal').style.clipPath,
+      clip: getComputedStyle(root.querySelector('.bar-fill-reveal')).clipPath,
       baseline: getComputedStyle(root.querySelector('.baseline-indicator')).left,
       needle: root.querySelector('.needle-marker') !== null,
       overlay: root.querySelector('[data-layer="above-target"]').style.clipPath,
@@ -380,7 +380,7 @@ test('Baseline, Target overlay, Needle suppression and source recovery use share
     const unresolvedNeedle = getComputedStyle(root.querySelector('.needle-marker')).display;
     element.hass = { states: { 'sensor.power': { state: '-10', attributes: {} }, 'sensor.baseline': { state: '0', attributes: {} } } };
     await element.updateComplete;
-    return { before, unresolvedNeedle, after: root.querySelector('.bar-fill-reveal').style.clipPath, needleSuppressed: !root.querySelector('.needle-marker') };
+    return { before, unresolvedNeedle, after: getComputedStyle(root.querySelector('.bar-fill-reveal')).clipPath, needleSuppressed: !root.querySelector('.needle-marker') };
   });
   expect(result.before.clip).toContain('25% 0px 50%');
   expect(result.before.baseline).toBe('320px');
@@ -432,7 +432,7 @@ test('config and inherited entity replacements reconcile scale, glyph structure 
     return {
       replaced: oldTrack !== element.shadowRoot.querySelector('.bar-track'),
       label: element.shadowRoot.querySelector('#surface').getAttribute('aria-label'),
-      clip: element.shadowRoot.querySelector('.bar-fill-reveal').style.clipPath,
+      clip: getComputedStyle(element.shadowRoot.querySelector('.bar-fill-reveal')).clipPath,
       needle: element.shadowRoot.querySelector('.needle-marker'),
       peak: getComputedStyle(element.shadowRoot.querySelector('.peak-marker')).display,
       historyBadge: Boolean(element.shadowRoot.querySelector('.history-status-badge')),

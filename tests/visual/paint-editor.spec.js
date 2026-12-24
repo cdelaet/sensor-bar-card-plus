@@ -117,8 +117,10 @@ for (const source of ['src', 'dist']) test(`Feature controls synchronize from ef
     vivid: { fill_style: 'gradient', color: 'red', solid_fill: true },
   }, { bar: { paint: { preset: 'vivid' } }, type: 'custom:sensor-bar-card-plus-feature' });
   await editor.locator('#card-paint-editor summary').click();
-  await expect(editor.locator('#bar-fill-style')).toHaveValue('gradient');
-  await expect(editor.locator('#bar-color-text-fallback')).toHaveValue('red');
+  await expect(editor.locator('#bar-fill-style')).toHaveValue('inherit');
+  await expect(editor.locator('#bar-fill-style option:checked')).toHaveText('Preset (Gradient)');
+  await expect(editor.locator('#bar-color-text-fallback')).toHaveValue('');
+  await expect(editor.locator('#bar-color-text-fallback')).toHaveAttribute('placeholder', 'red');
   await expect(editor.locator('#bar-solid-fill')).toBeChecked();
 });
 
@@ -1211,17 +1213,22 @@ for (const source of ['src', 'dist']) test(`Card entity inherits preset paint wh
   await expect(child.locator('.paint-editor-description')).toContainText('Inherited · Preset · night · Solid');
   await child.locator('summary').click();
   await editor.locator('#card-paint-editor summary').click();
+  await expect(editor.locator('#bar-fill-style option:checked')).toHaveText('Preset (Solid)');
+  await expect(child.locator('[data-paint-property="fill_style"] option:checked')).toHaveText('Inherit (Solid)');
   const opacity = child.locator('#entity-0-bar-opacity');
-  await expect(opacity).toHaveValue('35');
+  await expect(opacity).toHaveValue('');
+  await expect(opacity).toHaveAttribute('placeholder', '35');
   const rootOpacity = editor.locator('#bar-opacity');
   await rootOpacity.fill('60'); await rootOpacity.press('Tab');
-  await expect(opacity).toHaveValue('60');
+  await expect(opacity).toHaveValue('');
+  await expect(opacity).toHaveAttribute('placeholder', '60');
   await opacity.fill('0'); await opacity.press('Tab');
   expect((await saved(editor)).entities[0].bar.paint.opacity).toBe(0);
   await rootOpacity.fill('70'); await rootOpacity.press('Tab');
   await expect(opacity).toHaveValue('0');
   await child.locator('button[data-action="clear-paint-property"][data-property="opacity"]').click();
-  await expect(opacity).toHaveValue('70');
+  await expect(opacity).toHaveValue('');
+  await expect(opacity).toHaveAttribute('placeholder', '70');
   expect((await saved(editor)).entities[0].bar).toBeUndefined();
 });
 
