@@ -312,6 +312,24 @@ describe('stack formatting units', () => {
     expect(config.stacks[0].formatting.unit).toBe('kWh');
     expect(config.entities[0].formatting.unit).toBe(' W ');
   });
+
+  it('watches only consumers of a dynamic unit, including missing sources and inherited Attributes', () => {
+    const config = normalizeCardConfig({
+      formatting: { unit: { entity: { id: 'sensor.meter', attribute: 'energy_unit' }, fixed: 'Wh' } },
+      entities: ['sensor.a', { entity: 'sensor.b', unit: 'sensor.literal' }],
+      stacks: [{ mode: 'actual' }, { mode: 'proportional', formatting: { unit: { entity: 'sensor.units' } } }],
+    });
+    const deps = compileBarDependencies(buildBarDescriptors(config));
+    const consumers = new Set(['entity:0', 'stack:0']);
+    expect(deps.attributeIds.get('sensor.meter')?.get('energy_unit')).toEqual(consumers);
+    expect(deps.stateIds.get('sensor.units')).toEqual(new Set(['stack:1']));
+    expect(deps.stateIds.has('sensor.literal')).toBe(false);
+    const snapshot = energy_unit => ({ states: { 'sensor.meter': { state: 'on', attributes: { energy_unit } } } });
+    expect(dirtyBarKeys(deps, snapshot('kWh'), snapshot('MWh'))).toEqual(consumers);
+    expect(dirtyBarKeys(deps, {}, snapshot('Wh'))).toEqual(consumers);
+    expect(dirtyBarKeys(deps, {}, { states: { 'sensor.literal': { state: 'W' } } })).toBeNull();
+    expect(codes(config)).not.toContain('stacks.formatting.invalid_unit');
+  });
 });
 
 describe('stack shape retention (DESIGN §3.3)', () => {
@@ -381,7 +399,8 @@ describe('stack shape retention (DESIGN §3.3)', () => {
   });
 
   it('rejects ambiguous or malformed Range sources without activating a fallback', () => {
-    const invalid = [{ fixed: 1, percent: 5 }, { entity: 'sensor.a', fixed: 0 }, { entity: 'sensor.a', attribute: 'low' },
+    const invalid = [{ fixed: 1, percent: 5 }, { entity: 'sensor.a', fixed: 0, percent: 20 }, { entity: 'sensor.a', attribute: 'low' },
+      { entity: 'sensor.a', percent: 110 }, { entity: 'sensor.a', fixed: '12 W' }, { entity: 'sensor.a', future: 1 },
       { entity: { id: 'sensor.a', attribute: '' } }, '101%', { percent: -1 }, null, true, '12 W', { value: 3, fixed: 4 }];
     const config = normalizeCardConfig({ entities: ['sensor.a'], ranges: invalid.map(start => ({ start, end: 9 })) });
     expect(warnings(config).filter(w => w.code === 'ranges.invalid_endpoint').map(w => w.path))

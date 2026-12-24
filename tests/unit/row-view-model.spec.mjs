@@ -187,6 +187,23 @@ describe('buildRowViewModel', () => {
     expect(textualRow.rawUnit).toBe('kWh');
     expect(textualRow.displayUnit).toBe('');
     expect(textualRow.unit).toBe('');
+
+    const entityState = sensor(35);
+    const reading = (unit, state, symbol) => buildRowViewModel({
+      entityConfig: createNormalizedEntity({ entities: ['sensor.power'], unit, target: { at: 40 } }),
+      entityState, hass: { states: { 'sensor.unit': { state, attributes: { symbol } } } },
+    });
+    const dynamic = { entity: { id: 'sensor.unit', attribute: 'symbol' } };
+    expect(reading('sensor.unit', 'kWh').displayUnit).toBe('sensor.unit');
+    expect(reading({ entity: 'sensor.unit' }, ' kWh ')).toMatchObject({
+      rawUnit: 'W', displayUnit: 'kWh', targetDisplay: '40 kWh',
+    });
+    for (const invalid of ['', '  ', 'Unknown', 'unavailable', 0, false, {}, ['W'], null, undefined]) {
+      expect(reading(dynamic, 'on', invalid).displayUnit).toBe('W');
+      expect(reading({ ...dynamic, fixed: 'Wh' }, 'on', invalid).displayUnit).toBe('Wh');
+    }
+    expect(reading(dynamic, 'unavailable', 'kWh').displayUnit).toBe('W');
+    expect(reading(dynamic, 'on', 'MWh').primaryPresentation.text).toBe('35 MWh');
   });
 
   it('keeps tracked Peak and Floor units through unavailable states and recovery', () => {

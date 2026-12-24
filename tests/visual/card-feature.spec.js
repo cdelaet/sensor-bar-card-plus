@@ -12,6 +12,32 @@ async function mount(page, options = {}) {
 const feature = page => page.locator('sensor-bar-card-plus-feature').first();
 
 for (const source of ['src', 'dist']) {
+  test(`Unit Attributes update both hosts independently of the numeric reading (${source})`, async ({ page }) => {
+    await page.goto(`/tests/visual/fixtures/harness.html?source=${source}`);
+    const readings = await page.evaluate(async () => {
+      const config = {
+        formatting: { unit: { entity: { id: 'sensor.meter', attribute: 'symbol' }, fixed: 'Wh' } },
+        target: { at: 55, label: { show: true } }, bar: { animated: false },
+      };
+      const states = { 'sensor.power': window.__sbcpCreateState(30, { unit_of_measurement: 'W' }) };
+      await window.__sbcpRenderCard({ config: { ...config, entity: 'sensor.power' }, states });
+      await window.__sbcpRenderFeature({ config, states, context: { entity_id: 'sensor.power' } });
+      const card = document.querySelector('sensor-bar-card-plus');
+      const tile = document.querySelector('sensor-bar-card-plus-feature');
+      const results = [];
+      for (const [state, symbol] of [['on', 'kWh'], ['on', 'MWh'], ['unavailable', 'kWh'], ['on', 'J']]) {
+        card.hass = tile.hass = { states: { ...states, 'sensor.meter': { state, attributes: { symbol } } } };
+        await tile.updateComplete;
+        const label = tile.shadowRoot.querySelector('[data-state="numeric"]').getAttribute('aria-label');
+        results.push([card.shadowRoot.querySelector('.row .unit').textContent.trim(), label]);
+      }
+      return results;
+    });
+    expect(readings).toEqual(['kWh', 'MWh', 'Wh', 'J'].map(unit => [
+      unit, expect.stringContaining(`30 ${unit}. Range 0 to 100 ${unit}. Target at 55 ${unit}`),
+    ]));
+  });
+
   test(`Card registry updates reconcile owner and consumer Messages without duplicates (${source})`, async ({ page }) => {
     await page.goto(`/tests/visual/fixtures/harness.html?source=${source}`);
     await page.evaluate(async () => {

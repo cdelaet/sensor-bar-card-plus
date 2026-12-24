@@ -54,6 +54,23 @@ describe('S3 actual stack render model', () => {
     }
     expect(limits(-10).barModel.ranges.fills).toHaveLength(3);
     expect(build({ ...raw, mode: 'proportional' }).barModel.ranges).toBeFalsy();
+
+    const ranges = [{ start: { entity: 'sensor.low', fixed: -5 },
+      end: { entity: { id: 'sensor.room', attribute: 'high' }, percent: 75 } }];
+    const fallback = (low, high, unit = 'W', formatting = raw.formatting) =>
+      build({ ...raw, ranges, formatting }, { showLegend: true, states: {
+        'sensor.low': state(low, { unit_of_measurement: unit }),
+        'sensor.room': state('on', { high, unit_of_measurement: 'W' }),
+      } });
+    for (const [low, high, unit, expected] of [
+      [0, 40, 'W', '0–40 W'], ['unknown', 'bad', 'W', '-5–55 W'], [5, null, 'kW', '-5–55 W'],
+      [-50, 90, 'W', '-50–90 W'], [55, null, 'W', 'Invalid order'], [80, 60, 'W', 'Invalid order'],
+    ]) expect(fallback(low, high, unit).legendEntries.at(-1).value).toBe(expected);
+    expect(fallback(0, 40, 'kW', {}).legendEntries.at(-1).value).toBe('Incompatible units');
+    const missing = build({ ...raw, ranges }, { showLegend: true });
+    expect(missing.barModel.ranges.fills[0].revealStyle).toContain('left:25%;width:60%');
+    expect(missing.diagnostics.filter(d => d.code.startsWith('ranges.'))).toEqual([]);
+    expect(fallback(0, 40).legendEntries.at(-1).value).toBe('0–40 W');
   });
 
   it('shares signed readings and Paint between the Legend and inherited segment labels', () => {

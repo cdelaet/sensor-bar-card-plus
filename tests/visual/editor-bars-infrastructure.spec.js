@@ -177,9 +177,15 @@ test.describe('shared bar infrastructure', () => {
       await start.fill('10%');
       await expect(fill).toHaveCount(1);
       await control(row, 'end-entity').fill('sensor.room');
-      await expect(control(row, 'end-value')).toHaveValue('');
+      expect(await control(row, 'end-value').inputValue()).toBe('75%');
       await control(row, 'end-attribute').fill('high');
       expect(await fill.evaluate(node => node.style.width)).toBe('55%');
+      await control(row, 'end-value').fill('70');
+      expect(await fill.evaluate(node => node.style.width)).toBe('55%');
+      await control(row, 'end-entity').fill('');
+      expect(await fill.evaluate(node => node.style.width)).toBe('60%');
+      await control(row, 'end-entity').fill('sensor.room');
+      await control(row, 'end-attribute').fill('high');
       const paint = row.locator('.paint-editor');
       await paint.locator('summary').click();
       page.once('dialog', dialog => dialog.dismiss());
@@ -191,7 +197,7 @@ test.describe('shared bar infrastructure', () => {
       await control(row, 'paint-opacity').fill('45');
       await expect(fill).toHaveCSS('opacity', '0.45');
       expect((await payload()).entities[0]).toEqual({ entity: 'sensor.room', bar, ranges: [
-        { start: { percent: 10 }, end: { entity: { id: 'sensor.room', attribute: 'high' } }, paint: { preset: 'ocean', opacity: 45 } },
+        { start: { percent: 10 }, end: { entity: { id: 'sensor.room', attribute: 'high' }, fixed: 70 }, paint: { preset: 'ocean', opacity: 45 } },
       ] });
       await page.evaluate(() => { window.__mount.style.width = '240px'; });
       expect(await panel.evaluate(node => {
@@ -212,6 +218,8 @@ test.describe('shared bar infrastructure', () => {
       await disclose(editor.locator('#card-group-ranges'));
       await button(card, 'add').click();
       await control(card, 'name').fill('Shared');
+      await control(card, 'start-entity').fill('sensor.low');
+      await expect(control(card, 'start-value')).toHaveValue('25%');
       await expect(fill).toHaveCount(0);
       await button(panel, 'inherit').click();
       await expect(fill).toHaveCount(1);
@@ -219,6 +227,7 @@ test.describe('shared bar infrastructure', () => {
       await button(panel, 'override').click();
       await disclose(row.locator('button.override-group-toggle').first());
       await control(row, 'name').fill('Local');
+      await control(row, 'start-value').fill('20%');
       await disclose(stack.locator('[data-action="toggle-bar"]'));
       await disclose(stack.locator('button[data-group="ranges"]'));
       await button(stack, 'clear').click();
@@ -229,6 +238,8 @@ test.describe('shared bar infrastructure', () => {
       await stack.locator('[data-action="toggle-bar"]').click();
       await expect(stack.locator('.stack-diagnostic').filter({ hasText: 'valid start' })).toHaveCount(1);
       await control(stack, 'start-value').fill('15');
+      await control(stack, 'start-entity').fill('sensor.room');
+      await control(stack, 'start-attribute').fill('high');
       await expect(stack.locator('.stack-diagnostic').filter({ hasText: 'valid start' })).toHaveCount(0);
       await control(stack, 'name').fill('Reserve');
       await stack.locator('[data-paint-destination="range"] summary').click();
@@ -236,15 +247,19 @@ test.describe('shared bar infrastructure', () => {
       await control(stack, 'paint-opacity').fill('36');
       await expect(editor.locator('.stack-shell').last().locator('.range-panel')).toHaveCount(0);
       const saved = await payload();
-      expect(saved).toEqual({ ...config, ranges: [{ name: 'Shared', start: '25%', end: '75%', paint: { opacity: 0 } }],
-        entities: [{ entity: 'sensor.room', bar, ranges: [{ name: 'Local', start: '25%', end: '75%', paint: { opacity: 0 } }] }],
-        stacks: [{ ...config.stacks[0], ranges: [{ name: 'Reserve', start: { fixed: 15 }, end: '75%', paint: { opacity: 36 } }] }, config.stacks[1]],
+      expect(saved).toEqual({ ...config, ranges: [{ name: 'Shared', start: { entity: 'sensor.low', percent: 25 }, end: '75%', paint: { opacity: 0 } }],
+        entities: [{ entity: 'sensor.room', bar, ranges: [{ name: 'Local', start: { entity: 'sensor.low', percent: 20 }, end: '75%', paint: { opacity: 0 } }] }],
+        stacks: [{ ...config.stacks[0], ranges: [{ name: 'Reserve', start: { entity: { id: 'sensor.room', attribute: 'high' }, fixed: 15 }, end: '75%', paint: { opacity: 36 } }] }, config.stacks[1]],
       });
       await control(stack, 'name').fill('Discard');
       await editor.evaluate((el, raw) => el.setConfig(raw), saved);
       await expect(control(stack, 'name')).toHaveValue('Reserve');
       const reopened = await mount(page, source, saved);
       await expect(control(reopened.locator('#card-ranges'), 'name')).toHaveValue('Shared');
+      await expect(control(reopened.locator('#card-ranges'), 'start-value')).toHaveValue('25%');
+      await expect(control(reopened.locator('.entity-shell'), 'start-value')).toHaveValue('20%');
+      await expect(control(reopened.locator('.stack-shell').first(), 'start-value')).toHaveValue('15');
+      await expect(control(reopened.locator('.stack-shell').first(), 'start-attribute')).toHaveValue('high');
       expect(await page.evaluate(() => window.__barEvents)).toEqual([]);
       expect(errors).toEqual([]);
     });

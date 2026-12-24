@@ -23,7 +23,7 @@ function editFeatureReference(config, field, value) {
 }
 
 describe('shared resolvable source operations', () => {
-  it('authors all Range endpoint pairs without introducing fallback sources or editing the other endpoint', () => {
+  it('authors all Range endpoint pairs without deleting the other source or editing the other endpoint', () => {
     const forms = [
       ['value', '0', { fixed: 0 }], ['value', '75%', { percent: 75 }],
       ['entity', 'sensor.high', { entity: 'sensor.high' }],
@@ -38,14 +38,19 @@ describe('shared resolvable source operations', () => {
       for (const [field, [part, value, expected]] of [['start', start], ['end', end]]) {
         if (part === 'attribute') editor._editRangeField(scope, field, 'entity', 'sensor.high');
         editor._editRangeField(scope, field, part, value);
-        expect(editor._draftConfig.ranges[0]).toEqual({ ...row, [field]: expected });
-        row[field] = expected;
+        const preserved = field === 'start'
+          ? { entity: 'sensor.low', ...expected } : expected.entity ? { fixed: 19, ...expected } : expected;
+        expect(editor._draftConfig.ranges[0]).toEqual({ ...row, [field]: preserved });
+        row[field] = preserved;
       }
       editor._editRangeField(scope, 'start', 'value', '101%');
       expect(editor._draftConfig.ranges[0]).toEqual(row);
       editor._editRangeField(scope, 'end', 'value', '12');
       editor._editRangeField(scope, 'end', 'value', '');
-      expect(editor._draftConfig.ranges[0]).toEqual({ start: start[2], future: true });
+      expect(editor._draftConfig.ranges[0]).toEqual({ start: row.start, future: true,
+        ...(end[2].entity ? { end: end[2] } : {}) });
+      editor._editRangeField(scope, 'start', 'entity', '');
+      expect(editor._draftConfig.ranges[0].start).toEqual(start[2].entity ? undefined : start[2]);
     }
   });
 

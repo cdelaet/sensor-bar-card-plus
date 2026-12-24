@@ -395,13 +395,29 @@ for (const source of ['src', 'dist']) {
     await expect(reopened.locator('#entity-0-scale-inherit')).not.toBeChecked();
   });
 
-  test(`${source}: Animated keeps its existing immediate Entity synchronization`, async ({ page }) => {
+  test(`${source}: Animated and Fill style keep immediate Entity synchronization and provenance`, async ({ page }) => {
     const editor = await mountEditor(page, source);
     await editor.locator('#bar-animated').check();
     await editor.locator('[data-action="toggle-entity-overrides"][data-index="0"]').click();
     await openGroup(editor, '#entity-0-group-bar');
     await expect(editor.locator('#entity-0-bar-animated')).toBeChecked();
     await expect(editor.locator('#entity-0-bar-inherit')).toBeChecked();
+    const card = editor.locator('#bar-fill-style');
+    const local = editor.locator('#entity-0-bar-fill-style');
+    const selected = control => control.locator('option:checked').textContent();
+    expect(await selected(card)).toBe('Default (Bands)');
+    expect(await selected(local)).toBe('Default (Bands)');
+    await editor.locator('#card-paint-editor > summary').click();
+    await card.selectOption('gradient');
+    expect(await selected(card)).toBe('Gradient');
+    expect(await selected(local)).toBe('Inherit (Gradient)');
+    await editor.locator('#entity-0-paint-editor > summary').click();
+    await local.selectOption('bands');
+    expect(await selected(local)).toBe('Bands');
+    await card.selectOption('inherit');
+    expect(await local.locator('option').first().textContent()).toBe('Default (Bands)');
+    await local.selectOption('inherit');
+    expect(await selected(local)).toBe('Default (Bands)');
     expect(await editor.evaluate(el => el._draftConfig.entities[0])).toEqual({ entity: 'sensor.a' });
   });
 
