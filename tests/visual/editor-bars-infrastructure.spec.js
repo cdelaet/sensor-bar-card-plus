@@ -1358,7 +1358,13 @@ test.describe('shared bar infrastructure', () => {
       });
       const before = await keys(editor);
       const cdp = await context.newCDPSession(page);
-      const handle = await editor.locator(`.bar-shell[data-item-key="${before.entities[0]}"] [data-action="drag-bar"]`).boundingBox();
+      const dragHandle = editor.locator(`.bar-shell[data-item-key="${before.entities[0]}"] [data-action="drag-bar"]`);
+      await dragHandle.scrollIntoViewIfNeeded();
+      const handle = await dragHandle.boundingBox();
+      expect(await dragHandle.evaluate(node => {
+        const rect = node.getBoundingClientRect();
+        return node.contains(node.getRootNode().elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+      }), 'Touch must start on the drag handle').toBe(true);
       const target = await rowBox(editor, before.entities[2]);
       const point = (x, y) => [{ x, y, id: 1, radiusX: 2, radiusY: 2, force: 1 }];
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point(handle.x + handle.width / 2, handle.y + handle.height / 2) });
