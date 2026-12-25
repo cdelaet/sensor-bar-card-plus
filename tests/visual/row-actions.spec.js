@@ -461,12 +461,17 @@ test('pending Component gestures keep the original layer and stop on departure o
 
   const held = card.getByRole('button', { name: 'Hold · Stack / sensor.room', exact: true });
   await held.focus();
-  await page.keyboard.down('Space');
-  await page.evaluate(() => history.pushState({}, '', '?keyboard-view'));
-  await page.keyboard.up('Space');
-  expect(await take()).toEqual([]);
-  await held.press('Space');
-  expect(await take()).toEqual([['hold', 'sensor.room', local]]);
+  for (const shift of ['none', 'before', 'after']) {
+    await page.keyboard.down('Space');
+    if (shift === 'before') await page.keyboard.press('Shift');
+    await page.evaluate(view => history.pushState({}, '', '?keyboard-view=' + view), shift);
+    if (shift === 'after') await page.keyboard.press('Shift');
+    await expect(held).toBeFocused();
+    await page.keyboard.up('Space');
+    expect.soft(await take(), `stale Space release (Shift: ${shift})`).toEqual([]);
+    await page.keyboard.press('Space');
+    expect(await take()).toEqual([['hold', 'sensor.room', local]]);
+  }
 });
 
 test('captured touch on a Component cancels on movement or interruption and holds once', async ({ page }) => {
