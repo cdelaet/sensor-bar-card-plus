@@ -472,6 +472,16 @@ test('pending Component gestures keep the original layer and stop on departure o
     await page.keyboard.press('Space');
     expect(await take()).toEqual([['hold', 'sensor.room', local]]);
   }
+
+  // Tab abandons Space without a native click. The next virtual click is independent.
+  await page.keyboard.down('Space');
+  await page.keyboard.press('Tab');
+  await expect(held).not.toBeFocused();
+  await page.evaluate(() => history.pushState({}, '', '?after-tab'));
+  await page.keyboard.up('Space');
+  expect(await take()).toEqual([]);
+  await held.evaluate(button => button.click());
+  expect(await take()).toEqual([['hold', 'sensor.room', local]]);
 });
 
 test('captured touch on a Component cancels on movement or interruption and holds once', async ({ page }) => {
