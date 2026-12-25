@@ -663,7 +663,7 @@ export function validateNormalizedConfig(config, paintInventory = createPaintInv
     const path = `entities[${index}]`;
     validateUnsupportedExtremaAliases(diagnostics, entityConfig, path, entityId);
     validateBarLegend(diagnostics, entityConfig, path);
-    if (entityConfig.position_invalid) {
+    if (entityConfig.position_invalid && (entityId || sort?.entities)) {
       addWarning(diagnostics, 'position.invalid',
         'Use first, last or a positive whole number for position.', `${path}.position`, entityId);
     } else if (sort?.entities && entityConfig.position != null && sort.entities.positions[index] == null) {

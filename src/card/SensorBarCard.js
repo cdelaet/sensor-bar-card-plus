@@ -582,6 +582,8 @@ export class SensorBarCard extends HTMLElement {
   set hass(hass) {
     const oldHass = this._hass;
     this._hass = hass;
+    // A user switch may restore the Legend and take the full refresh path.
+    if (this._entitySort?.by === 'name' && oldHass?.locale?.language !== hass?.locale?.language) this._sortDirty = true;
     const legendChanged = (!oldHass || oldHass.user?.id !== hass?.user?.id) && this._restoreLegendPreferences();
     this._syncPaintPresetRegistry();
     this._syncHistoryRuntime(hass);
@@ -3626,22 +3628,28 @@ ${barMarkerStyles}
     this._rowGeneration += 1;
     const previous = this._displayBars;
     this._displayBars = next;
+    // A non-participating bar can move other groups past a Stack.
+    if (this._legendMode !== 'off') this._legendDirty = true;
     if (!this._domMatchesOwnership(previous, rowsEl.children)) {
       this._attachRowActionHandlers(this._renderAllBars(rowsEl, next));
       return true;
     }
-    // Establish the requested suffix from right to left. Fixed slots (in
-    // particular Stacks) are anchors, never detached to move a neighbour.
-    let anchor = null;
-    for (let i = next.length - 1; i >= 0; i--) {
+    // When one bar rises, place it from the front. When one drops, work
+    // from the back. Both take one move within a run of Entity slots.
+    // Unchanged slots, including Stacks, always remain in place as anchors.
+    const first = next.findIndex((bar, i) => bar !== previous[i]);
+    const forward = previous[first] === next[first + 1];
+    let anchor = forward ? rowsEl.firstElementChild : null;
+    for (let step = 0; step < next.length; step++) {
+      const i = forward ? step : next.length - 1 - step;
       const bar = next[i];
       const row = this._rowNodes.get(bar.key);
       if (bar !== previous[i]) {
         this._rowActionCleanup.get(bar.key)?.cleanup.cancelPress();
-        if (row.nextElementSibling !== anchor) placeBefore(rowsEl, row, anchor);
+        if (row !== anchor && row.nextElementSibling !== anchor) placeBefore(rowsEl, row, anchor);
         row.dataset.rowIndex = String(i);
       }
-      anchor = row;
+      anchor = forward ? row.nextElementSibling : row;
     }
     return true;
   }
@@ -4118,7 +4126,6 @@ ${barMarkerStyles}
       || presence.some((present, index) => present !== this._rowPresence[index]);
     // Explicit refreshes (Recorder, registry) have no previous snapshot.
     const localeChanged = previousHass && dirty === ALL_BARS;
-    if (this._entitySort?.by === 'name' && localeChanged) this._sortDirty = true;
     const shouldPatch = (bar) => dirty === ALL_BARS || dirty.has(bar.key);
     const patchBarRow = (row, bar) => {
       if (bar.kind === 'stack') return this._patchStackRow(row, bar);

@@ -60,10 +60,8 @@ export function setClassNameIfChanged(el, value) {
 // Atomic moves preserve focus and transitions where supported. Older engines
 // detach on insertion, so restore the exact control without scrolling to it.
 export function placeBefore(parent, node, next) {
-  if (parent.moveBefore && node.parentNode === parent) {
-    parent.moveBefore(node, next);
-    return;
-  }
+  if (node.parentNode !== parent) return parent.insertBefore(node, next);
+  if (parent.moveBefore) return parent.moveBefore(node, next);
   const root = parent.getRootNode();
   const active = root.activeElement;
   const restore = active && node.contains(active);
