@@ -1017,6 +1017,81 @@ scenario('automatic Entity sorting keeps slots, bindings, focus, presence and Le
   expect(groups).toEqual(['stack:0', 'entity:2', 'entity:0', 'entity:1']);
 });
 
+scenario('automatic Entity sorting keeps the reading position past focused rows and Legend controls', async ({ page, source }) => {
+  const ids = [...'abcdefgh'].map(key => 'sensor.' + key);
+  const states = Object.fromEntries(ids.map((id, i) => [id, state(80 - 10 * i)]));
+  await mountCard(page, source, {
+    entities: ids.map((entity, i) => ({ entity, name: 'Unit ' + i, hold_action: { action: 'more-info', entity } })),
+    sort: { entities: { by: 'value' } }, legend: { mode: 'expanded' },
+    markers: [{ at: 50 }], ranges: [{ start: 10, end: 15, name: 'Standby' }],
+  }, states);
+  const mount = page.locator('#mount');
+  const row = page.locator('.row[data-bar-key="entity:2"] .row-action');
+  const legend = page.locator('.sbcp-stack-legend-group[data-key="entity:2"] [data-command="cycle"]').first();
+  await mount.evaluate(el => { el.style.cssText += ';height:300px;overflow:auto'; });
+  const checkRankChanges = async label => {
+    const samples = await page.evaluate(async () => {
+      const card = window.__card, root = card.shadowRoot, parent = card.parentElement;
+      const focus = root.activeElement, list = root.querySelector('.rows');
+      const panel = root.querySelector('.sbcp-stack-legend-group').parentElement;
+      const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+      const traces = [], start = parent.scrollTop;
+      for (const forceInsertion of list.moveBefore ? [false, true] : [false]) {
+        if (forceInsertion) {
+          parent.scrollTop = start;
+          await frame();
+          for (const owner of [list, panel]) Object.defineProperty(owner, 'moveBefore', { value: undefined, configurable: true });
+        }
+        for (const value of [61, 97, 96, 60]) {
+          const before = parent.scrollTop, height = parent.scrollHeight;
+          const states = card._hass.states;
+          card.hass = { ...card._hass, states: { ...states, 'sensor.c': { ...states['sensor.c'], state: String(value) } } };
+          await frame();
+          await frame();
+          traces.push({
+            value, forceInsertion, before, after: parent.scrollTop, heightChange: parent.scrollHeight - height,
+            sameFocus: root.activeElement === focus,
+            rows: [...list.children].map(r => r.dataset.barKey.slice(-1)).join(''),
+            groups: [...panel.children].map(g => g.dataset.key.slice(-1)).join(''),
+          });
+        }
+        if (forceInsertion) for (const owner of [list, panel]) delete owner.moveBefore;
+      }
+      return traces;
+    });
+    for (const t of samples) {
+      const order = t.value > 80 ? '20134567' : '01234567';
+      const path = t.forceInsertion ? 'forced insertion' : 'platform';
+      expect.soft(t, `${label}, ${path}, ${t.value}`).toMatchObject({
+        rows: order, groups: order, sameFocus: true, heightChange: 0, after: t.before,
+      });
+    }
+  };
+  // The reader can be partway through the Legend with no focus in the Card.
+  await legend.evaluate(el => {
+    const parent = window.__card.parentElement;
+    parent.scrollTop += el.getBoundingClientRect().top - parent.getBoundingClientRect().top - 42;
+  });
+  expect(await page.evaluate(() => window.__card.shadowRoot.activeElement)).toBeNull();
+  await checkRankChanges('reading the Legend');
+  for (const [label, control] of [['row', row], ['Legend control', legend]]) {
+    await control.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    await expect(control).toBeFocused();
+    const box = await mount.boundingBox();
+    await page.mouse.move(box.x + 80, box.y + 120);
+    await page.mouse.wheel(0, 1500);
+    await expect.poll(() => mount.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThan(1);
+    const focused = await control.boundingBox();
+    expect(focused.y + focused.height).toBeLessThan(box.y);
+    await expect(control).toBeFocused();
+    await checkRankChanges('scrolled past ' + label);
+    await expect(control).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect.poll(() => mount.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeGreaterThan(0);
+  }
+});
+
 scenario('automatic Entity sorting cancels a moving press without retargeting or reviving it', async ({ page, source }) => {
   const config = { ...gestureConfig(), sort: { entities: { by: 'value' } } };
   await mountCard(page, source, config, { 'sensor.a': state(10), 'sensor.b': state(20) });
