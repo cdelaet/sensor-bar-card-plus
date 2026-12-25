@@ -475,6 +475,40 @@ test.describe('shared bar infrastructure', () => {
       expect(await emitted()).toEqual([blank, selected]);
     });
 
+    test(`shorthand Icon agrees with the live row before and after promotion (${source})`, async ({ page }) => {
+      const config = { entity: 'sensor.power', attribute: 'watts', name: 'Power', icon: false };
+      const editor = await mount(page, source, config);
+      const mode = value => editor.locator(`[data-kind="entity-icon-mode"][data-index="0"][value="${value}"]`);
+      const preview = payload => page.evaluate(config => {
+        const card = document.createElement('sensor-bar-card-plus');
+        card.setConfig(config);
+        document.body.append(card);
+        const icons = ['mdi:fan', 'mdi:flash'].map(icon => {
+          card.hass = { states: { 'sensor.power': { state: '3', attributes: { watts: 42, icon } } } };
+          return card.shadowRoot.querySelector('.row[data-entity="sensor.power"] ha-icon')?.getAttribute('icon') ?? null;
+        });
+        card.remove();
+        return icons;
+      }, payload);
+      await expect(mode('off')).toBeChecked();
+      expect.soft(await preview(config)).toEqual([null, null]);
+      const custom = { ...config, icon: 'mdi:star' };
+      await editor.evaluate((el, raw) => el.setConfig(raw), custom);
+      await expect(mode('custom')).toBeChecked();
+      expect.soft(await preview(custom)).toEqual(['mdi:star', 'mdi:star']);
+      expect(await page.evaluate(() => window.__barEvents)).toEqual([]);
+      await editor.locator('[data-action="add-entity"]').click();
+      const saved = { entities: [custom, { entity: '' }] };
+      expect(await page.evaluate(() => window.__barEvents)).toEqual([saved]);
+      await mount(page, source, saved);
+      await expect(mode('custom')).toBeChecked();
+      expect(await preview(saved)).toEqual(['mdi:star', 'mdi:star']);
+      await mode('default').check();
+      const automatic = await page.evaluate(() => window.__barEvents.at(-1));
+      expect(automatic.entities[0]).not.toHaveProperty('icon');
+      expect(await preview(automatic)).toEqual(['mdi:fan', 'mdi:flash']);
+    });
+
     test(`mouse drag reorders a mixed list once (${source})`, async ({ page }) => {
       await page.addInitScript(() => customElements.define('ha-entity-picker', class extends HTMLElement {}));
       const editor = await mount(page, source, {

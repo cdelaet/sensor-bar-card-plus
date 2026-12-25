@@ -428,7 +428,7 @@ describe('Sensor Bar Card Plus logic', () => {
     });
   });
 
-  it('propagates card-level name when using single-entity shorthand', () => {
+  it('projects name and icon only onto the single-entity shorthand row', () => {
     const card = createCard();
     card._hass.states = {
       'sensor.one': {
@@ -459,6 +459,21 @@ describe('Sensor Bar Card Plus logic', () => {
     expect(explicitHtml).toContain('Shorthand Label');
     expect(shorthandHtml).toContain('label-left-text');
     expect(shorthandHtml).not.toContain('Friendly Row');
+    expect(shorthandHtml).toContain('icon="mdi:flash"');
+
+    const root = { entity: 'sensor.one', icon: 'mdi:star' };
+    const render = config => renderEntityRow(card, card.normalizeCardConfig(config).entities[0]);
+    expect.soft(render(root)).toContain('icon="mdi:star"');
+    expect.soft(render({ ...root, icon: false })).not.toContain('<ha-icon');
+    expect(render({ ...root, icon: true })).toContain('icon="mdi:flash"');
+    expect(render({ ...root, label_position: 'hero' })).not.toContain('<ha-icon');
+    const mixed = card.normalizeCardConfig({
+      ...root, entities: ['sensor.one', { entity: 'sensor.one', icon: false }, { entity: 'sensor.one', icon: 'mdi:leaf' }],
+      stacks: [{ mode: 'actual', components: [{ value: 10 }] }],
+    });
+    expect(mixed.entities.map(row => row.icon)).toEqual([undefined, false, 'mdi:leaf']);
+    expect(mixed.stacks[0].icon).toBeFalsy();
+    expect(card.normalizeCardConfig({ ...root, entities: [] }).entities).toEqual([]);
   });
 
   it('preserves unknown config keys such as card_mod', () => {
