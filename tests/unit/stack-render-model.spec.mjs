@@ -8,14 +8,14 @@ import { createPaintInventory, preparePaintState } from '../../src/view-model/pa
 
 const state = (value, attributes = {}) => ({ state: String(value), attributes });
 
-function build(raw, { card = {}, states = {}, host = null, paintRegistry = null, showLegend = false, legendStates } = {}) {
+function build(raw, { card = {}, states = {}, host = null, paintRegistry = null, showLegend = false, legendStates, historicalExtrema } = {}) {
   const config = normalizeCardConfig({ ...card, stacks: [raw] });
   return buildStackRenderModel({
     hass: { states },
     stackConfig: config.stacks[0],
     cardConfig: config,
     host,
-    showLegend, legendStates,
+    showLegend, legendStates, historicalExtrema,
     paintState: preparePaintState(createPaintInventory(config), paintRegistry),
   });
 }
@@ -1009,4 +1009,43 @@ describe('S4 proportional stack render model', () => {
     expect(view.geometry.state).toBe('eligible');
     expect(layerById(view, 'component:0').paintStyle).toMatch(/#123456|rgb\(18, 52, 86\)/);
   });
+});
+
+it('projects Actual Stack reference extrema independently with D23 and reserved lanes', () => {
+  const raw = { mode: 'actual', name: 'Grid', scale: { min: -100, max: 100, direction: 'reverse' },
+    components: [{ value: 'sensor.phase' }], peak: { entity: 'sensor.net' },
+    floor: { enabled: true, entity: 'sensor.ref', attribute: 'power', label: { show: true } },
+    markers: [1, 2, 3, 4].flatMap(at => [{ at }, { at, lane: 'above' }]) };
+  const card = { peak: { enabled: true, label: { text: 'High', show: true }, direction: 'outward' } };
+  const read = (unit, formatting, status = 'available') => build({ ...raw, formatting }, {
+    card, showLegend: true, states: {
+      'sensor.phase': state(3, { unit_of_measurement: 'W' }),
+      'sensor.net': state(11, { unit_of_measurement: unit }),
+      'sensor.ref': state('unavailable', { unit_of_measurement: 'W' }),
+    }, historicalExtrema: { peak: { status, value: 60 }, floor: { status: 'available', value: -50 } },
+  });
+  for (const unit of [' W ', null, '']) {
+    const view = read(unit);
+    expect(view.markers.filter(m => m.type === 'generic')).toHaveLength(6);
+    expect(view.markers.find(m => m.id === 'peak')).toMatchObject({
+      visible: true, position: 20, direction: 'outward', label: { text: 'High 60 W' },
+    });
+    expect(view.markers.find(m => m.id === 'floor')).toMatchObject({ visible: true, position: 75 });
+    expect(view.legendEntries.slice(1, 3).map(e => e.id)).toEqual(['peak', 'floor']);
+  }
+  for (const formatting of [undefined, { unit: 'W' }]) {
+    const mismatch = read('kW', formatting);
+    expect(mismatch.diagnostics).toContainEqual(expect.objectContaining({
+      code: 'stacks.extrema.unit_incompatible', path: 'stacks[0].peak', entity: 'sensor.net',
+    }));
+    expect(mismatch.markers.find(m => m.id === 'peak')).toMatchObject({ visible: false, value: null });
+    expect(mismatch.markers.find(m => m.id === 'floor').visible).toBe(true);
+    expect(mismatch.legendEntries[1].value).toBe('Unavailable');
+  }
+  const override = read('kW', { unit: 'kW' });
+  expect(override.markers.find(m => m.id === 'peak').visible).toBe(true);
+  expect(override.markers.find(m => m.id === 'floor').visible).toBe(false);
+  expect(read('W', undefined, 'unavailable').diagnostics).toContainEqual(expect.objectContaining({
+    code: 'history.marker.unavailable', path: 'stacks[0].peak', entity: 'sensor.net',
+  }));
 });

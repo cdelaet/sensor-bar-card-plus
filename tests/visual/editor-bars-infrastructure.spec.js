@@ -2103,3 +2103,48 @@ test.describe('shared bar infrastructure', () => {
     });
   }
 });
+
+for (const source of ['src', 'dist']) test(`Stack reference extrema preserve authored sources and inherited windows (${source})`, async ({ page }) => {
+  const config = { peak: { enabled: true, window: '15m', window_entity: 'input_select.period', color: '#ff4455' },
+    stacks: [{ mode: 'actual', components: [{ value: 4 }], peak: { entity: 'sensor.net', reset: 'daily', extra: 7 },
+      floor: { enabled: true, entity: 'sensor.low', attribute: 'limit', reset: 'never', window: 'last_week' } }] };
+  const editor = await mount(page, source, config);
+  const stack = editor.locator('.stack-shell');
+  const control = id => stack.locator(`[id$="-${id}"]`).first();
+  const open = async key => {
+    const toggle = stack.locator(`button[data-group="${key}"]`);
+    expect(await toggle.count()).toBe(1);
+    if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+  };
+  await open('peak');
+  await expect(control('peak-enabled')).toBeChecked();
+  await expect(control('peak-window')).toHaveValue('today');
+  await expect(control('peak-window-entity')).toHaveValue('inherit');
+  const saved = () => page.evaluate(() => window.__barEvents.at(-1));
+  expect(await saved()).toBeUndefined();
+  await control('peak-attribute').fill('power');
+  await control('peak-attribute').press('Tab');
+  await control('peak-label-show').check();
+  await control('peak-direction').selectOption('outward');
+  expect(await saved()).toEqual({ ...config, stacks: [{ ...config.stacks[0], peak: {
+    ...config.stacks[0].peak, attribute: 'power', label: { show: true }, direction: 'outward',
+  } }] });
+  await control('peak-window').selectOption('inherit');
+  expect((await saved()).stacks[0].peak).not.toHaveProperty('reset');
+  await expect(control('peak-window').locator('option:checked')).toHaveText('Inherit (15m)');
+  await open('floor');
+  await expect(control('floor-window')).toHaveValue('previous_week');
+  await control('floor-entity').fill('sensor.new');
+  await control('floor-entity').press('Tab');
+  const before = await saved();
+  expect(before.stacks[0].floor).toEqual({ ...config.stacks[0].floor, entity: 'sensor.new' });
+  await stack.locator('[data-kind="stack-mode"]').selectOption('proportional');
+  await expect(stack.locator('button[data-group="peak"], button[data-group="floor"]')).toHaveCount(0);
+  await stack.locator('[data-kind="stack-mode"]').selectOption('actual');
+  expect(await saved()).toEqual(before);
+  await open('floor');
+  await expect(control('floor-attribute')).toHaveValue('limit');
+  await control('floor-inherit').check();
+  expect((await saved()).stacks[0].floor).toEqual({ entity: 'sensor.new', attribute: 'limit' });
+  await expect(control('floor-enabled')).not.toBeChecked();
+});

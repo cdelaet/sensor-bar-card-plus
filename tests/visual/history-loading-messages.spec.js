@@ -314,3 +314,44 @@ for (const source of ['src', 'dist']) {
     }
   });
 }
+
+for (const source of ['src', 'dist']) test(`Stack reference extrema refresh independent of HA snapshots and recover units (${source})`, async ({ page }) => {
+  await mountDelayedHistory(page, source);
+  await expectPendingWithoutMessages(page);
+  await page.evaluate(() => {
+    const { hosts: [card] } = window.__historyLoading;
+    const source = { enabled: true, entity: 'sensor.history_a', window: '15m', label: { show: true } };
+    card.setConfig({ legend: { mode: 'expanded' }, stacks: [{
+      name: 'Net', mode: 'actual', components: [{ value: 40 }], formatting: { unit: 'W' },
+      peak: source, floor: source,
+    }] });
+  });
+  const card = page.locator('sensor-bar-card-plus').first();
+  const peak = card.locator('li[data-key="peak"] [data-command="cycle"]');
+  expect(await card.evaluate(host => host._historicalRuntime.entries.size)).toBe(2);
+  const original = await card.evaluateHandle(host => [...host._historicalRuntime.entries.values()]);
+  await peak.press('Space');
+  await resolveRecorderCalls(page);
+  await expect(card.locator('.floor-value-label')).toHaveText('10 W');
+  await expect(card.locator('.floor-value-label')).toBeVisible();
+  await expect(card.locator('.peak-marker')).toBeHidden();
+  await expect(card.locator('li[data-key="peak"] .sbcp-stack-legend-value')).toHaveText('75 W');
+  await peak.press('Enter');
+  await expect(card.locator('.peak-value-label')).toHaveText('75 W');
+  await expect(card.locator('.peak-value-label')).toBeVisible();
+  const metadata = unit => card.evaluate((host, unit) => {
+    host.hass = { ...host._hass, states: { ...host._hass.states,
+      'sensor.history_a': { state: '50', attributes: { unit_of_measurement: unit } } } };
+  }, unit);
+  await metadata('kW');
+  await expect(card.locator('.peak-marker')).toBeHidden();
+  await expect(card.locator('.floor-value-label')).toBeHidden();
+  await expect(card.locator('.sbcp-message')).toHaveCount(2);
+  await metadata('W');
+  await expect(card.locator('.peak-marker')).toBeVisible();
+  await expect(card.locator('.floor-value-label')).toBeVisible();
+  await expect(card.locator('.sbcp-message')).toHaveCount(0);
+  expect(await card.evaluate((host, entries) => entries.every(entry =>
+    host._historicalRuntime.entries.get(entry.id) === entry) && !window.__historyLoading.calls.length, original)).toBe(true);
+  await original.dispose();
+});
