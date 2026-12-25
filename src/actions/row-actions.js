@@ -6,6 +6,7 @@ export const ROW_ACTION_SLOTS = Object.freeze([
 
 const NO_ACTION = Object.freeze({ action: 'none' });
 const MORE_INFO = Object.freeze({ action: 'more-info' });
+const SECONDARY_SLOTS = ROW_ACTION_SLOTS.slice(1);
 
 const ACTION_NAMES = Object.freeze({
   tap_action: 'tap',
@@ -35,9 +36,9 @@ export function isRowActionEnabled(actionConfig) {
 // Configuration owns the slots. Only the Stack model knows which Components
 // have a painted target, so it appends those to the Stack's own list.
 export function secondaryActions(card, row, label, component, actions = []) {
-  for (const slot of ['hold_action', 'double_tap_action']) {
+  for (const slot of SECONDARY_SLOTS) {
     const config = resolveRowAction(card, row, slot, { component });
-    if (!config?.action || !isRowActionEnabled(config)) continue;
+    if (typeof config?.action !== 'string' || !config.action.trim() || !isRowActionEnabled(config)) continue;
     const name = slot === 'hold_action' ? 'Hold' : 'Double Tap';
     actions.push({ id: `${component?.index ?? 'row'}:${slot}`, slot, componentIndex: component?.index,
       label: `${name} · ${label}` });
@@ -213,6 +214,8 @@ export function attachRowActionHandlers(row, { resolveAction, dispatchAction, la
     // Native secondary buttons activate through click, including Space on release.
     if (event.target.dataset?.secondaryAction) {
       if (event.repeat && event.key === 'Enter') event.preventDefault();
+      if (!event.repeat) keyboardActivation = event.key === ' '
+        ? { target: event.target, href: currentUrl() } : null;
       return;
     }
     const target = targetFor(event.target);
@@ -227,6 +230,11 @@ export function attachRowActionHandlers(row, { resolveAction, dispatchAction, la
   const onClick = (event) => {
     const slot = event.target.dataset?.secondaryAction;
     if (slot) {
+      if (keyboardActivation?.target === event.target) {
+        const current = isCurrent(keyboardActivation);
+        keyboardActivation = null;
+        if (!current) return;
+      }
       if (event.target.isConnected && !event.defaultPrevented) fire(slot, event.target);
       return;
     }
