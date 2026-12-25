@@ -1,4 +1,4 @@
-import { buildBarDescriptors, entityBarKey, hasLegendContent, LIVE_BAR_ROW_SELECTOR, updateEntitySortValue } from '../view-model/bar-descriptor.js';
+import { buildBarDescriptors, entityBarKey, hasLegendContent, LIVE_BAR_ROW_SELECTOR, updateBarSortValue, updateEntitySortValue } from '../view-model/bar-descriptor.js';
 import { sortBarSlots } from '../view-model/display-order.js';
 import { ALL_BARS, compileBarDependencies, dirtyBarKeys, compileHistoryDependencies } from '../view-model/dependency-set.js';
 import { createConfigEditor } from '../editor-loader.js';
@@ -583,7 +583,8 @@ export class SensorBarCard extends HTMLElement {
     const oldHass = this._hass;
     this._hass = hass;
     // A user switch may restore the Legend and take the full refresh path.
-    if (this._entitySort?.by === 'name' && oldHass?.locale?.language !== hass?.locale?.language) this._sortDirty = true;
+    if ((this._entitySort?.by === 'name' || this._stackSort?.by === 'name')
+      && oldHass?.locale?.language !== hass?.locale?.language) this._sortDirty = true;
     const legendChanged = (!oldHass || oldHass.user?.id !== hass?.user?.id) && this._restoreLegendPreferences();
     this._syncPaintPresetRegistry();
     this._syncHistoryRuntime(hass);
@@ -3405,7 +3406,8 @@ ${barMarkerStyles}
     // reconciliation and Legend presentation follow the live sequence.
     this._displayBars = this._renderBars;
     this._entitySort = this._config.sort?.entities;
-    this._sortDirty = !!this._entitySort;
+    this._stackSort = this._config.sort?.stacks;
+    this._sortDirty = !!(this._entitySort || this._stackSort);
     const hadLegend = this._legendMode && this._legendMode !== 'off';
     const mode = resolveLegendMode(this._config.legend?.mode, this._renderBars);
     this._legendMode = 'off';
@@ -3618,7 +3620,9 @@ ${barMarkerStyles}
   _nextDisplayOrder() {
     if (!this._sortDirty) return null;
     this._sortDirty = false;
-    const next = sortBarSlots(this._renderBars, 'entity', this._entitySort, this._hass.locale?.language);
+    const locale = this._hass.locale?.language;
+    const entities = sortBarSlots(this._renderBars, 'entity', this._entitySort, locale);
+    const next = sortBarSlots(entities, 'stack', this._stackSort, locale);
     return next.some((bar, i) => bar !== this._displayBars[i]) ? next : null;
   }
 
@@ -3638,8 +3642,8 @@ ${barMarkerStyles}
       return viewport;
     }
     // When one bar rises, place it from the front. When one drops, work
-    // from the back. Both take one move within a run of Entity slots.
-    // Unchanged slots, including Stacks, always remain in place as anchors.
+    // from the back. Both take one move within a contiguous run.
+    // Unchanged slots always remain in place as anchors.
     const first = next.findIndex((bar, i) => bar !== previous[i]);
     const forward = previous[first] === next[first + 1];
     let anchor = forward ? rowsEl.firstElementChild : null;
@@ -3659,7 +3663,7 @@ ${barMarkerStyles}
 
   _renderAllBars(rowsEl, bars) {
     // Sorted rows and their sibling Legend groups can both become scroll anchors.
-    setStyleIfChanged(rowsEl.parentElement, 'overflowAnchor', this._entitySort ? 'none' : '');
+    setStyleIfChanged(rowsEl.parentElement, 'overflowAnchor', this._entitySort || this._stackSort ? 'none' : '');
     const markup = bars.map((bar, index) => {
       const stateObj = bar.requiresState ? getKnownState(this._hass.states, bar.config.entity) : null;
       return this._buildBarHtml(bar, index, stateObj);
@@ -3855,6 +3859,8 @@ ${barMarkerStyles}
       showLegend: bar.showLegend, legendStates: bar.legendStates,
     });
     if (!view) return null;
+    const by = this._stackSort?.by;
+    if (by && updateBarSortValue(bar, by === 'name' ? view.name : view.model.sortKeys[by])) this._sortDirty = true;
     this._stackViewCache.set(bar.config, { hass: this._hass, config: this._config, attached, view, legendStates: bar.legendStates });
     if (bar.showLegend) this._setLegendGroup(bar, view, view.legendEntries);
     this._rowScales.set(bar.config, { min: view.scale.min, max: view.scale.max });

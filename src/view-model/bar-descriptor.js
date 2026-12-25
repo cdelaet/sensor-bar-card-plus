@@ -10,6 +10,7 @@
 // collection rank and then declaration index. Keys never encode visual
 // position.
 
+import { STACK_MODES } from '../config/stack.js';
 import { getMarkerLaneOccupancy } from './marker-view-model.js';
 
 export function hasLegendContent({ kind, config }) {
@@ -83,7 +84,7 @@ function stackDescriptors(normalizedConfig, rawConfig) {
       requiresState: false,
       // Both explicit composition modes are renderable. A missing or invalid
       // mode has no quantity model and remains non-renderable.
-      renderable: stack.mode === 'actual' || stack.mode === 'proportional',
+      renderable: STACK_MODES.includes(stack.mode),
     };
   });
 }
@@ -109,6 +110,10 @@ export function updateEntitySortValue(bar, by, view) {
   const reading = view?.numericValue ?? null;
   const value = by === 'name' ? String(view?.name ?? bar.config.name ?? bar.config.entity ?? '')
     : by === 'abs_value' && reading !== null ? Math.abs(reading) : reading;
+  return updateBarSortValue(bar, value);
+}
+
+export function updateBarSortValue(bar, value) {
   if (bar.sortValue === value) return false;
   bar.sortValue = value;
   return true;

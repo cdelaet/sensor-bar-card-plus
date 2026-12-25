@@ -1607,8 +1607,6 @@ export function normalizeCardConfig(rawConfig) {
     normalizeEntityConfig(entityCfg, normalizedCard)
   );
 
-  if (rawConfig?.sort !== undefined) normalizedCard.sort = normalizeCardSort(rawConfig.sort, normalizedCard.entities);
-
   const stacksInput = rawConfig?.stacks;
   normalizedCard.segment_labels = resolveSegmentLabels(rawConfig?.segment_labels);
   normalizedCard.stacks_invalid = stacksInput !== undefined && !Array.isArray(stacksInput);
@@ -1624,5 +1622,6 @@ export function normalizeCardConfig(rawConfig) {
     });
   }
 
+  if (rawConfig?.sort !== undefined) normalizedCard.sort = normalizeCardSort(rawConfig.sort, normalizedCard);
   return normalizedCard;
 }

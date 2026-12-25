@@ -484,6 +484,25 @@ function validateProportionalApplicability(diagnostics, stack, path, config) {
   }
 }
 
+function validateBarPosition(diagnostics, config, scope, index, item) {
+  const sort = config.sort?.[scope];
+  const stack = scope === 'stacks';
+  const entity = stack ? null : item.entity ?? null;
+  const path = `${scope}[${index}].position`;
+  if (item.position_invalid && (stack || entity || sort)) {
+    addWarning(diagnostics, 'position.invalid',
+      'Use first, last or a positive whole number for position.', path, entity);
+  } else if (item.position != null && sort?.positions[index] === null) {
+    if (item.position > sort.count) {
+      addWarning(diagnostics, 'position.out_of_range',
+        `Choose ${stack ? 'a Stack' : 'an Entity'} position from 1 to ${sort.count}. This bar is unpinned.`, path, entity);
+    } else {
+      addWarning(diagnostics, 'position.duplicate',
+        `Multiple ${stack ? 'Stacks' : 'Entities'} claim this position. All bars sharing it are unpinned.`, path, entity);
+    }
+  }
+}
+
 function validateStackConfig(diagnostics, stack, path, config) {
   if (stack.mode_missing) {
     addError(diagnostics, 'stacks.mode.missing',
@@ -505,10 +524,7 @@ function validateStackConfig(diagnostics, stack, path, config) {
     addWarning(diagnostics, 'order.invalid',
       '`order` must be a positive integer; the implicit order is used.', `${path}.order`);
   }
-  if (stack.position_invalid) {
-    addWarning(diagnostics, 'position.invalid',
-      'Use first, last or a positive whole number for position.', `${path}.position`);
-  }
+  validateBarPosition(diagnostics, config, 'stacks', stack.stack_index, stack);
   if (stack.components_invalid_list) {
     addError(diagnostics, 'stacks.component.invalid_list',
       '`components` must be a list; no components were loaded.', `${path}.components`);
@@ -623,18 +639,20 @@ export function validateNormalizedConfig(config, paintInventory = createPaintInv
   } else if (config.legend?.mode !== undefined && !normalizeLegendMode(config.legend.mode)) {
     addWarning(diagnostics, 'legend.invalid_mode', 'Use off, collapsed, compact or expanded. Using Automatic.', 'card.legend.mode');
   }
-  const sort = config.sort;
-  if (sort?.invalid) {
-    addWarning(diagnostics, 'sort.invalid_structure',
-      'Set sort.entities to a mapping with a by key. Keeping manual order.', sort.invalid);
-  }
-  if (sort?.invalidBy) {
-    addWarning(diagnostics, 'sort.invalid_by',
-      'Sort Entities by name, value or abs_value. Keeping manual order.', 'card.sort.entities.by');
-  }
-  if (sort?.invalidDirection) {
-    addWarning(diagnostics, 'sort.invalid_direction',
-      'Use asc or desc for the sort direction. Keeping manual order.', 'card.sort.entities.direction');
+  for (const { path, invalidBy, invalidDirection } of config.sort?.invalid ?? []) {
+    if (!invalidBy && !invalidDirection) {
+      addWarning(diagnostics, 'sort.invalid_structure',
+        'Use a mapping for sort and a by key for each sorted collection. Keeping manual order.', path);
+    }
+    if (invalidBy) {
+      addWarning(diagnostics, 'sort.invalid_by', path === 'card.sort.stacks'
+        ? 'Sort Stacks by name, value, abs_value, magnitude or utilization. Keeping manual order.'
+        : 'Sort Entities by name, value or abs_value. Keeping manual order.', path + '.by');
+    }
+    if (invalidDirection) {
+      addWarning(diagnostics, 'sort.invalid_direction',
+        'Use asc or desc for the sort direction. Keeping manual order.', path + '.direction');
+    }
   }
   if (config.entities_invalid === true) {
     addError(diagnostics, 'entities.invalid_structure',
@@ -663,18 +681,7 @@ export function validateNormalizedConfig(config, paintInventory = createPaintInv
     const path = `entities[${index}]`;
     validateUnsupportedExtremaAliases(diagnostics, entityConfig, path, entityId);
     validateBarLegend(diagnostics, entityConfig, path);
-    if (entityConfig.position_invalid && (entityId || sort?.entities)) {
-      addWarning(diagnostics, 'position.invalid',
-        'Use first, last or a positive whole number for position.', `${path}.position`, entityId);
-    } else if (sort?.entities && entityConfig.position != null && sort.entities.positions[index] == null) {
-      if (entityConfig.position > entities.length) {
-        addWarning(diagnostics, 'position.out_of_range',
-          `Choose an Entity position from 1 to ${entities.length}. This bar is unpinned.`, `${path}.position`, entityId);
-      } else {
-        addWarning(diagnostics, 'position.duplicate',
-          'Multiple Entities claim this position. All bars sharing it are unpinned.', `${path}.position`, entityId);
-      }
-    }
+    validateBarPosition(diagnostics, config, 'entities', index, entityConfig);
 
     if (!entityId) {
       addWarning(diagnostics, 'entities.missing_entity', `Row ${index + 1} needs an entity ID.`, path, null);

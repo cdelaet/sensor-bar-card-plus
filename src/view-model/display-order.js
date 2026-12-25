@@ -20,7 +20,10 @@ function nameComparator(locale) {
 
 // Always start from the manual skeleton. Stable sort then resolves ties,
 // including pairs of unknown readings, independently of the last live order.
-export function sortBarSlots(manual, kind, { by, direction, positions }, locale) {
+export function sortBarSlots(manual, kind, definition, locale) {
+  // The other collection passes through unchanged, so either pass can be skipped.
+  if (!definition) return manual;
+  const { by, direction, positions } = definition;
   const slots = [];
   const free = [];
   for (const bar of manual) {
