@@ -814,22 +814,23 @@ export class SensorBarCard extends HTMLElement {
       return;
     }
     
-    const trackRect = track.getBoundingClientRect();
-    const maxLabelWidth = Math.max(0, Math.floor(trackRect.width - 4));
+    // CSS left and max-width use local pixels, even under a scaled ancestor.
+    const trackWidth = this._getNumericStyleValue(track, 'width');
+    const maxLabelWidth = Math.max(0, Math.floor(trackWidth - 4));
     setStyleIfChanged(label, 'maxWidth', `${maxLabelWidth}px`);
 
-    const labelRect = label.getBoundingClientRect();
+    const labelWidth = this._getNumericStyleValue(label, 'width');
     
     const markerPercent = parseFloat(marker.style.left);
-    if (!Number.isFinite(markerPercent) || trackRect.width <= 0 || labelRect.width <= 0 || maxLabelWidth <= 10) {
+    if (!Number.isFinite(markerPercent) || labelWidth <= 0 || maxLabelWidth <= 10) {
       setStyleIfChanged(label, 'visibility', 'hidden');
       return;
     }
     
-    const markerX = (markerPercent / 100) * trackRect.width;
-    const halfLabel = labelRect.width / 2;
+    const markerX = (markerPercent / 100) * trackWidth;
+    const halfLabel = labelWidth / 2;
     
-    const clampedX = Math.max(halfLabel, Math.min(trackRect.width - halfLabel, markerX));
+    const clampedX = Math.max(halfLabel, Math.min(trackWidth - halfLabel, markerX));
     
     setStyleIfChanged(label, 'left', `${clampedX}px`);
     setStyleIfChanged(label, 'transform', 'translateX(-50%)');

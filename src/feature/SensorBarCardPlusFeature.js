@@ -419,7 +419,10 @@ export class SensorBarCardPlusFeature extends HTMLElement {
   }
 
   _layoutLabels() {
-    const { width, height } = this._surface.getBoundingClientRect();
+    // Keep slot boundaries in the same local pixels as the canvas text metrics.
+    const surface = getComputedStyle(this._surface);
+    const width = parseFloat(surface.width) || 0;
+    const height = parseFloat(surface.height) || 0;
     const geometry = getFeatureLabelGeometry(height, this._row?.markerLabelLaneOccupancy);
     this._surface.dataset.compactGlyphs = String(geometry.compactGlyphs);
     this._labelMeasure ??= document.createElement('canvas').getContext('2d');

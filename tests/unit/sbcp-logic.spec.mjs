@@ -107,6 +107,13 @@ function createTrackedElement({ style = {}, dataset = {}, textContent = '', clas
   };
 }
 
+// The VM has no CSS layout engine. Supply local widths independently of viewport rects.
+function createCardWithLayoutWidths() {
+  const card = createCard();
+  card._getNumericStyleValue = (node, property, fallback = 0) => property === 'width' ? node.width : fallback;
+  return card;
+}
+
 function createTrackedRow(elements, dataset = {}) {
   const find = selector => elements[selector] ?? elements[selector.split('[')[0]] ?? null;
   return {
@@ -1547,7 +1554,7 @@ describe('Sensor Bar Card Plus logic', () => {
   });
 
   it('does not change an existing pixel-positioned target label during _patchRow', () => {
-    const card = createCard();
+    const card = createCardWithLayoutWidths();
     const cfg = card.normalizeCardConfig({
       min: 0,
       max: 100,
@@ -1563,10 +1570,11 @@ describe('Sensor Bar Card Plus logic', () => {
         '--marker-contrast-color': getMarkerContrastColor('#888'),
       },
       textContent: '50 W',
+      width: 40,
       getBoundingClientRect: () => ({ width: 40 }),
     });
     const row = createTrackedRow({
-      '.bar-track': { getBoundingClientRect: () => ({ width: 246 }) },
+      '.bar-track': { width: 246, getBoundingClientRect: () => ({ width: 246 }) },
       '.target-marker': createTrackedElement({
         style: {
           display: '',
@@ -1596,7 +1604,7 @@ describe('Sensor Bar Card Plus logic', () => {
   });
 
   it('does not hide an unchanged target label during _patchRow', () => {
-    const card = createCard();
+    const card = createCardWithLayoutWidths();
     const cfg = card.normalizeCardConfig({
       min: 0,
       max: 100,
@@ -1612,10 +1620,11 @@ describe('Sensor Bar Card Plus logic', () => {
         '--marker-contrast-color': getMarkerContrastColor('#888'),
       },
       textContent: '50 W',
+      width: 40,
       getBoundingClientRect: () => ({ width: 40 }),
     });
     const row = createTrackedRow({
-      '.bar-track': { getBoundingClientRect: () => ({ width: 246 }) },
+      '.bar-track': { width: 246, getBoundingClientRect: () => ({ width: 246 }) },
       '.target-marker': createTrackedElement({
         style: {
           display: '',
@@ -2226,21 +2235,16 @@ describe('Sensor Bar Card Plus logic', () => {
   });
 
   it('positions the target label in _positionTargetLabel', () => {
-    const card = createCard();
-    const track = {
-      getBoundingClientRect() {
-        return { width: 200 };
-      },
-    };
+    const card = createCardWithLayoutWidths();
+    const track = { width: 200, getBoundingClientRect: () => ({ width: 300 }) };
     const label = createTrackedElement({
       style: {
         left: '123px',
         visibility: 'hidden',
       },
       textContent: '50 W',
-      getBoundingClientRect() {
-        return { width: 40 };
-      },
+      width: 40,
+      getBoundingClientRect: () => ({ width: 60 }),
     });
     const marker = createTrackedElement({
       style: {
@@ -2260,6 +2264,12 @@ describe('Sensor Bar Card Plus logic', () => {
     expect(label.style.left).toBe('100px');
     expect(label.style.transform).toBe('translateX(-50%)');
     expect(label.style.visibility).toBe('visible');
+
+    track.width = 200.5;
+    label.width = 40.25;
+    marker.style.left = '100%';
+    card._positionTargetLabel(row);
+    expect(label.style.left).toBe('180.375px');
   });
 
   it('renders the needle marker with the configured color override', () => {
