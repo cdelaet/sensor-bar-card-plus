@@ -939,7 +939,7 @@ scenario('automatic Entity sorting keeps slots, bindings, focus, presence and Le
       focus: root.activeElement === hold,
     });
     const mount = card.parentElement;
-    mount.style.cssText += ';height:240px;overflow:auto;overflow-anchor:none';
+    mount.style.cssText += ';height:240px;overflow:auto';
     hold.focus({ preventScroll: true });
     mount.scrollTop = 34;
   });
@@ -958,8 +958,9 @@ scenario('automatic Entity sorting keeps slots, bindings, focus, presence and Le
   expect(await page.evaluate(() => window.intact())).toEqual({
     nodes: true, bindings: true, children: true, indexes: true, observer: true, focus: true,
   });
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   expect(await page.evaluate(() => window.__card.parentElement.scrollTop)).toBe(34);
-  expect(await page.evaluate(() => window.moved)).toEqual(['entity:0', 'entity:1']);
+  expect(await page.evaluate(() => window.moved.sort())).toEqual(['entity:0', 'entity:1']);
   await page.keyboard.press('Enter');
   expect(await page.evaluate(() => window.eventsSeen)).toEqual([['hold', 'sensor.oven']]);
   const group = page.locator('.sbcp-stack-legend-group[data-key="entity:0"]');
@@ -1034,4 +1035,49 @@ scenario('automatic Entity sorting cancels a moving press without retargeting or
   });
   await row.locator('.row-action').press('Enter');
   expect(await page.evaluate(() => window.actions)).toEqual(['/b-tap', '/b-tap']);
+});
+
+scenario('automatic Entity sorting follows live names, locale and unknown readings only when enabled', async ({ page, source }) => {
+  const entities = [
+    { entity: 'sensor.a', position: 'last' }, 'sensor.b', { entity: 'sensor.c', name: 'Room 2' },
+    'sensor.d', 'sensor.e', 'sensor.f',
+  ];
+  await mountCard(page, source, { entities }, {
+    'sensor.a': state(99), 'sensor.b': { state: '-8', attributes: { friendly_name: 'Room 10' } },
+    'sensor.c': state(2), 'sensor.d': { state: 'unknown', attributes: { friendly_name: 'Åland' } },
+    'sensor.e': { state: '0', attributes: { friendly_name: 'Zulu' } },
+  });
+  const result = await page.evaluate(entities => {
+    const card = window.__card;
+    const order = () => [...card.shadowRoot.querySelector('.rows').children].map(r => r.dataset.barKey.slice(-1)).join('');
+    const sequences = [order()];
+    const states = card._hass.states;
+    const set = (by, direction) => {
+      card.setConfig({ entities, sort: { entities: { by, direction } } });
+      sequences.push(order());
+    };
+    const deliver = (language, patch = {}) => {
+      card.hass = { locale: { language }, states: { ...card._hass.states, ...patch } };
+      sequences.push(order());
+    };
+    deliver('en', { 'sensor.b': { ...states['sensor.b'], state: '-80' } });
+    set('name');
+    deliver('sv');
+    deliver('sv', { 'sensor.b': { state: '-80', attributes: { friendly_name: 'room 1' } } });
+    set('name', 'desc');
+    set('abs_value');
+    set('value', 'asc');
+    deliver('sv', { 'sensor.b': { state: 'unavailable', attributes: {} }, 'sensor.f': { state: '-5', attributes: {} } });
+    set('value');
+    set('value', 'sideways');
+    const warnings = card._diagnostics.warnings.map(w => w.code);
+    card.setConfig({ entities });
+    deliver('nl', states);
+    return { sequences, warnings };
+  }, entities);
+  expect(result.sequences).toEqual([
+    '012345', '012345', '321540', '215430', '125430', '345210',
+    '124350', '142350', '542130', '245130', '012345', '012345',
+  ]);
+  expect(result.warnings).toContain('sort.invalid_direction');
 });

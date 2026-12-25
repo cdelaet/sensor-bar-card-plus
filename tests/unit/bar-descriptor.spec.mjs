@@ -4,7 +4,9 @@ import {
   LIVE_BAR_ROW_SELECTOR,
   buildBarDescriptors,
   entityBarKey,
+  updateEntitySortValue,
 } from '../../src/view-model/bar-descriptor.js';
+import { sortBarSlots } from '../../src/view-model/display-order.js';
 import { normalizeCardConfig } from '../../src/config/normalize.js';
 import { validateNormalizedConfig } from '../../src/config/validate.js';
 import { createCard } from '../support/load-card-class.cjs';
@@ -252,6 +254,55 @@ describe('authoritative row lookup', () => {
 });
 
 describe('automatic Entity sorting', () => {
+  function ordered(definition, views, { language = 'nl-BE', positions = [], order = [] } = {}) {
+    const raw = {
+      entities: views.map((_, i) => ({ entity: 'sensor.e' + i, position: positions[i], order: order[i] })),
+      sort: { entities: definition },
+    };
+    const original = structuredClone(raw);
+    const config = normalized(raw);
+    const manual = buildBarDescriptors(config, raw);
+    for (const bar of manual) {
+      const view = views[bar.declarationIndex];
+      expect(updateEntitySortValue(bar, definition.by, view)).toBe(true);
+      expect(updateEntitySortValue(bar, definition.by, view)).toBe(false);
+    }
+    const result = sortBarSlots(Object.freeze(manual), 'entity', config.sort.entities, language);
+    expect(raw).toEqual(original);
+    return result.map(bar => bar.declarationIndex);
+  }
+
+  it('uses unrounded signed or absolute readings, stable manual ties and unknowns last in both directions', () => {
+    const views = [null, 1.002, -8, 0, 1.001, -1.002, null, 1.002].map(numericValue => ({ numericValue }));
+    const options = { order: [800, 700, 300, 400, 500, 600, 200, 100] };
+    for (const [by, asc, desc] of [
+      ['value', [2, 5, 3, 4, 7, 1, 6, 0], [7, 1, 4, 3, 5, 2, 6, 0]],
+      ['abs_value', [3, 4, 7, 5, 1, 2, 6, 0], [2, 7, 5, 1, 4, 3, 6, 0]],
+    ]) {
+      expect(ordered({ by }, views, options)).toEqual(desc);
+      expect(ordered({ by, direction: 'desc' }, views, options)).toEqual(desc);
+      expect(ordered({ by, direction: 'asc' }, views, options)).toEqual(asc);
+    }
+  });
+
+  it('uses the HA language, natural numbers and stable case-insensitive ties with a deterministic fallback', () => {
+    const views = ['Room 10', 'room 2', 'ROOM 2', 'Åland', 'Zulu'].map(name => ({ name }));
+    const by = 'name';
+    expect(ordered({ by }, views)).toEqual([3, 1, 2, 0, 4]);
+    expect(ordered({ by, direction: 'asc' }, views, { language: 'sv' })).toEqual([1, 2, 0, 4, 3]);
+    expect(ordered({ by, direction: 'desc' }, views, { language: 'sv' })).toEqual([3, 4, 0, 1, 2]);
+    expect(ordered({ by }, views, { language: 'bad locale' })).toEqual([0, 1, 2, 4, 3]);
+    expect(ordered({ by }, views, { language: 'nl' })).toEqual([3, 1, 2, 0, 4]);
+  });
+
+  it('reserves exact collection slots before filling gaps, including pinned unknowns', () => {
+    const views = [null, 1, 3, 9, 2, 4].map(numericValue => ({ numericValue }));
+    expect(ordered({ by: 'value' }, views, { positions: ['first', 3, undefined, 'last'] }))
+      .toEqual([0, 5, 1, 2, 4, 3]);
+    expect(ordered({ by: 'value' }, views, { positions: ['first', 1, 'last', 6, 7, 0] }))
+      .toEqual([3, 5, 2, 4, 1, 0]);
+  });
+
   it('diagnoses malformed definitions at their own scope and leaves them inactive', () => {
     for (const [sort, expected] of [
       [null, ['card.sort']],
