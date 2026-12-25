@@ -824,6 +824,10 @@ entities:
 
 ### Icons
 
+For a standalone Card with a single `entity`, set `icon` beside `entity`. This setting belongs only to that row. An explicit `entities` list takes precedence, and Stacks keep their own icons. Adding another Entity in the Visual Editor keeps the icon on the original row.
+
+**Compatibility change.** Earlier versions ignored an explicit shorthand `icon`. A custom icon or `icon: false` now takes effect immediately. Omit the field to keep automatic selection.
+
 Each row resolves its icon in this order:
 
 1. `icon: false` hides the icon and removes its reserved space

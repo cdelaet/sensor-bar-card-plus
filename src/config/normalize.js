@@ -1523,6 +1523,8 @@ export function normalizeCardConfig(rawConfig) {
       entity: baseConfig.entity,
       ...(baseConfig.attribute !== undefined ? { attribute: baseConfig.attribute } : {}),
       ...(baseConfig.name !== undefined ? { name: baseConfig.name } : {}),
+      ...(baseConfig.icon === false || (typeof baseConfig.icon === 'string' && baseConfig.icon.trim())
+        ? { icon: baseConfig.icon } : {}),
     }];
   }
   const entitiesInvalid = entitiesInput !== undefined && entitiesInput !== null && !Array.isArray(entitiesInput);
