@@ -135,17 +135,30 @@ for (const source of ['src', 'dist']) {
     });
 
     it('preserves effective inherited source parts while changing only a local fixed/entity part', async () => {
+      const first = Object.freeze({ entity: 'sensor.power',
+        scale: Object.freeze({ min: Object.freeze({ entity: 'sensor.local_minimum' }) }),
+        future: Object.freeze({ keep: true }),
+      });
       const { editor, events } = await setup(source, {
         scale: { min: { fixed: 10, entity: 'sensor.minimum' } },
-        entities: [{ entity: 'sensor.power', scale: { min: { entity: 'sensor.local_minimum' } } }, { entity: 'sensor.other' }],
+        entities: [first, { entity: 'sensor.other' }],
       });
       const scope = { type: 'entity', index: 0 };
+      const draft = editor._draftConfig.entities[0];
+      expect(draft.scale.min).not.toBe(first.scale.min);
+      Object.freeze(draft.scale.min);
+      Object.freeze(draft.scale);
+      Object.freeze(draft);
       expect(editor._getEffectiveResolvableScopedValue({ type: 'entity', index: 1 }, 'min')).toEqual({ fixed: 10, entity: 'sensor.minimum' });
       expect(editor._getEffectiveResolvableScopedValue(scope, 'min')).toEqual({ fixed: '', entity: 'sensor.local_minimum' });
       editor._setCanonicalResolvablePart(scope, 'min', 'fixed', '20');
       expect(events.at(-1).detail.config.entities[0].scale.min).toEqual({ fixed: 20, entity: 'sensor.local_minimum' });
+      events.at(-1).detail.config.entities[0].scale.min.fixed = 99;
+      events.at(-1).detail.config.entities[0].future.keep = false;
+      expect(draft).toEqual(first);
       editor._setCanonicalResolvablePart(scope, 'min', 'entity', '');
       expect(events.at(-1).detail.config.entities[0].scale.min).toEqual({ fixed: 20 });
+      expect(events.at(-1).detail.config.entities[0].future).toEqual({ keep: true });
       expect(events.at(-1).detail.config.scale.min).toEqual({ fixed: 10, entity: 'sensor.minimum' });
     });
 

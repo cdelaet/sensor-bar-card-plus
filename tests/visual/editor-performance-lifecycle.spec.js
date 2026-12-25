@@ -9,8 +9,18 @@ async function mountIssue36(page, source, { profileSetup = false } = {}) {
   await page.evaluate(async ({ config, profileSetup }) => {
     await customElements.whenDefined('sensor-bar-card-plus');
     const editor = await customElements.get('sensor-bar-card-plus').getConfigElement();
-    const setup = { paintStates: 0, sessionLookups: 0, sessionPaintStates: 0 };
+    const setup = { paintStates: 0, sessionLookups: 0, sessionPaintStates: 0, entryReads: 0, entryCopies: 0 };
     if (profileSetup) {
+      const readEntry = editor._getEntityRawEntry.bind(editor);
+      editor._getEntityRawEntry = index => {
+        const entry = readEntry(index);
+        const raw = editor._draftConfig.entities?.[index];
+        if (raw && typeof raw === 'object') {
+          setup.entryReads++;
+          if (entry !== raw) setup.entryCopies++;
+        }
+        return entry;
+      };
       for (const sections of Object.values(editor._paintSections)) {
         for (const section of [sections.segments, sections.gradientStops]) {
           const resolvePaint = section.paintState.bind(section);
@@ -41,6 +51,7 @@ async function mountIssue36(page, source, { profileSetup = false } = {}) {
     window.__issue36Editor = editor;
     if (profileSetup) {
       await editor.updateComplete;
+      delete editor._getEntityRawEntry;
       window.__issue36Setup = { ...setup, elapsed: performance.now() - start };
     }
   }, { config: structuredClone(issue36), profileSetup });
@@ -322,6 +333,8 @@ for (const source of ['src', 'dist']) {
     const editor = await mountIssue36(page, source, { profileSetup: true });
     const setup = await page.evaluate(() => window.__issue36Setup);
     console.log(`Issue #36 ${source} setup profile: ${JSON.stringify(setup)}`);
+    expect(setup.entryReads).toBeGreaterThan(0);
+    expect(setup.entryCopies).toBe(0);
     expect(setup.sessionLookups).toBeGreaterThan(0);
     // Each directional destination can resolve once per palette and scope
     // when it first reads the effective rows. Template lookups reuse the pass.
