@@ -72,16 +72,17 @@ export function captureViewport(host, active = host.shadowRoot?.activeElement) {
   for (let element = active; element; element = parent(element)) record(element);
   for (let element = host.shadowRoot?.host; element; element = parent(element)) record(element);
   const view = host.ownerDocument?.defaultView;
-  return { view, x: view?.scrollX ?? 0, y: view?.scrollY ?? 0, elements };
+  return { view, hasFocus: !!active, x: view?.scrollX ?? 0, y: view?.scrollY ?? 0, elements };
 }
 
 export function restoreViewport(viewport) {
   if (!viewport) return;
   for (const { element, top, left } of viewport.elements) {
     if (!element.isConnected) continue;
-    // A smooth reveal of focus can be pending even before the offset changes.
+    // A smooth reveal can be pending before the offset changes. Only cancel
+    // it for focus inside this host, leaving navigation elsewhere alone.
     if (element.scrollTop !== top || element.scrollLeft !== left
-      || (element.matches(':focus-within') && getComputedStyle(element).scrollBehavior === 'smooth')) {
+      || (viewport.hasFocus && getComputedStyle(element).scrollBehavior === 'smooth')) {
       element.scrollTo({ top, left, behavior: 'instant' });
     }
   }
