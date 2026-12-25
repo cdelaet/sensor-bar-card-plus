@@ -145,6 +145,13 @@ function heroMaximumHint(parent) {
   return parent?.value_size == null ? 'use Hero size preset' : `${parent.value_size} px`;
 }
 
+function entityHeading(entry, index) {
+  return {
+    title: entry.name?.trim() || `Entity ${index + 1}`,
+    reorder: `Reorder ${entry.name || entry.entity || 'entity bar'}`,
+  };
+}
+
 function repeatedPaintPrefix({ type, key, componentKey }) {
   if (type === 'range') return key;
   return componentKey ? `stack-${key}-comp-${componentKey}` : `stack-${key}`;
@@ -1313,7 +1320,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _commitConfigChange(nextConfig, options = {}) {
-    const { rerender = false, structural = null } = options;
+    const { rerender = false, structural = null, localText = null } = options;
     const changed = serializeConfig(nextConfig) !== serializeConfig(this._draftConfig);
     const components = structural?.kind === 'components';
     if (!changed && !structural) return false;
@@ -1396,15 +1403,21 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       : null;
     if (interaction && !interaction.focus) interaction.viewport = captureViewport(this);
     const viewport = rerender && !targetOnly && !options.rerenderItemKey ? captureViewport(this) : null;
-    const skipStackPaintSync = !options.paintScope && this._rawStackList().some(isObject)
+    const skipStackPaintSync = !localText && !options.paintScope && this._rawStackList().some(isObject)
       && stackPaintParentSignature(nextConfig) === stackPaintParentSignature(this._draftConfig);
     const expandedStackIndex = this._barSession.indexOf('stack', this._expandedBarKey);
-    const syncStackMarkerDiagnostics = expandedStackIndex >= 0
+    const syncStackMarkerDiagnostics = !localText && expandedStackIndex >= 0
       && (markerInputsChanged(this._draftConfig, nextConfig)
         || markerInputsChanged(this._draftConfig.stacks?.[expandedStackIndex], nextConfig.stacks?.[expandedStackIndex]));
     this._updateConfig(nextConfig);
     this._barSession.ensure(this._rawEntityList(), this._rawStackList());
-    if (rerender && !targetOnly && options.rerenderItemKey) {
+    if (localText) {
+      // Title has no dependent controls. Name also labels the mounted reorder handle.
+      if (localText.type === 'entity') {
+        const { index } = localText;
+        this._syncEntityHeading(this._barRowByKey(this._barSession.keyAt('entity', index)), index);
+      }
+    } else if (rerender && !targetOnly && options.rerenderItemKey) {
       this._refreshDerivedEditorUi({ ...options, skipPaintSync: true });
       this._rerenderBarItem(options.rerenderItemKey);
     } else {
@@ -1614,25 +1627,19 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _setTitle(value) {
-    this._setValueAtPath(['title'], value);
+    this._setValueAtPath(['title'], value, { localText: { type: 'card' } });
   }
 
   _setEntityField(index, key, value) {
-    const normalizedValue = normalizeTextValue(value);
+    const normalizedValue = normalizeTextValue(value).trim();
+    const scope = { type: 'entity', index };
+    const options = key === 'name' ? { localText: scope } : {};
     if (!Array.isArray(this._draftConfig.entities) && this._draftConfig.entity !== undefined && index === 0) {
-      if (!normalizedValue.trim()) {
-        return this._setValueAtPath([key], undefined);
-      }
-      return this._setValueAtPath([key], normalizedValue.trim());
+      return this._setValueAtPath([key], normalizedValue || undefined, options);
     }
-    return this._applyScopedMutation({ type: 'entity', index }, (nextEntry) => {
-      if (!normalizedValue.trim()) {
-        delete nextEntry[key];
-      } else {
-        nextEntry[key] = normalizedValue.trim();
-      }
-      return nextEntry;
-    });
+    return normalizedValue
+      ? this._setScopedValue(scope, [key], normalizedValue, options)
+      : this._removeScopedValue(scope, [key], options);
   }
 
   _actionLabel(slot) {
@@ -1979,6 +1986,14 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     }
   }
 
+  _syncEntityHeading(row, index, entry = this._getEntityRawEntry(index)) {
+    if (!row || !entry) return;
+    const { title, reorder } = entityHeading(entry, index);
+    const heading = row.querySelector('.entity-title');
+    if (heading && heading.textContent !== title) heading.textContent = title;
+    row.querySelector('[data-action="drag-bar"]')?.setAttribute('aria-label', reorder);
+  }
+
   _refreshBarRow(row, { kind, index, totalBars, barPosition = index }) {
     const key = row.dataset.itemKey;
     const expanded = key === this._expandedBarKey;
@@ -2002,8 +2017,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       row.dataset.entityShellIndex = String(index);
       row.dataset.barKind = 'entity';
       const entry = this._getEntitiesValue()[index] ?? { entity: '' };
-      const title = row.querySelector('.entity-title');
-      if (title) title.textContent = entry.name?.trim() || `Entity ${index + 1}`;
+      this._syncEntityHeading(row, index, entry);
       const subtitle = row.querySelector('.entity-subtitle');
       if (subtitle) subtitle.textContent = entry.entity || 'Configure entity';
       const up = row.querySelector('[data-action="move-entity-up"]');
@@ -2015,10 +2029,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       const duplicate = row.querySelector('[data-action="duplicate-entity"]');
       if (duplicate) duplicate.dataset.index = String(index);
       const handle = row.querySelector('[data-action="drag-bar"]');
-      if (handle) {
-        handle.dataset.barKey = key;
-        handle.setAttribute('aria-label', `Reorder ${entry.name || entry.entity || 'entity bar'}`);
-      }
+      if (handle) handle.dataset.barKey = key;
       const overrideExpanded = this._isEntityOverrideExpanded(index);
       const toggle = row.querySelector('[data-action="toggle-entity-overrides"]');
       if (toggle) {
@@ -3578,7 +3589,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 
   _renderEntityBarRow(entry, index, key, totalBars, barPosition = index) {
     const expanded = key === this._expandedBarKey;
-    const title = entry.name?.trim() || `Entity ${index + 1}`;
+    const { title, reorder } = entityHeading(entry, index);
     return `
 	                  <div class="bar-shell entity-shell" data-item-key="${key}" data-bar-kind="entity" data-entity-shell-index="${index}" data-expanded="${expanded ? 'true' : 'false'}">
 	                    <div class="entity-main">
@@ -3592,7 +3603,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
 	                          </div>
 	                        </button>
 	                        <div class="entity-actions">
-	                          <button type="button" class="drag-handle" data-action="drag-bar" data-bar-key="${key}" aria-label="Reorder ${escapeAttribute(entry.name || entry.entity || 'entity bar')}" title="Drag to reorder">⋮⋮</button>
+	                          <button type="button" class="drag-handle" data-action="drag-bar" data-bar-key="${key}" aria-label="${escapeAttribute(reorder)}" title="Drag to reorder">⋮⋮</button>
 	                          <button type="button" data-action="move-entity-up" data-index="${index}"${barPosition === 0 ? ' disabled' : ''} aria-label="Move entity ${index + 1} up">↑</button>
 	                          <button type="button" data-action="move-entity-down" data-index="${index}"${barPosition === totalBars - 1 ? ' disabled' : ''} aria-label="Move entity ${index + 1} down">↓</button>
 	                          <button type="button" data-action="duplicate-entity" data-index="${index}">Duplicate</button>
@@ -4653,8 +4664,10 @@ ${this._renderFormattingSection({ type: 'card' })}
       } else if (entityIndex === 0 && this._draftConfig.entity !== undefined) {
         this._setValueAtPath(['entity'], selectedEntity, { entitySelection: true });
       }
-      const entity = this._getEntitiesValue()[entityIndex]?.entity ?? '';
+      const entry = this._getEntitiesValue()[entityIndex];
+      const entity = entry?.entity ?? '';
       const row = owned?.row ?? this.shadowRoot.querySelector(`.entity-shell[data-entity-shell-index="${entityIndex}"]`);
+      if (!entry?.name) this._syncEntityHeading(row, entityIndex, entry);
       const subtitle = row?.querySelector('.entity-subtitle');
       if (subtitle) subtitle.textContent = entity || 'Configure entity';
       const iconPicker = row?.querySelector('ha-icon-picker[data-kind="entity-icon-picker"]');
@@ -4663,16 +4676,7 @@ ${this._renderFormattingSection({ type: 'card' })}
       return;
     }
 
-    if (kind === 'entity-name') {
-      const changed = this._setEntityField(entityIndex, 'name', value);
-      const row = owned?.row ?? this.shadowRoot.querySelector(`.entity-shell[data-entity-shell-index="${entityIndex}"]`);
-      const title = row?.querySelector('.entity-title');
-      if (title) {
-        const trimmed = String(value ?? '').trim();
-        title.textContent = trimmed || `Entity ${entityIndex + 1}`;
-      }
-      return void changed;
-    }
+    if (kind === 'entity-name') return void this._setEntityField(entityIndex, 'name', value);
 
     if (kind === 'entity-icon-mode') {
       const key = owned?.key ?? this._barSession.keyAt('entity', entityIndex);
