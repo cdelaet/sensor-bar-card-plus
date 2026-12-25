@@ -1048,4 +1048,18 @@ it('projects Actual Stack reference extrema independently with D23 and reserved 
   expect(read('W', undefined, 'unavailable').diagnostics).toContainEqual(expect.objectContaining({
     code: 'history.marker.unavailable', path: 'stacks[0].peak', entity: 'sensor.net',
   }));
+
+  // A unitless Stack can use an Attribute with known units. A longer window
+  // can still have a valid raw sample even though statistics are unavailable.
+  const partial = build({ ...raw, components: [{ value: 3 }], floor: { ...raw.floor, window: '7d' } }, {
+    states: { 'sensor.ref': state(99, { unit_of_measurement: 'W', power: 12 }) },
+    historicalExtrema: { floor: { status: 'partial', value: 0, provenance: {
+      coverage: { reason: 'Long-term statistics are not available for entity attributes' },
+    } } },
+  });
+  expect(partial.markers.find(m => m.id === 'floor')).toMatchObject({ visible: true, value: 0, historyStatus: 'partial' });
+  expect(partial.diagnostics).toContainEqual(expect.objectContaining({
+    code: 'history.marker.partial', path: 'stacks[0].floor', severity: 'warning',
+    entity: 'sensor.ref', area: expect.stringContaining('power'), window: '7d',
+  }));
 });
