@@ -1086,6 +1086,11 @@ scenario('automatic Entity sorting keeps the reading position past focused rows 
     expect(focused.y + focused.height).toBeLessThan(box.y);
     await expect(control).toBeFocused();
     await checkRankChanges('scrolled past ' + label);
+    if (label === 'row') {
+      await mount.evaluate(el => { el.style.scrollBehavior = 'smooth'; });
+      await checkRankChanges('smooth scrolling past the row');
+      await mount.evaluate(el => { el.style.scrollBehavior = ''; });
+    }
     await expect(control).toBeFocused();
     await page.keyboard.press('Tab');
     await expect.poll(() => mount.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeGreaterThan(0);
