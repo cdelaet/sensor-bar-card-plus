@@ -192,6 +192,8 @@ Target supports fixed, percentage, or entity-driven shared and independent Above
 
 Peak and Floor show the highest and lowest values in a Home Assistant history window and can recover after a dashboard reload when the requested data is retained. Choose calendar windows such as `today` or `previous_week`, or rolling windows such as `24h` and `7d`. A Dropdown Helper can change either window dynamically; each marker can use its own helper or share one. Windows longer than 24 hours require compatible long-term statistics; entity attributes are limited to raw Recorder history. History loads quietly. **Messages** explains incomplete, stale or unavailable readings and invalid history windows. A returned Recorder response does not prove full historical coverage, and Peak/Floor are not substituted with the current reading. See [Peak and Floor history windows](docs/configuration.md#peak-and-floor-history-windows) and [Recorder coverage](docs/configuration.md#recorder-statistics-and-coverage).
 
+The Visual Editor preserves [legacy history settings](docs/configuration.md#legacy-reset-migration) until you edit that marker’s time window at the same scope. Changing the Dropdown Helper leaves the static window intact.
+
 ### Generic Reference Markers
 
 Use `markers` for configured references that are not Target thresholds or observed extrema. A marker can use a fixed value, a percentage of the effective scale, an entity value, or an entity with a fixed fallback. For example, the following row shows a forecast reference and an entity-driven trigger:

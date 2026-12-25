@@ -1,45 +1,8 @@
 import { cloneDeep, isObject, getPathValue, setPathValue, deletePathValue,
   pruneEmptyObjectsInTarget, normalizeTextValue, normalizeNumberValue } from '../shared/editor-config.js';
 import { inheritedOption, syncInheritedChoice, escapeAttribute, normalizeEditorColorValue, normalizeColorComparisonValue, renderColorInput, renderWindowOptions, renderWindowHelperOptions, renderBuiltinMarkerLabelControls } from '../shared/editor-controls.js';
-import { getBuiltinMarkerLabelOptions, setBuiltinMarkerLabelField, getEffectiveMarkerDirection, setMarkerDirection } from '../shared/editor-marker-controls.js';
-import { canonicalizeHistoricalWindow, parseHistoricalWindow, isEligibleHistoricalWindow } from '../../history/time-window.js';
-
-export function migrateExtremaConfig(config) {
-  let changed = false;
-  const migrateScope = (scope) => {
-    if (!isObject(scope)) return scope;
-    let next = scope;
-    for (const key of ['peak', 'floor']) {
-      const marker = scope[key];
-      if (!isObject(marker)) continue;
-      const hasReset = Object.prototype.hasOwnProperty.call(marker, 'reset');
-      const hasWindow = Object.prototype.hasOwnProperty.call(marker, 'window');
-      const canonicalWindow = hasWindow ? canonicalizeHistoricalWindow(marker.window) : undefined;
-      const windowChanged = hasWindow && !Object.is(canonicalWindow, marker.window);
-      if (!hasReset && !windowChanged) continue;
-      if (next === scope) next = { ...scope };
-      const { reset, ...rest } = marker;
-      if (hasWindow) {
-        if (windowChanged) rest.window = canonicalWindow;
-      } else {
-        const normalized = typeof reset === 'string' ? reset.trim().toLowerCase() : reset;
-        const migratedWindow = normalized === 'never' ? 'today' : canonicalizeHistoricalWindow(normalized);
-        rest.window = isEligibleHistoricalWindow(migratedWindow)
-          ? migratedWindow
-          : parseHistoricalWindow(migratedWindow) ? `invalid legacy reset: ${normalized}` : reset ?? null;
-      }
-      next[key] = rest;
-      changed = true;
-    }
-    return next;
-  };
-  let next = migrateScope(config);
-  if (Array.isArray(config?.entities)) {
-    const entities = config.entities.map(migrateScope);
-    if (entities.some((entry, index) => entry !== config.entities[index])) next = { ...next, entities };
-  }
-  return changed ? next : null;
-}
+import { getBuiltinMarkerLabelOptions, setBuiltinMarkerLabelField, getEffectiveMarkerDirection, setMarkerDirection, patchExtremumWindow } from '../shared/editor-marker-controls.js';
+import { normalizeExtremumWindow } from '../../config/normalize.js';
 
 // Configuration controls only. No runtime extrema/history state lives here.
 export class ExtremaSection {
@@ -79,19 +42,8 @@ export class ExtremaSection {
   }
 
   _hasPeakOverride(scope) {
-    const peakValue = this.context.read(scope, ['peak']) ?? {};
-    if (isObject(peakValue) && (
-      Object.prototype.hasOwnProperty.call(peakValue, 'enabled')
-      || Object.prototype.hasOwnProperty.call(peakValue, 'color')
-      || Object.prototype.hasOwnProperty.call(peakValue, 'window')
-      || Object.prototype.hasOwnProperty.call(peakValue, 'window_entity')
-      || Object.prototype.hasOwnProperty.call(peakValue, 'label')
-      || Object.prototype.hasOwnProperty.call(peakValue, 'direction')
-    )) {
-      return true;
-    }
-
-    return this.context.read(scope, ['show_peak']) !== undefined
+    return this._hasExtremumOverride(scope, 'peak')
+      || this.context.read(scope, ['show_peak']) !== undefined
       || this.context.read(scope, ['peak_color']) !== undefined;
   }
 
@@ -110,6 +62,7 @@ export class ExtremaSection {
       let nextTarget = deletePathValue(target, ['peak', 'enabled']);
       nextTarget = deletePathValue(nextTarget, ['peak', 'color']);
       nextTarget = deletePathValue(nextTarget, ['peak', 'window']);
+      nextTarget = deletePathValue(nextTarget, ['peak', 'reset']);
       nextTarget = deletePathValue(nextTarget, ['peak', 'window_entity']);
       nextTarget = deletePathValue(nextTarget, ['peak', 'label']);
       nextTarget = deletePathValue(nextTarget, ['peak', 'direction']);
@@ -130,7 +83,6 @@ export class ExtremaSection {
       const legacyColor = getPathValue(nextTarget, ['peak_color']);
       if (currentPeak.color === undefined && legacyColor !== undefined) currentPeak.color = legacyColor;
       currentPeak.enabled = boolValue;
-      if (scope.type !== 'entity' && boolValue && currentPeak.window === undefined) currentPeak.window = 'today';
       nextTarget = setPathValue(nextTarget, ['peak'], currentPeak);
       nextTarget = deletePathValue(nextTarget, ['show_peak']);
       nextTarget = deletePathValue(nextTarget, ['peak_color']);
@@ -167,10 +119,12 @@ export class ExtremaSection {
     const raw = this.context.read(scope, [key]);
     const marker = isObject(raw) ? raw : {};
     const label = isObject(marker.label) ? marker.label : {};
+    const { hasWindow, hasReset, window } = normalizeExtremumWindow(marker);
+    // Keep malformed selections distinct from the default and the Entity inherit option.
+    const caption = Array.isArray(window) ? '(array)' : isObject(window) ? '(object)'
+      : window === 'inherit' ? '"inherit"' : String(window) || '(empty)';
     return {
-      window: Object.prototype.hasOwnProperty.call(marker, 'window')
-        ? (marker.window == null ? String(marker.window) : normalizeTextValue(marker.window).trim().toLowerCase() || '(empty)')
-        : null,
+      window: hasWindow || hasReset ? caption : null,
       windowEntity: typeof marker.window_entity === 'string' ? marker.window_entity : '',
       hasWindowEntity: Object.prototype.hasOwnProperty.call(marker, 'window_entity'),
       labelShow: typeof label.show === 'boolean' ? label.show : null,
@@ -186,7 +140,7 @@ export class ExtremaSection {
   _hasExtremumOverride(scope, key) {
     const marker = this.context.read(scope, [key]);
     if (!isObject(marker)) return false;
-    return ['enabled', 'color', 'window', 'window_entity', 'label', 'direction'].some((field) => (
+    return ['enabled', 'color', 'window', 'reset', 'window_entity', 'label', 'direction'].some((field) => (
       Object.prototype.hasOwnProperty.call(marker, field)
     ));
   }
@@ -272,13 +226,8 @@ export class ExtremaSection {
 
   _setScopedExtremumEnabled(scope, key, value) {
     const boolValue = !!value;
-    return this.context.mutate(scope, target => {
-      let next = setPathValue(target, [key, 'enabled'], boolValue);
-      if (scope.type !== 'entity' && boolValue && getPathValue(next, [key, 'window']) === undefined) {
-        next = setPathValue(next, [key, 'window'], 'today');
-      }
-      return next;
-    }, { extremumEdit: { key, path: ['enabled'], value: boolValue } });
+    return this.context.mutate(scope, target => setPathValue(target, [key, 'enabled'], boolValue),
+      { extremumEdit: { key, path: ['enabled'], value: boolValue } });
   }
 
   _setScopedExtremumColor(scope, key, rawValue) {
@@ -303,19 +252,8 @@ export class ExtremaSection {
   }
 
   _setScopedExtremumWindow(scope, key, value) {
-    const normalized = canonicalizeHistoricalWindow(normalizeTextValue(value).trim().toLowerCase());
-    return this.context.mutate(scope, (target) => {
-      let nextTarget = cloneDeep(target);
-      const current = isObject(getPathValue(nextTarget, [key]))
-        ? cloneDeep(getPathValue(nextTarget, [key]))
-        : {};
-      if (value === 'inherit' && scope.type === 'entity') delete current.window;
-      else if (isEligibleHistoricalWindow(normalized)) current.window = normalized;
-      else return target;
-      if (Object.keys(current).length) nextTarget = setPathValue(nextTarget, [key], current);
-      else nextTarget = deletePathValue(nextTarget, [key]);
-      return nextTarget;
-    }, { extremumEdit: { key, path: ['window'], value: normalized } });
+    return this.context.mutate(scope, target => patchExtremumWindow(target, key, value, scope.type === 'entity'),
+      { extremumEdit: { key, path: ['window'], value } });
   }
 
   _setScopedExtremumWindowEntity(scope, key, value) {
@@ -379,7 +317,7 @@ export class ExtremaSection {
       const floor = isObject(getPathValue(nextTarget, ['floor']))
         ? cloneDeep(getPathValue(nextTarget, ['floor']))
         : {};
-      ['enabled', 'color', 'window', 'window_entity', 'label', 'direction'].forEach((key) => delete floor[key]);
+      ['enabled', 'color', 'window', 'reset', 'window_entity', 'label', 'direction'].forEach((key) => delete floor[key]);
       if (Object.keys(floor).length) nextTarget = setPathValue(nextTarget, ['floor'], floor);
       else nextTarget = deletePathValue(nextTarget, ['floor']);
       return nextTarget;
@@ -416,7 +354,7 @@ export class ExtremaSection {
     const local = this._getScopedMarkerExtras(scope, key);
     const inherited = this._getEffectiveMarkerExtras(parent, key);
     const direction = this.context.read(scope, [key, 'direction']) ?? this.context.read(scope, [`${key}_marker`, 'direction']);
-    const window = local.window == null ? entity ? 'inherit' : 'today' : canonicalizeHistoricalWindow(local.window);
+    const window = local.window ?? (entity ? 'inherit' : 'today');
     const control = find('window');
     if (control?.options && ![...control.options].some(option => option.value === window)) {
       control.innerHTML = renderWindowOptions(window, entity ? inherited.window : undefined);

@@ -159,7 +159,7 @@ import { editRangeField, rangeSummary, renderRangeActions, renderRangeRow, syncR
 import { NeedleSection } from './sections/needle.js';
 import { BaselineSection } from './sections/baseline.js';
 import { TargetSection } from './sections/target.js';
-import { ExtremaSection, migrateExtremaConfig } from './sections/extrema.js';
+import { ExtremaSection } from './sections/extrema.js';
 import { ReferenceMarkersSection } from './sections/reference-markers.js';
 import {
   getDecorativeEffectsContextKey,
@@ -306,15 +306,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   setConfig(config) {
-    const migrated = migrateExtremaConfig(config ?? {});
-    if (migrated) {
-      this.setConfig(migrated);
-      const signature = serializeConfig(migrated);
-      Promise.resolve().then(() => {
-        if (serializeConfig(this._draftConfig) === signature) this._emitConfigChanged(cloneDeep(this._draftConfig));
-      });
-      return;
-    }
     const nextConfig = cloneDeep(config ?? {});
     const nextConfigJson = serializeConfig(nextConfig);
     const currentConfigJson = serializeConfig(this._config);

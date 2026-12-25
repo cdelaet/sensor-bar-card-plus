@@ -138,7 +138,7 @@ for (const source of ['src', 'dist']) describe(`standalone extrema characterizat
     it(`${key}: preserves raw unsupported reset objects on load, with no reset draft state`, async () => {
       const editor = await createEditor({ source }), reset = { mode: 'duration', duration: '15m', future: true };
       editor.setConfig({ [key]: { reset } }); expect(editor._draftConfig[key]).toEqual({ reset });
-      expect(editor._getEffectiveMarkerExtras(root, key).window).toBe('[object object]');
+      expect(editor._getEffectiveMarkerExtras(root, key).window).toBe('(object)');
       expect(editor.shadowRoot.innerHTML).not.toContain(`${key}-window-duration`);
     });
   }

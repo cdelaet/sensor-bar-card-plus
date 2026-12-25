@@ -1207,6 +1207,15 @@ function normalizeLabelConfig(rawConfig, inheritedConfig) {
   };
 }
 
+export function normalizeExtremumWindow(rawMarker, inheritedWindow) {
+  const hasReset = rawMarker && Object.prototype.hasOwnProperty.call(rawMarker, 'reset');
+  const hasWindow = rawMarker && Object.prototype.hasOwnProperty.call(rawMarker, 'window');
+  const raw = hasWindow ? rawMarker.window : hasReset ? rawMarker.reset : inheritedWindow ?? 'today';
+  const value = typeof raw === 'string' ? raw.trim().toLowerCase() : raw;
+  const window = !hasWindow && hasReset && value === 'never' ? 'today' : canonicalizeHistoricalWindow(value);
+  return { hasReset, hasWindow, window };
+}
+
 function normalizeExtremumMarkerConfig(entityConfig, cardConfig, key, options = {}) {
   const { legacy = false, defaultColor = '#888888' } = options;
   const cardMarker = cardConfig?.[`${key}_marker`];
@@ -1223,13 +1232,8 @@ function normalizeExtremumMarkerConfig(entityConfig, cardConfig, key, options = 
     window: 'today', window_spec: parseHistoricalWindow('today'),
     direction: 'inward',
   };
-  const hasReset = rawMarker && Object.prototype.hasOwnProperty.call(rawMarker, 'reset');
-  const hasWindow = rawMarker && Object.prototype.hasOwnProperty.call(rawMarker, 'window');
+  const { hasReset, hasWindow, window } = normalizeExtremumWindow(rawMarker, inherited.window);
   const hasWindowEntity = rawMarker && Object.prototype.hasOwnProperty.call(rawMarker, 'window_entity');
-  const rawWindow = hasWindow ? rawMarker.window : hasReset ? rawMarker.reset : inherited.window ?? 'today';
-  const normalizedWindow = !hasWindow && hasReset && typeof rawWindow === 'string' && rawWindow.trim().toLowerCase() === 'never'
-    ? 'today' : typeof rawWindow === 'string' ? rawWindow.trim().toLowerCase() : rawWindow;
-  const window = canonicalizeHistoricalWindow(normalizedWindow);
   const windowSpec = isEligibleHistoricalWindow(window) ? parseHistoricalWindow(window) : null;
   const legacyInvalid = !hasWindow && hasReset && !windowSpec;
   const windowEntityInput = hasWindowEntity ? rawMarker.window_entity : inherited.window_entity;

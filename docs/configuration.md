@@ -538,7 +538,7 @@ If a dashboard preset refreshes during a Segment boundary or Gradient Stop posit
 |---|---:|---|---|---|
 | `peak.enabled` | `false` | boolean | Shows the Peak marker when a historical result is available. Omitted means hidden. | Yes |
 | `peak.color` | `#888888` | CSS color | Peak marker color. | Yes |
-| `peak.window` | `today` | calendar preset or rolling duration | Selects the Home Assistant history window used to calculate Peak. Legacy `peak.reset` is migrated by the editor; see [Peak and Floor history windows](#peak-and-floor-history-windows). | Yes |
+| `peak.window` | `today` | calendar preset or rolling duration | Selects the Home Assistant history window used to calculate Peak. Legacy `peak.reset` remains supported. See [legacy windows](#legacy-reset-migration). | Yes |
 | `peak.window_entity` | absent | `input_select` entity ID | Uses the selected Dropdown Helper option as Peak's window. `peak.window` remains the static fallback. | Yes |
 | `peak.direction` | `inward` | `inward`, `outward` | Direction of the fixed triangle marker. Entity-level Peak direction inherits the card-level value unless overridden. | Yes |
 | `peak.label.show` | `false` | boolean | Shows the formatted Peak value label. | Yes — compact |
@@ -553,7 +553,7 @@ If a dashboard preset refreshes during a Segment boundary or Gradient Stop posit
 |---|---:|---|---|---|
 | `floor.enabled` | `false` | boolean | Shows the Floor marker when a historical result is available. Omitted means hidden. | Yes |
 | `floor.color` | `#888888` | CSS color | Floor marker color. | Yes |
-| `floor.window` | `today` | calendar preset or rolling duration | Selects the Home Assistant history window used to calculate Floor. Legacy `floor.reset` is migrated by the editor; see [Peak and Floor history windows](#peak-and-floor-history-windows). | Yes |
+| `floor.window` | `today` | calendar preset or rolling duration | Selects the Home Assistant history window used to calculate Floor. Legacy `floor.reset` remains supported. See [legacy windows](#legacy-reset-migration). | Yes |
 | `floor.window_entity` | absent | `input_select` entity ID | Uses the selected Dropdown Helper option as Floor's window. `floor.window` remains the static fallback. | Yes |
 | `floor.direction` | `inward` | `inward`, `outward` | Direction of the fixed triangle marker. Entity-level Floor direction inherits the card-level value unless overridden. | Yes |
 | `floor.label.show` | `false` | boolean | Shows the formatted Floor value label. | Yes — compact |
@@ -2116,9 +2116,11 @@ Native Peak and Floor resolve their values inside SBCP and do not create Home As
 
 ### Legacy `reset` migration
 
-`reset` is a legacy Peak/Floor key. Runtime normalization still accepts `peak.reset` and `floor.reset`; when the Visual Editor edits that configuration, it emits canonical `peak.window` and `floor.window` at card and entity scope, removes the old key, preserves unknown sibling properties, and does not mutate the input object. If both `window` and `reset` are present, `window` takes precedence, including when its value is invalid. Calendar aliases are canonicalized (`daily` → `today`, `weekly` → `this_week`, `monthly` → `this_month`, `yearly` → `this_year`; `last_week`, `last_month`, and `last_year` → their `previous_*` forms). Other valid aliases such as `this week` are emitted with underscores.
+The Card and Tile Feature Visual Editors preserve authored `reset` and `window` values when you open the editor, change another field or save. This includes changes to marker visibility, appearance and the Dropdown Helper. Choosing a new **time window** writes the canonical `window` and removes `reset` only for that marker at that scope. Choosing **Inherit** for an Entity window removes both local keys. **Inherit card settings** clears the marker's managed overrides. Unknown sibling properties survive.
 
-`reset: never` migrates to `window: today`. This is an intentional behavior change: the former setting retained an in-memory lifetime/session extremum, while v1.10 resolves a Recorder-backed calendar window and does not query an unbounded lifetime. Old duration resets started on the first finite sample and expired lazily; rolling windows now move relative to the current time and can recover history after reload. Invalid legacy reset values stay invalid and are diagnosed; they do not fall back to `never` or another valid window.
+At runtime, `window` takes precedence over `reset` even when `window` is invalid. The editor displays the resolved static choice. Calendar aliases include `daily` → `today`, `weekly` → `this_week`, `monthly` → `this_month`, `yearly` → `this_year`, and `last_week`, `last_month` and `last_year` → their `previous_*` forms. Spaced aliases such as `this week` resolve to the form with underscores.
+
+`reset: never` resolves to `today`. The former setting retained an in-memory lifetime/session extremum. Recorder uses a bounded calendar window. Old duration resets started on the first finite sample and expired lazily; rolling windows now move relative to the current time and can recover history after reload. Invalid legacy reset values stay invalid and are diagnosed; they do not fall back to `never` or another valid window.
 
 ### Visibility defaults and compatibility
 

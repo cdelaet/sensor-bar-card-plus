@@ -36,7 +36,7 @@ import {
 import { NeedleSection } from '../editor/sections/needle.js';
 import { BaselineSection } from '../editor/sections/baseline.js';
 import { TargetSection } from '../editor/sections/target.js';
-import { ExtremaSection, migrateExtremaConfig } from '../editor/sections/extrema.js';
+import { ExtremaSection } from '../editor/sections/extrema.js';
 import { ReferenceMarkersSection } from '../editor/sections/reference-markers.js';
 
 import { patchFeatureExtremumField } from './feature-editor-extrema.js';
@@ -150,19 +150,6 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
   setConfig(config) {
     if (!isObject(config)) throw new Error('Invalid Sensor Bar Card Plus feature configuration');
     const changed = serializeConfig(config) !== serializeConfig(this._config);
-    const migrated = migrateExtremaConfig(config);
-    if (migrated) {
-      this.setConfig(migrated);
-      const signature = serializeConfig(migrated);
-      Promise.resolve().then(() => {
-        if (serializeConfig(this._config) !== signature || this._lastMigrationSignature === signature) return;
-        this._lastMigrationSignature = signature;
-        this.dispatchEvent(new CustomEvent('config-changed', {
-          bubbles: true, composed: true, detail: { config: cloneDeep(this._config) },
-        }));
-      });
-      return;
-    }
     if (changed) {
       const previous = this._config;
       this._config = cloneDeep(config);
@@ -173,7 +160,6 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
           if (changed) section.clearScopeState(root); else section.prepareExternalSync(root);
         }
       }
-      this._lastMigrationSignature = null;
       this._cssColorDrafts.clear();
       this._numericDrafts.reset();
       this._referenceMarkersSection.reset();

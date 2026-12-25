@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadCardClass } from '../support/load-card-class.cjs';
 import { normalizeCardConfig } from '../../src/config/normalize.js';
+import { resolveHistoricalMarkerWindow } from '../../src/history/marker-consumers.js';
 import { validateNormalizedConfig } from '../../src/config/validate.js';
 
 for (const source of ['src', 'dist']) {
@@ -60,6 +61,12 @@ for (const source of ['src', 'dist']) {
         expect(section.render(root, 'peak')).toContain('value="null" selected disabled');
         expect(section.render(root, 'floor')).toContain('Invalid window: never');
         expect(normalizeCardConfig(draft()).floor_marker.window_invalid).toBe(true);
+        const malformed = { entity: 'sensor.a', peak: { reset: ['15m'] }, floor: { reset: 'inherit' } };
+        editor.setConfig(malformed);
+        await editor.updateComplete;
+        expect(section.render(root, 'peak')).toContain('Invalid window: (array)');
+        expect(section.render(root, 'floor')).toContain('Invalid window: &quot;inherit&quot;');
+        expect(draft()).toEqual(malformed);
         expect(events).toHaveLength(1);
       });
 
@@ -75,6 +82,9 @@ for (const source of ['src', 'dist']) {
         section.handleField({ field: 'peak-show', value: true });
         section.handleField({ field: 'floor-color', value: '#123456' });
         section.handleField({ field: 'peak-window-entity', value: 'input_select.period' });
+        const row = normalizeCardConfig(draft()).entities[0];
+        expect(resolveHistoricalMarkerWindow(row, 'peak').window).toBe('23h');
+        expect(resolveHistoricalMarkerWindow(row, 'peak', { states: { 'input_select.period': { state: '15m' } } }).window).toBe('15m');
         section.handleField({ field: 'peak-window-entity', value: '' });
         expect(events).toEqual([enabled, colored, helper, colored]);
         expect(normalizeCardConfig(draft()).peak_marker.window).toBe('23h');
