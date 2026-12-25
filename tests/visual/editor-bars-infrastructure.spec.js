@@ -791,11 +791,15 @@ test.describe('shared bar infrastructure', () => {
     await expect.poll(async () => {
       const box = await target.boundingBox();
       return box.y + box.height / 2;
-    }, { intervals: [25, 50, 100] }).toBeLessThan(mountBox.y + mountBox.height - 65);
+    }, { intervals: [25, 50, 100] }).toBeLessThan(mountBox.y + mountBox.height - 80);
     await page.mouse.move(mountBox.x + 20, mountBox.y + mountBox.height / 2);
     const targetBox = await target.boundingBox();
-    // Drop just below the intended row midpoint.
-    await page.mouse.move(targetBox.x + 20, targetBox.y + targetBox.height / 2 + 5);
+    const nextBox = await rowBox(editor, current.entities[4]);
+    // Drop between the two row midpoints, clear of both auto-scroll bands.
+    const start = Math.max(targetBox.y + targetBox.height / 2, mountBox.y + 64);
+    const end = Math.min(nextBox.y + nextBox.height / 2, mountBox.y + mountBox.height - 64);
+    expect(end - start, 'Reachable drop interval after Sensor 3').toBeGreaterThan(2);
+    await page.mouse.move(targetBox.x + 20, (start + end) / 2);
     const dropScroll = await page.evaluate(() => window.__mount.scrollTop);
     await page.mouse.up();
     await expect.poll(() => page.evaluate(() => window.__barEvents.length)).toBe(1);

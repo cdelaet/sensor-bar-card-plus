@@ -116,7 +116,7 @@ Targeted Playwright runs must name the intended projects explicitly and select o
 | `webkit-contextual-disclosures` / `firefox-contextual-disclosures` | `editor-contextual-disclosures` |
 | `webkit-paint-destinations` | Paint destination contract/isolation, default-segment, scale-preview, palette-activity, preset-runtime and Target Paint specs listed in `playwright.config.cjs` |
 | `webkit-security-acceptance` | `acceptance/security-hardening` |
-| `webkit-visual` | The broad WebKit visual spec group listed in `playwright.config.cjs` |
+| `webkit-visual` | The broad WebKit visual spec group listed in `playwright.config.cjs`, including `needle-checkbox` |
 
 Repository-specific examples:
 
@@ -127,7 +127,7 @@ npm run test:acceptance:chromium
 npm run test:acceptance:webkit
 ~~~
 
-Do not assume that a targeted spec runs in WebKit or Firefox unless its matching project is selected. Keep the chosen browser set proportionate to the changed path and the existing validation tier.
+`npm run test:acceptance:webkit` selects both the editor and security acceptance projects. Do not assume that a targeted spec runs in WebKit or Firefox unless its matching project is selected. Keep the chosen browser set proportionate to the changed path and the existing validation tier.
 
 ## Validation execution supervision
 
@@ -135,7 +135,7 @@ Agents are responsible for supervising the validation they start, not only launc
 
 When a run fails, determine whether the evidence points to a product defect or an environmental failure. Fail fast on repeated environmental failures, especially browser launch failures; do not retry a known failing browser launch. Safely terminate only the affected process when it is hung or continuing it cannot produce useful evidence. Record the failure, classification, and any useful output, then follow the existing validation tiers and budgets. Do not reduce a mandatory gate to compensate for an environmental failure.
 
-GitHub's **Fast Validation** (`.github/workflows/validate.yml`) runs HACS, verifies committed dist reproducibility and ESM syntax, runs the complete unit suite, and runs the focused Chromium/WebKit browser regression on pushes to `main` and pull requests. Firefox projects are not part of Fast Validation. Scheduled runs only perform HACS validation and cannot qualify a release. The browser smoke job checks both source and dist where the journey covers both. The exhaustive browser suite remains available as an optional manually dispatched workflow. It installs Chromium and WebKit and then invokes all configured Playwright projects, including the Firefox projects; because Firefox is not installed, those projects cannot execute correctly. This is a **known workflow mismatch recorded for a separate correction** and is not changed by this documentation.
+GitHub's **Fast Validation** (`.github/workflows/validate.yml`) runs HACS, verifies committed dist reproducibility and ESM syntax, runs the complete unit suite, and runs the focused Chromium/WebKit browser regression on pushes to `main` and pull requests. Firefox projects are not part of Fast Validation. Scheduled runs only perform HACS validation and cannot qualify a release. The browser smoke job checks both source and dist where the journey covers both. The exhaustive browser suite remains available as an optional manually dispatched workflow. It installs Chromium, WebKit and Firefox and runs all configured Playwright projects with one worker and snapshot updates disabled.
 
 The developer's MacBook is the primary environment for complete visual regression testing. Release preparation requires successful Fast Validation for the exact current `main` SHA; the manual Full Validation workflow is optional and is not a release prerequisite.
 
