@@ -288,6 +288,8 @@ on the same Home Assistant dashboard.
 
 ## Responsive behavior and data details
 
+Entity rows follow changes to Home Assistant friendly names and icons unless you override them. When several rows use the same Entity, give each a distinct `name` so its [Tap action](docs/configuration.md#interaction-and-error-behavior) is easy to identify with a screen reader.
+
 The standalone card adapts label and icon placement to available width, while keeping the bar and value useful where possible. Tapping an entity row opens Home Assistant’s standard more-info dialog by default; tap, hold and double-tap actions can be configured for the card or individual rows. If an entity is missing, its row shows an error while other rows remain available. Dynamic scales and reference values update as their source entities change. An unknown or unavailable primary reading displays `?` with its unit when known. Peak and Floor continue to resolve from the configured Home Assistant history window.
 
 Standalone marker labels can overlap when references are close together. Compact Card Feature labels shorten or hide according to available width; full resolved marker information remains in the accessible description. A dynamic marker’s source unit is not converted to the displayed unit. These details and other boundary behavior are covered in the [configuration reference](docs/configuration.md).

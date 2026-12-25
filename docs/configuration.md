@@ -2004,6 +2004,8 @@ entities:
 
 ## Interaction and error behavior
 
+Use **Tab** to focus an Entity row with a Tap action and **Enter** or **Space** to activate it. The button uses the row's `name` or Home Assistant friendly name, even when the layout hides the label. With neither name available, it uses the Entity ID and includes the Attribute if configured. The reading stays out of the button name. Give rows that show different Attributes of the same Entity distinct names.
+
 Standalone entity rows use Home Assistant's native action configuration through `tap_action`, `hold_action`, and `double_tap_action`. SBCP does not define a separate action schema. By default, tapping opens Home Assistant's more-info dialog; hold and double-tap actions default to `action: none`. Card-level actions apply to rows, and an entity can override an action for its row. Setting an action to `none` explicitly disables it. For example:
 
 ```yaml

@@ -30,7 +30,7 @@ import {
 } from '../config/normalize.js';
 import { getNumericValue } from '../config/resolve.js';
 import { validateNormalizedConfig } from '../config/validate.js';
-import { buildRowViewModel, getDefaultEntityIcon, resolveRowGeometry } from '../view-model/row-view-model.js';
+import { buildRowViewModel, resolveEntityIcon, resolveRowGeometry } from '../view-model/row-view-model.js';
 import { buildStackRenderModel, stackLegendSummary } from '../view-model/stack-render-model.js';
 import { escapeHtml, setStyleIfChanged, setDatasetIfChanged } from '../utils/dom.js';
 import { buildRangeLayers } from '../view-model/range-layers.js';
@@ -2132,8 +2132,7 @@ ${barMarkerStyles}
         && gutterStyle?.display !== 'none'
         && (gutterRect?.width ?? 0) > 0
         && (gutterRect?.height ?? 0) > 0;
-      const reservedSpacer = !!aboveLine.querySelector?.('.above-icon-spacer[data-gutter="true"]');
-      const columnVisible = mainIconVisible || (gutterVisible && reservedSpacer);
+      const columnVisible = mainIconVisible || gutterVisible;
       let hideName = density === 'dense' || density === 'compressed';
       let hideSpacer = !columnVisible;
 
@@ -2144,7 +2143,7 @@ ${barMarkerStyles}
           ?? width;
         const spacerEl = typeof aboveLine.querySelector === 'function' ? aboveLine.querySelector('.above-icon-spacer') : null;
         const gutterWidth = gutterVisible ? this._getLeftModeIconWidth(gutter, mainLine) : 0;
-        const spacerWidth = mainIconVisible ? iconRect.width : (reservedSpacer ? gutterWidth : 0);
+        const spacerWidth = mainIconVisible ? iconRect.width : gutterWidth;
         const lineGap = spacerEl ? this._getNumericStyleValue(aboveLine, 'gap', 0) : 0;
         const labelGap = this._getNumericStyleValue(aboveLine, '--sbcp-main-gap', this._getLeftModeGap(aboveLine));
         const fullValueWidth = Math.ceil(this._measureValueMarkupWidth(valueEl, display, unit, false) + 2);
@@ -2645,11 +2644,8 @@ ${barMarkerStyles}
       }
     }
     for (const entity of config?.entities ?? []) {
-      if (entity.icon === false) continue;
       const stateObj = getKnownState(hass?.states, entity.entity);
-      if (!stateObj) continue;
-      if (entity.icon || stateObj?.attributes?.icon
-        || getDefaultEntityIcon(stateObj, entity.entity)) {
+      if (stateObj && resolveEntityIcon(entity, stateObj)) {
         modes.add(entity.layout?.label?.position ?? 'left');
       }
     }
@@ -2660,6 +2656,28 @@ ${barMarkerStyles}
   _hasIconGutter(labelPosition) {
     if (!['left', 'above', 'inside', 'off'].includes(labelPosition)) return false;
     return this._getIconGutterModes().has(labelPosition);
+  }
+
+  _renderRowIcon(icon, position) {
+    if (position === 'hero') return '';
+    if (icon) return `<div class="icon-wrap"><ha-icon icon="${escapeHtml(icon)}"></ha-icon></div>`;
+    return this._hasIconGutter(position) ? '<div class="label-gutter" aria-hidden="true"></div>' : '';
+  }
+
+  _patchRowIcon(row, icon, position) {
+    if (position === 'hero') return false;
+    const wrap = row.querySelector('.icon-wrap');
+    if (wrap && icon) {
+      const current = wrap.firstElementChild;
+      if (current.getAttribute('icon') !== icon) current.setAttribute('icon', icon);
+      return false;
+    }
+    if (!wrap && !icon) return false;
+    if (wrap) wrap.remove();
+    else row.querySelector('.main-line')?.insertAdjacentHTML('afterbegin', this._renderRowIcon(icon, position));
+    // Mixed cards reconcile the entire rail after all dirty rows are patched.
+    if (position === 'above' && !this._config.stacks?.length) this._reconcileIconGutters([row]);
+    return true;
   }
 
   /**
@@ -2698,14 +2716,13 @@ ${barMarkerStyles}
       if (labelPosition !== 'above') return;
       const aboveLine = row.querySelector?.('.above-line');
       if (!aboveLine) return;
-      let spacer = aboveLine.querySelector('.above-icon-spacer[data-gutter="true"]');
-      if (needs && !iconWrap && !spacer && document) {
+      let spacer = aboveLine.querySelector('.above-icon-spacer');
+      if ((iconWrap || needs) && !spacer && document) {
         spacer = document.createElement('div');
         spacer.className = 'above-icon-spacer';
-        spacer.dataset.gutter = 'true';
         aboveLine.insertBefore(spacer, aboveLine.firstElementChild);
         changed = true;
-      } else if (!needs && spacer) {
+      } else if (!iconWrap && !needs && spacer) {
         spacer.remove();
         changed = true;
       }
@@ -3666,8 +3683,7 @@ ${barMarkerStyles}
       .join('');
     const aboveLabel = lp === 'above' ? `
       <div class="above-line">
-        ${row.icon ? `<div class="above-icon-spacer"></div>`
-          : this._hasIconGutter(lp) ? '<div class="above-icon-spacer" data-gutter="true"></div>' : ''}
+        ${row.icon || this._hasIconGutter(lp) ? '<div class="above-icon-spacer"></div>' : ''}
         <div class="above-bar-label">
           <span class="above-bar-label-name label-left-text">${escapedName}</span>
           ${this._formatAboveValueMarkup(stateDisplay, unit, false)}
@@ -3698,21 +3714,14 @@ ${barMarkerStyles}
     const topRightValue = lp === 'left'
       ? `<div class="top-right-value" data-display="${this._encodeDataAttr(stateDisplay)}" data-unit="${this._encodeDataAttr(unit)}" data-hide-unit="false" data-active="false">${this._formatRightValueMarkup(stateDisplay, unit, false)}</div>`
       : '';
-    const escapedIcon = row.icon ? escapeHtml(row.icon) : '';
-    const mainIcon = escapedIcon && lp !== 'hero'
-      ? `<div class="icon-wrap"><ha-icon icon="${escapedIcon}"></ha-icon></div>`
-      : '';
-    const iconGutter = !mainIcon && this._hasIconGutter(lp)
-      ? '<div class="label-gutter" aria-hidden="true"></div>'
-      : '';
     return `
-      <div class="row" data-row-index="${rowIndex}" data-bar="true" data-bar-key="${barKey}" data-bar-kind="entity" data-bar-generation="${this._barGeneration}" data-entity="${escapedEntityId}" data-base-height="${h}" data-height-explicit="${row.attributes.heightExplicit ? 'true' : 'false'}" data-bar-animated="${row.attributes.barAnimated ? 'true' : 'false'}" data-marker-label-lane-above="${markerLabelLaneOccupancy.above ? 'true' : 'false'}" data-marker-label-lane-below="${markerLabelLaneOccupancy.below ? 'true' : 'false'}">
+      <div class="row" data-row-index="${rowIndex}" data-bar="true" data-bar-key="${barKey}" data-bar-kind="entity" data-bar-generation="${this._barGeneration}" data-entity="${escapedEntityId}" aria-label="${escapeHtml(row.actionLabel)}" data-base-height="${h}" data-height-explicit="${row.attributes.heightExplicit ? 'true' : 'false'}" data-bar-animated="${row.attributes.barAnimated ? 'true' : 'false'}" data-marker-label-lane-above="${markerLabelLaneOccupancy.above ? 'true' : 'false'}" data-marker-label-lane-below="${markerLabelLaneOccupancy.below ? 'true' : 'false'}">
         <div class="row-stack" style="--sbcp-row-height:${h}px;">
           ${aboveLabel}
           ${heroHeader}
           ${topRightValue}
           <div class="main-line ${lp}-mode" data-marker-lane-above="${markerLaneOccupancy.above ? 'true' : 'false'}" data-marker-lane-below="${markerLaneOccupancy.below ? 'true' : 'false'}" style="height:${h}px;">
-            ${mainIcon}${iconGutter}
+            ${this._renderRowIcon(row.icon, lp)}
             ${leftLabel}
             <div class="bar-wrap">
               ${barRenderer.renderBar(barModel, { insideContent: innerLabel, revealDuration: 600 })}
@@ -3795,8 +3804,7 @@ ${barMarkerStyles}
 
     const aboveLabel = lp === 'above' ? `
       <div class="above-line">
-        ${view.icon && view.icon !== false ? `<div class="above-icon-spacer"></div>`
-          : this._hasIconGutter(lp) ? '<div class="above-icon-spacer" data-gutter="true"></div>' : ''}
+        ${view.icon || this._hasIconGutter(lp) ? '<div class="above-icon-spacer"></div>' : ''}
         <div class="above-bar-label">
           <span class="above-bar-label-name label-left-text">${escapedName}</span>
           ${this._formatAboveValueMarkup(display, unit, false)}
@@ -3825,13 +3833,6 @@ ${barMarkerStyles}
     const topRightValue = lp === 'left'
       ? `<div class="top-right-value" data-display="${this._encodeDataAttr(display)}" data-unit="${this._encodeDataAttr(unit)}" data-hide-unit="false" data-active="false">${this._formatRightValueMarkup(display, unit, false)}</div>`
       : '';
-    const escapedIcon = view.icon && view.icon !== false ? escapeHtml(view.icon) : '';
-    const mainIcon = escapedIcon && lp !== 'hero'
-      ? `<div class="icon-wrap"><ha-icon icon="${escapedIcon}"></ha-icon></div>`
-      : '';
-    const iconGutter = !mainIcon && this._hasIconGutter(lp)
-      ? '<div class="label-gutter" aria-hidden="true"></div>'
-      : '';
     const overflow = stackOverflowState(view.geometry.overflow ?? view.model.overflow);
     const clipped = stackClippedState(view.geometry.clipped);
 
@@ -3843,7 +3844,7 @@ ${barMarkerStyles}
           ${heroHeader}
           ${topRightValue}
           <div class="main-line ${lp}-mode" data-marker-lane-above="${markerLaneOccupancy.above ? 'true' : 'false'}" data-marker-lane-below="${markerLaneOccupancy.below ? 'true' : 'false'}" style="height:${h}px;">
-            ${mainIcon}${iconGutter}
+            ${this._renderRowIcon(view.icon, lp)}
             ${leftLabel}
             <div class="bar-wrap">
               ${barRenderer.renderBar(view.barModel, { insideContent: innerLabel, revealDuration: 600 })}
@@ -3862,9 +3863,8 @@ ${barMarkerStyles}
     const encodedUnit = this._encodeDataAttr(unit);
     const valueEl = row.querySelector('.value-right');
     const current = valueEl || row.querySelector('.inside-value, .hero-value, .above-bar-label-value');
-    const label = valueEl ? null : row.querySelector('.hero-label, .above-bar-label-name');
-    if (current && current.dataset.display === encodedDisplay && current.dataset.unit === encodedUnit
-      && (!label || label.textContent === name)) return false;
+    const nameChanged = this._setTextIfChanged(row.querySelector('.label-left-text, .inside-name'), name);
+    if (current && current.dataset.display === encodedDisplay && current.dataset.unit === encodedUnit) return nameChanged;
 
     if (valueEl) {
       const markup = this._formatRightValueMarkup(display, unit, false);
@@ -3985,6 +3985,12 @@ ${barMarkerStyles}
     setDatasetIfChanged(row, 'heightExplicit', rowViewModel.attributes.heightExplicit ? 'true' : 'false');
     setDatasetIfChanged(row, 'barAnimated', rowViewModel.attributes.barAnimated ? 'true' : 'false');
 
+    // The gesture adapter removes the action label on rows without Tap.
+    const actionLabel = row.getAttribute?.('aria-label');
+    if (actionLabel != null && actionLabel !== rowViewModel.actionLabel) {
+      row.setAttribute('aria-label', rowViewModel.actionLabel);
+    }
+    const iconChanged = this._patchRowIcon(row, rowViewModel.icon, ecfg.layout.label.position);
     const needsFit = this._patchRowValue(row, display, displayUnit, rowViewModel.name, ecfg.layout);
 
     const peakLabelEl = row.querySelector('.peak-value-label');
@@ -4007,7 +4013,7 @@ ${barMarkerStyles}
     patchValueLabel(floorLabelEl, 'floor');
 
     this._positionRowMarkerLabels(row);
-    return needsFit;
+    return needsFit || iconChanged;
   }
 
   _positionRowMarkerLabels(row) {

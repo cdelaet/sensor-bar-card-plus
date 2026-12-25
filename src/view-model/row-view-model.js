@@ -18,6 +18,10 @@ import {
 import { resolveDirectionalTargets } from './directional-targets.js';
 import { getNeedleBorderColor } from './bar-render-model.js';
 
+export function resolveEntityIcon(entityConfig, stateObj) {
+  return entityConfig?.icon ?? stateObj?.attributes?.icon ?? getDefaultEntityIcon(stateObj, entityConfig?.entity);
+}
+
 export function getDefaultEntityIcon(stateObj, entityId = '') {
   const deviceClass = String(stateObj?.attributes?.device_class ?? '').trim();
   if (deviceClass) {
@@ -223,12 +227,12 @@ export function buildRowViewModel(options) {
     ...buildGenericMarkerModels(entityConfig?.generic_markers, hass, markerPresentation),
   ];
 
+  const name = entityConfig?.name ?? entityState?.attributes?.friendly_name;
   return {
     entityId,
-    name: entityConfig?.name ?? entityState?.attributes?.friendly_name ?? entityId,
-    icon: entityConfig?.icon === false
-      ? false
-      : (entityConfig?.icon ?? entityState?.attributes?.icon ?? getDefaultEntityIcon(entityState, entityId)),
+    name: name ?? entityId,
+    actionLabel: String(name ?? '').trim() || (entityConfig?.attribute ? `${entityId} (${entityConfig.attribute})` : entityId),
+    icon: resolveEntityIcon(entityConfig, entityState),
     state: rawState,
     numericValue,
     rawUnit,
