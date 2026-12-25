@@ -996,6 +996,18 @@ scenario('automatic Entity sorting keeps slots, bindings, focus, presence and Le
     c.setConfig(structuredClone(c._actionConfig));
   });
   await expect(cycle).toContainText('Hidden');
+
+  // A non-participating Entity can move a different group past a fixed Stack
+  // without changing either participant's model.
+  const groups = await page.evaluate(() => {
+    const c = window.__card;
+    const raw = structuredClone(c._actionConfig);
+    raw.entities[3].legend = false;
+    c.setConfig(raw);
+    c.hass = { ...c._hass, states: { ...c._hass.states, 'sensor.c': { state: '95', attributes: {} } } };
+    return [...c.shadowRoot.querySelectorAll('.sbcp-stack-legend-group')].map(n => n.dataset.key);
+  });
+  expect(groups).toEqual(['stack:0', 'entity:2', 'entity:0', 'entity:1']);
 });
 
 scenario('automatic Entity sorting cancels a moving press without retargeting or reviving it', async ({ page, source }) => {
@@ -1034,7 +1046,19 @@ scenario('automatic Entity sorting cancels a moving press without retargeting or
     mount.append(c);
   });
   await row.locator('.row-action').press('Enter');
+  expect(await row.evaluate(r => r.previousElementSibling === null)).toBe(true);
+  const hold = row.locator('[data-secondary-action="hold_action"]');
+  await hold.focus();
+  await page.keyboard.down('Space');
+  await page.evaluate(() => {
+    window.change(30);
+    history.pushState(null, '', '?different-view');
+  });
+  await expect(hold).toBeFocused();
+  await page.keyboard.up('Space');
   expect(await page.evaluate(() => window.actions)).toEqual(['/b-tap', '/b-tap']);
+  await hold.press('Space');
+  expect(await page.evaluate(() => window.actions)).toEqual(['/b-tap', '/b-tap', '/b-hold']);
 });
 
 scenario('automatic Entity sorting follows live names, locale and unknown readings only when enabled', async ({ page, source }) => {
@@ -1069,15 +1093,31 @@ scenario('automatic Entity sorting follows live names, locale and unknown readin
     set('value', 'asc');
     deliver('sv', { 'sensor.b': { state: 'unavailable', attributes: {} }, 'sensor.f': { state: '-5', attributes: {} } });
     set('value');
+    const list = card.shadowRoot.querySelector('.rows');
+    const moves = new MutationObserver(() => {});
+    moves.observe(list, { childList: true });
+    const promote = value => {
+      card.hass = { ...card._hass, states: { ...card._hass.states, 'sensor.f': { state: String(value), attributes: {} } } };
+      return moves.takeRecords().flatMap(record => [...record.addedNodes].map(row => row.dataset.barKey));
+    };
+    const rotations = [promote(20), promote(-5)];
+    moves.disconnect();
     set('value', 'sideways');
     const warnings = card._diagnostics.warnings.map(w => w.code);
     card.setConfig({ entities });
     deliver('nl', states);
-    return { sequences, warnings };
+    // A user switch can restore Legend state on the same delivery as a
+    // language change. Both decisions must reach the mounted list.
+    card.setConfig({ entities, markers: [{ at: 20 }], legend: { mode: 'expanded' }, sort: { entities: { by: 'name' } } });
+    card.shadowRoot.querySelector('[data-command="cycle"]').click();
+    card.hass = { ...card._hass, user: { id: 'alternate' }, locale: { language: 'sv' } };
+    return { sequences, warnings, switched: order(), rotations };
   }, entities);
   expect(result.sequences).toEqual([
     '012345', '012345', '321540', '215430', '125430', '345210',
     '124350', '142350', '542130', '245130', '012345', '012345',
   ]);
   expect(result.warnings).toContain('sort.invalid_direction');
+  expect.soft(result.switched).toBe('215430');
+  expect(result.rotations).toEqual([['entity:5'], ['entity:5']]);
 });
