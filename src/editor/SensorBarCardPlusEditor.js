@@ -1754,7 +1754,8 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   _getEntityRawEntry(index) {
     if (Array.isArray(this._draftConfig.entities)) {
       const entry = this._draftConfig.entities[index];
-      return isObject(entry) ? cloneDeep(entry) : entry === undefined ? undefined : { entity: entry };
+      // Borrow draft objects for reads. _applyScopedMutation copies before editing.
+      return isObject(entry) ? entry : entry === undefined ? undefined : { entity: entry };
     }
     if (index !== 0 || this._draftConfig.entity === undefined) return undefined;
     return {
