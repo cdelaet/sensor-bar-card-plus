@@ -671,6 +671,70 @@ const pointer = (id, buttons) => ({
   pointerId: id, pointerType: 'mouse', button: 0, buttons, isPrimary: true, bubbles: true, cancelable: true,
 });
 
+scenario('secondary buttons follow the live Entity through focus, removal and reconnect', async ({ page, source }) => {
+  const none = { action: 'none' };
+  const hold = { action: 'more-info', entity: 'sensor.details' };
+  const double = { action: 'navigate', navigation_path: '/energy' };
+  await mountCard(page, source, { hold_action: hold, entities: [
+    { entity: 'sensor.a', name: 'Tap only', hold_action: none },
+    { entity: 'sensor.b', tap_action: none },
+    { entity: 'sensor.c', name: 'Office', tap_action: none, hold_action: none, double_tap_action: double },
+    { entity: 'sensor.d', name: 'Kitchen', double_tap_action: double },
+    { entity: 'sensor.missing' },
+  ] }, { 'sensor.a': state(1), 'sensor.b': state('unavailable'), 'sensor.c': state(3), 'sensor.d': state(4) });
+  const rows = page.locator('.rows');
+  const button = name => rows.getByRole('button', { name, exact: true });
+  const bounds = () => rows.evaluate(el => [...el.querySelectorAll('.bar-track')].map(node => node.getBoundingClientRect().toJSON()));
+  const normal = await bounds();
+  await rows.evaluate(el => {
+    window.__events = [];
+    window.__card.addEventListener('hass-action', ({ detail: { action, config } }) =>
+      window.__events.push([action, config.entity, config[`${action}_action`]]));
+  });
+  expect(await rows.getByRole('button').count()).toBe(6);
+  await expect(rows.locator('[role="button"] button, button [role="button"]')).toHaveCount(0);
+  await expect(button('Hold · sensor.b')).toHaveCSS('opacity', '0');
+  await button('Tap only').focus();
+  await page.keyboard.press('Tab');
+  const held = button('Hold · sensor.b');
+  await expect(held).toBeFocused();
+  await expect(held).toHaveCSS('opacity', '1');
+  expect(await bounds()).toEqual(normal);
+  await held.evaluate(node => {
+    window.__held = node;
+    const card = window.__card;
+    card.hass = { states: { ...card._hass.states, 'sensor.b': { state: '12', attributes: { friendly_name: 'Bath & Spa' } } } };
+  });
+  await expect(button('Hold · Bath & Spa')).toBeFocused();
+  await page.keyboard.press('Enter');
+  for (const [name, key] of [['Double Tap · Office', 'Space'], ['Kitchen', 'Enter'], ['Hold · Kitchen', 'Space'], ['Double Tap · Kitchen', 'Enter']]) {
+    await page.keyboard.press('Tab');
+    await expect(button(name)).toBeFocused();
+    await page.keyboard.press(key);
+  }
+  await button('Kitchen').press('Space');
+  await button('Hold · Bath & Spa').focus();
+  const result = await page.evaluate(() => {
+    const card = window.__card;
+    const states = { ...card._hass.states };
+    delete states['sensor.b'];
+    card.hass = { states };
+    window.__held.click();
+    const fallback = card.shadowRoot.activeElement?.localName;
+    card.remove();
+    document.querySelector('#mount').append(card);
+    return [fallback, window.__held.isConnected];
+  });
+  expect(result).toEqual(['ha-card', false]);
+  await button('Hold · Kitchen').press('Enter');
+  await page.waitForTimeout(280);
+  const tap = ['tap', 'sensor.d', { action: 'more-info' }];
+  const heldDetails = ['hold', 'sensor.details', hold];
+  expect(await page.evaluate(() => window.__events)).toEqual([
+    heldDetails, ['double_tap', 'sensor.c', double], tap, heldDetails, ['double_tap', 'sensor.d', double], tap, heldDetails,
+  ]);
+});
+
 scenario('an already-queued single tap survives a presence change', async ({ page, source }) => {
   await mountGestureCard(page, source);
   const events = await page.evaluate(async () => {

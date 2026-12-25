@@ -538,14 +538,15 @@ test.describe('Expanded Legend on touch', () => {
       bar: { animated: false }, formatting: { unit: 'W' }, legend: { mode: 'expanded' },
       stacks: [
         { name: 'Power', mode: 'actual', scale: { min: -50, max: 100 }, components: [
-          { name: 'Grid', value: 'sensor.grid' }, { name: 'Load', value: 30, tap_action: { action: 'more-info', entity: 'sensor.load' } }, { name: 'Export', value: -10 },
+          { name: 'Grid', value: 'sensor.grid', hold_action: { action: 'more-info' } }, { name: 'Load', value: 30, tap_action: { action: 'more-info', entity: 'sensor.load' } }, { name: 'Export', value: -10 },
           { available: true, side: 'negative' },
         ] },
         { name: 'Power', mode: 'proportional', capacity: { positive: 100, negative: 20 },
           tap_action: { action: 'navigate', navigation_path: '/usage' },
           display: { quantity: 'available.negative' }, components: [
             { name: 'Kitchen', value: 30 }, { name: 'Office', value: 20, tap_action: { action: 'none' } },
-            { available: true, side: 'positive', tap_action: { action: 'more-info', entity: 'sensor.free' } },
+            { available: true, side: 'positive', tap_action: { action: 'more-info', entity: 'sensor.free' },
+              hold_action: { action: 'more-info', entity: 'sensor.free' } },
             { available: true, side: 'negative' },
           ] },
       ],
@@ -560,6 +561,10 @@ test.describe('Expanded Legend on touch', () => {
     const primary = index => row(index).locator('.above-bar-label-value, .value-right');
     const summary = index => group(index).locator('.sbcp-stack-legend-summary');
     const grid = entry(0, 0).locator('[data-command="cycle"]');
+    const holdGrid = row(0).getByRole('button', { name: 'Hold · Power / Grid' });
+    const holdFree = row(1).getByRole('button', { name: 'Hold · Power / Available', exact: true });
+    expect(await holdGrid.count()).toBe(1);
+    expect(await holdFree.count()).toBe(1);
     const select = entry(0, 0).locator('[data-command="select"]');
     const toggle = legend.getByRole('button', { name: 'Legend' });
 
@@ -593,6 +598,7 @@ test.describe('Expanded Legend on touch', () => {
     await select.tap();
     await grid.tap();
     await expect(grid).toHaveAccessibleName('Hidden. Exclude Grid');
+    await expect(holdGrid).toHaveCount(0);
     await expect(layer(0, 'component:0')).toHaveCount(0);
     expect(await clip(0, 'component:1')).toBe(fixed);
     await tap(0, .4);
@@ -613,6 +619,7 @@ test.describe('Expanded Legend on touch', () => {
     const hidden = await clip(0, 'component:2');
     await grid.tap();
     await expect(grid).toHaveAccessibleName('Excluded. Show Grid');
+    await expect(holdGrid).toHaveCount(0);
     await expect(utilization).toHaveText(['26,67%', '30%', '20%']);
     await expect(primary(0)).toHaveText('20W');
     await expect(entry(0, 3)).toContainText('-40 W');
@@ -622,17 +629,21 @@ test.describe('Expanded Legend on touch', () => {
     await expect(layer(0, 'component:0')).toHaveAttribute('data-legend-highlight', '');
     await tap(0, .25);
     expect(await actions()).toEqual([['tap', 'sensor.grid']]);
+    await holdGrid.press('Space');
+    expect(await actions()).toEqual([['hold', 'sensor.grid']]);
 
     const free = entry(1, 2).locator('[data-command="cycle"]');
     const original = await summary(1).textContent();
     const allocated = await clip(1, 'component:0');
     await free.tap();
     await expect(layer(1, 'available:2')).toHaveCount(0);
+    await expect(holdFree).toHaveCount(0);
     expect(await clip(1, 'component:0')).toBe(allocated);
     await tap(1, .7);
     expect(await actions()).toEqual([['tap', '/usage']]);
     await free.tap();
     await expect(free).toContainText('Excluded');
+    await expect(holdFree).toHaveCount(0);
     expect(await clip(1, 'component:0')).not.toBe(allocated);
     await tap(1, .4);
     await tap(1, .7);
@@ -642,6 +653,8 @@ test.describe('Expanded Legend on touch', () => {
     await free.tap();
     expect(await clip(1, 'component:0')).toBe(allocated);
     await expect(layer(1, 'available:2')).toHaveCount(1);
+    await holdFree.press('Enter');
+    expect(await actions()).toEqual([['hold', 'sensor.free']]);
     for (const width of [310, 128]) {
       await page.evaluate(width => { document.querySelector('#mount').style.width = width + 'px'; }, width);
       await frame(page);
@@ -2118,6 +2131,22 @@ scenario('Component presses follow the moving clips and cancel when their target
   await page.mouse.up();
   await click(actual, .9);
   expect(await take()).toEqual([['tap', 'sensor.a']]);
+  const holdB = actual.getByRole('button', { name: 'Hold · actual / sensor.b' });
+  expect(await holdB.count()).toBe(0);
+  await change(10, 0);
+  expect(await holdB.count()).toBe(0);
+  await change(10, 30);
+  expect(await holdB.count()).toBe(1);
+  await holdB.focus();
+  await change(0, 40);
+  await expect(holdB).toBeFocused();
+  await page.keyboard.press('Enter');
+  expect(await take()).toEqual([['hold', 'sensor.b']]);
+  const old = await holdB.elementHandle();
+  await change(10, 'unavailable');
+  await expect(holdB).toHaveCount(0);
+  await old.evaluate(button => button.click());
+  expect(await take()).toEqual([]);
 });
 
 scenario('explicit stack actions dispatch while implicit more-info stays disabled', async ({ page, source }) => {
@@ -2169,7 +2198,7 @@ scenario('explicit stack actions dispatch while implicit more-info stays disable
   expect(result.inertRole).toBeNull();
   expect(result.inert).toBeNull();
   const inside = page.locator('[data-bar-key="stack:3"]');
-  await expect(inside.getByRole('button', { name: 'Base & "reserve"' })).toHaveCount(1);
+  await expect(inside.getByRole('button', { name: 'Base & "reserve"', exact: true })).toHaveCount(1);
   await inside.evaluate(row => {
     window.__secondary = [];
     window.__card.addEventListener('hass-action', ({ detail: { config, action } }) =>
@@ -2187,6 +2216,25 @@ scenario('explicit stack actions dispatch while implicit more-info stays disable
   }
   expect(await page.evaluate(() => window.__secondary)).toEqual([
     ['tap', '/stack'], ['double_tap', 'sensor.details'], ['double_tap', 'sensor.reserve'], ['hold', 'sensor.total'],
+  ]);
+  const buttons = inside.locator('button');
+  expect(await buttons.allTextContents()).toEqual([
+    'Hold · Inside', 'Double Tap · Inside', 'Double Tap · Inside / sensor.row',
+    'Hold · Inside / Base & "reserve"', 'Double Tap · Inside / Base & "reserve"',
+    'Hold · Inside / Available', 'Double Tap · Inside / Available',
+  ]);
+  await expect(inside.locator('[role="button"] button')).toHaveCount(0);
+  await inside.getByRole('button', { name: 'Available', exact: true }).focus();
+  for (let i = 0; i < 5; i++) {
+    await page.keyboard.press('Tab');
+    await expect(buttons.nth(i)).toBeFocused();
+    await expect(buttons.nth(i)).toHaveCSS('opacity', '1');
+    await page.keyboard.press(i % 2 ? 'Space' : 'Enter');
+  }
+  await page.clock.fastForward(510);
+  expect(await page.evaluate(() => window.__secondary.slice(4))).toEqual([
+    ['hold', 'sensor.total'], ['double_tap', 'sensor.reserve'], ['double_tap', 'sensor.details'],
+    ['hold', 'sensor.total'], ['double_tap', 'sensor.reserve'],
   ]);
 });
 
