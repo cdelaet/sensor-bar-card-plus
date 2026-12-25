@@ -140,6 +140,14 @@ for (const entry of [...controls].filter(c => c.hosts.includes('standalone') && 
   controls.push({...entry, id:`kind:${name}`,route:'kind',name,hosts:['standalone'],scope:'entity',
     path:entry.path && `entities.0.${entry.path}`, journey:entry.journey, clear:false});
 }
+// Actual Stack reference selectors are exercised by editor-bars-infrastructure.spec.js.
+for (const key of ['peak', 'floor']) {
+  for (const part of ['entity', 'attribute']) {
+    kind(`entity-${key}-${part}`, 'Peak Floor', part === 'entity' ? 'entity' : 'text',
+      `stacks.0.${key}.${part}`, part === 'entity' ? 'sensor.net' : 'power',
+      { hosts: ['standalone'], scope: 'stack', journey: 'history', conditional: true, clear: true });
+  }
+}
 // Both hosts and all bar scopes use the same Unit picker routes.
 kind('formatting-unit-entity','Formatting','entity','formatting.unit.entity','sensor.meter',{journey:'sources'});
 kind('formatting-unit-attribute','Formatting','text','formatting.unit.entity.attribute','symbol',{conditional:true,journey:'sources'});

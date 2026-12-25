@@ -2147,4 +2147,10 @@ for (const source of ['src', 'dist']) test(`Stack reference extrema preserve aut
   await control('floor-inherit').check();
   expect((await saved()).stacks[0].floor).toEqual({ entity: 'sensor.new', attribute: 'limit' });
   await expect(control('floor-enabled')).not.toBeChecked();
+  await control('floor-attribute').fill('low');
+  await control('floor-attribute').press('Tab');
+  expect((await saved()).stacks[0].floor).toEqual({ entity: 'sensor.new', attribute: 'low' });
+  await control('floor-entity').fill('');
+  await control('floor-entity').press('Tab');
+  expect((await saved()).stacks[0]).not.toHaveProperty('floor');
 });

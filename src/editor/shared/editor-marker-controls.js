@@ -3,7 +3,7 @@ import { normalizeMarkerDirection } from '../../config/normalize.js';
 import { cloneDeep, isObject, getPathValue, setPathValue, deletePathValue,
   normalizeTextValue, normalizeDecimalValue, pruneEmptyObjectsInTarget } from './editor-config.js';
 
-const isBarScope = scope => scope?.type === 'entity' || scope?.type === 'stack';
+export const isBarScope = scope => scope?.type === 'entity' || scope?.type === 'stack';
 
 export function patchExtremumWindow(target, key, value, entity = false) {
   const inherit = entity && value === 'inherit';

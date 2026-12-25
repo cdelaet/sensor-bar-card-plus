@@ -150,8 +150,10 @@ for(const host of hosts) {
    await collect();
   }
   if(host==='standalone'){
-   await d.mount(page,host,{stacks:[{mode:'actual',components:[{value:'sensor.power'}]}]});
-   for(const id of await d.discover(editor,'ha-selector'))discovered.add(id);
+   await d.mount(page,host,{stacks:[{mode:'actual',components:[{value:'sensor.power'}],
+    peak:{entity:'sensor.net'},floor:{entity:'sensor.low'}}]});
+   const stackControls='ha-selector, .stack-shell [data-kind^="entity-peak-"], .stack-shell [data-kind^="entity-floor-"]';
+   for(const id of await d.discover(editor,stackControls))discovered.add(id);
   }
   await d.mount(page,host,d.seed(host),{picker:true,iconPicker:host==='standalone'});await collect();
   const declared=new Set(inventory.filter(c=>c.hosts.includes(host)).map(c=>c.id));

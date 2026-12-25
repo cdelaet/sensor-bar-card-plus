@@ -334,7 +334,7 @@ for (const source of ['src', 'dist']) test(`Stack reference extrema refresh inde
   await resolveRecorderCalls(page);
   await expect(card.locator('.floor-value-label')).toHaveText('10 W');
   await expect(card.locator('.floor-value-label')).toBeVisible();
-  await expect(card.locator('.peak-marker')).toBeHidden();
+  await expect(card.locator('.peak-marker')).toHaveCSS('display', 'none');
   await expect(card.locator('li[data-key="peak"] .sbcp-stack-legend-value')).toHaveText('75 W');
   await peak.press('Enter');
   await expect(card.locator('.peak-value-label')).toHaveText('75 W');
@@ -344,11 +344,11 @@ for (const source of ['src', 'dist']) test(`Stack reference extrema refresh inde
       'sensor.history_a': { state: '50', attributes: { unit_of_measurement: unit } } } };
   }, unit);
   await metadata('kW');
-  await expect(card.locator('.peak-marker')).toBeHidden();
+  await expect(card.locator('.peak-marker')).toHaveCSS('display', 'none');
   await expect(card.locator('.floor-value-label')).toBeHidden();
   await expect(card.locator('.sbcp-message')).toHaveCount(2);
   await metadata('W');
-  await expect(card.locator('.peak-marker')).toBeVisible();
+  await expect(card.locator('.peak-marker .peak-inset')).toBeVisible();
   await expect(card.locator('.floor-value-label')).toBeVisible();
   await expect(card.locator('.sbcp-message')).toHaveCount(0);
   expect(await card.evaluate((host, entries) => entries.every(entry =>

@@ -1,8 +1,12 @@
 import { cloneDeep, isObject, getPathValue, setPathValue, deletePathValue,
   pruneEmptyObjectsInTarget, normalizeTextValue, normalizeNumberValue } from '../shared/editor-config.js';
 import { inheritedOption, syncInheritedChoice, escapeAttribute, normalizeEditorColorValue, normalizeColorComparisonValue, renderColorInput, renderWindowOptions, renderWindowHelperOptions, renderBuiltinMarkerLabelControls } from '../shared/editor-controls.js';
-import { getBuiltinMarkerLabelOptions, setBuiltinMarkerLabelField, getEffectiveMarkerDirection, setMarkerDirection, patchExtremumWindow } from '../shared/editor-marker-controls.js';
+import { isBarScope, getBuiltinMarkerLabelOptions, setBuiltinMarkerLabelField, getEffectiveMarkerDirection, setMarkerDirection, patchExtremumWindow } from '../shared/editor-marker-controls.js';
+import { renderResolvableSourceControls, syncResolvableSourceControls } from '../shared/resolvable-source-controls.js';
 import { normalizeExtremumWindow } from '../../config/normalize.js';
+
+const prefixFor = (scope, key) => scope.type === 'stack' ? `stack-${scope.key}-${key}`
+  : scope.type === 'entity' ? `entity-${scope.index}-${key}` : key;
 
 // Configuration controls only. No runtime extrema/history state lives here.
 export class ExtremaSection {
@@ -10,9 +14,9 @@ export class ExtremaSection {
 
   _getScopedPeakConfig(scope) {
     const rawPeak = this.context.read(scope, ['peak']);
-    const rawLegacyShow = this.context.read(scope, ['show_peak']);
-    const rawLegacyColor = this.context.read(scope, ['peak_color']);
-    let mode = scope?.type === 'entity' ? 'inherit' : 'disabled';
+    const rawLegacyShow = scope.type === 'stack' ? undefined : this.context.read(scope, ['show_peak']);
+    const rawLegacyColor = scope.type === 'stack' ? undefined : this.context.read(scope, ['peak_color']);
+    let mode = isBarScope(scope) ? 'inherit' : 'disabled';
     let color = '';
 
     if (rawPeak?.enabled === true) mode = 'enabled';
@@ -28,7 +32,7 @@ export class ExtremaSection {
 
   _getEffectiveScopedPeakConfig(scope) {
     const localPeak = this._getScopedPeakConfig(scope);
-    if (scope?.type !== 'entity') {
+    if (!isBarScope(scope)) {
       return localPeak;
     }
     if (!this._hasPeakOverride(scope)) {
@@ -43,12 +47,12 @@ export class ExtremaSection {
 
   _hasPeakOverride(scope) {
     return this._hasExtremumOverride(scope, 'peak')
-      || this.context.read(scope, ['show_peak']) !== undefined
-      || this.context.read(scope, ['peak_color']) !== undefined;
+      || scope.type !== 'stack' && (this.context.read(scope, ['show_peak']) !== undefined
+        || this.context.read(scope, ['peak_color']) !== undefined);
   }
 
   _getPeakSummary(scope) {
-    if (scope?.type === 'entity' && !this._hasPeakOverride(scope)) return 'Inherited';
+    if (isBarScope(scope) && !this._hasPeakOverride(scope)) return 'Inherited';
     const peak = this._getEffectiveScopedPeakConfig(scope);
     const custom = peak.color && normalizeColorComparisonValue(peak.color) !== normalizeColorComparisonValue('#888');
     if (peak.mode === 'disabled') return custom ? 'Disabled • Custom color' : 'Disabled';
@@ -66,14 +70,17 @@ export class ExtremaSection {
       nextTarget = deletePathValue(nextTarget, ['peak', 'window_entity']);
       nextTarget = deletePathValue(nextTarget, ['peak', 'label']);
       nextTarget = deletePathValue(nextTarget, ['peak', 'direction']);
-      nextTarget = deletePathValue(nextTarget, ['show_peak']);
-      nextTarget = deletePathValue(nextTarget, ['peak_color']);
+      if (scope.type !== 'stack') {
+        nextTarget = deletePathValue(nextTarget, ['show_peak']);
+        nextTarget = deletePathValue(nextTarget, ['peak_color']);
+      }
       nextTarget = pruneEmptyObjectsInTarget(nextTarget, ['peak']);
       return nextTarget;
     }, { rerender: true });
   }
 
   _setScopedPeakEnabled(scope, value) {
+    if (scope.type === 'stack') return this._setScopedExtremumEnabled(scope, 'peak', value);
     const boolValue = !!value;
     return this.context.mutate(scope, (target) => {
       let nextTarget = cloneDeep(target);
@@ -92,6 +99,7 @@ export class ExtremaSection {
   }
 
   _setScopedPeakColor(scope, rawValue) {
+    if (scope.type === 'stack') return this._setScopedExtremumColor(scope, 'peak', rawValue);
     const normalizedValue = normalizeEditorColorValue(rawValue);
     return this.context.mutate(scope, (target) => {
       let nextTarget = cloneDeep(target);
@@ -147,7 +155,7 @@ export class ExtremaSection {
 
   _getEffectiveMarkerExtras(scope, key) {
     const local = this._getScopedMarkerExtras(scope, key);
-    if (scope?.type !== 'entity') {
+    if (!isBarScope(scope)) {
       return {
         window: local.window ?? 'today',
         windowEntity: local.windowEntity,
@@ -184,7 +192,7 @@ export class ExtremaSection {
   _getScopedFloorConfig(scope) {
     const raw = this.context.read(scope, ['floor']);
     const marker = isObject(raw) ? raw : {};
-    let mode = scope?.type === 'entity' ? 'inherit' : 'disabled';
+    let mode = isBarScope(scope) ? 'inherit' : 'disabled';
     if (marker.enabled === true) mode = 'enabled';
     if (marker.enabled === false) mode = 'disabled';
     const color = marker.color ?? '';
@@ -194,7 +202,7 @@ export class ExtremaSection {
   _getEffectiveScopedFloorConfig(scope) {
     const local = this._getScopedFloorConfig(scope);
     const extras = this._getEffectiveMarkerExtras(scope, 'floor');
-    if (scope?.type !== 'entity') return { ...local, ...extras };
+    if (!isBarScope(scope)) return { ...local, ...extras };
     if (!this._hasExtremumOverride(scope, 'floor')) {
       return { ...this._getScopedFloorConfig({ type: 'card' }), ...extras };
     }
@@ -207,7 +215,7 @@ export class ExtremaSection {
   }
 
   _getFloorSummary(scope) {
-    if (scope?.type === 'entity' && !this._hasExtremumOverride(scope, 'floor')) return 'Inherited';
+    if (isBarScope(scope) && !this._hasExtremumOverride(scope, 'floor')) return 'Inherited';
     const floor = this._getEffectiveScopedFloorConfig(scope);
     if (floor.mode === 'enabled') return floor.color ? 'Enabled • Custom color' : 'Enabled';
     if (floor.color) return 'Disabled • Custom color';
@@ -242,7 +250,7 @@ export class ExtremaSection {
         current.color = normalizedValue;
       }
       const mode = this._getScopedFloorConfig(scope).mode;
-      if (key === 'floor' && ((scope?.type === 'entity' && mode !== 'inherit') || (scope?.type !== 'entity' && mode === 'enabled'))) {
+      if (key === 'floor' && ((isBarScope(scope) && mode !== 'inherit') || (!isBarScope(scope) && mode === 'enabled'))) {
         current.enabled = mode === 'enabled';
       }
       if (Object.keys(current).length) nextTarget = setPathValue(nextTarget, [key], current);
@@ -252,22 +260,22 @@ export class ExtremaSection {
   }
 
   _setScopedExtremumWindow(scope, key, value) {
-    return this.context.mutate(scope, target => patchExtremumWindow(target, key, value, scope.type === 'entity'),
+    return this.context.mutate(scope, target => patchExtremumWindow(target, key, value, isBarScope(scope)),
       { extremumEdit: { key, path: ['window'], value } });
   }
 
   _setScopedExtremumWindowEntity(scope, key, value) {
     const helper = normalizeTextValue(value).trim();
-    if (helper === 'inherit' && scope.type !== 'entity') return false;
+    if (helper === 'inherit' && !isBarScope(scope)) return false;
     if (helper !== 'inherit' && helper && !/^input_select\.[a-z0-9_]+$/i.test(helper)) return false;
     return this.context.mutate(scope, (target) => {
       let nextTarget = cloneDeep(target);
       const current = isObject(getPathValue(nextTarget, [key]))
         ? cloneDeep(getPathValue(nextTarget, [key]))
         : {};
-      if (helper === 'inherit' && scope.type === 'entity') delete current.window_entity;
+      if (helper === 'inherit' && isBarScope(scope)) delete current.window_entity;
       else if (helper) current.window_entity = helper;
-      else if (scope?.type === 'entity') current.window_entity = null;
+      else if (isBarScope(scope)) current.window_entity = null;
       else delete current.window_entity;
       if (Object.keys(current).length) nextTarget = setPathValue(nextTarget, [key], current);
       else nextTarget = deletePathValue(nextTarget, [key]);
@@ -283,7 +291,7 @@ export class ExtremaSection {
         ? cloneDeep(getPathValue(nextTarget, [key]))
         : {};
       const label = isObject(current.label) ? cloneDeep(current.label) : {};
-      if (scope?.type === 'entity' || enabled) label.show = enabled;
+      if (isBarScope(scope) || enabled) label.show = enabled;
       else delete label.show;
       if (Object.keys(label).length) current.label = label;
       else delete current.label;
@@ -337,15 +345,20 @@ export class ExtremaSection {
   }
 
   syncControls(root, scope, key, drafts, replaced = false) {
-    const entity = scope.type === 'entity';
-    const prefix = entity ? `entity-${scope.index}-${key}` : key;
+    const bar = isBarScope(scope);
+    const prefix = prefixFor(scope, key);
     const find = suffix => root.querySelector?.(`#${prefix}-${suffix}`);
     const text = find('label-text');
-    if (!text || scope.type === 'stack') return;
+    if (!text) return;
+    if (scope.type === 'stack') {
+      syncResolvableSourceControls(root, this._referenceControls(scope, key), { replaced });
+      const inherit = find('inherit');
+      if (inherit) inherit.checked = !(key === 'peak' ? this._hasPeakOverride(scope) : this._hasExtremumOverride(scope, key));
+    }
     const label = this._getBuiltinMarkerLabelOptions(scope, key);
     drafts.sync(text, label.text, label.textHint, replaced);
     drafts.sync(find('label-precision'), label.precision, label.precisionHint, replaced);
-    for (const [suffix, checked] of [[entity ? 'enabled' : 'show', this._getMarkerConfig(scope, key).mode === 'enabled'],
+    for (const [suffix, checked] of [[bar ? 'enabled' : 'show', this._getMarkerConfig(scope, key).mode === 'enabled'],
       ['label-show', label.show], ['label-show-value', label.showValue], ['label-show-unit', label.showUnit]]) {
       const control = find(suffix);
       if (control) control.checked = checked;
@@ -354,14 +367,28 @@ export class ExtremaSection {
     const local = this._getScopedMarkerExtras(scope, key);
     const inherited = this._getEffectiveMarkerExtras(parent, key);
     const direction = this.context.read(scope, [key, 'direction']) ?? this.context.read(scope, [`${key}_marker`, 'direction']);
-    const window = local.window ?? (entity ? 'inherit' : 'today');
+    const window = local.window ?? (bar ? 'inherit' : 'today');
     const control = find('window');
     if (control?.options && ![...control.options].some(option => option.value === window)) {
-      control.innerHTML = renderWindowOptions(window, entity ? inherited.window : undefined);
+      control.innerHTML = renderWindowOptions(window, bar ? inherited.window : undefined);
     }
     syncInheritedChoice(control, window, inherited.window);
-    syncInheritedChoice(find('direction'), direction ?? (entity ? 'inherit' : this._getEffectiveMarkerDirection(scope, key)), this._getEffectiveMarkerDirection(parent, key));
-    syncInheritedChoice(find('window-entity'), local.hasWindowEntity ? local.windowEntity : entity ? 'inherit' : '', inherited.windowEntity || 'Static window');
+    syncInheritedChoice(find('direction'), direction ?? (bar ? 'inherit' : this._getEffectiveMarkerDirection(scope, key)), this._getEffectiveMarkerDirection(parent, key));
+    syncInheritedChoice(find('window-entity'), local.hasWindowEntity ? local.windowEntity : bar ? 'inherit' : '', inherited.windowEntity || 'Static window');
+  }
+
+  _referenceControls(scope, key) {
+    const prefix = prefixFor(scope, key);
+    const title = key === 'peak' ? 'Peak' : 'Floor';
+    const reference = this.context.read(scope, [key]);
+    return {
+      hass: this.context.hass,
+      source: { entity: typeof reference?.entity === 'string' ? reference.entity : '',
+        attribute: typeof reference?.attribute === 'string' ? reference.attribute : '' },
+      labels: { entity: `${title} reference Entity`, attribute: `${title} reference Attribute` },
+      entity: { id: `${prefix}-entity`, kind: `entity-${key}-entity`, index: scope.index },
+      attribute: { id: `${prefix}-attribute`, kind: `entity-${key}-attribute`, index: scope.index },
+    };
   }
 
   _getMarkerConfig(scope, key) {
@@ -379,30 +406,34 @@ export class ExtremaSection {
     const title = key === 'peak' ? 'Peak' : 'Floor';
     const defaultColor = key === 'peak' ? '#888' : '#888888';
     const marker = { ...this._getMarkerConfig(scope, key), ...this._getEffectiveMarkerExtras(scope, key) };
-    if (scope?.type === 'entity') {
+    if (isBarScope(scope)) {
       const index = scope.index;
+      const prefix = prefixFor(scope, key);
       const local = this._getScopedMarkerExtras(scope, key);
       const parent = this._getEffectiveMarkerExtras({ type: 'card' }, key);
       const direction = this.context.read(scope, [key, 'direction']) ?? this.context.read(scope, [`${key}_marker`, 'direction']) ?? 'inherit';
       const inherited = !(key === 'peak' ? this._hasPeakOverride(scope) : this._hasExtremumOverride(scope, key));
       const indent = key === 'peak' ? '\t' : '';
       return `
+                      ${scope.type === 'stack' ? `
+                        <small class="section-note">Choose a separately recorded value in the Stack’s unit. Attributes use Recorder history only.</small>
+                        ${renderResolvableSourceControls(this._referenceControls(scope, key))}` : ''}
 ${indent}                      <div class="field-row">
 ${indent}                        <div class="toggle">
-${indent}                          <input id="entity-${index}-${key}-inherit" type="checkbox" data-kind="entity-${key}-inherit" data-index="${index}"${inherited ? ' checked' : ''}>
-                          <label for="entity-${index}-${key}-inherit">Inherit card settings</label>
+${indent}                          <input id="${prefix}-inherit" type="checkbox" data-kind="entity-${key}-inherit" data-index="${index}"${inherited ? ' checked' : ''}>
+                          <label for="${prefix}-inherit">Inherit card settings</label>
                         </div>
                       </div>
                       <div class="field-row">
                         <div class="toggle">
-                          <input id="entity-${index}-${key}-enabled" type="checkbox" data-kind="entity-${key}-enabled" data-index="${index}"${marker.mode === 'enabled' ? ' checked' : ''}>
-                          <label for="entity-${index}-${key}-enabled">Show marker</label>
+                          <input id="${prefix}-enabled" type="checkbox" data-kind="entity-${key}-enabled" data-index="${index}"${marker.mode === 'enabled' ? ' checked' : ''}>
+                          <label for="${prefix}-enabled">Show marker</label>
                         </div>
                       </div>
                       <div class="field-row">
-                        <label for="entity-${index}-${key}-color">${title} color</label>
+                        <label for="${prefix}-color">${title} color</label>
                         ${renderColorInput({ label: `${title} color`,
-                          id: `entity-${index}-${key}-color`,
+                          id: `${prefix}-color`,
                           kind: `entity-${key}-color`,
                           index,
                           value: marker.color, authored: this.authoredColor(scope, key),
@@ -411,22 +442,22 @@ ${indent}                          <input id="entity-${index}-${key}-inherit" ty
                         })}
                       </div>
                       <div class="field-row">
-                        <label for="entity-${index}-${key}-window">${title} time window</label>
-                        <select id="entity-${index}-${key}-window" data-kind="entity-${key}-window" data-index="${index}" value="${escapeAttribute(marker.window)}">
+                        <label for="${prefix}-window">${title} time window</label>
+                        <select id="${prefix}-window" data-kind="entity-${key}-window" data-index="${index}" value="${escapeAttribute(marker.window)}">
                           ${renderWindowOptions(local.window ?? 'inherit', parent.window)}
                         </select>
                         <small class="section-note">Recent rolling windows include completed minutes and the current minute; longer windows include completed hours and the current hour. Older history requires Home Assistant statistics.</small>
                       </div>
                       <div class="field-row">
-                        <label for="entity-${index}-${key}-window-entity">${title} window Dropdown Helper</label>
-                        <select id="entity-${index}-${key}-window-entity" data-kind="entity-${key}-window-entity" data-index="${index}" value="${escapeAttribute(marker.windowEntity ?? '')}">
+                        <label for="${prefix}-window-entity">${title} window Dropdown Helper</label>
+                        <select id="${prefix}-window-entity" data-kind="entity-${key}-window-entity" data-index="${index}" value="${escapeAttribute(marker.windowEntity ?? '')}">
                           ${renderWindowHelperOptions(this.context.hass, local.hasWindowEntity ? local.windowEntity : 'inherit', parent.windowEntity || 'Static window')}
                         </select>
                         <small class="section-note">The selected helper option overrides this static window. If it is unavailable or unsupported, the static window is used.</small>
                       </div>
                       <div class="field-row">
-                        <label for="entity-${index}-${key}-direction">Direction</label>
-                        <select id="entity-${index}-${key}-direction" data-kind="entity-${key}-direction" data-index="${index}" value="${this._getEffectiveMarkerDirection(scope, key)}">
+                        <label for="${prefix}-direction">Direction</label>
+                        <select id="${prefix}-direction" data-kind="entity-${key}-direction" data-index="${index}" value="${this._getEffectiveMarkerDirection(scope, key)}">
                           ${inheritedOption(direction, this._getEffectiveMarkerDirection({ type: 'card' }, key))}
                           <option value="inward"${direction === 'inward' ? ' selected' : ''}>Inward</option>
                           <option value="outward"${direction === 'outward' ? ' selected' : ''}>Outward</option>
@@ -478,12 +509,23 @@ ${indent}                          `;
             </div>`;
   }
 
-  handleField({ field, kind, index, value }) {
-    const scope = kind?.startsWith('entity-') ? { type: 'entity', index: Number(index) } : { type: 'card' };
+  handleField({ field, kind, index, value, scope: barScope }) {
+    const scope = kind?.startsWith('entity-') ? barScope ?? { type: 'entity', index: Number(index) } : { type: 'card' };
     const control = field ?? kind?.replace(/^entity-/, '');
     const match = control?.match(/^(peak|floor)-(.*)$/);
     if (!match) return false;
     const [, key, option] = match;
+    if (scope.type === 'stack' && (option === 'entity' || option === 'attribute')) {
+      // Recorder references use sibling fields. Clearing the Entity also
+      // clears its Attribute, while replacing it preserves an authored key.
+      const text = normalizeTextValue(value).trim();
+      this.context.mutate(scope, target => {
+        if (text) return setPathValue(target, [key, option], text);
+        const next = deletePathValue(target, [key, option]);
+        return option === 'entity' ? deletePathValue(next, [key, 'attribute']) : next;
+      });
+      return true;
+    }
     if (option === 'inherit') {
       if (value) key === 'peak' ? this._clearPeakOverride(scope) : this._clearFloorOverride(scope);
       else {

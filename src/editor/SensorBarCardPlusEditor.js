@@ -120,7 +120,7 @@ function withoutTarget(config) {
 }
 
 function markerInputsChanged(previous, next) {
-  const inputs = config => [config?.target, config?.target_entity, config?.markers];
+  const inputs = config => [config?.target, config?.target_entity, config?.markers, config?.peak, config?.floor, config?.show_peak];
   return serializeConfig(inputs(previous)) !== serializeConfig(inputs(next));
 }
 
@@ -569,6 +569,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     const targetScope = options.paintScope ?? options.paletteScope ?? null;
     const syncStackMarkers = scope => {
       this._syncTargetControls(scope, options);
+      this._syncExtremaColors(scope, `stack-${scope.key}-`, colorOptions);
       this._referenceMarkersSection.syncControls(scope, { ...colorOptions, numericDrafts: this._numericDrafts });
     };
     if (targetScope?.type === 'range') {
@@ -1085,6 +1086,13 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     }
   }
 
+  _syncExtremaColors(scope, prefix, colorOptions) {
+    for (const key of ['peak', 'floor']) {
+      const marker = this._extremaSection._getMarkerConfig(scope, key);
+      syncColorInput(this.shadowRoot, `${prefix}${key}-color`, marker.color, key === 'peak' ? '#888' : '#888888', { ...colorOptions, authored: this._extremaSection.authoredColor(scope, key) });
+    }
+  }
+
   _syncStandaloneColorControls(colorOptions, scopes = [{ type: 'card' }, ...this._getEntitiesValue().map((_, index) => ({ type: 'entity', index }))]) {
     if (!this._canPerformDomWork() || !this.shadowRoot?.firstElementChild) return;
     for (const scope of scopes) {
@@ -1093,10 +1101,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       this._needleSection.syncExtent(this.shadowRoot, scope, needle);
       syncColorInput(this.shadowRoot, `${prefix}${scope.type === 'entity' ? 'needle-color' : 'bar-needle-color'}`,
         needle.color, '#ffffff', { ...colorOptions, authored: this._needleSection._getScopedNeedleConfig(scope).color });
-      for (const key of ['peak', 'floor']) {
-        const marker = { ...this._extremaSection._getMarkerConfig(scope, key), ...this._extremaSection._getEffectiveMarkerExtras(scope, key) };
-        syncColorInput(this.shadowRoot, `${prefix}${key}-color`, marker.color, key === 'peak' ? '#888' : '#888888', { ...colorOptions, authored: this._extremaSection.authoredColor(scope, key) });
-      }
+      this._syncExtremaColors(scope, prefix, colorOptions);
       this._referenceMarkersSection.syncControls(scope, { ...colorOptions, numericDrafts: this._numericDrafts });
     }
     syncCssColorDrafts(this.shadowRoot, this._cssColorDrafts);
@@ -1521,9 +1526,6 @@ export class SensorBarCardPlusEditor extends HTMLElement {
         }
       }
       this._syncScopedSourceControls(context, scope);
-      for (const key of ['peak', 'floor']) {
-        this._extremaSection.syncControls(this.shadowRoot, scope, key, this._numericDrafts);
-      }
     };
     update({ type: 'card' }, '');
     for (const row of this.shadowRoot.querySelectorAll?.('#bars-rows > [data-item-key]') ?? []) {
@@ -1952,6 +1954,12 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       this._setElementText(`stack-${scope.key}-group-formatting-summary`, this._getFormattingSummary(scope));
     }
     if (scope.type !== 'stack') this._baselineSection.syncSourceControls(root, scope, options);
+    for (const key of ['peak', 'floor']) {
+      this._extremaSection.syncControls(root, scope, key, this._numericDrafts);
+      if (scope.type === 'stack' && root.querySelector?.(`#stack-${scope.key}-group-${key}-summary`)) {
+        this._setElementText(`stack-${scope.key}-group-${key}-summary`, key === 'peak' ? this._getPeakSummary(scope) : this._getFloorSummary(scope));
+      }
+    }
   }
 
   _initializeMountedControls({ root = this.shadowRoot, numericFocus = null, paintScope = null, syncPaint = true } = {}) {
@@ -3522,6 +3530,11 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       summary: this._targetSection._getTargetOverrideSummary(scope),
       content: this._targetSection.render(scope, { ...this._targetRenderOptions(scope), includePaint: false }),
     });
+    const extremaGroups = stack.mode === 'actual' ? ['peak', 'floor'].map(group => this._renderOverrideGroup({
+      index, scopeKey: key, group, title: group === 'peak' ? 'Peak' : 'Floor',
+      summary: group === 'peak' ? this._getPeakSummary(scope) : this._getFloorSummary(scope),
+      content: this._extremaSection.render(scope, group),
+    })).join('') : '';
     const markersGroup = this._renderOverrideGroup({
       index,
       scopeKey: key,
@@ -3549,7 +3562,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
       canAddAvailable,
       stackPaintMarkup: this._renderRepeatedPaintEditor(scope),
       overrideGroupsMarkup: `${layoutGroup}${segmentLabelsGroup}${scaleGroup}${formattingGroup}
-        <div class="stack-actual-only" data-stack-inapplicable${actualOnly}>${proportional ? '' : this._renderRangeGroup(scope)}${targetGroup}${markersGroup}</div>${actionsGroup}`,
+        <div class="stack-actual-only" data-stack-inapplicable${actualOnly}>${proportional ? '' : this._renderRangeGroup(scope)}${targetGroup}${extremaGroups}${markersGroup}</div>${actionsGroup}`,
     });
   }
 
@@ -4151,11 +4164,11 @@ ${this._renderFormattingSection({ type: 'card' })}
         }
         card.value = selected;
       }
-      this._getEntitiesValue().forEach((_, index) => {
-        const control = this.shadowRoot.querySelector(`#entity-${index}-${key}-window-entity`);
-        const helper = this._extremaSection._getEffectiveMarkerExtras({ type: 'entity', index }, key).windowEntity ?? '';
-        if (!control) return;
-        const local = this._extremaSection._getScopedMarkerExtras({ type: 'entity', index }, key);
+      for (const control of this.shadowRoot.querySelectorAll(`[data-kind="entity-${key}-window-entity"]`)) {
+        const scope = this._resolveControlScope(control);
+        if (!scope) continue;
+        const helper = this._extremaSection._getEffectiveMarkerExtras(scope, key).windowEntity ?? '';
+        const local = this._extremaSection._getScopedMarkerExtras(scope, key);
         const selected = local.hasWindowEntity ? local.windowEntity : 'inherit';
         const cacheKey = `${signature}\u0000${helper}`;
         if (control.dataset.windowHelperOptionKey !== cacheKey) {
@@ -4164,7 +4177,7 @@ ${this._renderFormattingSection({ type: 'card' })}
           if (control === active) control.focus({ preventScroll: true });
         }
         syncInheritedChoice(control, selected, cardHelper || 'Static window');
-      });
+      }
     }
   }
 
@@ -4656,7 +4669,7 @@ ${this._renderFormattingSection({ type: 'card' })}
     if (this._needleSection.handleField({ field, kind, index: controlIndex, value })) return;
     if (this._baselineSection.handleField({ field, kind, index: controlIndex, value })) return;
     if (this._targetSection.handleField({ target, field, kind, index: controlIndex, value, scope: barScope })) return;
-    if (this._extremaSection.handleField({ field, kind, index: controlIndex, value })) return;
+    if (this._extremaSection.handleField({ field, kind, index: controlIndex, value, scope: barScope })) return;
     if (kind === 'entity-picker' || kind === 'entity-input') {
       const selectedEntity = normalizeTextValue(value);
       if (Array.isArray(this._draftConfig.entities)) {
