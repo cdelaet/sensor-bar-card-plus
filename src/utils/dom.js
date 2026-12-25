@@ -88,16 +88,14 @@ export function restoreViewport(viewport) {
   }
 }
 
-// Both atomic moves and detach/reinsert can scroll a focused subtree.
-// Protect just that move, synchronously, before the next user input.
+// Atomic moves preserve focus and transitions where supported. Older engines
+// detach on insertion, so restore the exact control without scrolling to it.
 export function placeBefore(parent, node, next) {
   if (node.parentNode !== parent) return parent.insertBefore(node, next);
-  const root = parent.getRootNode?.();
-  const active = root?.activeElement;
-  const viewport = active && node.contains(active) && captureViewport(root.host ?? parent, active);
-  if (parent.moveBefore) parent.moveBefore(node, next);
-  else parent.insertBefore(node, next);
-  if (!viewport) return;
-  if (root.activeElement !== active) active.focus({ preventScroll: true });
-  restoreViewport(viewport);
+  if (parent.moveBefore) return parent.moveBefore(node, next);
+  const root = parent.getRootNode();
+  const active = root.activeElement;
+  const restore = active && node.contains(active);
+  parent.insertBefore(node, next);
+  if (restore && root.activeElement !== active) active.focus({ preventScroll: true });
 }

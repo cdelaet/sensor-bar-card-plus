@@ -33,7 +33,7 @@ import { getNumericValue } from '../config/resolve.js';
 import { validateNormalizedConfig } from '../config/validate.js';
 import { buildRowViewModel, resolveEntityIcon, resolveRowGeometry } from '../view-model/row-view-model.js';
 import { buildStackRenderModel, stackLegendSummary } from '../view-model/stack-render-model.js';
-import { escapeHtml, placeBefore, setStyleIfChanged, setDatasetIfChanged } from '../utils/dom.js';
+import { captureViewport, escapeHtml, placeBefore, restoreViewport, setStyleIfChanged, setDatasetIfChanged } from '../utils/dom.js';
 import { buildRangeLayers } from '../view-model/range-layers.js';
 import { createPaintColorResolver, resolveConcreteColor, safeCssColor } from '../utils/css-values.js';
 import { isTightUnit } from '../utils/format.js';
@@ -3624,7 +3624,10 @@ ${barMarkerStyles}
 
   _placeSortedBars(rowsEl) {
     const next = this._nextDisplayOrder();
-    if (!next) return false;
+    if (!next) return null;
+    // Atomic moves can scroll to focus. Reordering other Legend groups can
+    // also shift the viewport. Keep one snapshot through both placements.
+    const viewport = captureViewport(this);
     this._rowGeneration += 1;
     const previous = this._displayBars;
     this._displayBars = next;
@@ -3632,7 +3635,7 @@ ${barMarkerStyles}
     if (this._legendMode !== 'off') this._legendDirty = true;
     if (!this._domMatchesOwnership(previous, rowsEl.children)) {
       this._attachRowActionHandlers(this._renderAllBars(rowsEl, next));
-      return true;
+      return viewport;
     }
     // When one bar rises, place it from the front. When one drops, work
     // from the back. Both take one move within a run of Entity slots.
@@ -3651,7 +3654,7 @@ ${barMarkerStyles}
       }
       anchor = forward ? row.nextElementSibling : row;
     }
-    return true;
+    return viewport;
   }
 
   _renderAllBars(rowsEl, bars) {
@@ -4169,13 +4172,15 @@ ${barMarkerStyles}
           if (bar && !result.replacedKeys.has(bar.key) && shouldPatch(bar)) patchBarRow(row, bar);
         });
       }
-      if (this._sortDirty && this._placeSortedBars(rowsEl)) liveRows = rowsEl.querySelectorAll(LIVE_BAR_ROW_SELECTOR);
+      const viewport = this._sortDirty && this._placeSortedBars(rowsEl);
+      if (viewport) liveRows = rowsEl.querySelectorAll(LIVE_BAR_ROW_SELECTOR);
       this._reconcileIconGutters(liveRows);
       this._runPostLayoutPasses(liveRows);
       this._attachRowActionHandlers(liveRows);
       // Restore focus only after the replacement is initialised and bound.
       this._restoreRowFocus(result.focus, result.replacedKeys);
       this._syncUniversalMessages();
+      restoreViewport(viewport);
       return;
     }
 
@@ -4188,9 +4193,11 @@ ${barMarkerStyles}
       if (bar && shouldPatch(bar) && patchBarRow(row, bar)) changed.push(row);
     }
     const guttersChanged = this._config.stacks?.length && this._reconcileIconGutters(liveRows);
-    if (this._sortDirty && this._placeSortedBars(rowsEl)) this._runPostLayoutPasses();
+    const viewport = this._sortDirty && this._placeSortedBars(rowsEl);
+    if (viewport) this._runPostLayoutPasses();
     else if (guttersChanged || localeChanged || changed.length > 1) this._runPostLayoutPasses(liveRows);
     else if (changed.length) this._runPostLayoutPasses(changed);
     this._syncUniversalMessages();
+    restoreViewport(viewport);
   }
 }
