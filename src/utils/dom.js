@@ -77,14 +77,16 @@ export function captureViewport(host, active = host.shadowRoot?.activeElement) {
 
 export function restoreViewport(viewport) {
   if (!viewport) return;
-  for (const entry of viewport.elements) {
-    if (entry.element.isConnected) {
-      if (entry.element.scrollTop !== entry.top) entry.element.scrollTop = entry.top;
-      if (entry.element.scrollLeft !== entry.left) entry.element.scrollLeft = entry.left;
+  for (const { element, top, left } of viewport.elements) {
+    if (!element.isConnected) continue;
+    // A smooth reveal of focus can be pending even before the offset changes.
+    if (element.scrollTop !== top || element.scrollLeft !== left
+      || (element.matches(':focus-within') && getComputedStyle(element).scrollBehavior === 'smooth')) {
+      element.scrollTo({ top, left, behavior: 'instant' });
     }
   }
   if (viewport.view && (viewport.view.scrollX !== viewport.x || viewport.view.scrollY !== viewport.y)) {
-    viewport.view.scrollTo(viewport.x, viewport.y);
+    viewport.view.scrollTo({ left: viewport.x, top: viewport.y, behavior: 'instant' });
   }
 }
 
