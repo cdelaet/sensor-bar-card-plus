@@ -2052,6 +2052,22 @@ scenario('painted Component taps select one source or override independently of 
   const second = stack.first().getByRole('button', { name: 'Export', exact: true });
   await expect(stack.first().getByRole('button')).toHaveCount(2);
   await expect(stack.nth(1).locator('[data-layer="component:0"]')).not.toHaveAttribute('tabindex', '0');
+  // Chrome can direct VoiceOver's mouse sequence to the focused layer with
+  // coordinates over another clip. A captured release still needs a hit check.
+  await second.focus();
+  const [otherX] = await trackPoint(stack.first(), .6);
+  for (const capture of [false, true]) {
+    await second.evaluate((node, { x, capture }) => {
+      for (const type of ['pointerdown', 'pointerup', 'click']) {
+        node.addEventListener(type, event => {
+          Object.defineProperty(event, 'clientX', { value: x });
+          if (capture && type === 'pointerdown') node.setPointerCapture(event.pointerId);
+        }, { once: true });
+      }
+    }, { x: otherX, capture });
+    await clickAt(0, .35);
+    expect.soft(await take(), `directed mouse activation, capture=${capture}`).toEqual(capture ? [] : [tap('sensor.meter')]);
+  }
   await first.press('Enter');
   await page.keyboard.press('Tab');
   await expect(second).toBeFocused();
