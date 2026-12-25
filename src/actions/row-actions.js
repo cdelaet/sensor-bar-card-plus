@@ -266,7 +266,7 @@ export function attachRowActionHandlers(row, { resolveAction, dispatchAction, la
   row.addEventListener('focusout', onFocusOut);
   row.addEventListener('click', onClick);
 
-  return () => {
+  const cleanup = () => {
     endPointer();
     clearPendingTap();
     clearCompletedPointerClick();
@@ -279,4 +279,8 @@ export function attachRowActionHandlers(row, { resolveAction, dispatchAction, la
     row.removeEventListener('focusout', onFocusOut);
     row.removeEventListener('click', onClick);
   };
+  // A row changing slots can leave a captured pointer over another bar.
+  // Abandon only the in-flight press, retaining completed taps and bindings.
+  cleanup.cancelPress = endPointer;
+  return cleanup;
 }

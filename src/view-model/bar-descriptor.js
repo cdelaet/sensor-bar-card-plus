@@ -102,3 +102,14 @@ export function buildBarDescriptors(normalizedConfig, rawConfig) {
   // independent of engine stability.
   return bars.sort(compareBarOrder);
 }
+
+// Retain only the selected scalar from the existing row model. Placeholders
+// have no model and still occupy a slot with their configured name or ID.
+export function updateEntitySortValue(bar, by, view) {
+  const reading = view?.numericValue ?? null;
+  const value = by === 'name' ? String(view?.name ?? bar.config.name ?? bar.config.entity ?? '')
+    : by === 'abs_value' && reading !== null ? Math.abs(reading) : reading;
+  if (bar.sortValue === value) return false;
+  bar.sortValue = value;
+  return true;
+}

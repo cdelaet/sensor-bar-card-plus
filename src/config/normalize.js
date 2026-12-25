@@ -1,3 +1,4 @@
+import { normalizeCardSort } from './sort.js';
 import { getConfiguredTargetMarkers } from './directional-targets.js';
 import { getOverlayPaintDefaults } from './paint-defaults.js';
 import { canonicalizeHistoricalWindow, parseHistoricalWindow, isEligibleHistoricalWindow } from '../history/time-window.js';
@@ -1605,6 +1606,8 @@ export function normalizeCardConfig(rawConfig) {
   normalizedCard.entities = baseConfig.entities.map((entityCfg) =>
     normalizeEntityConfig(entityCfg, normalizedCard)
   );
+
+  if (rawConfig?.sort !== undefined) normalizedCard.sort = normalizeCardSort(rawConfig.sort, normalizedCard.entities);
 
   const stacksInput = rawConfig?.stacks;
   normalizedCard.segment_labels = resolveSegmentLabels(rawConfig?.segment_labels);

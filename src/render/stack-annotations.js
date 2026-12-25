@@ -1,6 +1,6 @@
 import { getStackTransitions, patchMarker, renderMarkerGlyph } from './bar-renderer.js';
 import { initializeDisclosure, renderDisclosure } from './universal-messages.js';
-import { setStyleIfChanged } from '../utils/dom.js';
+import { placeBefore, setStyleIfChanged } from '../utils/dom.js';
 
 export const stackAnnotationStyles = `
   .sbcp-stack-legend {
@@ -121,7 +121,7 @@ function patchChildren(parent, items, make, patch) {
     if (node.dataset.key !== item.id) node.dataset.key = item.id;
     if (patch(node, item)) changed = true;
     if (node !== next) {
-      parent.insertBefore(node, next);
+      placeBefore(parent, node, next);
       changed = true;
     }
     next = node.nextElementSibling;

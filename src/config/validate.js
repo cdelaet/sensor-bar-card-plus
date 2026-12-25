@@ -623,6 +623,19 @@ export function validateNormalizedConfig(config, paintInventory = createPaintInv
   } else if (config.legend?.mode !== undefined && !normalizeLegendMode(config.legend.mode)) {
     addWarning(diagnostics, 'legend.invalid_mode', 'Use off, collapsed, compact or expanded. Using Automatic.', 'card.legend.mode');
   }
+  const sort = config.sort;
+  if (sort?.invalid) {
+    addWarning(diagnostics, 'sort.invalid_structure',
+      'Set sort.entities to a mapping with a by key. Keeping manual order.', sort.invalid);
+  }
+  if (sort?.invalidBy) {
+    addWarning(diagnostics, 'sort.invalid_by',
+      'Sort Entities by name, value or abs_value. Keeping manual order.', 'card.sort.entities.by');
+  }
+  if (sort?.invalidDirection) {
+    addWarning(diagnostics, 'sort.invalid_direction',
+      'Use asc or desc for the sort direction. Keeping manual order.', 'card.sort.entities.direction');
+  }
   if (config.entities_invalid === true) {
     addError(diagnostics, 'entities.invalid_structure',
       'Entities must be a list; no entity rows were loaded.', 'entities');
@@ -650,6 +663,18 @@ export function validateNormalizedConfig(config, paintInventory = createPaintInv
     const path = `entities[${index}]`;
     validateUnsupportedExtremaAliases(diagnostics, entityConfig, path, entityId);
     validateBarLegend(diagnostics, entityConfig, path);
+    if (entityConfig.position_invalid) {
+      addWarning(diagnostics, 'position.invalid',
+        'Use first, last or a positive whole number for position.', `${path}.position`, entityId);
+    } else if (sort?.entities && entityConfig.position != null && sort.entities.positions[index] == null) {
+      if (entityConfig.position > entities.length) {
+        addWarning(diagnostics, 'position.out_of_range',
+          `Choose an Entity position from 1 to ${entities.length}. This bar is unpinned.`, `${path}.position`, entityId);
+      } else {
+        addWarning(diagnostics, 'position.duplicate',
+          'Multiple Entities claim this position. All bars sharing it are unpinned.', `${path}.position`, entityId);
+      }
+    }
 
     if (!entityId) {
       addWarning(diagnostics, 'entities.missing_entity', `Row ${index + 1} needs an entity ID.`, path, null);
@@ -666,10 +691,6 @@ export function validateNormalizedConfig(config, paintInventory = createPaintInv
     if (entityConfig.order_invalid) {
       addWarning(diagnostics, 'order.invalid',
         '`order` must be a positive integer; the implicit order is used.', `${path}.order`, entityId);
-    }
-    if (entityConfig.position_invalid) {
-      addWarning(diagnostics, 'position.invalid',
-        'Use first, last or a positive whole number for position.', `${path}.position`, entityId);
     }
     if (Object.prototype.hasOwnProperty.call(entityConfig, 'markers')) {
       validateGenericMarkers(

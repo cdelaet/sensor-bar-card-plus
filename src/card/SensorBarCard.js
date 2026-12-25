@@ -1,4 +1,5 @@
-import { buildBarDescriptors, entityBarKey, hasLegendContent, LIVE_BAR_ROW_SELECTOR } from '../view-model/bar-descriptor.js';
+import { buildBarDescriptors, entityBarKey, hasLegendContent, LIVE_BAR_ROW_SELECTOR, updateEntitySortValue } from '../view-model/bar-descriptor.js';
+import { sortBarSlots } from '../view-model/display-order.js';
 import { ALL_BARS, compileBarDependencies, dirtyBarKeys, compileHistoryDependencies } from '../view-model/dependency-set.js';
 import { createConfigEditor } from '../editor-loader.js';
 import { barTrackStyles, barMarkerStyles, getBarAnimationStyles } from '../render/bar-styles.js';
@@ -32,7 +33,7 @@ import { getNumericValue } from '../config/resolve.js';
 import { validateNormalizedConfig } from '../config/validate.js';
 import { buildRowViewModel, resolveEntityIcon, resolveRowGeometry } from '../view-model/row-view-model.js';
 import { buildStackRenderModel, stackLegendSummary } from '../view-model/stack-render-model.js';
-import { escapeHtml, setStyleIfChanged, setDatasetIfChanged } from '../utils/dom.js';
+import { escapeHtml, placeBefore, setStyleIfChanged, setDatasetIfChanged } from '../utils/dom.js';
 import { buildRangeLayers } from '../view-model/range-layers.js';
 import { createPaintColorResolver, resolveConcreteColor, safeCssColor } from '../utils/css-values.js';
 import { isTightUnit } from '../utils/format.js';
@@ -1766,7 +1767,7 @@ ${barMarkerStyles}
   _syncLegend(area, interaction = false) {
     this._legendDirty = false;
     const groups = [];
-    for (const bar of this._renderBars) {
+    for (const bar of this._displayBars) {
       const group = bar.legendGroup;
       if (!group) continue;
       if (this._legendDetails && bar.kind === 'stack' && !group.summary) {
@@ -3398,6 +3399,11 @@ ${barMarkerStyles}
     // Stack descriptors carry configuration and dependencies; their DOM is
     // delivered by the quantity and geometry stages.
     this._renderBars = this._bars.filter((bar) => bar.renderable !== false);
+    // Presence and preference identity stay in manual order. Only mounted
+    // reconciliation and Legend presentation follow the live sequence.
+    this._displayBars = this._renderBars;
+    this._entitySort = this._config.sort?.entities;
+    this._sortDirty = !!this._entitySort;
     const hadLegend = this._legendMode && this._legendMode !== 'off';
     const mode = resolveLegendMode(this._config.legend?.mode, this._renderBars);
     this._legendMode = 'off';
@@ -3511,6 +3517,7 @@ ${barMarkerStyles}
   _buildBarHtml(bar, index, stateObj) {
     if (bar.kind === 'stack') return this._buildStackRow(bar, index);
     if (!stateObj) {
+      if (this._entitySort && updateEntitySortValue(bar, this._entitySort.by, null)) this._sortDirty = true;
       if (bar.legendGroup) this._setLegendGroup(bar, null, null);
       return this._missingRowHtml(bar, index);
     }
@@ -3606,11 +3613,50 @@ ${barMarkerStyles}
     return { replacedKeys, focus, replaced: true };
   }
 
+  _nextDisplayOrder() {
+    if (!this._sortDirty) return null;
+    this._sortDirty = false;
+    const next = sortBarSlots(this._renderBars, 'entity', this._entitySort, this._hass.locale?.language);
+    return next.some((bar, i) => bar !== this._displayBars[i]) ? next : null;
+  }
+
+  _placeSortedBars(rowsEl) {
+    const next = this._nextDisplayOrder();
+    if (!next) return false;
+    this._rowGeneration += 1;
+    const previous = this._displayBars;
+    this._displayBars = next;
+    if (!this._domMatchesOwnership(previous, rowsEl.children)) {
+      this._attachRowActionHandlers(this._renderAllBars(rowsEl, next));
+      return true;
+    }
+    // Establish the requested suffix from right to left. Fixed slots (in
+    // particular Stacks) are anchors, never detached to move a neighbour.
+    let anchor = null;
+    for (let i = next.length - 1; i >= 0; i--) {
+      const bar = next[i];
+      const row = this._rowNodes.get(bar.key);
+      if (bar !== previous[i]) {
+        this._rowActionCleanup.get(bar.key)?.cleanup.cancelPress();
+        if (row.nextElementSibling !== anchor) placeBefore(rowsEl, row, anchor);
+        row.dataset.rowIndex = String(i);
+      }
+      anchor = row;
+    }
+    return true;
+  }
+
   _renderAllBars(rowsEl, bars) {
-    rowsEl.innerHTML = bars.map((bar, index) => {
+    const markup = bars.map((bar, index) => {
       const stateObj = bar.requiresState ? getKnownState(this._hass.states, bar.config.entity) : null;
       return this._buildBarHtml(bar, index, stateObj);
-    }).join('');
+    });
+    const next = this._nextDisplayOrder();
+    if (next) {
+      const byBar = new Map(bars.map((bar, i) => [bar, markup[i]]));
+      this._displayBars = next;
+      rowsEl.innerHTML = next.map(bar => byBar.get(bar)).join('');
+    } else rowsEl.innerHTML = markup.join('');
     this._rendered = true;
     this._clearMarkerHover();
     this._clearRowActionHandlers();
@@ -3618,7 +3664,8 @@ ${barMarkerStyles}
     // Register every owned node, including missing placeholders. Registration
     // is keyed, never positional; after this the strict lookup is the only way
     // a live row can select a descriptor.
-    rowsEl.querySelectorAll('[data-bar-key]').forEach((row) => {
+    rowsEl.querySelectorAll('[data-bar-key]').forEach((row, index) => {
+      if (next) setDatasetIfChanged(row, 'rowIndex', index);
       const bar = this._barsByKey.get(row.dataset?.barKey ?? '');
       if (bar) this._bindRowNode(bar, row);
     });
@@ -3631,7 +3678,7 @@ ${barMarkerStyles}
 
   _buildRowViewModel(entityCfg, ecfg, stateObj) {
     const entityIndex = this._config?.entities?.indexOf(entityCfg) ?? -1;
-    const bar = this._legendMode !== 'off' && this._barsByKey?.get(entityBarKey(entityIndex));
+    const bar = (this._entitySort || this._legendMode !== 'off') && this._barsByKey?.get(entityBarKey(entityIndex));
     const legendEntries = bar?.showLegend ? [] : null;
     const rowViewModel = buildRowViewModel({
       hass: this._hass,
@@ -3641,6 +3688,7 @@ ${barMarkerStyles}
       previousScale: this._rowScales.get(entityCfg),
       legendEntries,
     });
+    if (bar && this._entitySort && updateEntitySortValue(bar, this._entitySort.by, rowViewModel)) this._sortDirty = true;
     this._rowScales.set(entityCfg, { min: rowViewModel.min, max: rowViewModel.max });
     this._rowDiagnostics ??= new Map();
     this._historyDiagnostics.set(entityCfg, rowViewModel.historyDiagnostics);
@@ -4070,6 +4118,7 @@ ${barMarkerStyles}
       || presence.some((present, index) => present !== this._rowPresence[index]);
     // Explicit refreshes (Recorder, registry) have no previous snapshot.
     const localeChanged = previousHass && dirty === ALL_BARS;
+    if (this._entitySort?.by === 'name' && localeChanged) this._sortDirty = true;
     const shouldPatch = (bar) => dirty === ALL_BARS || dirty.has(bar.key);
     const patchBarRow = (row, bar) => {
       if (bar.kind === 'stack') return this._patchStackRow(row, bar);
@@ -4096,10 +4145,10 @@ ${barMarkerStyles}
     if (presenceChanged) {
       this._rowGeneration += 1;
       this._rowPresence = presence;
-      const result = this._syncRowPresence(bars);
+      const result = this._syncRowPresence(this._displayBars);
       const rebuiltAll = !result.replaced;
-      const liveRows = rebuiltAll
-        ? this._renderAllBars(rowsEl, bars)
+      let liveRows = rebuiltAll
+        ? this._renderAllBars(rowsEl, this._displayBars)
         : rowsEl.querySelectorAll(LIVE_BAR_ROW_SELECTOR);
       this._pruneRowRuntimeDiagnostics(bars);
       // A replaced row is initialised once by the presence pass; untouched
@@ -4111,6 +4160,7 @@ ${barMarkerStyles}
           if (bar && !result.replacedKeys.has(bar.key) && shouldPatch(bar)) patchBarRow(row, bar);
         });
       }
+      if (this._sortDirty && this._placeSortedBars(rowsEl)) liveRows = rowsEl.querySelectorAll(LIVE_BAR_ROW_SELECTOR);
       this._reconcileIconGutters(liveRows);
       this._runPostLayoutPasses(liveRows);
       this._attachRowActionHandlers(liveRows);
@@ -4129,7 +4179,8 @@ ${barMarkerStyles}
       if (bar && shouldPatch(bar) && patchBarRow(row, bar)) changed.push(row);
     }
     const guttersChanged = this._config.stacks?.length && this._reconcileIconGutters(liveRows);
-    if (guttersChanged || localeChanged || changed.length > 1) this._runPostLayoutPasses(liveRows);
+    if (this._sortDirty && this._placeSortedBars(rowsEl)) this._runPostLayoutPasses();
+    else if (guttersChanged || localeChanged || changed.length > 1) this._runPostLayoutPasses(liveRows);
     else if (changed.length) this._runPostLayoutPasses(changed);
     this._syncUniversalMessages();
   }
