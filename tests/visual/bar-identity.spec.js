@@ -953,7 +953,14 @@ scenario('automatic Entity sorting keeps slots, bindings, focus, presence and Le
     return window.moved.slice();
   });
   expect(unchanged).toEqual([]);
-  await page.evaluate(() => window.reading(10));
+  // Exercise the non-atomic fallback too. Restoring focus with preventScroll
+  // alone can still let the browser follow the displaced scroll anchor.
+  await page.evaluate(() => {
+    const list = window.__card.shadowRoot.querySelector('.rows');
+    Object.defineProperty(list, 'moveBefore', { value: undefined, configurable: true });
+    window.reading(10);
+    delete list.moveBefore;
+  });
   expect(await sequence()).toEqual(low); // Equal keys return to manual order.
   expect(await page.evaluate(() => window.intact())).toEqual({
     nodes: true, bindings: true, children: true, indexes: true, observer: true, focus: true,
