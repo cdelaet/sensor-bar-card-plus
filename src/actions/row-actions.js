@@ -128,11 +128,14 @@ export function attachRowActionHandlers(row, { resolveAction, dispatchAction, la
     dispatchAction({ config, action: ACTION_NAMES[slot] }, target);
   };
 
-  // The actual clipped layer owns the press, even when it moves. Check the
-  // browser's current hit at Hold/release, including implicit touch capture.
   const currentHit = (pointer, event) => {
     if (!isCurrent(pointer)) return false;
     if (!getTarget || !event.isTrusted) return true;
+    // An uncaptured mouse release directly on the pressed layer already has
+    // a browser target. VoiceOver can report the center of its unclipped box.
+    if (event.type === 'pointerup' && event.pointerType === 'mouse' && event.target === pointer.target
+      && pointer.target !== row && !event.target.hasPointerCapture(event.pointerId)) return true;
+    // Movement, Hold and captured releases still need the current painted hit.
     const hit = row.getRootNode().elementFromPoint(event.clientX, event.clientY);
     return row.contains(hit) && targetFor(hit) === pointer.target;
   };
