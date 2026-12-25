@@ -136,8 +136,10 @@ async function replaceNumericDraft(page,editor,input,value,policy='native',clear
  const expected = await saved(page);
  let events = await count(page);
  if (clearPath) {
-  // A real clear emits once while focused. The seed retains its Unit.
-  if(clearPath.endsWith('.decimal')) delete read(expected,clearPath.slice(0,-'.decimal'.length)).decimal;
+  // Deleting an authored number emits once. Sibling settings survive, and
+  // subsequent incomplete input must not emit or restore the deleted value.
+  const key=clearPath.split('.').at(-1);
+  if(key==='decimal'||key==='precision') delete read(expected,clearPath.slice(0,-key.length-1))[key];
   else read(expected,clearPath).at = null;
   events += 1;
   await input.evaluate(el=>{el.focus();el.select();});await input.press('Backspace');
@@ -263,7 +265,7 @@ async function fieldJourney(page,host,entry,options={}) {
   expect(read(await saved(page),entry.path)).toBeUndefined();
   await commit(page,editor,()=>input.fill(value));
  } else if(entry.type==='number') await replaceNumericDraft(page,editor,input,value,entry.drafts,
-  entry.path?.endsWith('formatting.decimal') ? entry.path : undefined);
+  entry.path?.endsWith('formatting.decimal') || entry.path?.endsWith('label.precision') ? entry.path : undefined);
  else if(entry.type==='checkbox') {
   const initial=await input.isChecked();
   for(const checked of [!initial,initial]) {
