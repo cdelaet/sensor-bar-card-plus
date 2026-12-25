@@ -214,8 +214,7 @@ export function attachRowActionHandlers(row, { resolveAction, dispatchAction, la
     // Native secondary buttons activate through click, including Space on release.
     if (event.target.dataset?.secondaryAction) {
       if (event.repeat && event.key === 'Enter') event.preventDefault();
-      if (!event.repeat) keyboardActivation = event.key === ' '
-        ? { target: event.target, href: currentUrl() } : null;
+      if (!event.repeat && event.key === ' ') keyboardActivation = { target: event.target, href: currentUrl() };
       return;
     }
     const target = targetFor(event.target);
@@ -225,6 +224,11 @@ export function attachRowActionHandlers(row, { resolveAction, dispatchAction, la
     clearCompletedPointerClick();
     keyboardActivation = { target, until: Date.now() + 500 };
     fire('tap_action', target);
+  };
+
+  // Leaving the button abandons Space without a click. A modifier alone does not.
+  const onFocusOut = (event) => {
+    if (keyboardActivation?.target === event.target && event.target.dataset?.secondaryAction) keyboardActivation = null;
   };
 
   const onClick = (event) => {
@@ -256,6 +260,7 @@ export function attachRowActionHandlers(row, { resolveAction, dispatchAction, la
   row.addEventListener('pointercancel', onPointerCancel);
   row.addEventListener('lostpointercapture', onPointerCancel);
   row.addEventListener('keydown', onKeyDown);
+  row.addEventListener('focusout', onFocusOut);
   row.addEventListener('click', onClick);
 
   return () => {
@@ -268,6 +273,7 @@ export function attachRowActionHandlers(row, { resolveAction, dispatchAction, la
     row.removeEventListener('pointercancel', onPointerCancel);
     row.removeEventListener('lostpointercapture', onPointerCancel);
     row.removeEventListener('keydown', onKeyDown);
+    row.removeEventListener('focusout', onFocusOut);
     row.removeEventListener('click', onClick);
   };
 }
