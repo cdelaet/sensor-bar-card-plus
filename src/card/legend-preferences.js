@@ -46,6 +46,10 @@ function declarations(card) {
       item.label?.text, item.label?.entity, item.label?.attribute]),
     ...Object.values(c.target_directions).map(item => [item.source, item.marker.enabled, item.marker.label_text]),
     c.peak_marker?.window, c.floor_marker?.window,
+    ...['peak', 'floor'].flatMap(key => {
+      const marker = c[`${key}_marker`];
+      return marker?.entity ? [[key, marker.entity, marker.attribute, marker.window_entity]] : [];
+    }),
   ])]);
 }
 

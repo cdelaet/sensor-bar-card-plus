@@ -1,8 +1,16 @@
+import { looksLikeEntityId } from '../config/values.js';
 import { canonicalizeHistoricalWindow, isEligibleHistoricalWindow, parseHistoricalWindow } from './time-window.js';
+
+// Only normalized Stack markers carry an explicit source. Ordinary rows
+// (including Tile) always observe their own Entity and Attribute.
+export function historicalMarkerSource(row, marker) {
+  return row.entity ? row : row[`${marker}_marker`];
+}
 
 // Equivalent markers in a host share an identity even if rows are reordered.
 export function historicalMarkerId(row, marker, windowSpec = row?.[`${marker}_marker`]?.window_spec) {
-  return JSON.stringify([row.entity, row.attribute ?? null, marker, windowSpec]);
+  const source = historicalMarkerSource(row, marker);
+  return JSON.stringify([source.entity, source.attribute ?? null, marker, windowSpec]);
 }
 
 export function resolveHistoricalMarkerWindow(row, marker, hass = null) {
@@ -30,10 +38,10 @@ export function historicalMarkerConsumers(rows, hass = null) {
   const consumers = rows.flatMap((row) => ['peak', 'floor'].flatMap((marker) => {
     if (!row?.[`${marker}_marker`]?.show) return [];
     const selection = resolveHistoricalMarkerWindow(row, marker, hass);
-    if (!selection.windowSpec
-      || typeof row.entity !== 'string' || !/^[a-z0-9_]+\.[a-z0-9_]+$/i.test(row.entity)) return [];
+    const source = historicalMarkerSource(row, marker);
+    if (!selection.windowSpec || !looksLikeEntityId(source.entity)) return [];
     return [{ id: historicalMarkerId(row, marker, selection.windowSpec), spec: {
-      source: { entityId: row.entity, attribute: row.attribute ?? null },
+      source: { entityId: source.entity, attribute: source.attribute ?? null },
       calculation: marker === 'peak' ? 'max' : 'min', window: selection.windowSpec,
     } }];
   }));

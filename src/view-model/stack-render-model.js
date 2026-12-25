@@ -17,9 +17,13 @@ import {
   TRACK_CORNER_RADIUS,
 } from './bar-render-model.js';
 import { compilePaintLayer, paintOpacityFraction, sampleCompiledPaint } from './paint-compiler.js';
+import { readNumericEntitySource } from '../config/resolve.js';
+import { historicalMarkerSource } from '../history/marker-consumers.js';
+import { historyMarkerDiagnostics } from '../history/history-status.js';
 import { buildRangeLayers } from './range-layers.js';
 import { concreteColorToRgba, createPaintColorResolver, useLightForeground } from '../utils/css-values.js';
 import {
+  buildExtremumMarker,
   buildGenericMarkerModels,
   buildTargetMarkerModels,
   getMarkerLabelLaneOccupancy,
@@ -100,7 +104,7 @@ function colorDistance(first, second) {
   return Math.hypot(first.r - second.r, first.g - second.g, first.b - second.b);
 }
 
-function buildStackMarkers({ stackConfig, hass, model, decimal, legendEntries }) {
+function buildStackMarkers({ stackConfig, hass, model, decimal, legendEntries, historicalExtrema, path }) {
   const { min, max, direction } = model.scale;
   const targets = resolveDirectionalTargets(stackConfig, hass, min, max);
   const presentation = {
@@ -110,16 +114,34 @@ function buildStackMarkers({ stackConfig, hass, model, decimal, legendEntries })
     locale: hass?.locale ?? null,
     legendEntries,
   };
+  const markers = buildTargetMarkerModels(targets, presentation);
+  const diagnostics = targets.diagnostics.map(issue => ({ ...issue, path: `${path}.target` }));
+  for (const key of ['peak', 'floor']) {
+    const config = stackConfig[`${key}_marker`];
+    if (!config?.show) continue;
+    const source = historicalMarkerSource(stackConfig, key);
+    const { unit } = readNumericEntitySource(hass, source);
+    const result = historicalExtrema?.[key];
+    const markerPath = `${path}.${key}`;
+    // D23 compares even an explicit formatting Unit. Never convert or change
+    // the shared observation, which can still be valid for another bar.
+    const mismatch = unit && presentation.unit && unit !== presentation.unit;
+    if (mismatch) diagnostics.push({
+      code: 'stacks.extrema.unit_incompatible', severity: 'warning', path: markerPath, entity: source.entity,
+      message: `${key === 'peak' ? 'Peak' : 'Floor'} is hidden. Incompatible units (${presentation.unit}, ${unit}).`,
+    });
+    const state = buildExtremumMarker(key, config, mismatch ? { ...result, status: 'incompatible' } : result, presentation);
+    markers.push(state.marker);
+    for (const issue of historyMarkerDiagnostics(source.entity, key, state, markerPath)) {
+      const attribute = source.attribute ? ` · ${source.attribute}` : '';
+      diagnostics.push({ ...issue, area: `${stackConfig.name ?? 'Stack'} · ${issue.area}${attribute}` });
+    }
+  }
+  markers.push(...buildGenericMarkerModels(stackConfig.generic_markers, hass, presentation));
   return {
-    markers: [
-      ...buildTargetMarkerModels(targets, presentation),
-      ...buildGenericMarkerModels(stackConfig.generic_markers, hass, presentation),
-    ],
+    markers, diagnostics,
     markerLaneOccupancy: getMarkerLaneOccupancy(stackConfig),
     markerLabelLaneOccupancy: getMarkerLabelLaneOccupancy(stackConfig),
-    diagnostics: targets.diagnostics.map((diagnostic) => ({
-      ...diagnostic, path: `stacks[${stackConfig.stack_index ?? 0}].target`,
-    })),
   };
 }
 
@@ -175,6 +197,7 @@ export function buildStackRenderModel({
   host = null,
   paintState,
   previousPalette = null,
+  historicalExtrema,
   showLegend = false,
   legendStates,
 } = {}) {
@@ -392,7 +415,7 @@ export function buildStackRenderModel({
   if (ranges?.legendEntries) legendEntries.push(...ranges.legendEntries);
   const markerView = proportional
     ? { markers: [], markerLaneOccupancy: {}, markerLabelLaneOccupancy: {}, diagnostics: [] }
-    : buildStackMarkers({ stackConfig, hass, model, legendEntries: showLegend ? legendEntries : null,
+    : buildStackMarkers({ stackConfig, hass, model, historicalExtrema, path, legendEntries: showLegend ? legendEntries : null,
       decimal: stackConfig.formatting?.decimal ?? cardConfig?.formatting?.decimal ?? null });
   const overflow = geometry.overflow ?? model.overflow;
   const physicalOrder = [...paintedSegments].sort((a, b) => a.startPct - b.startPct);

@@ -1455,9 +1455,22 @@ export function normalizeStackConfig(stackConfig, cardConfig, index) {
   normalized.unit = normalized.formatting.unit;
 
   normalized.target_directions = normalizeDirectionalTargets(normalized, cardConfig);
-  // Only an actual Stack participates in marker lanes, with Target as its
-  // sole built-in. Keep proportional marker inputs for diagnostics.
+  // Only a local reference admits Stack history. Inherit presentation and
+  // window defaults, never the Card's primary Entity or Attribute.
   const actual = normalized.mode === 'actual';
+  if (actual) for (const key of ['peak', 'floor']) {
+    const raw = getRawExtremumConfig(stackConfig, key);
+    if (!raw) continue;
+    const marker = normalizeExtremumMarkerConfig(stackConfig, cardConfig, key);
+    marker.entity = looksLikeEntityId(raw.entity) ? raw.entity.trim() : null;
+    marker.attribute = normalizeAttribute(raw.attribute)?.trim() || null;
+    if (marker.show && (!marker.entity || hasInvalidAttribute(raw.attribute)
+      || (raw.attribute && !marker.attribute))) {
+      marker.invalid_source = !marker.entity ? 'entity' : 'attribute';
+      marker.show = false;
+    }
+    normalized[`${key}_marker`] = marker;
+  }
   normalized.markers_inherited = stackConfig.markers === undefined;
   const inheritedMarkers = cardConfig?.generic_markers ?? [];
   const normalizedMarkers = normalized.markers_inherited

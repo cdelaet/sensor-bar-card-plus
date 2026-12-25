@@ -10,6 +10,7 @@
 // a metadata-only change invalidates the card without a configuration edit
 // (D26, Q27).
 
+import { historicalMarkerSource } from '../history/marker-consumers.js';
 import { getTargetSourceEntities } from '../config/directional-targets.js';
 import { looksLikeEntityId } from '../config/values.js';
 const UNIT_METADATA_ATTRIBUTE = 'unit_of_measurement';
@@ -23,7 +24,7 @@ export function compileHistoryDependencies(rows = []) {
   const watched = (Array.isArray(rows) ? rows : [])
     .filter((row) => row?.peak_marker?.show || row?.floor_marker?.show);
   const helperIds = [...new Set(watched
-    .flatMap((row) => [row.peak_marker?.window_entity, row.floor_marker?.window_entity])
+    .flatMap(row => [row.peak_marker, row.floor_marker].map(marker => marker?.show && marker.window_entity))
     .filter(Boolean))];
   return { rows: watched, helperIds };
 }
@@ -96,6 +97,12 @@ function compileStackBar(compiled, bar) {
   // proportional stack resolves and renders no marker source, so it also
   // compiles no marker dependency.
   if (config.mode === 'actual') {
+    for (const key of ['peak', 'floor']) {
+      const marker = config[`${key}_marker`];
+      if (!marker?.show) continue;
+      addEntitySource(compiled, historicalMarkerSource(config, key), bar.key, { unitMetadata: true });
+      addKeyed(compiled.stateIds, marker.window_entity, bar.key);
+    }
     // Both effective thresholds can affect ordering diagnostics even if a
     // directional glyph is disabled.
     for (const target of Object.values(config.target_directions ?? {})) {

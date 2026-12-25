@@ -1,16 +1,14 @@
 import { getNormalizedResolvableNumericValue, getResolvedScale, resolveEntityState, resolveFormattingUnit } from '../config/resolve.js';
 import { getFiniteNumber } from '../config/normalize.js';
 import { projectScalePercent, toScalePct } from './scale-projection.js';
-import { historyDiagnostics, historyReason } from '../history/history-status.js';
+import { historyDiagnostics } from '../history/history-status.js';
 import {
   createNumericPresentation,
-  createMarkerLabelPresentation,
   createTextPresentation,
 } from '../utils/format.js';
 import {
-  addMarkerLegendEntry,
+  buildExtremumMarker,
   buildGenericMarkerModels,
-  buildMarkerModels,
   buildTargetMarkerModels,
   getMarkerLabelLaneOccupancy,
   getMarkerLaneOccupancy,
@@ -80,18 +78,6 @@ function getNeedleState(entityConfig, scalePercent, positionPercent, baselinePer
     color,
     borderColor: getNeedleBorderColor(color),
     edge: positionPercent <= 0 ? 'left' : (positionPercent >= 100 ? 'right' : 'middle'),
-  };
-}
-
-function getExtremumState(minValue, maxValue, result, enabled, window) {
-  const value = enabled && ['available', 'partial', 'stale'].includes(result?.status)
-    ? getFiniteNumber(result?.value) : null;
-  return {
-    value, percent: Number.isFinite(value) ? toScalePct(value, minValue, maxValue) : null,
-    visible: Number.isFinite(value), status: result?.status ?? 'pending', enabled,
-    window: result?.configuredWindow ?? window,
-    windowHelperIssue: result?.windowHelperIssue ?? null,
-    reason: enabled ? historyReason(result ?? { status: 'pending' }) : null,
   };
 }
 
@@ -166,64 +152,13 @@ export function buildRowViewModel(options) {
   const baselinePositionPercent = projectScalePercent(baselinePercent, scaleDirection);
   const baselineVisible = Number.isFinite(baselineValue);
 
-  const peakState = getExtremumState(safeMin, safeMax, historicalExtrema?.peak,
-    entityConfig?.peak_marker?.show === true, entityConfig?.peak_marker?.window);
-  const floorState = getExtremumState(safeMin, safeMax, historicalExtrema?.floor,
-    entityConfig?.floor_marker?.show === true, entityConfig?.floor_marker?.window);
-  const peakDecimal = entityConfig?.peak_marker?.label_decimal ?? decimal;
-  const floorDecimal = entityConfig?.floor_marker?.label_decimal ?? decimal;
-  const peakLabelPrecision = entityConfig?.peak_marker?.label_precision ?? peakDecimal;
-  const floorLabelPrecision = entityConfig?.floor_marker?.label_precision ?? floorDecimal;
-  const peakPresentation = peakState.visible
-    ? createNumericPresentation(peakState.value, targetUnit, peakDecimal, numberLocale)
-    : null;
-  const floorPresentation = floorState.visible
-    ? createNumericPresentation(floorState.value, targetUnit, floorDecimal, numberLocale)
-    : null;
-  const peakLabelPresentation = peakState.visible
-    ? createMarkerLabelPresentation(peakState.value, targetUnit, peakLabelPrecision, {
-      text: entityConfig?.peak_marker?.label_text,
-      showValue: entityConfig?.peak_marker?.label_show_value,
-      showUnit: entityConfig?.peak_marker?.label_show_unit,
-    }, numberLocale)
-    : null;
-  const floorLabelPresentation = floorState.visible
-    ? createMarkerLabelPresentation(floorState.value, targetUnit, floorLabelPrecision, {
-      text: entityConfig?.floor_marker?.label_text,
-      showValue: entityConfig?.floor_marker?.label_show_value,
-      showUnit: entityConfig?.floor_marker?.label_show_unit,
-    }, numberLocale)
-    : null;
-  const extremaMarkers = buildMarkerModels({
-    entityConfig,
-    peakValue: peakState.value,
-    peakPosition: projectScalePercent(peakState.percent, scaleDirection),
-    peakPresentation,
-    peakLabelPresentation,
-    peakVisible: peakState.visible,
-    peakStatus: peakState.status,
-    peakReason: peakState.reason,
-    floorValue: floorState.value,
-    floorPosition: projectScalePercent(floorState.percent, scaleDirection),
-    floorPresentation,
-    floorLabelPresentation,
-    floorVisible: floorState.visible,
-    floorStatus: floorState.status,
-    floorReason: floorState.reason,
-  }).filter(marker => marker.type !== 'target');
-  if (options.legendEntries) {
-    for (const [type, name, state, precision] of [['peak', 'Peak', peakState, peakLabelPrecision],
-      ['floor', 'Floor', floorState, floorLabelPrecision]]) {
-      if (!state.enabled) continue;
-      const marker = extremaMarkers.find(item => item.type === type);
-      const window = typeof state.window === 'string' ? state.window.replaceAll('_', ' ') : '';
-      const detail = [window, state.status === 'pending' ? '' : state.reason].filter(Boolean).join(' · ');
-      addMarkerLegendEntry(markerPresentation, marker, entityConfig[`${type}_marker`].label_text || name, precision, detail);
-    }
-  }
+  const peakState = buildExtremumMarker('peak', entityConfig?.peak_marker, historicalExtrema?.peak, markerPresentation);
+  const floorState = buildExtremumMarker('floor', entityConfig?.floor_marker, historicalExtrema?.floor, markerPresentation);
+  const { reading: peakPresentation, label: peakLabelPresentation } = peakState;
+  const { reading: floorPresentation, label: floorLabelPresentation } = floorState;
   const markers = [
     ...targetMarkers,
-    ...extremaMarkers,
+    floorState.marker, peakState.marker,
     ...buildGenericMarkerModels(entityConfig?.generic_markers, hass, markerPresentation),
   ];
 

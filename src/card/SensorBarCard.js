@@ -227,7 +227,14 @@ export class SensorBarCard extends HTMLElement {
       this._historicalUpdateScheduled = true;
       Promise.resolve().then(() => {
         this._historicalUpdateScheduled = false;
-        if (this._historicalRuntime.attached) this._update();
+        if (!this._historicalRuntime.attached) return;
+        // A Recorder reply can change a Stack without a new HA snapshot.
+        // Retain its previous geometry and palette for the mounted patch.
+        for (const row of this._historyRows ?? []) {
+          const cached = this._stackViewCache.get(row);
+          if (cached) cached.hass = null;
+        }
+        this._update();
       });
     };
     this._rowScales = new WeakMap();
@@ -3327,6 +3334,21 @@ ${barMarkerStyles}
     return markers.find((marker) => marker.id === type || marker.type === type) ?? null;
   }
 
+  _renderMarkerLabels(markers) {
+    const extremum = key => {
+      const marker = this._getMarkerModel(markers, key);
+      return marker?.labelVisible ? `
+      <div class="${key}-value-label" style="left:${marker.position ?? 0}%;visibility:hidden;${this._getMarkerLabelColorStyle(marker)}">${marker.visible && marker.label?.text ? escapeHtml(marker.label.text) : ''}</div>` : '';
+    };
+    const targets = markers.filter(marker => marker.type === 'target' && marker.labelVisible)
+      .map(marker => this._renderTargetLabel(marker)).join('');
+    const generic = markers.filter(marker => marker.type === 'generic' && marker.labelVisible)
+      .map(marker => `
+      <div class="generic-value-label" data-marker-id="${escapeHtml(marker.id)}" data-lane="${marker.lane}" data-show-marker="${marker.showMarker === false ? 'false' : 'true'}" style="left:${Number.isFinite(marker.position) ? marker.position : 0}%;visibility:hidden;${this._getMarkerLabelColorStyle(marker)}">${marker.visible && marker.label?.text ? escapeHtml(marker.label.text) : ''}</div>`)
+      .join('');
+    return extremum('peak') + targets + extremum('floor') + generic;
+  }
+
   _renderTargetLabel(marker) {
     return `<div class="target-value-label" data-marker-id="${escapeHtml(marker.id)}" style="left:${marker.position ?? 0}%;visibility:hidden;${this._getMarkerLabelColorStyle(marker)}">${marker.visible && marker.label?.text ? escapeHtml(marker.label.text) : ''}</div>`;
   }
@@ -3402,7 +3424,7 @@ ${barMarkerStyles}
       ownsPresetLibrary: Object.hasOwn(this._actionConfig ?? {}, 'preset_library'),
       needsSeasonalSettings: this._seasonalNeedsDashboardRegistry(),
     };
-    const history = compileHistoryDependencies(this._config.entities ?? []);
+    const history = compileHistoryDependencies(this._renderBars.map(bar => bar.config));
     this._historyRows = history.rows;
     this._historyHelperIds = history.helperIds;
     this._historySignature = null;
@@ -3699,21 +3721,7 @@ ${barMarkerStyles}
     const labelWidth = numericLabelWidth === null ? 100 : Math.max(0, numericLabelWidth);
     const escapedEntityId = escapeHtml(row.entityId);
     const escapedName = escapeHtml(row.name);
-    const peakMarkerModel = this._getMarkerModel(markerModels, 'peak');
-    const floorMarkerModel = this._getMarkerModel(markerModels, 'floor');
-    const genericMarkerModels = markerModels.filter((marker) => marker.type === 'generic');
     const barModel = barRenderModel.buildBarRenderModel(row, ecfg, { height: 'var(--sbcp-row-height)' });
-    const targetValueLabel = markerModels.filter(marker => marker.type === 'target' && marker.labelVisible)
-      .map(marker => this._renderTargetLabel(marker)).join('');
-    const peakValueLabel = peakMarkerModel?.labelVisible ? `
-      <div class="peak-value-label" style="left:${Number.isFinite(peakMarkerModel.position) ? peakMarkerModel.position : 0}%;visibility:hidden;${this._getMarkerLabelColorStyle(peakMarkerModel)}">${peakMarkerModel.visible && peakMarkerModel.label?.text ? escapeHtml(peakMarkerModel.label.text) : ''}</div>` : '';
-    const floorValueLabel = floorMarkerModel?.labelVisible ? `
-      <div class="floor-value-label" style="left:${Number.isFinite(floorMarkerModel.position) ? floorMarkerModel.position : 0}%;visibility:hidden;${this._getMarkerLabelColorStyle(floorMarkerModel)}">${floorMarkerModel.visible && floorMarkerModel.label?.text ? escapeHtml(floorMarkerModel.label.text) : ''}</div>` : '';
-    const genericValueLabels = genericMarkerModels
-      .filter((marker) => marker.labelVisible)
-      .map((marker) => `
-      <div class="generic-value-label" data-marker-id="${escapeHtml(marker.id)}" data-lane="${marker.lane}" data-show-marker="${marker.showMarker === false ? 'false' : 'true'}" style="left:${Number.isFinite(marker.position) ? marker.position : 0}%;visibility:hidden;${this._getMarkerLabelColorStyle(marker)}">${marker.visible && marker.label?.text ? escapeHtml(marker.label.text) : ''}</div>`)
-      .join('');
     const aboveLabel = lp === 'above' ? `
       <div class="above-line">
         ${row.icon || this._hasIconGutter(lp) ? '<div class="above-icon-spacer"></div>' : ''}
@@ -3758,10 +3766,7 @@ ${barMarkerStyles}
             ${leftLabel}
             <div class="bar-wrap">
               ${barRenderer.renderBar(barModel, { insideContent: innerLabel, revealDuration: 600 })}
-              ${peakValueLabel}
-              ${targetValueLabel}
-              ${floorValueLabel}
-              ${genericValueLabels}
+              ${this._renderMarkerLabels(markerModels)}
             </div>
             ${rightValue}
           </div>
@@ -3778,6 +3783,8 @@ ${barMarkerStyles}
     const view = buildStackRenderModel({
       hass: this._hass,
       stackConfig: bar.config,
+      historicalExtrema: bar.config.peak_marker?.show || bar.config.floor_marker?.show
+        ? historicalMarkerResults(this._historicalRuntime, bar.config, this._hass) : null,
       cardConfig: this._config,
       cardActions: this._actionConfig,
       previousScale: this._rowScales.get(bar.config),
@@ -3826,15 +3833,6 @@ ${barMarkerStyles}
     const markerModels = view.markers;
     const markerLaneOccupancy = view.markerLaneOccupancy;
     const markerLabelLaneOccupancy = view.markerLabelLaneOccupancy;
-    const targetValueLabels = markerModels
-      .filter((marker) => marker.type === 'target' && marker.labelVisible)
-      .map((marker) => this._renderTargetLabel(marker)).join('');
-    const genericValueLabels = markerModels
-      .filter((marker) => marker.type === 'generic' && marker.labelVisible)
-      .map((marker) => `
-      <div class="generic-value-label" data-marker-id="${escapeHtml(marker.id)}" data-lane="${marker.lane}" data-show-marker="${marker.showMarker === false ? 'false' : 'true'}" style="left:${Number.isFinite(marker.position) ? marker.position : 0}%;visibility:hidden;${this._getMarkerLabelColorStyle(marker)}">${marker.visible && marker.label?.text ? escapeHtml(marker.label.text) : ''}</div>`)
-      .join('');
-
     const aboveLabel = lp === 'above' ? `
       <div class="above-line">
         ${view.icon || this._hasIconGutter(lp) ? '<div class="above-icon-spacer"></div>' : ''}
@@ -3881,8 +3879,7 @@ ${barMarkerStyles}
             ${leftLabel}
             <div class="bar-wrap">
               ${barRenderer.renderBar(view.barModel, { insideContent: innerLabel, revealDuration: 600 })}
-              ${targetValueLabels}
-              ${genericValueLabels}
+              ${this._renderMarkerLabels(markerModels)}
             </div>
             ${rightValue}
           </div>
@@ -3972,12 +3969,7 @@ ${barMarkerStyles}
 
     const needsFit = this._patchRowValue(row, display, unit, view.name, view.layout);
 
-    this._patchGenericMarkerLabels(row, view.markers);
-    this._reconcileTargetLabels(row, view.markers);
-    if (row.querySelector('.bar-track')) {
-      this._positionTargetLabel(row);
-      this._positionGenericMarkerLabels(row);
-    }
+    this._patchRowMarkerLabels(row, view.markers);
     if (view !== previous && (view.segmentLabels.length || previous?.segmentLabels.length)) {
       const transitions = view.segmentLabels.length ? barRenderer.getStackTransitions(row.querySelector('.bar-track')) : [];
       if (transitions.length) {
@@ -4033,27 +4025,24 @@ ${barMarkerStyles}
     const iconChanged = this._patchRowIcon(row, rowViewModel.icon, ecfg.layout.label.position);
     const needsFit = this._patchRowValue(row, display, displayUnit, rowViewModel.name, ecfg.layout);
 
-    const peakLabelEl = row.querySelector('.peak-value-label');
-    const floorLabelEl = row.querySelector('.floor-value-label');
-    const markerModels = rowViewModel.markers ?? [];
-    this._patchGenericMarkerLabels(row, markerModels);
-    this._reconcileTargetLabels(row, markerModels);
-    const patchValueLabel = (labelEl, markerType) => {
-      if (!labelEl) return;
-      const marker = this._getMarkerModel(markerModels, markerType);
-      this._patchMarkerLabelAppearance(labelEl, marker);
-      if (marker?.labelVisible && marker.visible && marker.label?.text) {
-        this._setTextIfChanged(labelEl, marker.label?.text ?? null);
-        setStyleIfChanged(labelEl, 'left', `${Number.isFinite(marker.position) ? marker.position : 0}%`);
-      } else {
-        setStyleIfChanged(labelEl, 'visibility', 'hidden');
-      }
-    };
-    patchValueLabel(peakLabelEl, 'peak');
-    patchValueLabel(floorLabelEl, 'floor');
-
-    this._positionRowMarkerLabels(row);
+    this._patchRowMarkerLabels(row, rowViewModel.markers ?? []);
     return needsFit || iconChanged;
+  }
+
+  _patchRowMarkerLabels(row, markers) {
+    this._patchGenericMarkerLabels(row, markers);
+    this._reconcileTargetLabels(row, markers);
+    for (const key of ['peak', 'floor']) {
+      const label = row.querySelector(`.${key}-value-label`);
+      if (!label) continue;
+      const marker = this._getMarkerModel(markers, key);
+      this._patchMarkerLabelAppearance(label, marker);
+      const text = marker?.labelVisible && marker.visible ? marker.label?.text ?? '' : '';
+      this._setTextIfChanged(label, text);
+      if (text) setStyleIfChanged(label, 'left', `${marker.position ?? 0}%`);
+      else setStyleIfChanged(label, 'visibility', 'hidden');
+    }
+    this._positionRowMarkerLabels(row);
   }
 
   _positionRowMarkerLabels(row) {

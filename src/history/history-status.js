@@ -52,35 +52,38 @@ export function configuredWindowLabel(value) {
 }
 
 export function historyDiagnostics(entity, peak, floor) {
-  return [['peak', 'Peak', peak], ['floor', 'Floor', floor]].flatMap(([key, name, item]) => {
-    if (!item?.enabled) return [];
-    const diagnostics = [];
-    if (item.windowHelperIssue) {
-      const issue = item.windowHelperIssue;
-      const fallback = configuredWindowLabel(issue.fallback);
-      const cause = issue.reason === 'unavailable'
-        ? `Window helper ${issue.helper} is unavailable.`
-        : `Window helper ${issue.helper} selected “${issue.option}”, which is unsupported.`;
-      const message = item.status === 'invalid' ? cause : `${cause} Falling back to “${fallback}”.`;
-      diagnostics.push({ code: `history.window_helper.${issue.reason}`, severity: 'warning',
-        path: `history.${key}.window_entity`, entity,
-        area: `${name} marker · Window helper: ${issue.helper}`, reason: issue.reason, window: fallback, message });
-    }
-    if (!['invalid', 'unavailable', 'partial', 'stale'].includes(item.status)) return diagnostics;
-    const fix = STRUCTURAL_FIXES.get(item.reason);
-    const severity = item.status === 'invalid' || (!item.visible && fix) ? 'error' : 'warning';
-    const window = configuredWindowLabel(item.window);
-    const reason = item.reason === STALE ? 'History has not been refreshed' : item.reason ?? 'History is unavailable';
-    diagnostics.push({
-      code: `history.marker.${item.status}`,
-      severity,
-      path: `history.${key}`,
-      entity,
-      area: `${name} marker · Configured window: ${window}`,
-      window,
-      reason,
-      message: historyMessage(name, item, window, reason, fix),
-    });
-    return diagnostics;
+  return [...historyMarkerDiagnostics(entity, 'peak', peak), ...historyMarkerDiagnostics(entity, 'floor', floor)];
+}
+
+export function historyMarkerDiagnostics(entity, key, item, path = `history.${key}`) {
+  const name = key === 'peak' ? 'Peak' : 'Floor';
+  if (!item?.enabled) return [];
+  const diagnostics = [];
+  if (item.windowHelperIssue) {
+    const issue = item.windowHelperIssue;
+    const fallback = configuredWindowLabel(issue.fallback);
+    const cause = issue.reason === 'unavailable'
+      ? `Window helper ${issue.helper} is unavailable.`
+      : `Window helper ${issue.helper} selected “${issue.option}”, which is unsupported.`;
+    const message = item.status === 'invalid' ? cause : `${cause} Falling back to “${fallback}”.`;
+    diagnostics.push({ code: `history.window_helper.${issue.reason}`, severity: 'warning',
+      path: `${path}.window_entity`, entity,
+      area: `${name} marker · Window helper: ${issue.helper}`, reason: issue.reason, window: fallback, message });
+  }
+  if (!['invalid', 'unavailable', 'partial', 'stale'].includes(item.status)) return diagnostics;
+  const fix = STRUCTURAL_FIXES.get(item.reason);
+  const severity = item.status === 'invalid' || (!item.visible && fix) ? 'error' : 'warning';
+  const window = configuredWindowLabel(item.window);
+  const reason = item.reason === STALE ? 'History has not been refreshed' : item.reason ?? 'History is unavailable';
+  diagnostics.push({
+    code: `history.marker.${item.status}`,
+    severity,
+    path,
+    entity,
+    area: `${name} marker · Configured window: ${window}`,
+    window,
+    reason,
+    message: historyMessage(name, item, window, reason, fix),
   });
+  return diagnostics;
 }

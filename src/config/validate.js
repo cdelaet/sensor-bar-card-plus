@@ -107,7 +107,7 @@ function validateExtremumReset(diagnostics, config, path, entity = null) {
         severity: 'error',
         // Root defaults are checked again on each consuming row. A helper's
         // effective window is reported by the live marker adapter.
-        editorOnly: path === 'card' || !config[marker].show || !!config[marker].window_entity,
+        editorOnly: path === 'card' || path.startsWith('stacks[') || !config[marker].show || !!config[marker].window_entity,
         path: `${path}.${marker}.window`,
         entity,
         area: `${name} marker · Configured window: ${window}`,
@@ -553,6 +553,17 @@ function validateStackConfig(diagnostics, stack, path, config) {
       addWarning(diagnostics, 'stacks.capacity.invalid_static',
         'Invalid capacity. Using the Scale-derived capacity for this side.', sidePath);
     }
+  }
+  if (stack.mode === 'actual') {
+    for (const key of ['peak', 'floor']) {
+      const field = stack[`${key}_marker`]?.invalid_source;
+      if (field) addWarning(diagnostics, 'stacks.extrema.invalid_source',
+        `Set a valid reference ${field === 'entity' ? 'Entity' : 'Attribute'} for ${key === 'peak' ? 'Peak' : 'Floor'}.`,
+        `${path}.${key}.${field}`);
+    }
+    validateExtremumReset(diagnostics, stack, path);
+    validateMarkerDirections(diagnostics, stack, path);
+    validateBuiltinMarkerLabels(diagnostics, stack, path);
   }
   validateRanges(diagnostics, stack, path);
   if (stack.markers_inherited) {
