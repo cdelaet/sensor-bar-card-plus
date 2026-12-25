@@ -139,6 +139,26 @@ function setAttribute(node, name, value) {
   if (node.getAttribute(name) !== value) node.setAttribute(name, value);
 }
 
+// Siblings of the Tap targets, outside the clipped track and the Legend.
+export function syncSecondaryActions(row, actions) {
+  let group = row.querySelector('.secondary-actions');
+  if (!group && !actions.length) return;
+  if (!group) {
+    group = row.ownerDocument.createElement('span');
+    group.className = 'secondary-actions';
+    row.append(group);
+  }
+  const focused = group.querySelector(':focus');
+  patchChildren(group, actions, doc => doc.createElement('button'), (button, action) => {
+    setAttribute(button, 'type', 'button');
+    setAttribute(button, 'data-secondary-action', action.slot);
+    if (action.componentIndex != null) setAttribute(button, 'data-component-index', String(action.componentIndex));
+    return setText(button, action.label);
+  });
+  if (!actions.length) group.remove();
+  if (focused && !focused.isConnected) row.closest('ha-card')?.focus({ preventScroll: true });
+}
+
 const swatchMarkup = '<span class="sbcp-stack-legend-swatch" aria-hidden="true"><span></span></span>';
 
 function patchSwatch(swatch, { paintStyle, outline, glyph }) {

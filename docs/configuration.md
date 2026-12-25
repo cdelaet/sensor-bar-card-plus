@@ -2010,6 +2010,8 @@ entities:
 
 Use **Tab** to focus an Entity row with a Tap action and **Enter** or **Space** to activate it. The button uses the row's `name` or Home Assistant friendly name, even when the layout hides the label. With neither name available, it uses the Entity ID and includes the Attribute if configured. The reading stays out of the button name. Give rows that show different Attributes of the same Entity distinct names.
 
+Keep pressing **Tab** to reach the row's enabled **Hold** and **Double Tap** buttons. Each appears on keyboard focus with its target name. Press **Enter** or **Space** once to run that action. You can reach these buttons even if Tap is set to **None**. **Shift+Tab** moves back through the same controls.
+
 Standalone entity rows use Home Assistant's native action configuration through `tap_action`, `hold_action`, and `double_tap_action`. SBCP does not define a separate action schema. By default, tapping opens Home Assistant's more-info dialog; hold and double-tap actions default to `action: none`. Card-level actions apply to rows, and an entity can override an action for its row. Setting an action to `none` explicitly disables it. For example:
 
 ```yaml
@@ -2044,6 +2046,8 @@ Hold and Double Tap default to None everywhere. A Component press triggers at mo
 For More Info, an explicit `entity` inside the action wins. Without one, a Component uses its source Entity, including when it reads an Attribute. Specify a target for More Info on a Stack, fixed value or Available segment. The Card’s single-row `entity` never supplies that target. See the [solar array example](examples.md#stack-actions-for-solar-arrays).
 
 Hold starts at 500 ms. When Double Tap is enabled, the Card waits up to 250 ms for another tap on the same Component or Stack surface. Use **Tab** to focus a Tap action and **Enter** or **Space** to invoke it. Give Components distinct names so they are easy to identify. These controls work with the Legend off.
+
+Within a Stack, **Tab** visits the enabled Tap targets first, then the Stack's secondary buttons and those of each painted Component. For example, **Hold · Power / Grid** runs the Grid Component's effective Hold action with one **Enter** or **Space**. Hidden, Excluded, zero-width and fully clipped Components have no action buttons.
 
 The hit area follows the segment during animation. Keyboard focus temporarily shows the Component at full opacity above Range fills so its focus indicator stays visible. Moving focus restores the configured Paint. Hidden and Excluded Components have no active segment. A gap left by Hidden belongs to the Stack. After exclusion, a segment that moves into the space receives the press. Legend controls only change selection or visibility.
 

@@ -28,7 +28,7 @@ import {
 import { resolveDirectionalTargets } from './directional-targets.js';
 import { projectScalePercent, toScalePct } from './scale-projection.js';
 import { buildStackGeometry } from './stack-geometry.js';
-import { isRowActionEnabled, resolveRowAction } from '../actions/row-actions.js';
+import { isRowActionEnabled, resolveRowAction, secondaryActions } from '../actions/row-actions.js';
 import { STACK_PAINT, COMPONENT_PAINT } from './paint-destinations.js';
 import { resolveStackPalette } from './stack-palette.js';
 import {
@@ -345,6 +345,8 @@ export function buildStackRenderModel({
     && (fields.show_name || fields.show_value || fields.show_unit);
   const legendEntries = showLegend ? [] : NO_LEGEND_ENTRIES;
   const segmentLabels = [];
+  const stackName = stackConfig.name ?? 'Stack';
+  const actions = secondaryActions(cardActions, stackConfig, stackName);
   if (showLegend || paintedSegments.length) {
     for (const [index, component] of model.components.entries()) {
       const id = component.available ? `available:${component.index}` : component.key;
@@ -353,9 +355,13 @@ export function buildStackRenderModel({
       const name = component.name ?? (component.available
         ? (component.configuredSide === 'negative' ? 'Available (negative)' : 'Available') : null);
       const label = name ?? component.entityId ?? `Component ${component.index + 1}`;
-      if (info && isRowActionEnabled(resolveRowAction(cardActions, stackConfig, 'tap_action', {
-        component: stackConfig.components[index], hasEntity: !!component.entityId,
-      }))) info.layer.actionLabel = label;
+      if (info) {
+        const source = stackConfig.components[index];
+        if (isRowActionEnabled(resolveRowAction(cardActions, stackConfig, 'tap_action', {
+          component: source, hasEntity: !!component.entityId,
+        }))) info.layer.actionLabel = label;
+        secondaryActions(cardActions, stackConfig, `${stackName} / ${label}`, source, actions);
+      }
       if (!showLegend && !showLabels) continue;
       const reading = createNumericPresentation(component.signedValue, component.unit ?? model.declaredUnit,
         stackConfig.formatting?.decimal, hass?.locale);
@@ -397,7 +403,6 @@ export function buildStackRenderModel({
     samePercent(segment.startPct, paintedStart),
     samePercent(segment.endPct, paintedEnd),
   ]);
-  const name = stackConfig.name ?? 'Stack';
   const sharedLimitSides = geometry.diagnostics.filter(diagnostic => diagnostic.sharesCapacityLimit)
     .map(diagnostic => diagnostic.side);
   const geometryMessages = geometry.diagnostics.filter(diagnostic => !diagnostic.sharesCapacityLimit).map(diagnostic => {
@@ -413,9 +418,10 @@ export function buildStackRenderModel({
     missingIndicators,
     scale: model.scale,
     direction,
-    name,
+    name: stackName,
     icon: stackConfig.icon ?? null,
     primary,
+    secondaryActions: actions,
     legendEntries,
     segmentLabels,
     barModel: {
@@ -474,6 +480,6 @@ export function buildStackRenderModel({
       barAnimated: animated,
     },
     diagnostics: [...model.diagnostics, ...geometryMessages, ...markerView.diagnostics, ...palette.diagnostics, ...(ranges?.diagnostics ?? [])]
-      .map(diagnostic => ({ ...diagnostic, stackName: name })),
+      .map(diagnostic => ({ ...diagnostic, stackName })),
   };
 }

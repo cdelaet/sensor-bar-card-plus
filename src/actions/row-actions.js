@@ -32,6 +32,19 @@ export function isRowActionEnabled(actionConfig) {
   return actionConfig?.action !== 'none';
 }
 
+// Configuration owns the slots. Only the Stack model knows which Components
+// have a painted target, so it appends those to the Stack's own list.
+export function secondaryActions(card, row, label, component, actions = []) {
+  for (const slot of ['hold_action', 'double_tap_action']) {
+    const config = resolveRowAction(card, row, slot, { component });
+    if (!config?.action || !isRowActionEnabled(config)) continue;
+    const name = slot === 'hold_action' ? 'Hold' : 'Double Tap';
+    actions.push({ id: `${component?.index ?? 'row'}:${slot}`, slot, componentIndex: component?.index,
+      label: `${name} · ${label}` });
+  }
+  return actions;
+}
+
 function isInteractivePath(event, row) {
   const path = typeof event.composedPath === 'function'
     ? event.composedPath()
@@ -197,6 +210,11 @@ export function attachRowActionHandlers(row, { resolveAction, dispatchAction, la
   };
 
   const onKeyDown = (event) => {
+    // Native secondary buttons activate through click, including Space on release.
+    if (event.target.dataset?.secondaryAction) {
+      if (event.repeat && event.key === 'Enter') event.preventDefault();
+      return;
+    }
     const target = targetFor(event.target);
     if (event.repeat || !enabled('tap_action', target) || isInteractivePath(event, target)) return;
     if (event.key !== 'Enter' && event.key !== ' ') return;
@@ -207,6 +225,11 @@ export function attachRowActionHandlers(row, { resolveAction, dispatchAction, la
   };
 
   const onClick = (event) => {
+    const slot = event.target.dataset?.secondaryAction;
+    if (slot) {
+      if (event.target.isConnected && !event.defaultPrevented) fire(slot, event.target);
+      return;
+    }
     // Assistive technology can synthesize a click without a pointer sequence.
     // Keyboard activation is handled on keydown and its follow-up click is ignored.
     if (completedPointerClick) {

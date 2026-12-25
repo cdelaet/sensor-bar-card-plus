@@ -3,7 +3,7 @@ import { ALL_BARS, compileBarDependencies, dirtyBarKeys, compileHistoryDependenc
 import { createConfigEditor } from '../editor-loader.js';
 import { barTrackStyles, barMarkerStyles, getBarAnimationStyles } from '../render/bar-styles.js';
 import { initializeUniversalMessageArea, renderUniversalMessageArea, syncUniversalMessageArea, universalMessageStyles } from '../render/universal-messages.js';
-import { fitStackLabels, fitLegendPreview, hideStackLabels, stackAnnotationStyles, syncLegend } from '../render/stack-annotations.js';
+import { fitStackLabels, fitLegendPreview, hideStackLabels, stackAnnotationStyles, syncLegend, syncSecondaryActions } from '../render/stack-annotations.js';
 import { resolveLegendMode } from '../config/stack-presentation.js';
 import { legendPreferenceKey, readLegendPreferences, saveLegendPreferences } from './legend-preferences.js';
 import { attachTooltips } from '../render/tooltip-controller.js';
@@ -42,7 +42,7 @@ import { releasePaintPresetConsumer, syncPaintPresetConsumer } from '../dashboar
 import { createPaintInventory, preparePaintState } from '../view-model/paint-destinations.js';
 import * as barRenderModel from '../view-model/bar-render-model.js';
 import * as barRenderer from '../render/bar-renderer.js';
-import { attachRowActionHandlers, resolveRowAction } from '../actions/row-actions.js';
+import { attachRowActionHandlers, resolveRowAction, secondaryActions } from '../actions/row-actions.js';
 import { SeasonalController } from '../seasonal/controller.js';
 import { hasOwnSeasonalMode, normalizeSeasonalMode } from '../seasonal/modes.js';
 
@@ -418,8 +418,21 @@ export class SensorBarCard extends HTMLElement {
     const entityId = stack ? null : descriptor.config?.entity ?? row.dataset?.entity ?? null;
     const componentFor = node => stack && node.dataset?.componentIndex !== undefined
       ? descriptor.config.components.find(component => component.index === Number(node.dataset.componentIndex)) : null;
+    const label = stack ? descriptor.config.name ?? 'Stack' : row.getAttribute?.('aria-label') ?? entityId;
+    const actions = stack ? this._stackViewCache.get(descriptor.config)?.view.secondaryActions
+      : secondaryActions(this._actionConfig, descriptor.raw, label);
+    let focusTarget = stack ? row.querySelector('.stack-action') : row;
+    if (actions?.length) {
+      if (!stack) {
+        // Keep Tap and the native buttons as peers, including after reconnect.
+        row.setAttribute('role', 'group');
+        if (!row.querySelector('.row-action')) row.insertAdjacentHTML('afterbegin', '<span class="row-action"></span>');
+        focusTarget = row.querySelector('.row-action');
+      }
+      syncSecondaryActions(row, actions);
+    }
     const cleanup = attachRowActionHandlers(row, {
-      focusTarget: stack ? row.querySelector('.stack-action') : row,
+      focusTarget,
       getTarget: stack ? node => node?.closest('.bar-paint-layer[data-component-index]') : null,
       resolveAction: (slot, node) => {
         const component = componentFor(node);
@@ -427,7 +440,7 @@ export class SensorBarCard extends HTMLElement {
           component, hasEntity: !stack || !!component?.source?.entity,
         });
       },
-      label: stack ? descriptor.config.name ?? 'Stack' : row.getAttribute?.('aria-label') ?? entityId,
+      label,
       dispatchAction: ({ config: actionConfig, action }, node) => {
         const eventConfig = {
           ...this._actionConfig,
@@ -937,12 +950,32 @@ export class SensorBarCard extends HTMLElement {
           padding: 2px 4px;
         }
         .row:last-child { margin-bottom: 0; }
-        .stack-action {
+        .stack-action, .row-action {
           position: absolute;
           inset: 0;
           border-radius: inherit;
           pointer-events: none;
         }
+        .secondary-actions button {
+          position: absolute;
+          top: 50%;
+          left: 50%;
+          transform: translate(-50%, -50%);
+          z-index: 20;
+          pointer-events: none;
+          opacity: 0;
+          width: max-content;
+          max-width: calc(100% - 8px);
+          overflow-wrap: anywhere;
+          font: 600 13px/1.3 var(--primary-font-family, sans-serif);
+          padding: 4px 10px;
+          color: var(--primary-text-color, #111);
+          background: var(--card-background-color, #fff);
+          border: 2px solid currentColor;
+          border-radius: 6px;
+          outline: 2px solid var(--card-background-color, #fff);
+        }
+        .secondary-actions button:focus-visible { opacity: 1; }
         .row[data-bar-kind="stack"] .inside-name { pointer-events: auto; }
         .row[data-marker-label-lane-below="true"]:not(:last-child) {
           margin-bottom: calc(10px + max(0px, var(--sbcp-marker-label-lane-size) - 12px));
@@ -3926,6 +3959,9 @@ ${barMarkerStyles}
       if (!marker || !marker.visible) this._clearMarkerHover(hoveredMarker);
     }
     barRenderer.patchBar(row, view.barModel, { revealDuration: 600 });
+    if (view.barModel.fill.stackArrangement !== previous?.barModel.fill.stackArrangement) {
+      syncSecondaryActions(row, view.secondaryActions);
+    }
     setDatasetIfChanged(row, 'baseHeight', view.attributes.baseHeight);
     setDatasetIfChanged(row, 'heightExplicit', view.attributes.heightExplicit ? 'true' : 'false');
     setDatasetIfChanged(row, 'barAnimated', view.attributes.barAnimated ? 'true' : 'false');
@@ -3985,10 +4021,14 @@ ${barMarkerStyles}
     setDatasetIfChanged(row, 'heightExplicit', rowViewModel.attributes.heightExplicit ? 'true' : 'false');
     setDatasetIfChanged(row, 'barAnimated', rowViewModel.attributes.barAnimated ? 'true' : 'false');
 
-    // The gesture adapter removes the action label on rows without Tap.
+    // A row with secondary buttons keeps its group name even without Tap.
     const actionLabel = row.getAttribute?.('aria-label');
     if (actionLabel != null && actionLabel !== rowViewModel.actionLabel) {
       row.setAttribute('aria-label', rowViewModel.actionLabel);
+      if (row.getAttribute('role') === 'group') {
+        row.querySelector('.row-action[role="button"]')?.setAttribute('aria-label', rowViewModel.actionLabel);
+        syncSecondaryActions(row, secondaryActions(this._actionConfig, entityCfg, rowViewModel.actionLabel));
+      }
     }
     const iconChanged = this._patchRowIcon(row, rowViewModel.icon, ecfg.layout.label.position);
     const needsFit = this._patchRowValue(row, display, displayUnit, rowViewModel.name, ecfg.layout);

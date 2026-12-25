@@ -231,6 +231,8 @@ Actual Stacks share those four slots per lane between their Target and Reference
 
 Tap a painted Component to open its source Entity, even when it shows an Attribute. In the Visual Editor, open **Bars → your Stack → your Component → Actions** to change Tap, Double Tap or Hold. A Component can inherit a gesture from its Stack or the Card. Choose **None** to disable just that gesture. Fixed and Available Components start without an action.
 
+On the standalone Card, use **Tab** to reach each enabled action. **Enter** or **Space** on a row or painted Component performs Tap. Separate **Hold** and **Double Tap** buttons appear when focused and show which row or Component they control. Activate either with a single **Enter** or **Space**.
+
 The Stack name, icon and empty track use the Stack’s own actions. With or without a Legend, use Tab to reach a Component with a Tap action and Enter or Space to activate it. [Action settings](docs/configuration.md#stack-and-component-actions) · [Solar panel example](examples/recipes/energy/stack-actions.yaml)
 
 ## Universal Legend
