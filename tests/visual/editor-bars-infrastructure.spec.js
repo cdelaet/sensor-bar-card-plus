@@ -820,9 +820,10 @@ test.describe('shared bar infrastructure', () => {
     const current = await keys(editor);
     const firstKey = current.entities[0];
     const handle = editor.locator(`.bar-shell[data-item-key="${firstKey}"] [data-action="drag-bar"]`);
+    await handle.hover();
     const handleBox = await handle.boundingBox();
 
-    await page.evaluate(() => {
+    const beforeScroll = await page.evaluate(() => {
       window.__rafSteps = [];
       window.__rafCallsAtLimit = 0;
       let lastY = window.scrollY;
@@ -836,9 +837,9 @@ test.describe('shared bar infrastructure', () => {
         if (before >= maxY - 1) window.__rafCallsAtLimit += 1;
         lastY = window.scrollY;
       });
+      return window.scrollY;
     });
 
-    await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2);
     await page.mouse.down();
     // Move past the bottom viewport edge to exercise both page-edge detection and speed clamping.
     await page.mouse.move(handleBox.x + handleBox.width / 2, 560, { steps: 6 });
@@ -849,7 +850,7 @@ test.describe('shared bar infrastructure', () => {
       maxStep: window.__rafSteps.length ? Math.max(...window.__rafSteps) : 0,
       reordering: !!window.__editor.shadowRoot.querySelector('.bar-shell.is-reordering'),
     }));
-    expect(scrollMetrics.scrollY).toBeGreaterThan(0);
+    expect(scrollMetrics.scrollY).toBeGreaterThan(beforeScroll);
     expect(scrollMetrics.maxStep).toBeLessThanOrEqual(14);
     expect(scrollMetrics.reordering).toBe(true);
 
