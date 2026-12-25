@@ -307,6 +307,10 @@ describe('automatic Entity sorting', () => {
     for (const [sort, expected] of [
       [null, ['card.sort']],
       [[], ['card.sort']],
+      [{ stacks: 'value' }, ['card.sort.stacks']],
+      [{ stacks: {} }, ['card.sort.stacks.by']],
+      [{ stacks: { by: 'capacity', direction: 'up' } }, ['card.sort.stacks.by', 'card.sort.stacks.direction']],
+      [{ entities: null, stacks: { by: 'value', direction: null } }, ['card.sort.entities', 'card.sort.stacks.direction']],
       [{ entities: 'value' }, ['card.sort.entities']],
       [{ entities: {} }, ['card.sort.entities.by']],
       [{ entities: { by: 'magnitude', direction: 'down' } }, ['card.sort.entities.by', 'card.sort.entities.direction']],
@@ -316,7 +320,11 @@ describe('automatic Entity sorting', () => {
       expect(validateNormalizedConfig(config).warnings.filter(w => w.code.startsWith('sort.')).map(w => w.path))
         .toEqual(expected);
       expect(config.sort?.entities).toBeFalsy();
+      expect(config.sort?.stacks).toBeFalsy();
     }
+    const valid = { by: 'value' };
+    expect(normalized({ sort: { entities: valid, stacks: [] } }).sort.entities).toMatchObject(valid);
+    expect(normalized({ sort: { entities: [], stacks: valid } }).sort.stacks).toMatchObject(valid);
   });
 
   it('expands first and last before rejecting all duplicate claims and out-of-range slots', () => {
@@ -328,5 +336,65 @@ describe('automatic Entity sorting', () => {
     expect(warnings(config)).toEqual(['duplicate', 'duplicate', 'duplicate', 'duplicate', 'duplicate', 'out_of_range', 'invalid']
       .map((reason, i) => ['position.' + reason, 'entities[' + i + '].position']));
     expect(config.sort.entities.positions).toEqual([null, null, null, null, null, null, null, 3]);
+  });
+});
+
+describe('automatic whole-Stack sorting', () => {
+  function ranked(stacks, definition) {
+    const card = createCard();
+    card._render = card._logDiagnostics = () => {};
+    card._hass = { locale: { language: 'nl-BE' }, states: {
+      'sensor.w': { state: '12', attributes: { unit_of_measurement: 'W' } },
+      'sensor.a': { state: '5', attributes: { unit_of_measurement: 'A' } },
+    } };
+    card.setConfig({ stacks, sort: { stacks: definition }, legend: { mode: 'off' } });
+    for (const bar of card._renderBars) card._buildStackViewModel(bar);
+    const order = card._nextDisplayOrder() ?? card._renderBars;
+    return order.map(bar => bar.declarationIndex);
+  }
+
+  it('orders Q24 keys from the resolved model independently of display, preserving manual ties and unknowns', () => {
+    const actual = (...values) => ({ mode: 'actual', scale: { min: -100, max: 100 },
+      display: { quantity: 'capacity' }, components: values.map(value => ({ value })) });
+    const stacks = [
+      { ...actual(20, -60), name: 'Load 10' },
+      { ...actual(45), mode: 'proportional', name: 'load 2', capacity: { positive: 100 } },
+      { ...actual(60, -20), name: 'LOAD 2', order: 50 },
+      { ...actual(12), name: 'Load 11', capacity: { positive: 0 } },
+      { ...actual('sensor.missing'), name: 'Load 12' },
+      { ...actual(-1), name: 'Load 13', mode: 'proportional' },
+      { ...actual('sensor.w', 'sensor.a'), name: 'Load 14' },
+      { ...actual(0), name: 'Load 15' },
+    ];
+    // Both bipolar loads use 60% on one side, but only 40% combined.
+    // The 12-unit load has a known value and undefined utilization.
+    for (const [by, asc, desc] of [
+      ['name', [2, 1, 0, 3, 4, 5, 6, 7], [7, 6, 5, 4, 3, 0, 2, 1]],
+      ['value', [0, 7, 3, 2, 1, 4, 5, 6], [1, 2, 3, 7, 0, 4, 5, 6]],
+      ['abs_value', [7, 3, 2, 0, 1, 4, 5, 6], [1, 2, 0, 3, 7, 4, 5, 6]],
+      ['magnitude', [7, 3, 1, 2, 0, 4, 5, 6], [2, 0, 1, 3, 7, 4, 5, 6]],
+      ['utilization', [7, 1, 2, 0, 3, 4, 5, 6], [2, 0, 1, 7, 3, 4, 5, 6]],
+    ]) {
+      expect(ranked(stacks, { by }), by).toEqual(by === 'name' ? asc : desc);
+      expect(ranked(stacks, { by, direction: 'asc' }), by).toEqual(asc);
+      expect(ranked(stacks, { by, direction: 'desc' }), by).toEqual(desc);
+    }
+  });
+
+  it('counts only rendered slots and diagnoses reservations at the original declaration paths', () => {
+    const stack = (position, value) => ({ mode: 'actual', position, components: [{ value }] });
+    const stacks = [null, stack('first', 1), { position: 3 }, stack(1, 2), stack('last', 3),
+      stack(7, 4), stack(8, 5), stack(0, 6), stack(3, 'sensor.missing'), { mode: 'bad', position: 3 }];
+    const definition = { by: 'value' };
+    const warnings = sort => validateNormalizedConfig(normalized({ stacks, sort })).warnings
+      .filter(w => w.code.startsWith('position.')).map(w => [w.code, w.path]);
+    expect(warnings({ entities: definition })).toEqual([['position.invalid', 'stacks[7].position']]);
+    expect(warnings({ stacks: definition })).toEqual([
+      ...[1, 3, 4, 5].map(i => ['position.duplicate', 'stacks[' + i + '].position']),
+      ['position.out_of_range', 'stacks[6].position'], ['position.invalid', 'stacks[7].position'],
+    ]);
+    expect(ranked(stacks, definition)).toEqual([7, 6, 8, 5, 4, 3, 1]);
+    expect(ranked([false, stack('last', 10), stack('first', 0), stack(null, 5)], definition)).toEqual([2, 3, 1]);
+    expect(ranked(stacks, undefined)).toEqual([1, 3, 4, 5, 6, 7, 8]);
   });
 });

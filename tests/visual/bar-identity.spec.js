@@ -1208,3 +1208,81 @@ scenario('automatic Entity sorting follows live names, locale and unknown readin
   expect.soft(result.switched).toBe('215430');
   expect(result.rotations).toEqual([['entity:5'], ['entity:5']]);
 });
+
+scenario('automatic Stack sorting shares keyed placement with independent Entity slots and live exclusions', async ({ page, source }) => {
+  const config = {
+    legend: { mode: 'expanded' },
+    sort: { stacks: { by: 'utilization' }, entities: { by: 'value', direction: 'asc' } },
+    entities: [
+      { entity: 'sensor.a', order: 150 }, { entity: 'sensor.b', order: 250 },
+      { entity: 'sensor.c', order: 75, position: 'last' },
+    ],
+    stacks: [
+      null,
+      { name: 'Live', order: 100, mode: 'actual', scale: { min: -200, max: 100 },
+        display: { quantity: 'capacity' }, components: [{ value: 'sensor.a' }, { value: 5 }],
+        peak: { enabled: true, entity: 'sensor.a', window: '15m' },
+        tap_action: { action: 'more-info', entity: 'sensor.a' } },
+      { mode: 'invalid', position: 'last' },
+      { name: 'Share', order: 200, mode: 'proportional', capacity: { positive: 100 }, components: [{ value: 'sensor.b' }] },
+      { name: 'Pinned', order: 50, position: 'last', mode: 'actual', components: [{ value: 95 }] },
+    ],
+  };
+  await mountCard(page, source, config, { 'sensor.a': state(10), 'sensor.b': state(45), 'sensor.c': state(0) });
+  const sequence = () => page.evaluate(() => [...window.__card.shadowRoot.querySelector('.rows').children]
+    .map(row => row.dataset.barKey));
+  const low = ['stack:3', 'entity:0', 'stack:1', 'entity:1', 'stack:4', 'entity:2'];
+  const high = ['stack:1', 'entity:1', 'stack:3', 'entity:0', 'stack:4', 'entity:2'];
+  expect(await sequence()).toEqual(low);
+  await page.evaluate(() => {
+    const card = window.__card, root = card.shadowRoot, list = root.querySelector('.rows');
+    const rows = new Map(card._rowNodes), bindings = new Map(card._rowActionCleanup);
+    const groups = new Map([...root.querySelectorAll('.sbcp-stack-legend-group')].map(g => [g.dataset.key, g]));
+    const history = [...card._historicalRuntime.entries.values()];
+    const marker = rows.get('stack:1').querySelector('.peak-marker');
+    const observer = new MutationObserver(() => {});
+    observer.observe(list, { childList: true });
+    observer.observe(groups.get('stack:1').parentNode, { childList: true });
+    window.eventsSeen = [];
+    card.addEventListener('config-changed', () => window.eventsSeen.push('config'));
+    card.addEventListener('hass-action', e => window.eventsSeen.push(e.detail.config.tap_action.entity));
+    window.change = value => {
+      const generation = card._rowGeneration;
+      card.hass = { states: { ...card._hass.states, 'sensor.a': { state: String(value), attributes: { unit_of_measurement: 'u' } } } };
+      return [observer.takeRecords().length, card._rowGeneration - generation];
+    };
+    window.intact = () => ({
+      rows: [...rows].every(([key, r]) => r.isConnected && card._rowNodes.get(key) === r),
+      bindings: bindings.size > 0 && [...bindings].every(([key, b]) => card._rowActionCleanup.get(key) === b),
+      indexes: [...list.children].every((r, i) => Number(r.dataset.rowIndex) === i),
+      groups: [...root.querySelectorAll('.sbcp-stack-legend-group')].map(g => groups.get(g.dataset.key) === g && g.dataset.key),
+      history: history.length === 1 && card._historicalRuntime.entries.get(history[0].id) === history[0],
+      marker: !!marker && rows.get('stack:1').contains(marker),
+      raw: card._actionConfig, events: window.eventsSeen,
+    });
+  });
+  expect(await page.evaluate(() => window.change(11))).toEqual([0, 0]);
+  const action = page.locator('[data-bar-key="stack:1"] .stack-action');
+  await action.focus();
+  await page.keyboard.down('Space');
+  await page.evaluate(() => window.change(70));
+  await page.keyboard.up('Space');
+  await expect(action).toBeFocused();
+  expect(await sequence()).toEqual(high);
+  const intact = { rows: true, bindings: true, indexes: true, history: true, marker: true, raw: config };
+  expect(await page.evaluate(() => window.intact())).toEqual({ ...intact, groups: ['stack:1', 'stack:3', 'stack:4'], events: [] });
+  await action.press('Enter');
+  const cycle = page.locator('.sbcp-stack-legend-group[data-key="stack:1"] li[data-key="component:0"] [data-command="cycle"]');
+  await cycle.press('Space');
+  await expect(cycle).toContainText('Hidden');
+  expect(await sequence()).toEqual(high);
+  await cycle.press('Space');
+  await expect(cycle).toContainText('Excluded');
+  await expect(cycle).toBeFocused();
+  expect(await sequence()).toEqual(['stack:3', 'entity:1', 'stack:1', 'entity:0', 'stack:4', 'entity:2']);
+  expect(await page.evaluate(() => window.intact())).toEqual({ ...intact, groups: ['stack:3', 'stack:1', 'stack:4'], events: ['sensor.a'] });
+  await cycle.press('Space');
+  expect(await sequence()).toEqual(high);
+  await page.evaluate(() => window.change(10));
+  expect(await sequence()).toEqual(low);
+});
