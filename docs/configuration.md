@@ -186,6 +186,7 @@ baseline
     └── paint
 
 peak
+├── entity, attribute (Actual Stack only)
 ├── enabled
 ├── color
 ├── direction
@@ -201,6 +202,7 @@ peak
     └── decimal (compatibility alias)
 
 floor
+├── entity, attribute (Actual Stack only)
 ├── enabled
 ├── color
 ├── direction
@@ -328,7 +330,7 @@ The standalone Card shares one Legend across all participating bars. Choose **La
 
 The three explicit display modes work on marker-only Cards. With no eligible entries, the disclosure disappears. A bar never acquires an entry just because it is set to On. Use the `entities` list to set participation for a single Entity. The root `legend` mapping always belongs to the Card.
 
-Groups follow bar order. Identical bars remain independent and a single group needs no heading. Each group lists Components, Ranges, then the applicable Target, Peak, Floor and Reference Markers. Inherited definitions use each bar's Scale, units and Marker slots. Equal directional Targets share one entry. A Reference Marker shows its anchor value, with independent label content in Details. Peak and Floor include their history window in Details. Actual Stacks admit Target and Reference Markers. Proportional Stacks list Components only.
+Groups follow bar order. Identical bars remain independent and a single group needs no heading. Each group lists Components, Ranges, then the applicable Target, Peak, Floor and Reference Markers. Inherited definitions use each bar's Scale, units and Marker slots. Equal directional Targets share one entry. A Reference Marker shows its anchor value, with independent label content in Details. Peak and Floor include their history window in Details. Actual Stacks can include Peak and Floor when each has its own recorded source. Hiding a marker keeps its history active. Proportional Stacks list Components only.
 
 **Using the Legend.** Open **Details** to interact with entries. Hover or focus to highlight a painted item. Select its name to keep the highlight, then select it again to clear it. A highlighted Range brings its outline forward without reordering fills. Selection leaves the calculations intact. Use the status button beside the entry to change its visibility.
 
@@ -536,6 +538,8 @@ If a dashboard preset refreshes during a Segment boundary or Gradient Stop posit
 
 | Path | Default | Values | Description | Card Feature |
 |---|---:|---|---|---|
+| `stacks[].peak.entity` | absent | Entity ID | Required historical source for Peak on an Actual Stack. | No |
+| `stacks[].peak.attribute` | absent | Attribute name | Uses this numeric Attribute of the reference Entity in raw Recorder history. | No |
 | `peak.enabled` | `false` | boolean | Shows the Peak marker when a historical result is available. Omitted means hidden. | Yes |
 | `peak.color` | `#888888` | CSS color | Peak marker color. | Yes |
 | `peak.window` | `today` | calendar preset or rolling duration | Selects the Home Assistant history window used to calculate Peak. Legacy `peak.reset` remains supported. See [legacy windows](#legacy-reset-migration). | Yes |
@@ -551,6 +555,8 @@ If a dashboard preset refreshes during a Segment boundary or Gradient Stop posit
 
 | Path | Default | Values | Description | Card Feature |
 |---|---:|---|---|---|
+| `stacks[].floor.entity` | absent | Entity ID | Required historical source for Floor on an Actual Stack. | No |
+| `stacks[].floor.attribute` | absent | Attribute name | Uses this numeric Attribute of the reference Entity in raw Recorder history. | No |
 | `floor.enabled` | `false` | boolean | Shows the Floor marker when a historical result is available. Omitted means hidden. | Yes |
 | `floor.color` | `#888888` | CSS color | Floor marker color. | Yes |
 | `floor.window` | `today` | calendar preset or rolling duration | Selects the Home Assistant history window used to calculate Floor. Legacy `floor.reset` remains supported. See [legacy windows](#legacy-reset-migration). | Yes |
@@ -1791,7 +1797,7 @@ Generic markers are considered in list order. A full lane skips excess markers w
 
 At card scope, the list is inherited by each row. `entities[].markers` replaces that list rather than merging; `markers: []` clears it for that row.
 
-Actual Stacks also inherit the Card list. `stacks[].markers` replaces it, and an empty list clears it. Each actual Stack applies the four-marker limit to its own lanes. Its configured and enabled directional Targets can reserve below slots. Card Peak and Floor do not reserve slots on an actual Stack. A configured label on an admitted marker reserves space even when its glyph is hidden or its anchor is temporarily unavailable. Capacity warnings reflect the affected bar's effective settings, including when a Stack rejects an inherited marker. Proportional Stacks suppress Target and generic markers. A locally configured, enabled Target on a proportional Stack produces an applicability warning even when the fixed value is unusable. Inherited Targets stay quiet on the dashboard.
+Actual Stacks also inherit the Card list. `stacks[].markers` replaces it, and an empty list clears it. Each actual Stack applies the four-marker limit to its own lanes. Enabled directional Targets and Floor reserve below slots. Peak reserves an above slot. Peak and Floor require a local reference to reserve space. A configured label on an admitted marker reserves space even when its glyph is hidden or its anchor is temporarily unavailable. Capacity warnings reflect the affected bar's effective settings, including when a Stack rejects an inherited marker. Proportional Stacks suppress all markers and request no Peak or Floor history. A locally configured, enabled Target on a proportional Stack produces an applicability warning even when the fixed value is unusable. Inherited Targets stay quiet on the dashboard.
 
 ### Example
 
@@ -2065,7 +2071,14 @@ The dashboard omits harmless substitutions, ordering ties, decorative settings a
 
 ## Peak and Floor history windows
 
-`peak.window` and `floor.window` select the history period used to calculate the maximum or minimum for the row's primary entity or configured scalar attribute. Both default to `today`. Calendar windows use Home Assistant's configured IANA timezone, including its daylight-saving transitions. Week boundaries use Home Assistant's explicit first-weekday preference when set, otherwise the first weekday associated with its locale. The current calendar window runs from its local boundary through now; a previous calendar window covers the complete prior period.
+`peak.window` and `floor.window` select the history period used to calculate the maximum or minimum for the row's primary entity or configured scalar attribute. Actual Stacks use the recorded reference described below. Both windows default to `today`. Calendar windows use Home Assistant's configured IANA timezone, including its daylight-saving transitions. Week boundaries use Home Assistant's explicit first-weekday preference when set, otherwise the first weekday associated with its locale. The current calendar window runs from its local boundary through now; a previous calendar window covers the complete prior period.
+
+**Recorded references on an Actual Stack.** Open **Bars**, expand the Stack and choose **Peak** or **Floor** under **Overrides**. Select the reference Entity and optionally a numeric Attribute. Enable **Show marker** locally or inherit an enabled Card setting. Choose a time window or a Dropdown Helper. The two markers can use the same history or different sources and periods. A [three-phase example](examples.md#recorded-grid-extrema-on-an-actual-stack) shows both markers on a signed Scale.
+
+- `entity` and `attribute` belong to the individual Stack marker. **Inherit card settings** keeps those fields and restores the Card’s presentation and window defaults. Clearing the reference Entity clears its Attribute. A Card setting alone creates no Stack history.
+- `window_entity` selects the period independently. It never supplies the reading. Component readings and their individual extrema are never combined to reconstruct historical totals.
+- The reference Entity’s unit also applies to its Attributes. The card compares it with the effective Stack unit, including an explicit `formatting.unit`. Two known, different units hide that marker and produce a warning in **Messages**. Matching or missing units permit a valid result to display. The card checks again when metadata changes and performs no conversion.
+- Attribute history needs raw Recorder samples. Long-term statistics cannot supply it. Entity bars and Tile Features continue to use their own sources. Proportional Stacks have no Peak or Floor controls.
 
 The Visual Editor offers these 24 presets:
 
@@ -2093,7 +2106,7 @@ floor:
   window_entity: input_select.floor_history_window
 ```
 
-The helper's current option must be one of the supported calendar aliases or an eligible rolling duration, such as `today`, `previous_week`, `15m`, or `7d`. Peak and Floor can use separate helpers or the same helper. If its state is missing, unavailable, or unsupported, that marker tries its own static `window` and reports the helper problem in Messages. A disabled marker or a working helper keeps an invalid static window out of dashboard Messages. The Visual Editor lists existing `input_select` helpers separately for Peak and Floor; it does not create helpers. At entity scope, the helper inherits with the rest of the marker settings and can be overridden independently.
+The helper's current option must be one of the supported calendar aliases or an eligible rolling duration, such as `today`, `previous_week`, `15m`, or `7d`. Peak and Floor can use separate helpers or the same helper. If its state is missing, unavailable, or unsupported, that marker tries its own static `window` and reports the helper problem in Messages. A disabled marker or a working helper keeps an invalid static window out of dashboard Messages. The Visual Editor lists existing `input_select` helpers separately for Peak and Floor; it does not create helpers. At Entity and Actual Stack scope, the helper inherits with the rest of the marker settings and can be overridden independently.
 
 ### Recorder, statistics, and coverage
 

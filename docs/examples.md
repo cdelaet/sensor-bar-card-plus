@@ -701,6 +701,27 @@ Open the bedroom’s **Overrides → Ranges → Override**. Edit the copied Rang
 
 The Legend shows the live heating limits and a hollow Night comfort swatch. To compare the same limits on a filled bar and a Needle, see the [interactive showcase](../examples/dashboards/sensor-bar-card-plus-v1.12-showcase.md#evaluate-card-ranges).
 
+## Recorded grid extrema on an Actual Stack
+
+The [grid exchange recipe](../examples/recipes/energy/grid-reference-extrema.yaml) uses the [showcase package](../examples/packages/sensor_bar_card_plus_v112_showcase_package.yaml). The three phases show the live composition. Both triangles follow the separately recorded net power over the last 15 minutes.
+
+```yaml
+peak:
+  enabled: true
+  entity: sensor.sbcp_v112_grid_net
+  window: 15m
+  label: {show: true}
+floor:
+  enabled: true
+  entity: sensor.sbcp_v112_grid_net
+  window: 15m
+  label: {show: true}
+```
+
+Place these fields inside the Stack. With the initial phases at 1,100 W, 900 W and −1,450 W, net power is 550 W. Move L1 to −1,500 W, then L3 to 1,500 W. Net power drops to −2,050 W and rises to 900 W. If the window contains only these readings, Floor stays at −2,050 W and Peak reaches 900 W. Reload after Recorder has saved the readings to check the same history.
+
+To use a recorded Attribute, put `attribute: load_a` alongside `entity: sensor.sbcp_v112_animation_load` on one marker. The other marker keeps its original source. See [history windows and unit compatibility](configuration.md#peak-and-floor-history-windows).
+
 ## Stack actions for solar arrays
 
 The [solar panel recipe](../examples/recipes/energy/stack-actions.yaml) uses the playground’s East and West sensors. Tap either painted segment for its reading. Hold either segment or the Stack name to open the forecast. Double-tap West to inspect the separate production meter. Holding Available does nothing.

@@ -1,0 +1,29 @@
+# Use the v1.12 showcase package or replace all four sensors with your own.
+# The net meter needs Recorder history in the same unit as the Stack.
+type: custom:sensor-bar-card-plus
+legend: {mode: expanded}
+stacks:
+  - name: Grid exchange by phase
+    mode: actual
+    icon: mdi:transmission-tower
+    scale: {min: -4500, max: 4500, direction: reverse}
+    formatting: {unit: W}
+    components:
+      - name: Phase L1
+        value: sensor.sbcp_v112_grid_l1
+      - name: Phase L2
+        value: sensor.sbcp_v112_grid_l2
+      - name: Phase L3
+        value: sensor.sbcp_v112_grid_l3
+    peak:
+      enabled: true
+      entity: sensor.sbcp_v112_grid_net
+      window: 15m
+      color: '#e68a17'
+      label: {show: true}
+    floor:
+      enabled: true
+      entity: sensor.sbcp_v112_grid_net
+      window: 15m
+      color: '#9682d5'
+      label: {show: true}

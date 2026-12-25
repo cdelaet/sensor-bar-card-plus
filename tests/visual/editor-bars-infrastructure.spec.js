@@ -29,6 +29,17 @@ async function mount(page, source, config, { height = 520, pageScroll = false } 
   return page.locator('sensor-bar-card-plus-editor');
 }
 
+function defineSourcePickers() {
+  for (const tag of ['ha-entity-picker', 'ha-entity-attribute-picker']) {
+    customElements.define(tag, class extends HTMLElement {});
+  }
+}
+
+function chooseSource(el, value) {
+  el.value = value;
+  el.dispatchEvent(new CustomEvent('value-changed', { detail: { value }, bubbles: el.localName !== 'ha-entity-picker' }));
+}
+
 const keys = editor => editor.evaluate(el => ({
   entities: el._barSession.entities.map(entry => entry.key),
   stacks: el._barSession.stacks.map(entry => entry?.key ?? null),
@@ -286,29 +297,21 @@ test.describe('shared bar infrastructure', () => {
         await row.locator('.override-group-toggle').first().click();
         await row.locator('.paint-editor summary').click();
       }
-      await page.evaluate(() => {
-        for (const tag of ['ha-entity-picker', 'ha-entity-attribute-picker']) {
-          customElements.define(tag, class extends HTMLElement {});
-        }
-      });
+      await page.evaluate(defineSourcePickers);
       const picker = rows.first().locator('ha-entity-picker[data-kind="range-end-entity"]');
-      const select = (el, value) => {
-        el.value = value;
-        el.dispatchEvent(new CustomEvent('value-changed', { detail: { value }, bubbles: el.localName !== 'ha-entity-picker' }));
-      };
       expect(await picker.evaluate(el => el.value)).toBe('sensor.b');
-      await picker.evaluate(select, 'sensor.b');
+      await picker.evaluate(chooseSource, 'sensor.b');
       expect(await page.evaluate(() => window.__barEvents.length)).toBe(0);
-      await picker.evaluate(select, 'sensor.limit');
+      await picker.evaluate(chooseSource, 'sensor.limit');
       const attribute = rows.first().locator('ha-entity-attribute-picker');
       expect(await attribute.evaluate(el => [el.entityId, !!el.hass])).toEqual(['sensor.limit', true]);
-      await attribute.evaluate(select, 'high');
+      await attribute.evaluate(chooseSource, 'high');
       expect(await page.evaluate(() => window.__barEvents.at(-1).entities[0].ranges[0])).toMatchObject({
         start: { value: 5 }, end: { entity: { id: 'sensor.limit', attribute: 'high' } },
       });
       const start = rows.first().locator('ha-entity-picker[data-kind="range-start-entity"]');
-      await start.evaluate(select, 'sensor.limit');
-      await start.evaluate(select, undefined);
+      await start.evaluate(chooseSource, 'sensor.limit');
+      await start.evaluate(chooseSource, undefined);
       await expect(rows.first().locator('[data-kind="range-start-value"]')).toHaveValue('5');
       const handle = owner.locator('[data-action="drag-bar"]');
       await handle.press('Space');
@@ -2153,4 +2156,15 @@ for (const source of ['src', 'dist']) test(`Stack reference extrema preserve aut
   await control('floor-entity').fill('');
   await control('floor-entity').press('Tab');
   expect((await saved()).stacks[0]).not.toHaveProperty('floor');
+
+  // HA can define either picker after the editor has already mounted.
+  await page.evaluate(defineSourcePickers);
+  const entity = stack.locator('ha-entity-picker[data-kind="entity-floor-entity"]');
+  await entity.evaluate(chooseSource, 'sensor.meter');
+  const attribute = stack.locator('ha-entity-attribute-picker[data-kind="entity-floor-attribute"]');
+  expect(await attribute.evaluate(el => [el.entityId, !!el.hass])).toEqual(['sensor.meter', true]);
+  await attribute.evaluate(chooseSource, 'low');
+  expect((await saved()).stacks[0].floor).toEqual({ entity: 'sensor.meter', attribute: 'low' });
+  expect((await saved()).stacks[0].peak).toEqual(before.stacks[0].peak);
+  expect((await saved()).peak).toEqual(config.peak);
 });

@@ -192,6 +192,8 @@ Target supports fixed, percentage, or entity-driven shared and independent Above
 
 Peak and Floor show the highest and lowest values in a Home Assistant history window and can recover after a dashboard reload when the requested data is retained. Choose calendar windows such as `today` or `previous_week`, or rolling windows such as `24h` and `7d`. A Dropdown Helper can change either window dynamically; each marker can use its own helper or share one. Windows longer than 24 hours require compatible long-term statistics; entity attributes are limited to raw Recorder history. History loads quietly. **Messages** explains incomplete, stale or unavailable readings and invalid history windows. A returned Recorder response does not prove full historical coverage, and Peak/Floor are not substituted with the current reading. See [Peak and Floor history windows](docs/configuration.md#peak-and-floor-history-windows) and [Recorder coverage](docs/configuration.md#recorder-statistics-and-coverage).
 
+For an **Actual Stack**, choose a separately recorded Entity for Peak and Floor. The [grid exchange example](docs/examples.md#recorded-grid-extrema-on-an-actual-stack) shows three live phases and the highest and lowest readings of a single net meter. Each phase can reach its maximum at a different time, so adding the individual peaks would give a misleading total.
+
 The Visual Editor preserves [legacy history settings](docs/configuration.md#legacy-reset-migration) until you edit that marker’s time window at the same scope. Changing the Dropdown Helper leaves the static window intact.
 
 ### Generic Reference Markers
@@ -225,7 +227,7 @@ Markers can occupy the `above` or `below` lane. Their shapes are Circle, Diamond
 
 Each lane holds up to four markers. Peak uses an above slot; Floor and Target use below slots, and distinct enabled Above/Below Targets can reserve two below slots. A marker label can display a different entity with `label.entity`, and `show_marker: false` makes it a label-only information anchor that still uses a slot. In the standalone card, nearby labels can overlap; hovering a marker on pointer-based devices brings its label to the front. Card Feature labels adapt to available width without hover promotion. For units, unavailable states, inheritance, clamping, and full syntax, see [Generic Reference Markers](docs/configuration.md#generic-reference-markers).
 
-Actual Stacks share those four slots per lane between their Target and Reference Markers. Peak and Floor apply to Entity bars. Proportional Stacks suppress markers.
+On Actual Stacks, Target, Peak, Floor and Reference Markers share those four slots per lane. Proportional Stacks suppress markers.
 
 ## Stack actions
 
