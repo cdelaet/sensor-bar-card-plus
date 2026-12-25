@@ -5,92 +5,92 @@ import { validateNormalizedConfig } from '../../src/config/validate.js';
 
 for (const source of ['src', 'dist']) {
   for (const editorType of ['editor', 'featureEditor']) {
-    describe(`historical editor migration (${source}, ${editorType})`, () => {
-      it('migrates only legacy extrema once, without mutating input or losing unrelated settings', async () => {
+    describe(`authored historical windows (${source}, ${editorType})`, () => {
+      const root = { type: 'card' };
+      const feature = editorType === 'featureEditor';
+      async function open(config) {
         const classes = loadCardClass({ source }); await classes.editorReady;
-        const Editor = classes[editorType];
-        const editor = new Editor();
-        const original = { type: 'custom:example', peak: { enabled: true, reset: 'never', color: 'red' },
-          floor: { reset: 'weekly', window: '24h', label: { text: 'Keep' } },
-          entities: [{ entity: 'sensor.a', peak: { reset: 'daily', extra: 3 }, floor: { reset: '15m' } }, 'sensor.b'],
-          other: { reset: 'never' } };
-        const copy = structuredClone(original); const events = [];
-        editor.dispatchEvent = event => { events.push(event.detail.config); editor.setConfig(event.detail.config); return true; };
-        editor.setConfig(original);
-        await Promise.resolve(); await Promise.resolve();
-        expect(original).toEqual(copy);
-        expect(events).toHaveLength(1);
-        expect(events[0]).toEqual({ ...copy, peak: { enabled: true, window: 'today', color: 'red' },
-          floor: { window: '24h', label: { text: 'Keep' } },
-          entities: [{ entity: 'sensor.a', peak: { window: 'today', extra: 3 }, floor: { window: '15m' } }, 'sensor.b'] });
-        editor.setConfig(events[0]); editor.setConfig(original);
-        await Promise.resolve(); await Promise.resolve();
-        expect(events).toHaveLength(1);
+        const editor = new classes[editorType](), events = [];
+        editor.dispatchEvent = event => {
+          events.push(structuredClone(event.detail.config));
+          editor.setConfig(event.detail.config);
+          return true;
+        };
+        editor.setConfig(config);
+        await editor.updateComplete;
+        return { editor, events, section: editor._extremaSection,
+          draft: () => feature ? editor._config : editor._draftConfig };
+      }
+
+      it('opens, inspects and replaces raw windows silently with effective runtime captions', async () => {
+        const config = { entity: 'sensor.a', peak: { enabled: true, reset: 'never', color: 'red' },
+          floor: { reset: 'weekly', window: 'last_week', label: { text: 'Keep' } }, other: { reset: 'never' } };
+        const before = structuredClone(config);
+        const { editor, events, section, draft } = await open(config);
+        expect(section._getMarkerResetSummary('peak')).toBe('Enabled · today');
+        expect(section._getMarkerResetSummary('floor')).toBe('Disabled · previous_week');
+        expect(section.render(root, 'floor')).toContain('value="previous_week" selected');
+        expect(normalizeCardConfig(draft()).floor_marker.window).toBe('previous_week');
+        editor.setConfig(config);
         editor.setConfig({ entity: 'sensor.other' });
-        editor.setConfig(original);
-        await Promise.resolve(); await Promise.resolve();
-        expect(events).toHaveLength(2);
+        editor.setConfig(config);
+        await editor.updateComplete;
+        expect(events).toEqual([]);
+        expect(draft()).toEqual(before);
+        expect(config).toEqual(before);
       });
 
-      it('keeps invalid legacy resets invalid and leaves unrelated configs unchanged', async () => {
-        const classes = loadCardClass({ source }); await classes.editorReady;
-        const Editor = classes[editorType]; const editor = new Editor(); const events = [];
-        editor.dispatchEvent = event => { events.push(event.detail.config); return true; };
-        editor.setConfig({ entity: 'sensor.a', peak: { reset: 'bad' }, floor: { reset: '1441m' } });
-        await Promise.resolve(); await Promise.resolve();
-        expect(events).toHaveLength(1);
-        expect(events[0].peak.window).toBe('bad');
-        expect(events[0].floor.window).toBe('invalid legacy reset: 1441m');
-        const normalized = normalizeCardConfig(events[0]);
+      it('preserves invalid reset, including null and unsupported durations, and invalid window precedence', async () => {
+        const config = { entity: 'sensor.a', peak: { reset: 'bad' }, floor: { reset: '1441m' } };
+        const { editor, events, section, draft } = await open(config);
+        const normalized = normalizeCardConfig(draft());
         expect(normalized.peak_marker.window_invalid).toBe(true);
         expect(normalized.floor_marker.window_invalid).toBe(true);
         expect(validateNormalizedConfig(normalized).errors.map(item => item.code)).toEqual(expect.arrayContaining([
           'peak_marker.invalid_window', 'floor_marker.invalid_window',
         ]));
-        editor.setConfig({ entity: 'sensor.a', other: { reset: 'never' } });
-        await Promise.resolve(); await Promise.resolve();
+        expect(section.render(root, 'floor')).toContain('Invalid window: 1441m');
+        section.handleField({ field: 'peak-window', value: '0m' });
+        section.handleField({ field: 'floor-show', value: true });
+        expect(events).toEqual([{ ...config, floor: { reset: '1441m', enabled: true } }]);
+        const replacement = { entity: 'sensor.a', peak: { reset: null }, floor: { reset: 'weekly', window: 'never' } };
+        editor.setConfig(replacement);
+        await editor.updateComplete;
+        expect(draft()).toEqual(replacement);
+        expect(section.render(root, 'peak')).toContain('value="null" selected disabled');
+        expect(section.render(root, 'floor')).toContain('Invalid window: never');
+        expect(normalizeCardConfig(draft()).floor_marker.window_invalid).toBe(true);
         expect(events).toHaveLength(1);
       });
 
-      it('shows an invalid empty legacy value rather than selecting Today', async () => {
-        const classes = loadCardClass({ source }); await classes.editorReady;
-        const Editor = classes[editorType]; const editor = new Editor(); const events = [];
-        editor.dispatchEvent = event => { events.push(event.detail.config); return true; };
-        editor.setConfig({ entity: 'sensor.a', peak: { reset: null } });
-        await Promise.resolve(); await Promise.resolve();
-        expect(events[0].peak.window).toBeNull();
-        const html = editor._extremaSection.render({ type: 'card' }, 'peak');
-        expect(html).toContain('Invalid window: null');
-        expect(html).toContain('value="null" selected disabled');
+      it('edits enablement, appearance and helper without changing either static window', async () => {
+        const config = { entity: 'sensor.a', peak: { reset: ' 23H ', future: { keep: true } },
+          floor: { reset: 'yearly', extra: 3 } };
+        const { section, events, draft } = await open(config);
+        expect(section._getEffectiveMarkerExtras(root, 'peak').window).toBe('23h');
+        expect(section._getEffectiveMarkerExtras(root, 'floor').window).toBe('this_year');
+        const enabled = { ...config, peak: { ...config.peak, enabled: true } };
+        const colored = { ...enabled, floor: { ...config.floor, color: '#123456' } };
+        const helper = { ...colored, peak: { ...enabled.peak, window_entity: 'input_select.period' } };
+        section.handleField({ field: 'peak-show', value: true });
+        section.handleField({ field: 'floor-color', value: '#123456' });
+        section.handleField({ field: 'peak-window-entity', value: 'input_select.period' });
+        section.handleField({ field: 'peak-window-entity', value: '' });
+        expect(events).toEqual([enabled, colored, helper, colored]);
+        expect(normalizeCardConfig(draft()).peak_marker.window).toBe('23h');
       });
 
-      it('maps legacy calendar and duration reset values to equivalent windows', async () => {
-        const classes = loadCardClass({ source }); await classes.editorReady;
-        const Editor = classes[editorType]; const editor = new Editor(); const events = [];
-        editor.dispatchEvent = event => { events.push(event.detail.config); return true; };
-        editor.setConfig({ peak: { reset: '24h' }, floor: { reset: '7d' },
-          entities: [{ entity: 'sensor.a', peak: { reset: '23h' }, floor: { reset: 'yearly' } }] });
-        await Promise.resolve(); await Promise.resolve();
-        expect(events[0]).toMatchObject({ peak: { window: '24h' }, floor: { window: '7d' },
-          entities: [{ peak: { window: '23h' }, floor: { window: 'this_year' } }] });
-      });
-
-      it('canonicalizes window aliases, honors window precedence and migrates only once', async () => {
-        const classes = loadCardClass({ source }); await classes.editorReady;
-        const Editor = classes[editorType]; const editor = new Editor(); const events = [];
-        editor.dispatchEvent = event => { events.push(event.detail.config); editor.setConfig(event.detail.config); return true; };
-        const input = { peak: { window: 'last_week', reset: 'yearly', keep: true }, floor: { window: 'yearly' },
-          entities: [{ entity: 'sensor.a', peak: { window: 'last_month' }, floor: { reset: 'yearly', window: 'previous_year' } }],
-          unrelated: { window: 'last_month' } };
-        const original = structuredClone(input);
-        editor.setConfig(input); await Promise.resolve(); await Promise.resolve();
-        expect(input).toEqual(original);
-        expect(events).toHaveLength(1);
-        expect(events[0]).toEqual({ peak: { window: 'previous_week', keep: true }, floor: { window: 'this_year' },
-          entities: [{ entity: 'sensor.a', peak: { window: 'previous_month' }, floor: { window: 'previous_year' } }],
-          unrelated: { window: 'last_month' } });
-        editor.setConfig(events[0]); await Promise.resolve(); await Promise.resolve();
-        expect(events).toHaveLength(1);
+      it('canonicalizes only the explicitly selected side, even with both keys and unknown siblings', async () => {
+        const config = { entity: 'sensor.a', peak: { window: 'last_week', reset: 'yearly', keep: true },
+          floor: { reset: '7d', label: { text: 'Low' } }, unrelated: { window: 'last_month' } };
+        const { section, events, draft } = await open(config);
+        section.handleField({ field: 'floor-window', value: 'last_month' });
+        const floorEdit = { ...config, floor: { window: 'previous_month', label: { text: 'Low' } } };
+        section.handleField({ field: 'peak-window', value: '24h' });
+        expect(events).toEqual([floorEdit, { ...floorEdit, peak: { window: '24h', keep: true } }]);
+        const runtime = normalizeCardConfig(draft());
+        expect(runtime.peak_marker.window_spec.duration).toEqual({ amount: 24, unit: 'hour' });
+        expect(runtime.floor_marker.window).toBe('previous_month');
       });
 
       it('does not migrate or interpret unsupported marker aliases', async () => {
@@ -104,18 +104,19 @@ for (const source of ['src', 'dist']) {
         expect(editor._extremaSection._getScopedPeakConfig({ type: 'card' })).toEqual({ mode: 'disabled', color: '' });
         expect(editor._extremaSection._getScopedFloorConfig({ type: 'card' }).mode).toBe('disabled');
         editor._extremaSection.handleField({ field: 'peak-show', value: true });
-        expect(events.at(-1).peak).toMatchObject({ enabled: true, window: 'today' });
+        expect(events.at(-1).peak).toEqual({ enabled: true });
         expect(events.at(-1).peak_marker).toEqual(config.peak_marker);
         expect(events.at(-1).floor_marker).toEqual(config.floor_marker);
       });
 
-      it('creates canonical defaults and independently edits and re-enables both markers', async () => {
+      it('displays implicit defaults and independently edits and re-enables both markers', async () => {
         const classes = loadCardClass({ source }); await classes.editorReady;
         const Editor = classes[editorType]; const editor = new Editor(); const events = [];
         editor.dispatchEvent = event => { events.push(event.detail.config); return true; };
         editor.setConfig({ entity: 'sensor.a', custom: 'keep' });
         const change = (field, value) => editor._extremaSection.handleField({ field, value });
         change('peak-show', true); change('floor-show', true);
+        expect(events.at(-1)).toEqual({ entity: 'sensor.a', custom: 'keep', peak: { enabled: true }, floor: { enabled: true } });
         change('peak-window', '24h'); change('floor-window', '7d');
         change('peak-show', false); change('peak-show', true);
         const config = events.at(-1);

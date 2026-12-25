@@ -4033,7 +4033,7 @@ describe('Sensor Bar Card Plus editor', () => {
     };
 
     editor.setConfig(config);
-    const expected = cloneDeep(cloneDeep(editor._draftConfig));
+    const expected = cloneDeep(config);
     delete expected.baseline;
     const removeButton = editor.shadowRoot.querySelectorAll('button[data-action="remove-baseline"]')
       .find((button) => button.dataset.scopeType === 'card');
@@ -6991,7 +6991,6 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(finalConfig.peak).toEqual({
       color: '#888',
       enabled: true,
-      window: 'today',
     });
   });
 
@@ -7019,7 +7018,6 @@ describe('Sensor Bar Card Plus editor', () => {
     expect(finalConfig.peak).toEqual({
       enabled: true,
       color: '#ff9800',
-      window: 'today',
     });
   });
 
@@ -7106,7 +7104,7 @@ describe('Sensor Bar Card Plus editor', () => {
     editor.setConfig({
       entity: 'sensor.one',
       peak: {
-        enabled: true,
+        enabled: false,
         color: '#888',
         custom_peak_key: 'keep',
       },
@@ -7125,7 +7123,6 @@ describe('Sensor Bar Card Plus editor', () => {
       color: '#888',
       enabled: true,
       custom_peak_key: 'keep',
-      window: 'today',
     });
   });
 

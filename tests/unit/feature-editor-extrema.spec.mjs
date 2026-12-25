@@ -27,7 +27,7 @@ async function edit(editor, field, value) {
 
 describe('Feature historical window writes', () => {
   it('canonicalizes legacy window aliases and preserves rolling duration values', () => {
-    const config = { peak: { window: 'today' }, floor: { window: '1500m' }, unrelated: { window: 'last_week' } };
+    const config = { peak: { window: 'today', reset: 'daily' }, floor: { reset: '1500m' }, unrelated: { window: 'last_week' } };
     const peak = patchFeatureExtremumField(config, { key: 'peak', path: ['window'], value: 'last_week' });
     const floor = patchFeatureExtremumField(peak, { key: 'floor', path: ['window'], value: '1500m' });
     expect(floor).toEqual({ peak: { window: 'previous_week' }, floor: { window: '1500m' }, unrelated: { window: 'last_week' } });
@@ -41,11 +41,11 @@ for (const source of ['src', 'dist']) describe(`Feature extrema (${source})`, ()
       await edit(editor, `${key}-direction`, 'outward');
       expect(editor._config[key].window).toBe('1441m');
     });
-    for (const [window, canonical] of [['yearly', 'this_year'], ['1500m', '1500m']]) it(`${key}: canonicalizes ${window} or retains it as a custom window`, async () => {
+    for (const [window, canonical] of [['yearly', 'this_year'], ['1500m', '1500m']]) it(`${key}: shows ${canonical} while preserving authored ${window}`, async () => {
       const { editor } = await setup(source, { type, [key]: { enabled: true, window } });
       expect(editor.shadowRoot.querySelector(`#${key}-window`).value).toBe(canonical);
       await edit(editor, `${key}-direction`, 'outward');
-      expect(editor._config[key].window).toBe(canonical);
+      expect(editor._config[key].window).toBe(window);
     });
     for (const marker of [undefined, { enabled: false, window: 'today' }, { window: ' 01M ' }, { window: 'quarterly' }, extremum()]) it(`${key}: preserves raw window, aliases and metadata on open/context/unrelated edit: ${JSON.stringify(marker)}`, async () => {
       const config = raw(); config[key] = marker;
@@ -79,9 +79,9 @@ for (const source of ['src', 'dist']) describe(`Feature extrema (${source})`, ()
       expect(editor._config).toEqual({ type }); expect(events).toHaveLength(0);
       expect(editor.shadowRoot.querySelector(`#${key}-show`).checked).toBe(false);
       expect(editor.shadowRoot.querySelector(`#${key}-window`).value).toBe('today');
-      await edit(editor, `${key}-show`, true); expect(editor._config[key]).toEqual({ enabled: true, window: 'today' });
-      await edit(editor, `${key}-show`, false); expect(editor._config[key]).toEqual({ enabled: false, window: 'today' });
-      await edit(editor, `${key}-label-show-unit`, true); expect(editor._config[key]).toEqual({ enabled: false, window: 'today', label: { show_unit: true } });
+      await edit(editor, `${key}-show`, true); expect(editor._config[key]).toEqual({ enabled: true });
+      await edit(editor, `${key}-show`, false); expect(editor._config[key]).toEqual({ enabled: false });
+      await edit(editor, `${key}-label-show-unit`, true); expect(editor._config[key]).toEqual({ enabled: false, label: { show_unit: true } });
     });
     it(`${key}: accepts exposed presets and duration boundaries, rejects invalid window events without emissions`, async () => {
       const { editor, events } = await setup(source);
@@ -111,7 +111,8 @@ for (const source of ['src', 'dist']) describe(`Feature extrema (${source})`, ()
       editor.setConfig({ type, [key]: { window: 'daily', label: { text: 'Foreign' } } }); await editor.updateComplete;
       expect(editor.shadowRoot.querySelector(`#${key}-label-text`).value).toBe('Foreign');
       expect(editor.shadowRoot.querySelector(`#${key}-window`).value).toBe('today');
-      expect(editor._config[key].window).toBe('today');
+      expect(editor._config[key].window).toBe('daily');
+      expect(events).toHaveLength(1);
       expect(editor._peakState).toBeUndefined(); expect(editor._floorState).toBeUndefined();
     });
   }

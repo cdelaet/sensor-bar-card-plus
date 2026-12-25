@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createEditor, loadCardClass } from '../support/load-card-class.cjs';
 import { canonicalizeHistoricalWindow, parseHistoricalWindow } from '../../src/history/time-window.js';
+import { normalizeCardConfig } from '../../src/config/normalize.js';
 import { renderWindowOptions } from '../../src/editor/shared/editor-controls.js';
 const root = { type: 'card' }, row = { type: 'entity', index: 0 };
 const configOf = (editor, scope, key) => key === 'peak' ? editor._extremaSection._getEffectiveScopedPeakConfig(scope) : editor._extremaSection._getEffectiveScopedFloorConfig(scope);
@@ -42,7 +43,7 @@ for (const source of ['src', 'dist']) describe(`standalone extrema characterizat
       setEnabled(editor, root, key, true); expect(configOf(editor, row, key).mode).toBe('enabled');
       setEnabled(editor, row, key, false); expect(configOf(editor, row, key).mode).toBe('disabled');
       expect(configOf(editor, root, key).mode).toBe('enabled');
-      setEnabled(editor, root, key, false); expect(editor._draftConfig[key]).toEqual({ enabled: false, window: 'today' });
+      setEnabled(editor, root, key, false); expect(editor._draftConfig[key]).toEqual({ enabled: false });
     });
     it(`${key}: inherited visibility is editable and clearing it restores card visibility`, async () => {
       const editor = await createEditor({ source });
@@ -101,15 +102,42 @@ for (const source of ['src', 'dist']) describe(`standalone extrema characterizat
       expect(renderWindowOptions('1441m')).toContain('Invalid window: 1441m');
     });
     it(`${key}: clears only its override and preserves unknown marker siblings`, async () => {
-      const editor = await createEditor({ source }); editor.setConfig({ [key]: { enabled: true, window: 'daily' }, entities: [{ entity: 'sensor.a', [key]: { enabled: false, color: 'red', direction: 'outward', window: 'today', label: { show: true }, future: true }, [key === 'peak' ? 'floor' : 'peak']: { enabled: true } }] });
+      const editor = await createEditor({ source }); editor.setConfig({ [key]: { enabled: true, window: 'daily' }, entities: [{ entity: 'sensor.a', [key]: { enabled: false, color: 'red', direction: 'outward', window: 'today', reset: 'weekly', label: { show: true }, future: true }, [key === 'peak' ? 'floor' : 'peak']: { enabled: true } }] });
       if (key === 'peak') editor._extremaSection._clearPeakOverride(row); else editor._extremaSection._clearFloorOverride(row);
       expect(editor._draftConfig.entities[0][key]).toEqual({ future: true });
       expect(editor._draftConfig.entities[0][key === 'peak' ? 'floor' : 'peak']).toEqual({ enabled: true });
-      expect(editor._draftConfig[key]).toEqual({ enabled: true, window: 'today' });
+      expect(editor._draftConfig[key]).toEqual({ enabled: true, window: 'daily' });
+    });
+    it(`${key}: edits or removes only the addressed Entity window and restores live inheritance`, async () => {
+      const editor = await createEditor({ source }), events = [];
+      const config = { [key]: { enabled: true, reset: 'weekly' }, entities: [
+        { entity: 'sensor.a', [key]: { reset: '23h', future: 1 } },
+        { entity: 'sensor.b', [key]: { reset: 'never' } },
+      ] };
+      editor.dispatchEvent = event => { events.push(event.detail.config); editor.setConfig(event.detail.config); return true; };
+      editor.setConfig(config);
+      await editor.updateComplete;
+      const section = editor._extremaSection;
+      expect(section._getEffectiveMarkerExtras(row, key).window).toBe('23h');
+      expect(section.render(row, key)).not.toMatch(new RegExp(`id="entity-0-${key}-inherit"[^>]* checked`));
+      const change = value => section.handleField({ kind: `entity-${key}-window`, index: 0, value });
+      change('inherit');
+      const inherited = { ...config, entities: [{ entity: 'sensor.a', [key]: { future: 1 } }, config.entities[1]] };
+      expect(events).toEqual([inherited]);
+      expect(section.render(row, key)).toContain('value="inherit" selected>Inherit (this_week)');
+      expect(normalizeCardConfig(events[0]).entities[0][key + '_marker'].window).toBe('this_week');
+      change('weekly');
+      const explicit = { ...config, entities: [{ entity: 'sensor.a', [key]: { future: 1, window: 'this_week' } }, config.entities[1]] };
+      section.handleField({ field: key + '-window', value: 'yesterday' });
+      const parent = { ...explicit, [key]: { enabled: true, window: 'yesterday' } };
+      expect(section._getEffectiveMarkerExtras(row, key).window).toBe('this_week');
+      change('inherit');
+      expect(events).toEqual([inherited, explicit, parent, { ...parent, entities: inherited.entities }]);
+      expect(section._getEffectiveMarkerExtras(row, key).window).toBe('yesterday');
     });
     it(`${key}: preserves raw unsupported reset objects on load, with no reset draft state`, async () => {
       const editor = await createEditor({ source }), reset = { mode: 'duration', duration: '15m', future: true };
-      editor.setConfig({ [key]: { reset } }); expect(editor._draftConfig[key].window).toEqual(reset);
+      editor.setConfig({ [key]: { reset } }); expect(editor._draftConfig[key]).toEqual({ reset });
       expect(editor._getEffectiveMarkerExtras(root, key).window).toBe('[object object]');
       expect(editor.shadowRoot.innerHTML).not.toContain(`${key}-window-duration`);
     });
@@ -118,7 +146,7 @@ for (const source of ['src', 'dist']) describe(`standalone extrema characterizat
     const editor = await createEditor({ source }); editor.setConfig({ peak: { enabled: true, color: 'red' }, peak_marker: { show: true, color: 'blue', future: true }, show_peak: false, peak_color: 'green' });
     expect(editor._extremaSection._getScopedPeakConfig(root)).toEqual({ mode: 'enabled', color: 'red' });
     editor._extremaSection._setScopedPeakEnabled(root, true);
-    expect(editor._draftConfig.peak).toEqual({ enabled: true, color: 'red', window: 'today' });
+    expect(editor._draftConfig.peak).toEqual({ enabled: true, color: 'red' });
     expect(editor._draftConfig.peak_marker).toEqual({ show: true, color: 'blue', future: true });
     expect(editor._draftConfig.show_peak).toBeUndefined(); expect(editor._draftConfig.peak_color).toBeUndefined();
   });
