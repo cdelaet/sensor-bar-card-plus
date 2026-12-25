@@ -2012,6 +2012,7 @@ test('generic marker DOM identity survives unresolved and resolved source update
     const nextRow = card.shadowRoot.querySelector('.row[data-entity="sensor.following_row"]');
     return {
       sameNode: window.__genericMarkerNode === marker,
+      sameLabel: window.__genericLabelNode === label,
       connected: marker?.isConnected ?? false,
       display: marker?.style.display ?? null,
       position: marker?.style.left ?? null,
@@ -2027,7 +2028,9 @@ test('generic marker DOM identity survives unresolved and resolved source update
   });
   const retainMarker = () => page.evaluate(() => {
     const card = document.querySelector('sensor-bar-card-plus');
-    window.__genericMarkerNode = card.shadowRoot.querySelector('.generic-marker[data-marker-id="generic-0"]');
+    const row = card.shadowRoot.querySelector('.row[data-entity="sensor.reference_row"]');
+    window.__genericLabelNode = row.querySelector('.generic-value-label[data-marker-id="generic-0"]');
+    window.__genericMarkerNode = row.querySelector('.generic-marker[data-marker-id="generic-0"]');
   });
   const updateLimit = async (state) => {
     await page.evaluate((nextState) => {
@@ -2049,6 +2052,7 @@ test('generic marker DOM identity survives unresolved and resolved source update
   await retainMarker();
   expect(await readMarker()).toEqual({
     sameNode: true,
+    sameLabel: true,
     connected: true,
     display: 'none',
     position: '0%',
@@ -2065,6 +2069,7 @@ test('generic marker DOM identity survives unresolved and resolved source update
   await updateLimit(35);
   expect(await readMarker()).toEqual({
     sameNode: true,
+    sameLabel: true,
     connected: true,
     display: '',
     position: '35%',
@@ -2081,11 +2086,12 @@ test('generic marker DOM identity survives unresolved and resolved source update
   await updateLimit('unknown');
   expect(await readMarker()).toEqual({
     sameNode: true,
+    sameLabel: true,
     connected: true,
     display: 'none',
     position: '35%',
     labelVisibility: 'hidden',
-    label: '35 W',
+    label: '',
     belowOccupied: 'true',
     labelLaneBelow: 'true',
     rowHeight: 42,
@@ -2097,6 +2103,7 @@ test('generic marker DOM identity survives unresolved and resolved source update
   await updateLimit(72);
   expect(await readMarker()).toEqual({
     sameNode: true,
+    sameLabel: true,
     connected: true,
     display: '',
     position: '72%',
