@@ -1264,9 +1264,11 @@ scenario('automatic Stack sorting shares keyed placement with independent Entity
   expect(await page.evaluate(() => window.change(11))).toEqual([0, 0]);
   const action = page.locator('[data-bar-key="stack:1"] .stack-action');
   await action.focus();
-  await page.keyboard.down('Space');
+  // Deliver the release to the same Component as a captured touch would.
+  const layer = page.locator('[data-bar-key="stack:1"] .bar-paint-layer[data-component-index="0"]').first();
+  await layer.dispatchEvent('pointerdown', { ...pointer(80, 1), pointerType: 'touch' });
   await page.evaluate(() => window.change(70));
-  await page.keyboard.up('Space');
+  await layer.dispatchEvent('pointerup', { ...pointer(80, 0), pointerType: 'touch' });
   await expect(action).toBeFocused();
   expect(await sequence()).toEqual(high);
   const intact = { rows: true, bindings: true, indexes: true, history: true, marker: true, raw: config };
@@ -1285,4 +1287,30 @@ scenario('automatic Stack sorting shares keyed placement with independent Entity
   expect(await sequence()).toEqual(high);
   await page.evaluate(() => window.change(10));
   expect(await sequence()).toEqual(low);
+
+  // The Stack-only path must pick up a language change, then release all
+  // reservations and skip placement when sorting is turned off.
+  const standalone = await page.evaluate(() => {
+    const card = window.__card;
+    const stacks = ['Zulu', 'Åland', 'First'].map((name, i) => ({
+      name, mode: 'actual', components: [{ value: 'sensor.a' }], position: i === 2 ? 'first' : undefined,
+    }));
+    const keys = () => [...card.shadowRoot.querySelector('.rows').children].map(r => r.dataset.barKey);
+    card.setConfig({ stacks, sort: { stacks: { by: 'name' } } });
+    card.hass = { ...card._hass, locale: { language: 'en' } };
+    const en = keys();
+    card.hass = { ...card._hass, locale: { language: 'sv' } };
+    const sv = keys();
+    card.setConfig({ stacks });
+    const list = card.shadowRoot.querySelector('.rows');
+    const observer = new MutationObserver(() => {});
+    observer.observe(list, { childList: true });
+    const generation = card._rowGeneration;
+    window.change(90);
+    return { en, sv, disabled: keys(), moves: observer.takeRecords().length, generations: card._rowGeneration - generation };
+  });
+  expect(standalone).toEqual({
+    en: ['stack:2', 'stack:1', 'stack:0'], sv: ['stack:2', 'stack:0', 'stack:1'],
+    disabled: ['stack:0', 'stack:1', 'stack:2'], moves: 0, generations: 0,
+  });
 });

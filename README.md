@@ -229,7 +229,7 @@ Each lane holds up to four markers. Peak uses an above slot; Floor and Target us
 
 On Actual Stacks, Target, Peak, Floor and Reference Markers share those four slots per lane. Proportional Stacks suppress markers.
 
-## Automatic Entity sorting
+## Automatic Entity and Stack sorting
 
 To keep the largest loads at the top, add `sort.entities` to the standalone Card in YAML. Use sensors with the same unit. In this example, Oven and Heat pump trade places as their readings change. Always on stays last.
 
@@ -244,7 +244,9 @@ entities:
   - sensor.heat_pump
 ```
 
-Choose `name` for alphabetical order, `value` for the signed reading or `abs_value` for its magnitude. Stack slots stay fixed. Removing `sort` restores the manual order, which the Visual Editor keeps throughout. See the [sorting options](docs/configuration.md#automatic-entity-sorting) and [live loads with sliders](docs/examples.md#live-loads-with-sliders).
+Choose `name` for alphabetical order, `value` for the signed reading or `abs_value` for its magnitude. Stack slots stay fixed in this example. See [live loads with sliders](docs/examples.md#live-loads-with-sliders).
+
+To put the Stack with the highest utilization at the top, use `sort.stacks` with `by: utilization`. You can enable both collections together. Each one fills its own slots, so a Stack between two Entities stays a Stack slot. Removing `sort` restores the manual order, which the Visual Editor keeps throughout. See the [sorting options](docs/configuration.md#automatic-entity-and-stack-sorting) and [three live Stacks](docs/examples.md#rank-stacks-by-utilization).
 
 ## Stack actions
 

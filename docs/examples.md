@@ -719,7 +719,26 @@ entities:
 2. Raise Oven to 1,600 W. Oven wins the tie because it precedes Heat pump in the manual list.
 3. Raise Water heater to 2,400 W. It moves to the top. Set Always on to 600 W and Heat pump to zero. Always on stays in the last Entity slot because it has `position: last`. The subtotal stays in row four and excludes Always on.
 
-Remove `sort` to see the manual order again. See [Automatic Entity sorting](configuration.md#automatic-entity-sorting) for name and magnitude sorting.
+Remove `sort` to see the manual order again. See [Automatic Entity and Stack sorting](configuration.md#automatic-entity-and-stack-sorting) for name and magnitude sorting.
+
+## Rank Stacks by utilization
+
+Paste the [Stack utilization recipe](../examples/recipes/energy/stack-utilization.yaml) into a manual Card after loading the [showcase package](../examples/packages/sensor_bar_card_plus_v112_showcase_package.yaml). All three Stacks use watts. The most heavily loaded direction determines the order, even when a row displays a different quantity. Add these controls beside the Card.
+
+```yaml
+type: entities
+title: Simulated loads
+entities:
+  - input_number.sbcp_v112_heat_pump
+  - input_number.sbcp_v112_oven
+  - input_number.sbcp_v112_grid_l3
+```
+
+1. At the package defaults, Grid exchange leads at 72.5% because Phase L3 uses 1,450 of the 2,000 W negative capacity. Phases L1 and L2 together use 2,000 of the 4,000 W positive capacity. The signed reading is 550 W. Heating follows at 60% and Kitchen at 50%.
+2. Raise Heat pump to 2,800 W. Heating moves first at 90%. Raise Oven to 2,500 W. Kitchen moves above Grid exchange at about 86%.
+3. Set Heat pump to zero. Kitchen leads and Heating falls to 20%. Raise Phase L3 to +1,500 W. Grid exchange takes the lead at 87.5%. Its Peak follows the separately recorded net grid meter.
+
+Remove `sort.stacks` to restore Kitchen, Heating, Grid exchange. See [automatic sorting](configuration.md#automatic-entity-and-stack-sorting) for exact keys and slot reservations.
 
 ## Recorded grid extrema on an Actual Stack
 

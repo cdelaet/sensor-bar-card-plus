@@ -32,6 +32,7 @@ Practical energy and power-flow dashboards.
 | `energy/battery-information-anchors.yaml` | Battery power with independent, label-only energy and charge references |
 | [Battery charge guides](markers/battery-charge-guides.yaml) | A marker-only Legend with charge goal, reserve and today's Peak and Floor |
 | [Recorded grid extrema](energy/grid-reference-extrema.yaml) | Live phase composition with Peak and Floor from the recorded net meter |
+| [Stack utilization](energy/stack-utilization.yaml) | Rank Heating, Kitchen and Grid exchange by the busiest direction using simulated power sensors |
 | [Live loads](energy/live-loads.yaml) | Rank appliances by watts while keeping a subtotal Stack and a pinned Entity in place |
 | `energy/grid-import-export.yaml` | Grid import/export visualization with per-phase telemetry |
 | `energy/solar-production.yaml` | Solar production monitoring with semantic operating ranges |
