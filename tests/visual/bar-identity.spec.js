@@ -889,3 +889,149 @@ scenario('tracking Needle follows the reveal during interrupted motion and at em
     expect(error).toBeLessThan(0.1);
   }
 });
+
+scenario('automatic Entity sorting keeps slots, bindings, focus, presence and Legend identity', async ({ page, source }) => {
+  const config = {
+    entities: [
+      { entity: 'sensor.a', order: 300, attribute: 'watts', name: 'Oven', hold_action: { action: 'more-info', entity: 'sensor.oven' } },
+      { entity: 'sensor.a', order: 100, name: 'Pump' },
+      { entity: 'sensor.b', order: 400, name: 'Fixed', position: 2 },
+      { entity: 'sensor.c', name: 'Spare', order: 500 },
+    ],
+    stacks: [{ name: 'Total', order: 200, mode: 'actual', components: [{ value: 45 }] }],
+    sort: { entities: { by: 'value' } }, legend: { mode: 'expanded' },
+    markers: [{ at: 35, label: { show: true, text: 'Limit' } }],
+    ranges: [{ start: 5, end: 15, name: 'Standby' }],
+  };
+  await mountCard(page, source, config, {
+    'sensor.a': { state: '10', attributes: { watts: 70 } }, 'sensor.b': state(99),
+  });
+  const sequence = () => page.evaluate(() => [...window.__card.shadowRoot.querySelector('.rows').children]
+    .map(row => row.dataset.barKey));
+  const high = ['entity:0', 'stack:0', 'entity:2', 'entity:1', 'entity:3'];
+  const low = ['entity:1', 'stack:0', 'entity:2', 'entity:0', 'entity:3'];
+  expect(await sequence()).toEqual(high);
+  await page.evaluate(() => {
+    const card = window.__card, root = card.shadowRoot, list = root.querySelector('.rows');
+    const rows = new Map(card._rowNodes), bindings = new Map(card._rowActionCleanup);
+    const oven = rows.get('entity:0'), stack = rows.get('stack:0');
+    const hold = oven.querySelector('[data-secondary-action]');
+    const marker = oven.querySelector('[data-marker-id="generic-0"]');
+    const range = oven.querySelector('.bar-range-outlines [data-layer="range:0"]');
+    const observer = card._resizeObserver;
+    const mutations = new MutationObserver(records => window.moved.push(...records.flatMap(r =>
+      [...r.addedNodes].map(n => n.dataset.barKey))));
+    mutations.observe(list, { childList: true });
+    window.moved = [];
+    window.configEvents = 0;
+    window.eventsSeen = [];
+    card.addEventListener('config-changed', () => window.configEvents++);
+    card.addEventListener('hass-action', e => window.eventsSeen.push([e.detail.action, e.detail.config.entity]));
+    window.reading = watts => {
+      card.hass = { ...card._hass, states: { ...card._hass.states, 'sensor.a': { state: '10', attributes: { watts } } } };
+    };
+    window.intact = () => ({
+      nodes: [oven, stack, rows.get('entity:2')].every(row => card._rowNodes.get(row.dataset.barKey) === row),
+      bindings: ['entity:0', 'entity:2', 'stack:0'].every(k => card._rowActionCleanup.get(k) === bindings.get(k)),
+      children: !!marker && !!range && oven.contains(marker) && oven.contains(range) && oven.contains(hold),
+      indexes: [...list.children].every((r, i) => Number(r.dataset.rowIndex) === i),
+      observer: !!observer && observer === card._resizeObserver,
+      focus: root.activeElement === hold,
+    });
+    const mount = card.parentElement;
+    mount.style.cssText += ';height:240px;overflow:auto;overflow-anchor:none';
+    hold.focus({ preventScroll: true });
+    mount.scrollTop = 34;
+  });
+  const unchanged = await page.evaluate(async () => {
+    const card = window.__card;
+    for (let i = 0; i < 12; i++) {
+      window.reading(60 + i);
+      card.hass = { states: { ...card._hass.states, 'sensor.other': { state: String(i) } } };
+    }
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    return window.moved.slice();
+  });
+  expect(unchanged).toEqual([]);
+  await page.evaluate(() => window.reading(10));
+  expect(await sequence()).toEqual(low); // Equal keys return to manual order.
+  expect(await page.evaluate(() => window.intact())).toEqual({
+    nodes: true, bindings: true, children: true, indexes: true, observer: true, focus: true,
+  });
+  expect(await page.evaluate(() => window.__card.parentElement.scrollTop)).toBe(34);
+  expect(await page.evaluate(() => window.moved)).toEqual(['entity:0', 'entity:1']);
+  await page.keyboard.press('Enter');
+  expect(await page.evaluate(() => window.eventsSeen)).toEqual([['hold', 'sensor.oven']]);
+  const group = page.locator('.sbcp-stack-legend-group[data-key="entity:0"]');
+  const cycle = group.locator('li[data-key="generic-0"] [data-command="cycle"]');
+  await cycle.press('Space');
+  await expect(cycle).toContainText('Hidden');
+  const select = group.locator('li[data-key="range:0"] [data-command="select"]');
+  await select.press('Enter');
+  await page.evaluate(() => window.reading(85));
+  await expect(select).toBeFocused();
+  await expect(select).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.row[data-bar-key="entity:0"] .bar-range-outlines [data-legend-highlight]')).toHaveCount(1);
+  await expect(cycle).toContainText('Hidden');
+  expect(await page.locator('.sbcp-stack-legend-group').evaluateAll(nodes => nodes.map(n => n.dataset.key))).toEqual(high.slice(0, 4));
+  const exchange = await page.evaluate(() => {
+    const c = window.__card;
+    const update = states => { c.hass = { states }; };
+    const states = c._hass.states;
+    update({ 'sensor.a': states['sensor.a'], 'sensor.c': { state: '91', attributes: {} } });
+    const swapped = [...c.shadowRoot.querySelector('.rows').children].map(r => [r.dataset.barKey, r.dataset.barKind]);
+    update(states);
+    return { swapped, retained: [window.intact().children, window.intact().indexes], config: c._actionConfig, emissions: window.configEvents };
+  });
+  expect(exchange.swapped).toEqual([['entity:3', 'entity'], ['stack:0', 'stack'], ['entity:2', 'missing'],
+    ['entity:0', 'entity'], ['entity:1', 'entity']]);
+  expect(exchange.retained).toEqual([true, true]);
+  expect(exchange.config).toEqual(config);
+  expect(exchange.emissions).toBe(0);
+  expect(await sequence()).toEqual(high);
+  await expect(select).toBeFocused();
+  await page.evaluate(() => {
+    const c = window.__card;
+    c.setConfig(structuredClone(c._actionConfig));
+  });
+  await expect(cycle).toContainText('Hidden');
+});
+
+scenario('automatic Entity sorting cancels a moving press without retargeting or reviving it', async ({ page, source }) => {
+  const config = { ...gestureConfig(), sort: { entities: { by: 'value' } } };
+  await mountCard(page, source, config, { 'sensor.a': state(10), 'sensor.b': state(20) });
+  await page.evaluate(() => {
+    const c = window.__card;
+    window.actions = [];
+    c.addEventListener('hass-action', e => window.actions.push(e.detail.config[e.detail.action + '_action'].navigation_path));
+    window.change = n => { c.hass = { states: { ...c._hass.states, 'sensor.a': { state: String(n), attributes: {} } } }; };
+  });
+  const row = page.locator('.row[data-entity="sensor.b"]');
+  expect(await row.evaluate(r => r.previousElementSibling === null)).toBe(true);
+  const box = await row.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.evaluate(() => window.change(30));
+  await page.mouse.up();
+  expect(await page.evaluate(() => window.actions)).toEqual([]);
+  await row.evaluate((r, down) => {
+    r.dispatchEvent(new PointerEvent('pointerdown', down));
+    window.change(5);
+    window.change(30);
+  }, { ...pointer(79, 1), pointerType: 'touch' });
+  await page.waitForTimeout(540);
+  await row.dispatchEvent('pointerup', { ...pointer(79, 0), pointerType: 'touch' });
+  expect(await page.evaluate(() => window.actions)).toEqual([]);
+  await page.locator('.row[data-entity="sensor.a"]').focus();
+  await page.keyboard.press('Tab');
+  await expect(row.locator('.row-action')).toBeFocused();
+  await page.keyboard.press('Space');
+  await page.evaluate(() => {
+    const c = window.__card, mount = c.parentElement;
+    c.remove();
+    window.change(1);
+    mount.append(c);
+  });
+  await row.locator('.row-action').press('Enter');
+  expect(await page.evaluate(() => window.actions)).toEqual(['/b-tap', '/b-tap']);
+});

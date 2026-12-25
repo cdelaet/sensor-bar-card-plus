@@ -250,3 +250,32 @@ describe('authoritative row lookup', () => {
     expect(card._descriptorForRow(node)).toBeNull();
   });
 });
+
+describe('automatic Entity sorting', () => {
+  it('diagnoses malformed definitions at their own scope and leaves them inactive', () => {
+    for (const [sort, expected] of [
+      [null, ['card.sort']],
+      [[], ['card.sort']],
+      [{ entities: 'value' }, ['card.sort.entities']],
+      [{ entities: {} }, ['card.sort.entities.by']],
+      [{ entities: { by: 'magnitude', direction: 'down' } }, ['card.sort.entities.by', 'card.sort.entities.direction']],
+      [{ entities: { by: 'name', direction: null } }, ['card.sort.entities.direction']],
+    ]) {
+      const config = normalized({ entities: ['sensor.a', 'sensor.b'], sort });
+      expect(validateNormalizedConfig(config).warnings.filter(w => w.code.startsWith('sort.')).map(w => w.path))
+        .toEqual(expected);
+      expect(config.sort?.entities).toBeFalsy();
+    }
+  });
+
+  it('expands first and last before rejecting all duplicate claims and out-of-range slots', () => {
+    const entities = ['first', 1, '1', 'last', 8, 9, 0, 3].map((position, i) => ({ entity: 'sensor.e' + i, position }));
+    const warnings = config => validateNormalizedConfig(config).warnings
+      .filter(w => w.code.startsWith('position.')).map(w => [w.code, w.path]);
+    expect(warnings(normalized({ entities }))).toEqual([['position.invalid', 'entities[6].position']]);
+    const config = normalized({ entities, sort: { entities: { by: 'value' } } });
+    expect(warnings(config)).toEqual(['duplicate', 'duplicate', 'duplicate', 'duplicate', 'duplicate', 'out_of_range', 'invalid']
+      .map((reason, i) => ['position.' + reason, 'entities[' + i + '].position']));
+    expect(config.sort.entities.positions).toEqual([null, null, null, null, null, null, null, 3]);
+  });
+});
