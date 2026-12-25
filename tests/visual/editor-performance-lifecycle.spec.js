@@ -578,6 +578,41 @@ for (const source of ['src', 'dist']) {
 
   test(`local edits synchronize only their affected Paint scope (${source})`, async ({ page }) => {
     const editor = await mountIssue36(page, source);
+    const row = editor.locator('.entity-shell').first();
+    const name = row.locator('[data-kind="entity-name"]');
+    const handle = row.locator('[data-action="drag-bar"]');
+    if (!await name.isVisible()) await row.locator('[data-action="toggle-bar"]').click();
+    const original = await editor.evaluate(el => {
+      el.textEdits = { refreshes: 0, events: [] };
+      const refresh = el._refreshDerivedEditorUi.bind(el);
+      el._refreshDerivedEditorUi = options => { el.textEdits.refreshes++; return refresh(options); };
+      el.addEventListener('config-changed', event => {
+        el.textEdits.events.push(event.detail.config);
+        el.setConfig(event.detail.config);
+      });
+      return el._draftConfig;
+    });
+    const titled = { ...original, title: 'Grid' };
+    const [first, ...others] = titled.entities;
+    const { name: initialName, ...unnamed } = first;
+    const cleared = { ...titled, entities: [unnamed, ...others] };
+    await editor.locator('#title').fill('Grid');
+    await expect(editor.locator('#title')).toBeFocused();
+    await name.fill('  Room & Hall  ');
+    await expect(name).toBeFocused();
+    await expect(row.locator('.entity-title')).toHaveText('Room & Hall');
+    expect.soft(await handle.getAttribute('aria-label')).toBe('Reorder Room & Hall');
+    await name.fill('');
+    await expect(row.locator('.entity-title')).toHaveText('Entity 1');
+    expect.soft(await handle.getAttribute('aria-label')).toBe(`Reorder ${first.entity}`);
+    const edits = await editor.evaluate(el => el.textEdits);
+    expect(edits.events).toEqual([titled, { ...titled, entities: [{ ...first, name: 'Room & Hall' }, ...others] }, cleared]);
+    expect.soft(edits.refreshes).toBe(0);
+    await row.locator('[data-kind="entity-attribute"]').fill('watts');
+    expect(await editor.evaluate(el => el.textEdits.refreshes)).toBe(edits.refreshes + 1);
+    await name.fill(initialName);
+    await expect(handle).toHaveAccessibleName(`Reorder ${initialName}`);
+
     const profile = await editor.evaluate(async el => {
       const scopes = [];
       let renderCount = 0;
