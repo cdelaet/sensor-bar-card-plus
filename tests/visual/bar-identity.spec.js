@@ -30,9 +30,15 @@ scenario('bar descriptors keep duplicate entities independently addressable', as
   await page.goto(harness(source));
   const result = await page.evaluate(async () => {
     await customElements.whenDefined('sensor-bar-card-plus');
-    const states = { 'sensor.a': { state: '10', attributes: {} }, 'sensor.b': { state: '20', attributes: {} } };
+    const states = { 'sensor.a': { state: '10', attributes: { temperature: 23, humidity: 57 } }, 'sensor.b': { state: '20', attributes: {} } };
     const card = document.createElement('sensor-bar-card-plus');
-    card.setConfig({ entities: [{ entity: 'sensor.a' }, { entity: 'sensor.b' }, { entity: 'sensor.a' }] });
+    card.setConfig({ entities: [
+      { entity: 'sensor.a', name: 'Temperature', attribute: 'temperature', tap_action: { action: 'more-info', entity: 'sensor.thermometer' } },
+      { entity: 'sensor.b' },
+      { entity: 'sensor.a', name: 'Humidity', attribute: 'humidity', tap_action: { action: 'more-info', entity: 'sensor.hygrometer' } },
+    ] });
+    window.activations = [];
+    card.addEventListener('hass-action', event => window.activations.push(event.detail.config.entity));
     card.hass = { states };
     document.querySelector('#mount').append(card);
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -55,6 +61,12 @@ scenario('bar descriptors keep duplicate entities independently addressable', as
   expect(result.entities).toEqual(['sensor.a', 'sensor.b', 'sensor.a']);
   expect(result.distinctKeys).toBe(true);
   expect(result.sameNodes).toBe(true);
+  const rows = page.locator('.row[data-entity="sensor.a"]');
+  await rows.first().press('Enter');
+  await rows.last().press('Space');
+  expect(await page.evaluate(() => window.activations)).toEqual(['sensor.thermometer', 'sensor.hygrometer']);
+  await expect(rows.first()).toHaveAccessibleName('Temperature');
+  await expect(rows.last()).toHaveAccessibleName('Humidity');
 });
 
 scenario('a missing entity replaces only its own bar and recovery restores it', async ({ page, source }) => {
@@ -309,7 +321,10 @@ scenario('duplicate entities keep independent responsive label widths', async ({
 });
 
 scenario('a relevant update patches rows without rebuilding and renders the new value', async ({ page, source }) => {
-  await mountCard(page, source, { formatting: { decimal: 0 }, entities: [{ entity: 'sensor.a' }, { entity: 'sensor.b' }] }, {
+  await mountCard(page, source, { formatting: { decimal: 0 }, entities: [
+    { entity: 'sensor.a' },
+    { entity: 'sensor.b', layout: { label: { position: 'inside' } }, tap_action: { action: 'none' } },
+  ] }, {
     'sensor.a': state(10), 'sensor.b': state(20),
   });
   const result = await page.evaluate(async () => {
@@ -330,10 +345,10 @@ scenario('a relevant update patches rows without rebuilding and renders the new 
       measured.add(el.closest('.row')?.dataset.barKey);
       return measure(el, ...args);
     };
-    const update = state => {
+    const update = (state, attributes = {}) => {
       card.hass = { states: {
-        'sensor.a': { state, attributes: { unit_of_measurement: 'u' } },
-        'sensor.b': { state: '20', attributes: { unit_of_measurement: 'u' } },
+        'sensor.a': { state, attributes: { unit_of_measurement: 'u', ...attributes } },
+        'sensor.b': { state: '20', attributes: { unit_of_measurement: 'u', ...attributes } },
       } };
     };
     update('10.4');
@@ -346,11 +361,29 @@ scenario('a relevant update patches rows without rebuilding and renders the new 
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const after = [...card.shadowRoot.querySelectorAll('.row[data-bar]')];
     const text = card.shadowRoot.querySelector('[data-bar-key="entity:0"]').textContent;
+    const valueMeasurements = [...measured];
+    measured.clear();
+    const icon = rows[0].querySelector('ha-icon');
+    const binding = card._rowActionCleanup.get('entity:0');
+    rows[0].focus();
+    update('55', { icon: 'mdi:fan' });
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const iconOnly = { icon: icon.getAttribute('icon'), retained: icon.isConnected, measured: [...measured] };
+    update('55', { icon: 'mdi:battery', friendly_name: 'Room & Hall' });
     return {
       builds,
       rounded,
       immediate,
-      measured: [...measured],
+      measured: valueMeasurements,
+      iconOnly,
+      metadata: {
+        label: rows[0].querySelector('.label-left-text').textContent,
+        inside: rows[1].querySelector('.inside-name').textContent,
+        icon: icon.getAttribute('icon'),
+        focused: card.shadowRoot.activeElement === rows[0],
+        sameBinding: !!binding && binding === card._rowActionCleanup.get('entity:0'),
+        noTap: ['role', 'tabindex', 'aria-label'].map(key => rows[1].getAttribute(key)),
+      },
       sameNodes: after.length === rows.length && after.every((row, index) => row === rows[index]),
       before,
       text,
@@ -364,6 +397,12 @@ scenario('a relevant update patches rows without rebuilding and renders the new 
   expect(result.before).toContain('10');
   expect(result.text).toContain('55');
   expect(result.text).not.toContain('10');
+  expect.soft(result.iconOnly).toEqual({ icon: 'mdi:fan', retained: true, measured: [] });
+  expect(result.metadata).toEqual({
+    label: 'Room & Hall', inside: 'Room & Hall', icon: 'mdi:battery',
+    focused: true, sameBinding: true, noTap: [null, null, null],
+  });
+  await expect(page.locator('.row[data-entity="sensor.a"]')).toHaveAccessibleName('Room & Hall');
 });
 
 scenario('readings received while detached appear on reconnect', async ({ page, source }) => {

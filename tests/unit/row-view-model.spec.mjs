@@ -90,6 +90,13 @@ describe('buildRowViewModel', () => {
 
     expect(row.entityId).toBe('sensor.power');
     expect(row.name).toBe('Grid Power');
+    expect(row.actionLabel).toBe('Grid Power');
+    const unnamed = buildRowViewModel({
+      hass, entityConfig: { ...entityConfig, attribute: 'today' },
+      entityState: { state: '42.5', attributes: { today: 18 } },
+    });
+    expect(unnamed.name).toBe('sensor.power');
+    expect(unnamed.actionLabel).toBe('sensor.power (today)');
     expect(row.icon).toBe('mdi:transmission-tower');
     expect(row.state).toBe('42.5');
     expect(row.numericValue).toBe(42.5);

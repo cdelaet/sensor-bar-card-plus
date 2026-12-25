@@ -1614,6 +1614,34 @@ scenario('mixed card reconciles shared gutters when an icon-bearing entity arriv
   }, initial);
   expect(new Set(removed.tracks.map(Math.round)).size).toBe(1);
   expect(removed.gutters).toEqual([false, false]);
+
+  // An existing source can also gain or lose an icon without changing its reading.
+  const transitions = await page.evaluate(async config => {
+    const card = window.__card;
+    card.setConfig({ ...config, label_position: 'above', entities: [{ entity: 'input_number.load' }] });
+    const update = icon => { card.hass = { states: { 'input_number.load': { state: '50', attributes: { icon } } } }; };
+    update(null);
+    const rows = [...card.shadowRoot.querySelectorAll('.row[data-bar]')];
+    const results = [];
+    for (const icon of ['mdi:fan', null]) {
+      update(icon);
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const positions = rows.flatMap(row => ['.bar-track', '.above-bar-label-name']
+        .map(selector => Math.round(row.querySelector(selector).getBoundingClientRect().left)));
+      results.push({
+        retained: rows.every(row => row.isConnected),
+        icon: rows[0].querySelector('ha-icon')?.getAttribute('icon') ?? null,
+        gutters: rows.map(row => !!row.querySelector('.label-gutter')),
+        spacers: rows.map(row => row.querySelectorAll('.above-icon-spacer').length),
+        aligned: new Set(positions).size === 1,
+      });
+    }
+    return results;
+  }, config);
+  expect(transitions).toEqual([
+    { retained: true, icon: 'mdi:fan', gutters: [false, true], spacers: [1, 1], aligned: true },
+    { retained: true, icon: null, gutters: [false, false], spacers: [0, 0], aligned: true },
+  ]);
 });
 
 scenario('actual stack zero separator keeps its track sample when a component shares the theme expression', async ({ page, source }) => {
