@@ -57,14 +57,47 @@ export function setClassNameIfChanged(el, value) {
   return true;
 }
 
-// Atomic moves preserve focus and transitions where supported. Older engines
-// detach on insertion, so restore the exact control without scrolling to it.
+export function captureViewport(host, active = host.shadowRoot?.activeElement) {
+  const elements = [];
+  const seen = new Set();
+  const record = element => {
+    if (!element || seen.has(element)) return;
+    seen.add(element);
+    if (element.scrollTop || element.scrollLeft || element.scrollHeight > element.clientHeight
+      || element.scrollWidth > element.clientWidth) {
+      elements.push({ element, top: element.scrollTop, left: element.scrollLeft });
+    }
+  };
+  const parent = element => element.assignedSlot ?? element.parentElement ?? element.getRootNode?.().host ?? null;
+  for (let element = active; element; element = parent(element)) record(element);
+  for (let element = host.shadowRoot?.host; element; element = parent(element)) record(element);
+  const view = host.ownerDocument?.defaultView;
+  return { view, x: view?.scrollX ?? 0, y: view?.scrollY ?? 0, elements };
+}
+
+export function restoreViewport(viewport) {
+  if (!viewport) return;
+  for (const entry of viewport.elements) {
+    if (entry.element.isConnected) {
+      if (entry.element.scrollTop !== entry.top) entry.element.scrollTop = entry.top;
+      if (entry.element.scrollLeft !== entry.left) entry.element.scrollLeft = entry.left;
+    }
+  }
+  if (viewport.view && (viewport.view.scrollX !== viewport.x || viewport.view.scrollY !== viewport.y)) {
+    viewport.view.scrollTo(viewport.x, viewport.y);
+  }
+}
+
+// Both atomic moves and detach/reinsert can scroll a focused subtree.
+// Protect just that move, synchronously, before the next user input.
 export function placeBefore(parent, node, next) {
   if (node.parentNode !== parent) return parent.insertBefore(node, next);
-  if (parent.moveBefore) return parent.moveBefore(node, next);
-  const root = parent.getRootNode();
-  const active = root.activeElement;
-  const restore = active && node.contains(active);
-  parent.insertBefore(node, next);
-  if (restore && root.activeElement !== active) active.focus({ preventScroll: true });
+  const root = parent.getRootNode?.();
+  const active = root?.activeElement;
+  const viewport = active && node.contains(active) && captureViewport(root.host ?? parent, active);
+  if (parent.moveBefore) parent.moveBefore(node, next);
+  else parent.insertBefore(node, next);
+  if (!viewport) return;
+  if (root.activeElement !== active) active.focus({ preventScroll: true });
+  restoreViewport(viewport);
 }

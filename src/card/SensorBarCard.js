@@ -3655,8 +3655,8 @@ ${barMarkerStyles}
   }
 
   _renderAllBars(rowsEl, bars) {
-    // Keep the dashboard from scrolling to follow a row that changes slots.
-    setStyleIfChanged(rowsEl, 'overflowAnchor', this._entitySort ? 'none' : '');
+    // Sorted rows and their sibling Legend groups can both become scroll anchors.
+    setStyleIfChanged(rowsEl.parentElement, 'overflowAnchor', this._entitySort ? 'none' : '');
     const markup = bars.map((bar, index) => {
       const stateObj = bar.requiresState ? getKnownState(this._hass.states, bar.config.entity) : null;
       return this._buildBarHtml(bar, index, stateObj);
