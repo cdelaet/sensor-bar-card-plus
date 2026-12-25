@@ -10,6 +10,7 @@ For focused, copyable configurations and visual comparisons, see the [Examples G
 - [Scope, inheritance, and replacement](#scope-inheritance-and-replacement)
 - [Configuration hierarchy](#configuration-tree)
 - [Property overview](#configuration-overview)
+- [Automatic Entity sorting](#automatic-entity-sorting)
 - [Universal Legend and Stack labels](#stack-legend-and-in-segment-labels)
 - [Card Ranges](#card-ranges)
 - [Universal Paint](#universal-paint)
@@ -60,6 +61,7 @@ Settings are grouped by purpose. Applicable root settings also configure the Car
 title
 entity (standalone single-row shorthand / Card Feature parent override)
 legend.mode (standalone Card)
+sort.entities.by / direction (standalone Card)
 stacks[].legend (optional boolean)
 stacks[].tap_action / hold_action / double_tap_action
 stacks[].components[].tap_action / hold_action / double_tap_action
@@ -124,6 +126,7 @@ preset_library
 
 entities[]
 ├── entity, attribute, name, icon
+├── order, position
 ├── legend (optional boolean)
 ├── layout, scale, bar
 ├── baseline
@@ -309,6 +312,22 @@ With `bar.animated: true`, actual and proportional Stacks animate compatible com
 Stack runtime warnings in Messages identify the Stack by name. When an actual Stack exceeds capacity and the same limit clips its Components, one warning describes both effects. Independent capacity and Scale conditions have separate messages. Capacity compares readings with the configured capacity, while the Scale controls the visible intervals.
 
 When the Scale lies entirely above zero, the default negative capacity is zero. When it lies entirely below zero, the default positive capacity is zero. You can override either side independently. If a chosen color is transparent or unreadable, automatic Component colors use the next available palette source.
+
+### Automatic Entity sorting
+
+The standalone Card keeps manual order unless you enable `sort.entities` in YAML. The Visual Editor lists bars in manual order. The preview and dashboard show live order. Changing a reading or name never writes the new order to your configuration.
+
+| Key | Compares | Default direction | Card Feature |
+|---|---|---|---|
+| `name` | Configured name, then Home Assistant friendly name, then Entity ID | `asc` | — |
+| `value` | Unrounded Entity state or selected Attribute | `desc` | — |
+| `abs_value` | Magnitude of the same reading, ignoring its sign | `desc` | — |
+
+For example, `sort: {entities: {by: abs_value, direction: asc}}` puts the smallest magnitudes first. Either direction (`asc` or `desc`) works with every key. Names follow the Home Assistant language, ignore case and sort Room 2 before Room 10 in ascending order. Numeric sorting compares readings directly, without converting units or using the displayed precision. Among unpinned Entities, unknown readings come last in both numeric directions. Equal keys keep their manual order, even after earlier updates put them in a different order.
+
+Manual `order` determines where Entity and Stack slots appear. Only Entity slots count toward `position`. For example, in **Entity, Stack, Entity, Entity**, `position: 2` reserves the third visible row. Use `first`, `last` or a positive whole number starting at 1. Reservations apply before sorting, even if a pinned reading is unavailable. The remaining Entities fill the free slots. With sorting off, `position` has no effect on order.
+
+An invalid mapping, missing or unsupported `by`, or invalid `direction` produces a warning and keeps manual order. Invalid and out-of-range positions warn and leave that Entity unpinned. When multiple Entities claim one slot, all claimants receive a warning and sort normally. For example, `first` and `1` conflict. See [live loads with sliders](examples.md#live-loads-with-sliders).
 
 ### Stack Legend and in-segment labels
 
@@ -608,6 +627,8 @@ Legacy flat options are listed separately in the Legacy Compatibility and Migrat
 | `title` | string | `—` | Optional Lovelace card title | — |
 | `entity` | string | `—` | Creates one row without an `entities` list | Yes — optional override |
 | `entities` | list | required unless using `entity` shorthand | Rows to render; items may be entity ID strings or entity objects | — |
+| `sort.entities.by` | string | required when sorting Entities | [Sort](#automatic-entity-sorting) by `name`, `value` or `abs_value` | — |
+| `sort.entities.direction` | string | `asc` for names, `desc` for numbers | Use `asc` or `desc` | — |
 | `preset_library.paint` | name-to-Paint map | absent | Optional Paint Presets library shared by this standalone Card with its current dashboard. Multiple Cards may contribute libraries; unique names merge and duplicate names conflict. | — |
 | `layout` | object | see below | Default layout for all rows | — |
 | `scale` | object | `min: 0`, `max: 100`, `direction: normal` | Default Scale for all rows | Yes |
@@ -654,6 +675,8 @@ Entity-level configuration supports the per-row groups and legacy aliases listed
 | Option | Type | Default | Description | Card Feature |
 |---|---|---|---|---|
 | `entities[].entity` | string | required | Home Assistant entity ID for the row | — |
+| `entities[].order` | positive integer | 100, 200, … in declaration order | Manual order among Entities and Stacks, also used to break ties | — |
+| `entities[].position` | string or positive integer | unpinned | Reserve `first`, `last` or a one-based Entity slot during [sorting](#automatic-entity-sorting) | — |
 | `entities[].legend` | boolean | Automatic (omit) | Request or suppress this Entity's [Legend group](#stack-legend-and-in-segment-labels) | — |
 | `entities[].attribute` | string | absent | Uses one top-level scalar entity attribute as the row's value; omitted keeps using entity state. No domain-specific unit inference is applied. | — |
 | `entities[].tap_action` | object | inherits card action, otherwise `action: more-info` | Overrides the card-level tap action for this row; `action: none` disables it. | — |

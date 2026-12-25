@@ -701,6 +701,26 @@ Open the bedroom’s **Overrides → Ranges → Override**. Edit the copied Rang
 
 The Legend shows the live heating limits and a hollow Night comfort swatch. To compare the same limits on a filled bar and a Needle, see the [interactive showcase](../examples/dashboards/sensor-bar-card-plus-v1.12-showcase.md#evaluate-card-ranges).
 
+## Live loads with sliders
+
+The [live loads recipe](../examples/recipes/energy/live-loads.yaml) compares four sensors in watts. Follow the [showcase setup](../examples/dashboards/sensor-bar-card-plus-v1.12-showcase.md) to load the [simulated sensors](../examples/packages/sensor_bar_card_plus_v112_showcase_package.yaml), then paste the recipe into a manual Card. Add this standard Entities card beside it to change the readings.
+
+```yaml
+type: entities
+title: Simulated loads
+entities:
+  - input_number.sbcp_v112_heat_pump
+  - input_number.sbcp_v112_oven
+  - input_number.sbcp_v112_water_heater
+  - input_number.sbcp_v112_always_on
+```
+
+1. Set Heat pump to 1,600 W, Oven to 1,350 W, Water heater to 800 W and Always on to 250 W. The first three bars appear in that order. The Appliance subtotal Stack reads 3,750 W in row four.
+2. Raise Oven to 1,600 W. Oven wins the tie because it precedes Heat pump in the manual list.
+3. Raise Water heater to 2,400 W. It moves to the top. Set Always on to 600 W and Heat pump to zero. Always on stays in the last Entity slot because it has `position: last`. The subtotal stays in row four and excludes Always on.
+
+Remove `sort` to see the manual order again. See [Automatic Entity sorting](configuration.md#automatic-entity-sorting) for name and magnitude sorting.
+
 ## Recorded grid extrema on an Actual Stack
 
 The [grid exchange recipe](../examples/recipes/energy/grid-reference-extrema.yaml) uses the [showcase package](../examples/packages/sensor_bar_card_plus_v112_showcase_package.yaml). The three phases show the live composition. Both triangles follow the separately recorded net power over the last 15 minutes.

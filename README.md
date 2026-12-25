@@ -229,6 +229,23 @@ Each lane holds up to four markers. Peak uses an above slot; Floor and Target us
 
 On Actual Stacks, Target, Peak, Floor and Reference Markers share those four slots per lane. Proportional Stacks suppress markers.
 
+## Automatic Entity sorting
+
+To keep the largest loads at the top, add `sort.entities` to the standalone Card in YAML. Use sensors with the same unit. In this example, Oven and Heat pump trade places as their readings change. Always on stays last.
+
+```yaml
+type: custom:sensor-bar-card-plus
+sort:
+  entities: {by: value}
+entities:
+  - entity: sensor.always_on
+    position: last
+  - sensor.oven
+  - sensor.heat_pump
+```
+
+Choose `name` for alphabetical order, `value` for the signed reading or `abs_value` for its magnitude. Stack slots stay fixed. Removing `sort` restores the manual order, which the Visual Editor keeps throughout. See the [sorting options](docs/configuration.md#automatic-entity-sorting) and [live loads with sliders](docs/examples.md#live-loads-with-sliders).
+
 ## Stack actions
 
 Tap a painted Component to open its source Entity, even when it shows an Attribute. In the Visual Editor, open **Bars → your Stack → your Component → Actions** to change Tap, Double Tap or Hold. A Component can inherit a gesture from its Stack or the Card. Choose **None** to disable just that gesture. Fixed and Available Components start without an action.
