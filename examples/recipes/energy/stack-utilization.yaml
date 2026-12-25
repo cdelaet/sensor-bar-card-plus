@@ -17,13 +17,20 @@ stacks:
     components:
       - name: Oven
         value: sensor.sbcp_v112_oven
-        paint: {color: '#d79145'}
+        paint:
+          fill_style: bands
+          segments: [{from: '0%', to: '100%', color: '#d79145'}]
       - name: Always on
         value: sensor.sbcp_v112_always_on
-        paint: {color: '#9674c4'}
+        paint:
+          fill_style: bands
+          segments: [{from: '0%', to: '100%', color: '#9674c4'}]
       - name: Available
         available: true
-        paint: {color: '#94a3b8', opacity: 40}
+        paint:
+          fill_style: bands
+          segments: [{from: '0%', to: '100%', color: '#94a3b8'}]
+          opacity: 40
   - name: Heating
     mode: actual
     icon: mdi:heat-pump-outline
