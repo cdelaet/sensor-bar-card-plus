@@ -1,4 +1,4 @@
-const { expectEditorLayout } = require('./editor-visual-assertions.cjs');
+const { expectEditorLayout, expectInherited } = require('./editor-visual-assertions.cjs');
 const { test, expect } = require('./visual-test.cjs');
 const { openTarget } = require('./target-test-utils.cjs');
 test('standalone Target root/entity controls, labels and focus retain their appearance', async ({ page, browserName }) => {
@@ -15,6 +15,8 @@ test('standalone Target root/entity controls, labels and focus retain their appe
   await openTarget(editor);
   await expectEditorLayout(editor.locator('.card-subgroup[data-group="marker-target"]'), expect);
   const rootValue = editor.locator('#target-value');
+  await expect(editor.locator('#target-direction')).toHaveValue('outward');
+  await expect(editor.locator('#target-direction option')).toHaveText(['Inward', 'Outward']);
   await expect(rootValue).toHaveAttribute('type', 'text'); await expect(rootValue).toHaveValue('70');
   await rootValue.fill('25%');
   expect((await editor.evaluate(el => el._draftConfig)).target.at).toEqual({ entity: { id: 'sensor.t', attribute: 'limit' }, percent: 25 });
@@ -34,9 +36,14 @@ test('standalone Target root/entity controls, labels and focus retain their appe
   expect((await editor.evaluate(el => el._draftConfig)).target).toEqual(cardTarget);
   await expect(inherit).toBeChecked(); await expect(show).toBeChecked();
   const entityValue = editor.locator('#entity-0-target-value');
-  await expect(entityValue).toHaveAttribute('type', 'text'); await expect(entityValue).toHaveValue('70');
+  await expect(entityValue).toHaveAttribute('type', 'text');
+  await expectInherited(entityValue, '70');
+  await expect(editor.locator('#entity-0-target-direction')).toHaveValue('inherit');
+  await expect(editor.locator('#entity-0-target-direction option')).toHaveText(['Inherit (outward)', 'Inward', 'Outward']);
+  // The first local edit promotes the whole source, including its Entity and Attribute.
   await entityValue.fill('35%');
   expect((await editor.evaluate(el => el._draftConfig)).entities[0].target.at).toEqual({ entity: { id: 'sensor.t', attribute: 'limit' }, percent: 35 });
+  expect((await editor.evaluate(el => el._draftConfig)).target).toEqual(cardTarget);
   await expect(entityValue).toBeFocused();
   await editor.locator('#entity-0-target-label-text').fill('Local goal'); await expect(editor.locator('#entity-0-target-label-text')).toBeFocused();
 });

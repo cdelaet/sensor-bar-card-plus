@@ -139,14 +139,21 @@ async function replaceNumericDraft(page,editor,input,value,policy='native',clear
   // Deleting an authored number emits once. Sibling settings survive, and
   // subsequent incomplete input must not emit or restore the deleted value.
   const key=clearPath.split('.').at(-1);
-  if(key==='decimal'||key==='precision') delete read(expected,clearPath.slice(0,-key.length-1))[key];
-  else read(expected,clearPath).at = null;
+  if (clearPath.includes('markers.')) read(expected,clearPath).at = null;
+  else delete read(expected,clearPath.slice(0,-key.length-1))[key];
   events += 1;
   await input.evaluate(el=>{el.focus();el.select();});await input.press('Backspace');
  }
  else await input.fill('');
  await expect(input).toHaveValue('');await expect(input).toBeFocused();await echo(page,editor);
  expect(await saved(page)).toEqual(expected);expect(await count(page)).toBe(events);await expect(input).toHaveValue('');
+ if (clearPath) {
+  const local = clearPath.replace(/^entities\.0\./, '');
+  const hints = { 'scale.min': '0', 'scale.max': '100',
+   'layout.height': local === clearPath ? '38' : '32',
+   'layout.label.width': local === clearPath ? '100' : '150' };
+  if (local in hints) await expect(input).toHaveAttribute('placeholder', hints[local]);
+ }
  if(policy==='native'||policy==='percentage') {
   for(const draft of ['-','.','-.']) {
    for(const key of draft)await input.press(key);expect(await saved(page)).toEqual(expected);expect(await count(page)).toBe(events);
@@ -154,6 +161,7 @@ async function replaceNumericDraft(page,editor,input,value,policy='native',clear
   }
  }
  await commit(page,editor,async()=>{await input.fill(value);if(policy==='palette')await input.press('Tab');});
+ if (clearPath) expect(await count(page)).toBe(events + 1);
  await expect(input).toHaveValue(value);
 }
 function read(config,path) { return path?.split('.').reduce((value,key)=>value?.[key],config); }
@@ -264,8 +272,13 @@ async function fieldJourney(page,host,entry,options={}) {
   await expect(input).toHaveAttribute('placeholder',entry.scope==='entity'?'80 px':'use Hero size preset');
   expect(read(await saved(page),entry.path)).toBeUndefined();
   await commit(page,editor,()=>input.fill(value));
- } else if(entry.type==='number') await replaceNumericDraft(page,editor,input,value,entry.drafts,
-  entry.path?.endsWith('formatting.decimal') || entry.path?.endsWith('label.precision') ? entry.path : undefined);
+ } else if(entry.type==='number') {
+  // A Scale edge in seed() contains only its fixed fallback, so clearing
+  // that member prunes the edge as well. A blank Paint input has no override.
+  const path = entry.path?.replace(/(scale\.(?:min|max))\.fixed$/, '$1');
+  const authored = /(?:^|\.)(?:scale\.(?:min|max)|layout\.(?:height|label\.width)|formatting\.decimal|label\.precision)$/.test(path);
+  await replaceNumericDraft(page,editor,input,value,entry.drafts,authored ? path : undefined);
+ }
  else if(entry.type==='checkbox') {
   const initial=await input.isChecked();
   for(const checked of [!initial,initial]) {

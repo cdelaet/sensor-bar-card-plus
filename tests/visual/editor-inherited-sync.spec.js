@@ -1,4 +1,5 @@
 const { test, expect } = require('./visual-test.cjs');
+const { expectInherited } = require('./editor-visual-assertions.cjs');
 
 const { mount: mountWithRuntime } = require('./target-test-utils.cjs');
 
@@ -42,11 +43,6 @@ async function openGroup(editor, selector) {
   const button = editor.locator(selector);
   if (await button.getAttribute('aria-expanded') !== 'true') await button.click();
   await expect(button).toHaveAttribute('aria-expanded', 'true');
-}
-
-async function expectInherited(control, hint) {
-  await expect(control).toHaveValue('');
-  await expect(control).toHaveAttribute('placeholder', hint);
 }
 
 const scenarios = [

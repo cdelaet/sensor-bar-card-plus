@@ -200,8 +200,12 @@ for(const host of hosts) {
   const colorText=draft.locator(`input[data-kind="${kind('draft-color-text-fallback')}"]`);
   const action=palette.locator(`button.segment-undefined-action[data-action="add-${entity?'entity-':''}segment-from-undefined"]${entity?'[data-index="0"]':''}`);
   const authoredFrom=palette.locator(`input[data-kind="${kind('from')}"]`).first();
-  await expect(action).toBeVisible();await expect(action).toHaveAttribute('data-from','50');await expect(action).toHaveAttribute('data-to','60');await authoredFrom.fill('0.');
+  await expect(action).toBeVisible();await expect(action).toHaveAttribute('data-from','50');await expect(action).toHaveAttribute('data-to','60');
   const before=await d.saved(page),events=await d.count(page);
+  await authoredFrom.fill('0.');
+  await expect(authoredFrom).toBeFocused();
+  await expect(authoredFrom).toHaveValue('0.');
+  expect(await d.saved(page)).toEqual(config);expect(await d.count(page)).toBe(events);
   await authoredFrom.evaluate(node=>window.__gapAuthoredNode=node);
   await from.evaluate(node=>window.__gapDraftNode=node);
   await action.scrollIntoViewIfNeeded();
@@ -211,15 +215,21 @@ for(const host of hosts) {
   if(await colorText.count())await expect(colorText).toHaveValue('#123456');
   await expect(from).toBeFocused();await expect(editor.locator(entity?'#entity-0-group-segments':'#card-group-segments')).toHaveAttribute('aria-expanded','true');
   expect(await authoredFrom.evaluate(node=>node===window.__gapAuthoredNode)).toBe(true);
-  expect(await authoredFrom).toHaveValue('0.');
+  // Equivalent numeric spelling reconciles on blur. An invalid edit must
+  // instead remain attached to its own row throughout the pending Add.
+  await expect(authoredFrom).toHaveValue('0');
   expect(await from.evaluate(node=>node===window.__gapDraftNode)).toBe(true);
   expect(await page.evaluate(()=>({window:window.scrollY,mount:document.querySelector('#mount').scrollTop}))).toEqual(scrollBefore);
   expect(await d.saved(page)).toEqual(before);expect(await d.count(page)).toBe(events);
 
+  await authoredFrom.fill('-');
   await from.fill('51');await to.fill('59');await color.fill('#654321');
+  await expect(authoredFrom).toHaveValue('-');
+  expect(await authoredFrom.evaluate(node=>node===window.__gapAuthoredNode)).toBe(true);
   await expect(from).toHaveValue('51');await expect(to).toHaveValue('59');await expect(color).toHaveValue('#654321');
   if(await colorText.count())await expect(colorText).toHaveValue('#654321');
   await from.press('Escape');
+  await expect(authoredFrom).toHaveValue('-');
   expect(await d.saved(page)).toEqual(before);expect(await d.count(page)).toBe(events);
 
   await authoredFrom.fill('0');await authoredFrom.press('Tab');
@@ -233,6 +243,10 @@ for(const host of hosts) {
   const stripSegments=value=>{const copy=structuredClone(value),bar=(entity?copy.entities[0]:copy).bar;
    delete bar.segments;if(bar.paint){delete bar.paint.segments;if(!Object.keys(bar.paint).length)delete bar.paint;}return copy;};
   expect(stripSegments(after)).toEqual(stripSegments(before));
+  expect(await d.count(page)).toBe(events+1);
+  await d.reopen(page,editor);
+  expect(await editor.evaluate(el=>el._draftConfig ?? el._config)).toEqual(after);
+  expect(await d.count(page)).toBe(events+1);
  });
  test(`${host}: disclosures retain state through echo and normal close/reopen`,async({page})=>{
   const editor=await d.mount(page,host);await expect(editor.locator('.card-subgroup[data-expanded="true"]')).toHaveCount(0);
@@ -761,9 +775,23 @@ test('feature: palette aliases keep raw order, untouched metadata and omitted Au
   const config=d.seed('feature'),gradient=alias==='gradient_stops';delete config.bar[gradient?'gradient_stops':'segments'];
   config[alias]=gradient?[{pos:0,color:'#112233',future:'first'},{pos:100,color:'#445566',future:'second'}]:[{from:0,color:'red',future:'first'},{from:50,color:'blue',future:'second'}];
   const editor=await d.mount(page,'feature',config);await d.openSection(editor,{section:gradient?'Gradient Stops':'Segments'});
-  const input=editor.locator(`#card-paint-editor [data-kind="${gradient?'gradient-pos':'segment-from'}"]`).first();await d.commit(page,editor,async()=>{await input.fill('10');await input.press('Tab');});
-  const saved=await d.saved(page);expect(saved[alias][0]).toEqual({...config[alias][0],[gradient?'pos':'from']:10});expect(saved[alias][1]).toEqual(config[alias][1]);expect(saved.bar[gradient?'gradient_stops':'segments']).toBeUndefined();
+  const input=editor.locator(`#card-paint-editor [data-kind="${gradient?'gradient-pos':'segment-from'}"]`).first();
+  await expect(input).toHaveValue(alias==='severity'?'0%':'0');
+  const expected=structuredClone(config), rows=expected[alias];
+  delete expected[alias];
+  rows[0][gradient?'pos':'from']=10;
+  // The explicit new 10 is absolute. Untouched severity coordinates are
+  // percentages, including the last inferred end. Auto ends stay omitted.
+  if(alias==='severity') Object.assign(rows[1],{from:'50%',to:'100%'});
+  expected.bar.paint={[gradient?'gradient_stops':'segments']:rows};
+  await d.commit(page,editor,()=>input.fill('10'));
+  expect(await page.evaluate(()=>window.__acceptance.events)).toEqual([expected]);
+  await input.press('Tab');
+  expect(await d.saved(page)).toEqual(expected);
+  expect(await d.count(page)).toBe(1);
   await d.reopen(page,editor);await d.openSection(editor,{section:gradient?'Gradient Stops':'Segments'});await expect(input).toHaveValue('10');
+  expect(await editor.evaluate(el=>el._config)).toEqual(expected);
+  expect(await d.count(page)).toBe(1);
  }
 });
 test('standalone: entity Reference scope edits do not route to root or another entity',async({page})=>{
@@ -792,8 +820,16 @@ test('standalone: Shared Target inheritance keeps Paint and restores omitted mar
 for(const host of hosts)test(`${host}: blank numeric blur resets formatting and precision deliberately`,async({page})=>{
  const editor=await d.mount(page,host);await d.openSection(editor,{section:'Target'});
  for(const [id,path] of [['#formatting-decimal','formatting.decimal'],['#target-label-precision','target.label.precision']]){
-  const input=editor.locator(id),events=await d.count(page);await input.fill('');await d.echo(page,editor);expect(await d.count(page)).toBe(events);
-  await d.commit(page,editor,()=>input.press('Tab'));expect(d.read(await d.saved(page),path)).toBeUndefined();await d.reopen(page,editor);await d.openSection(editor,{section:'Target'});await expect(editor.locator(id)).toHaveValue('');
+  const input=editor.locator(id),events=await d.count(page),expected=await d.saved(page);
+  delete d.read(expected,path.slice(0,path.lastIndexOf('.')))[path.split('.').at(-1)];
+  await d.commit(page,editor,()=>input.fill(''));
+  await expect(input).toBeFocused();
+  expect(await d.saved(page)).toEqual(expected);expect(await d.count(page)).toBe(events+1);
+  await input.press('Tab');await d.echo(page,editor);
+  expect(await d.saved(page)).toEqual(expected);expect(await d.count(page)).toBe(events+1);
+  await d.reopen(page,editor);await d.openSection(editor,{section:'Target'});await expect(editor.locator(id)).toHaveValue('');
+  expect(await editor.evaluate(el=>el._draftConfig ?? el._config)).toEqual(expected);
+  expect(await d.count(page)).toBe(events+1);
  }
 });
 test('feature: foreign config replaces an owned invalid CSS draft without emission',async({page})=>{
