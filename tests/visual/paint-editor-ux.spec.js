@@ -26,7 +26,6 @@ async function mount(page, source, destination, inherited = false, width = 360) 
     } };
     const parent = document.querySelector('#mount');
     parent.style.cssText = `width:${width}px;height:500px;overflow:auto;position:relative`;
-    parent.style.setProperty('--accent-color', '#09aabb');
     const before = document.createElement('div'); before.style.height = '850px';
     const after = document.createElement('div'); after.style.height = '1600px';
     window.__uxEvents = [];
@@ -52,6 +51,7 @@ for (const source of ['src', 'dist']) for (const destination of ['Card', 'Entity
   test(`${destination} Clear preserves paint DOM, scroll and disclosures for every property (${source})`, async ({ page }) => {
     for (const width of [240, 360]) for (const property of properties) {
       const { root } = await mount(page, source, destination, false, width);
+      if (property === 'color') await root.evaluate(node => node.style.setProperty('--accent-color', '#09aabb'));
       const clear = root.locator(`[data-action="clear-paint-property"][data-property="${property}"]`);
       await clear.evaluate(button => button.scrollIntoView({ block: 'center' }));
       const keyboard = property === 'gradient_stops' && width === 360;

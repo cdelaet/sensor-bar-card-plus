@@ -535,7 +535,10 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
     const starts = editor.locator('input[data-kind="segment-from"]');
     const start = starts.first();
     await start.focus();
-    await start.fill('-');
+    // From equal to To is invalid without changing the leading gap. The
+    // mounted row must stay pinned while the registry replaces its source.
+    await start.fill('100%');
+    expect(await start.evaluate(node => node.validity.customError)).toBe(true);
     await expect(start).toBeFocused();
     await start.evaluate(node => node.setSelectionRange(0, 1));
     await editor.evaluate(el => { window.__focusedSegmentStart = el.shadowRoot.querySelector('input[data-kind="segment-from"]'); });
@@ -546,13 +549,23 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
     await expect(starts).toHaveCount(1);
     expect(await start.evaluate(node => node === window.__focusedSegmentStart)).toBe(true);
     await expect(start).toBeFocused();
-    await expect(start).toHaveValue('-');
+    await expect(start).toHaveValue('100%');
     expect(await start.evaluate(node => [node.selectionStart, node.selectionEnd])).toEqual([0, 1]);
     expect(await saved(editor)).toEqual(config);
     expect(await page.evaluate(() => window.__paintEvents.length)).toBe(0);
 
     await start.fill('37%');
     const edited = withPalette(config, 'segments', [presetSegment('37%', percent(100), '#aa0000')]);
+    expect(await paintEvents(page)).toEqual([edited]);
+    await start.evaluate(node => node.setSelectionRange(2, 3));
+    await page.evaluate(() => window.__updatePaintRegistry({ night: { fill_style: 'bands', segments: [
+      { from: '0%', to: '100%', color: '#0000aa' },
+    ] } }));
+    await expect.poll(() => editor.evaluate(el => el._paintPresetRegistry.presets.night.segments.length)).toBe(1);
+    expect(await start.evaluate(node => node === window.__focusedSegmentStart)).toBe(true);
+    await expect(start).toBeFocused();
+    await expect(start).toHaveValue('37%');
+    expect(await start.evaluate(node => [node.selectionStart, node.selectionEnd])).toEqual([2, 3]);
     expect(await paintEvents(page)).toEqual([edited]);
     await start.press('Enter');
     expect(await saved(editor)).toEqual(edited);

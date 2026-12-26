@@ -222,24 +222,31 @@ for(const host of hosts) {
   expect(await page.evaluate(()=>({window:window.scrollY,mount:document.querySelector('#mount').scrollTop}))).toEqual(scrollBefore);
   expect(await d.saved(page)).toEqual(before);expect(await d.count(page)).toBe(events);
 
-  await authoredFrom.fill('-');
+  // An incomplete trailing end cannot change the 50–60 gap being edited.
+  const lastEnd=palette.locator(`input[data-kind="${kind('to')}"]`).last();
+  await lastEnd.evaluate(node=>window.__gapLastEnd=node);
+  await lastEnd.fill('-');
+  expect(await lastEnd.evaluate(node=>node.validity.customError)).toBe(true);
   await from.fill('51');await to.fill('59');await color.fill('#654321');
-  await expect(authoredFrom).toHaveValue('-');
+  await expect(lastEnd).toHaveValue('-');await expect(authoredFrom).toHaveValue('0');
   expect(await authoredFrom.evaluate(node=>node===window.__gapAuthoredNode)).toBe(true);
+  expect(await lastEnd.evaluate(node=>node===window.__gapLastEnd)).toBe(true);
   await expect(from).toHaveValue('51');await expect(to).toHaveValue('59');await expect(color).toHaveValue('#654321');
   if(await colorText.count())await expect(colorText).toHaveValue('#654321');
   await from.press('Escape');
-  await expect(authoredFrom).toHaveValue('-');
+  await expect(lastEnd).toHaveValue('-');
+  await expect(from).toHaveValue('');await expect(to).toHaveValue('');
   expect(await d.saved(page)).toEqual(before);expect(await d.count(page)).toBe(events);
 
-  await authoredFrom.fill('0');await authoredFrom.press('Tab');
+  await lastEnd.fill('100');await lastEnd.press('Tab');
+  expect(await d.saved(page)).toEqual(before);expect(await d.count(page)).toBe(events);
   await palette.locator(`button.segment-undefined-action[data-action="add-${entity?'entity-':''}segment-from-undefined"]${entity?'[data-index="0"]':''}`).click();
   await expect(from).toHaveValue('50');await expect(to).toHaveValue('60');await expect(color).toHaveValue('#123456');
   await d.commit(page,editor,()=>draft.locator(`button[data-action="add-${entity?'entity-':''}segment"]${entity?'[data-index="0"]':''}`).click());
   const after=await d.saved(page),updated=entity?after.entities[0].bar.paint.segments:after.bar.paint.segments;
   expect((entity?after.entities[0]:after).bar.segments).toBeUndefined();
   expect(updated).toHaveLength(3);
-  expect(updated).toEqual(expect.arrayContaining([{from:0,to:50,color:'red'},{from:50,to:60,color:'#123456'},{from:60,to:100,color:'blue'}]));
+  expect(updated).toEqual([{from:0,to:50,color:'red'},{from:50,to:60,color:'#123456'},{from:60,to:100,color:'blue'}]);
   const stripSegments=value=>{const copy=structuredClone(value),bar=(entity?copy.entities[0]:copy).bar;
    delete bar.segments;if(bar.paint){delete bar.paint.segments;if(!Object.keys(bar.paint).length)delete bar.paint;}return copy;};
   expect(stripSegments(after)).toEqual(stripSegments(before));
