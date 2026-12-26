@@ -377,7 +377,7 @@ export function buildStackRenderModel({
       if (!showLegend && !info) continue;
       const name = component.name ?? (component.available
         ? (component.configuredSide === 'negative' ? 'Available (negative)' : 'Available') : null);
-      const label = name ?? component.entityId ?? `Component ${component.index + 1}`;
+      const label = name ?? component.sortKeys.name;
       if (info) {
         const source = stackConfig.components[index];
         if (isRowActionEnabled(resolveRowAction(cardActions, stackConfig, 'tap_action', {

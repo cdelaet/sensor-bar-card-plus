@@ -484,6 +484,22 @@ function validateProportionalApplicability(diagnostics, stack, path, config) {
   }
 }
 
+function validateSort(diagnostics, path, { invalidBy, invalidDirection }) {
+  if (!invalidBy && !invalidDirection) {
+    addWarning(diagnostics, 'sort.invalid_structure',
+      'Use a mapping for sort and a by key for each sorted collection. Keeping manual order.', path);
+  }
+  if (invalidBy) {
+    addWarning(diagnostics, 'sort.invalid_by', path === 'card.sort.stacks'
+      ? 'Sort Stacks by name, value, abs_value, magnitude or utilization. Keeping manual order.'
+      : `Sort ${path === 'card.sort.entities' ? 'Entities' : 'Components'} by name, value or abs_value. Keeping manual order.`, path + '.by');
+  }
+  if (invalidDirection) {
+    addWarning(diagnostics, 'sort.invalid_direction',
+      'Use asc or desc for the sort direction. Keeping manual order.', path + '.direction');
+  }
+}
+
 function validateBarPosition(diagnostics, config, scope, index, item) {
   const sort = config.sort?.[scope];
   const stack = scope === 'stacks';
@@ -524,6 +540,7 @@ function validateStackConfig(diagnostics, stack, path, config) {
     addWarning(diagnostics, 'order.invalid',
       '`order` must be a positive integer; the implicit order is used.', `${path}.order`);
   }
+  if (stack.sort?.invalid) validateSort(diagnostics, `${path}.sort`, stack.sort.invalid);
   validateBarPosition(diagnostics, config, 'stacks', stack.stack_index, stack);
   if (stack.components_invalid_list) {
     addError(diagnostics, 'stacks.component.invalid_list',
@@ -639,21 +656,7 @@ export function validateNormalizedConfig(config, paintInventory = createPaintInv
   } else if (config.legend?.mode !== undefined && !normalizeLegendMode(config.legend.mode)) {
     addWarning(diagnostics, 'legend.invalid_mode', 'Use off, collapsed, compact or expanded. Using Automatic.', 'card.legend.mode');
   }
-  for (const { path, invalidBy, invalidDirection } of config.sort?.invalid ?? []) {
-    if (!invalidBy && !invalidDirection) {
-      addWarning(diagnostics, 'sort.invalid_structure',
-        'Use a mapping for sort and a by key for each sorted collection. Keeping manual order.', path);
-    }
-    if (invalidBy) {
-      addWarning(diagnostics, 'sort.invalid_by', path === 'card.sort.stacks'
-        ? 'Sort Stacks by name, value, abs_value, magnitude or utilization. Keeping manual order.'
-        : 'Sort Entities by name, value or abs_value. Keeping manual order.', path + '.by');
-    }
-    if (invalidDirection) {
-      addWarning(diagnostics, 'sort.invalid_direction',
-        'Use asc or desc for the sort direction. Keeping manual order.', path + '.direction');
-    }
-  }
+  for (const issue of config.sort?.invalid ?? []) validateSort(diagnostics, issue.path, issue);
   if (config.entities_invalid === true) {
     addError(diagnostics, 'entities.invalid_structure',
       'Entities must be a list; no entity rows were loaded.', 'entities');

@@ -126,6 +126,7 @@ function baseComponentRecord(component, state) {
   return {
     key: componentKey(component),
     index: component.index,
+    position: component.position,
     name: component.name ?? null,
     available: false,
     sourceKind: null,
@@ -220,7 +221,7 @@ function resolveNonAvailableComponent({ component, read, state, capacity, units,
   record.contributes = record.included && record.modeValid && record.signedValue !== 0;
   record.paintable = record.contributes && record.visible;
   record.sortKeys = {
-    name: record.name,
+    name: record.name ?? record.entityId ?? `Component ${record.index + 1}`,
     value: record.included && record.modeValid ? record.signedValue : null,
     abs_value: record.included && record.modeValid ? Math.abs(record.signedValue) : null,
   };

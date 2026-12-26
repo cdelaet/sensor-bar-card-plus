@@ -403,7 +403,6 @@ export function normalizeStackShape(rawStack) {
     components_duplicate_available: components.duplicateAvailable,
     display: { quantity: display.quantity, quantity_invalid: !display.valid },
     bar: isRecord(rawStack.bar) ? { ...rawStack.bar } : (rawStack.bar ?? null),
-    sort: isRecord(rawStack.sort) ? { ...rawStack.sort } : (rawStack.sort ?? null),
     // Retain authored marker settings for normalization and applicability diagnostics.
     target: isRecord(rawStack.target) ? { ...rawStack.target } : (rawStack.target ?? null),
     peak: isRecord(rawStack.peak) ? { ...rawStack.peak } : (rawStack.peak ?? null),

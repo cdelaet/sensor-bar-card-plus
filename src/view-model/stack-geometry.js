@@ -10,6 +10,7 @@
 // denominator, share or projected value suppresses composition geometry for
 // the update.
 
+import { sortComponentSlots } from './display-order.js';
 import { projectScalePercent } from './scale-projection.js';
 
 function isFiniteNumber(value) {
@@ -128,7 +129,7 @@ export function buildActualStackGeometry({ model, pathPrefix = 'stacks[0]' } = {
         && component.contributes
         && component.side === side)
       .sort(componentOrder);
-    for (const component of components) {
+    for (const component of sortComponentSlots(components, model.componentSort, diagnostics, pathPrefix)) {
       const next = cursor + component.signedValue;
       if (!isFiniteNumber(next)) {
         return suppression('numeric_overflow', diagnostics,
@@ -393,9 +394,9 @@ export function buildProportionalStackGeometry({ model, pathPrefix = 'stacks[0]'
   }
 
   const invalid = proportionalInvalid(components);
-  const orderedComponents = [...components].sort((a, b) =>
+  let orderedComponents = [...components].sort((a, b) =>
     (a.available ? 1 : 0) - (b.available ? 1 : 0) || componentOrder(a, b));
-  const candidates = orderedComponents
+  let candidates = orderedComponents
     .map(proportionalCandidate)
     .filter(Boolean);
 
@@ -446,6 +447,15 @@ export function buildProportionalStackGeometry({ model, pathPrefix = 'stacks[0]'
     });
   }
 
+  // Preserve the denominator's original summation order. Move status cues
+  // with the ranked intervals and leave Available at the outer edge.
+  if (model.componentSort) {
+    const byComponent = new Map(candidates.map(candidate => [candidate.component, candidate]));
+    const ordinary = orderedComponents.filter(c => !c.available && c.side !== 'none');
+    orderedComponents = sortComponentSlots(ordinary, model.componentSort, diagnostics, pathPrefix)
+      .concat(orderedComponents.filter(c => c.available));
+    candidates = orderedComponents.map(c => byComponent.get(c)).filter(Boolean);
+  }
   const segments = [];
   let cursor = 0;
   for (let index = 0; index < candidates.length; index += 1) {
@@ -512,6 +522,8 @@ export function buildProportionalStackGeometry({ model, pathPrefix = 'stacks[0]'
     cursor = next;
   }
 
+  // Only the coordinates move. Keep keyed Paint and keyboard order stable.
+  if (model.componentSort) segments.sort((a, b) => a.componentIndex - b.componentIndex);
   const overflowSides = ['positive', 'negative'].filter((side) => model.overflow?.[side] === true);
   if (overflowSides.length) {
     diagnostics.push({

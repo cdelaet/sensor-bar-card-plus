@@ -408,6 +408,7 @@ export function resolveStackModel({
       sources: units.unitSources,
     },
     components,
+    componentSort: config.sort?.by ? { ...config.sort, locale: hass?.locale?.language } : null,
     capacity,
     completeness: {
       ...completeness,

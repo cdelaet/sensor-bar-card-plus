@@ -1,4 +1,4 @@
-import { normalizeCardSort } from './sort.js';
+import { normalizeCardSort, normalizeSortDefinition } from './sort.js';
 import { getConfiguredTargetMarkers } from './directional-targets.js';
 import { getOverlayPaintDefaults } from './paint-defaults.js';
 import { canonicalizeHistoricalWindow, parseHistoricalWindow, isEligibleHistoricalWindow } from '../history/time-window.js';
@@ -1433,6 +1433,7 @@ export function normalizeEntityConfig(entityConfig, cardConfig) {
 export function normalizeStackConfig(stackConfig, cardConfig, index) {
   const normalized = {
     ...normalizeStackShape(stackConfig),
+    sort: normalizeSortDefinition(stackConfig.sort),
     legend: stackConfig.legend,
     _normalized: true,
     stack_index: index,
