@@ -139,7 +139,7 @@ async function replaceNumericDraft(page,editor,input,value,policy='native',clear
   // Deleting an authored number emits once. Sibling settings survive, and
   // subsequent incomplete input must not emit or restore the deleted value.
   const key=clearPath.split('.').at(-1);
-  if (clearPath.includes('markers.')) read(expected,clearPath).at = null;
+  if (/(?:^|\.)markers\.\d+$/.test(clearPath)) read(expected,clearPath).at = null;
   else delete read(expected,clearPath.slice(0,-key.length-1))[key];
   events += 1;
   await input.evaluate(el=>{el.focus();el.select();});await input.press('Backspace');
@@ -180,7 +180,8 @@ function expectedValue(entry,value,config) {
  return [actual,value];
 }
 async function fieldJourney(page,host,entry,options={}) {
- const editor=await mount(page,host,seed(host),options);await openSection(editor,entry);const before=await saved(page);
+ const initialConfig=seed(host);
+ const editor=await mount(page,host,initialConfig,options);await openSection(editor,entry);const before=await saved(page);
  if(entry.journey==='sources'&&['target-value','baseline-value'].includes(entry.name)) {
   const key=entry.name==='target-value'?'target':'baseline',input=control(editor,entry);
   if(host==='feature') {
@@ -276,7 +277,7 @@ async function fieldJourney(page,host,entry,options={}) {
   // A Scale edge in seed() contains only its fixed fallback, so clearing
   // that member prunes the edge as well. A blank Paint input has no override.
   const path = entry.path?.replace(/(scale\.(?:min|max))\.fixed$/, '$1');
-  const authored = /(?:^|\.)(?:scale\.(?:min|max)|layout\.(?:height|label\.width)|formatting\.decimal|label\.precision)$/.test(path);
+  const authored = read(initialConfig,entry.path) !== undefined;
   await replaceNumericDraft(page,editor,input,value,entry.drafts,authored ? path : undefined);
  }
  else if(entry.type==='checkbox') {
