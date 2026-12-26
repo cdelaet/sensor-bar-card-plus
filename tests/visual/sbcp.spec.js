@@ -803,6 +803,10 @@ test('adjacent configured label lanes clear only facing rows and preserve compac
     }
   }
 
+  const card = page.locator('sensor-bar-card-plus');
+  const peak = card.locator('.row[data-entity="sensor.adjacent_dynamic_above"] .peak-value-label');
+  await expect(peak).toBeVisible();
+  await expect(peak).toHaveText('42 W');
   const dynamicPairGeometry = async () => page.evaluate(() => {
     const rows = [...document.querySelector('sensor-bar-card-plus').shadowRoot.querySelectorAll('.row[data-entity]')];
     const previous = rows[10];
@@ -814,11 +818,10 @@ test('adjacent configured label lanes clear only facing rows and preserve compac
       facingLabelGap: aboveLabel.top - belowLabel.bottom,
     };
   });
-  const card = page.locator('sensor-bar-card-plus');
   for (const state of ['60', 'unavailable']) {
     await page.evaluate((nextState) => {
       const element = document.querySelector('sensor-bar-card-plus');
-      element.hass = { states: {
+      element.hass = { ...element._hass, states: {
         ...element._hass.states,
         'sensor.adjacent_dynamic_source': {
           state: nextState,
@@ -826,6 +829,9 @@ test('adjacent configured label lanes clear only facing rows and preserve compac
         },
       } };
     }, state);
+    await expect(peak).toBeVisible();
+    await expect(peak).toHaveText('42 W');
+    expect(await card.evaluate(node => node._hass.connection === window.__visualHistory.connection)).toBe(true);
     await expect.poll(dynamicPairGeometry).toMatchObject({ rowGap: 23 });
     if (state === '60') {
       await expect.poll(() => card.locator('.row[data-entity="sensor.adjacent_dynamic_below"] .generic-value-label').evaluate((label) => getComputedStyle(label).visibility)).toBe('visible');
@@ -861,6 +867,9 @@ test('adjacent configured label lanes clear only facing rows and preserve compac
         'sensor.layout_above': sensor(58, { friendly_name: 'Layout upper row' }),
       },
     });
+    const layoutPeak = card.locator('.row[data-entity="sensor.layout_above"] .peak-value-label');
+    await expect(layoutPeak).toBeVisible();
+    await expect(layoutPeak).toHaveText('58 W');
     const layoutMetrics = await page.evaluate(() => {
       const rows = [...document.querySelector('sensor-bar-card-plus').shadowRoot.querySelectorAll('.row[data-entity]')];
       const previous = rows[0];
@@ -1450,6 +1459,14 @@ for (const source of ['src', 'dist']) test(`marker labels inherit their own mark
     states,
   });
 
+  const card = page.locator('sensor-bar-card-plus');
+  const extrema = card.locator('.peak-value-label, .floor-value-label');
+  const expectHistory = async () => {
+    expect(await card.evaluate(node => node._hass.connection === window.__visualHistory.connection)).toBe(true);
+    await expect(extrema).toHaveText(['50 W', '50 W']);
+    await expect(extrema.first()).toBeVisible();
+    await expect(extrema.last()).toBeVisible();
+  };
   const readLabels = () => page.evaluate(() => {
     const card = document.querySelector('sensor-bar-card-plus');
     const row = card.shadowRoot.querySelector('.row[data-entity="sensor.marker_color_row"]');
@@ -1481,6 +1498,7 @@ for (const source of ['src', 'dist']) test(`marker labels inherit their own mark
     };
   });
 
+  await expectHistory();
   const initial = await readLabels();
   expect(initial.labels.map(({ id, color }) => [id, color])).toEqual([
     ['target', '#F8FAFC'],
@@ -1505,11 +1523,12 @@ for (const source of ['src', 'dist']) test(`marker labels inherit their own mark
   await page.evaluate(() => {
     const card = document.querySelector('sensor-bar-card-plus');
     window.__markerColorLabelRefs = [...card.shadowRoot.querySelectorAll('.target-value-label, .peak-value-label, .floor-value-label, .generic-value-label')];
-    card.hass = { states: {
+    card.hass = { ...card._hass, states: {
       ...card._hass.states,
       'sensor.marker_color_row': window.__sbcpCreateState(50, { friendly_name: 'Marker color row', icon: 'mdi:flash', unit_of_measurement: 'W' }),
     } };
   });
+  await expectHistory();
   const afterHass = await readLabels();
   expect(afterHass.labels.map(({ id, color }) => [id, color])).toEqual(initial.labels.map(({ id, color }) => [id, color]));
   expect(afterHass.row).toEqual(initial.row);
@@ -1533,6 +1552,7 @@ for (const source of ['src', 'dist']) test(`marker labels inherit their own mark
     card.setConfig(config);
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   }, nextConfig);
+  await expectHistory();
   const afterConfigChange = await readLabels();
   expect(afterConfigChange.labels.map(({ id, color }) => [id, color])).toEqual([
     ['target', '#16A34A'],
@@ -1562,6 +1582,14 @@ for (const source of ['src', 'dist']) test(`marker labels inherit their own mark
     return [...card.shadowRoot.querySelectorAll('.target-value-label, .peak-value-label, .floor-value-label, .generic-value-label')]
       .every((label, index) => label === window.__markerColorLabelRefs[index]);
   })).toBe(true);
+
+  // Only actual loss of the history provider may empty these mounted labels.
+  await card.evaluate(node => { node.hass = { states: node._hass.states }; });
+  await expect(extrema).toHaveText(['', '']);
+  await expect(extrema.first()).toBeHidden();
+  await expect(extrema.last()).toBeHidden();
+  await card.evaluate(node => { node.hass = window.__visualHistory.hass; });
+  await expectHistory();
 });
 
 test('built-in hover promotes only its own overlapping label and restores stacking on leave', async ({ page }) => {

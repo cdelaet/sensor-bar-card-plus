@@ -1,5 +1,6 @@
 const { test, expect } = require('./visual-test.cjs');
 const { ensureDisclosureOpen } = require('./disclosure-test-utils.cjs');
+const { expectInherited, expectFillHint } = require('./editor-visual-assertions.cjs');
 
 const hosts = ['Card', 'Entity', 'Feature'];
 const destinations = ['bar', 'baseline-above', 'baseline-below', 'target-above', 'target-below'];
@@ -210,7 +211,17 @@ for (const source of ['src', 'dist']) for (const host of hosts) for (const desti
     await rememberPaintEditorNodes(paint);
     await expect(preset).toBeVisible();
     await expect(preset).toHaveValue(host === 'Entity' ? '__paint_preset_inherited__' : 'warm');
-    await expect(paint.locator('[data-paint-property="fill_style"]')).toHaveValue('gradient');
+    const fillStyle = paint.locator('[data-paint-property="fill_style"]');
+    const opacity = paint.locator('[data-paint-property="opacity"]');
+    const swatch = paint.locator('.paint-editor-swatch');
+    await expectFillHint(fillStyle, host === 'Entity' ? 'Inherit (Gradient)' : 'Preset (Gradient)');
+    await expect(opacity).toHaveValue('60');
+    expect(await savedPaint(page, host, destination)).toEqual(host === 'Entity' ? { opacity: 60 } : { preset: 'warm', opacity: 60 });
+    expect(await page.evaluate(() => window.__paintEvents)).toEqual([]);
+    const gradient = 'linear-gradient(to right, rgb(0, 0, 0) 0%, rgb(255, 255, 255) 100%)';
+    await expect(swatch).toHaveCSS('background-image', gradient);
+    await expect(swatch).toHaveCSS('opacity', '0.6');
+    await expect(layer(page, host, destination)).toHaveCSS('background-image', gradient);
     await expect(layer(page, host, destination)).toHaveCSS('opacity', '0.6');
     let before;
     if (host === 'Entity') {
@@ -218,10 +229,13 @@ for (const source of ['src', 'dist']) for (const host of hosts) for (const desti
       await preset.selectOption('warm');
       await expect(preset).toHaveValue('__paint_preset_inherited__');
       expect(await savedPaint(page, host, destination)).toEqual({ opacity: 60 });
+      expect(await page.evaluate(() => window.__paintEvents)).toEqual([]);
       page.once('dialog', dialog => dialog.accept());
       await preset.selectOption('warm');
       await expect.poll(() => savedPaint(page, host, destination)).toEqual({ preset: 'warm' });
       await expect(preset).toHaveValue('warm');
+      await expectFillHint(fillStyle, 'Preset (Gradient)');
+      await expectInherited(opacity, '35');
       await paint.locator('[data-paint-property="opacity"]').fill('60');
       before = await savedPaint(page, host, destination);
     } else {
@@ -245,23 +259,27 @@ for (const source of ['src', 'dist']) for (const host of hosts) for (const desti
     await expect(layer(page, host, destination)).toHaveCSS('background-image',
       'linear-gradient(to right, rgb(18, 52, 86) 0%, rgb(18, 52, 86) 100%)');
     await preset.selectOption('banded');
-    await expect(paint.locator('[data-paint-property="fill_style"]')).toHaveValue('band_gradient');
+    await expectFillHint(fillStyle, 'Preset (Band gradient)');
+    expect(await savedPaint(page, host, destination)).toEqual({ preset: 'banded' });
     await expect(paint.locator('[data-paint-source="segments"]')).toHaveText('Preset');
     await expect(paint.locator('.segment-editor-row')).toHaveCount(2);
     await expect(paint.locator('.segment-editor-row input[type="color"]').first()).toHaveValue('#000000');
     await expect(paint.locator('.segment-editor-row input[type="color"]').nth(1)).toHaveValue('#ffffff');
     await preset.selectOption('segmented');
-    await expect(paint.locator('[data-paint-property="fill_style"]')).toHaveValue('bands');
+    await expectFillHint(fillStyle, 'Preset (Bands)');
+    expect(await savedPaint(page, host, destination)).toEqual({ preset: 'segmented' });
     await expect(paint.locator('[data-paint-source="segments"]')).toHaveText('Preset');
     await expect(paint.locator('.segment-editor-row')).toHaveCount(3);
     await expect(paint.locator('.segment-editor-row input[type="color"]').first()).toHaveValue('#112233');
     await expect(paint.locator('.segment-editor-row input[type="color"]').nth(2)).toHaveValue('#778899');
     await preset.selectOption('warm');
-    await expect(paint.locator('[data-paint-property="fill_style"]')).toHaveValue('gradient');
+    await expectFillHint(fillStyle, 'Preset (Gradient)');
+    expect(await savedPaint(page, host, destination)).toEqual({ preset: 'warm' });
     await expect(paint.locator('[data-paint-source="gradient_stops"]')).toHaveText('Preset');
     await expect(paint.locator('.authored-gradient-stop-row')).toHaveCount(2);
     await preset.selectOption('cool');
-    await expect(paint.locator('[data-paint-property="fill_style"]')).toHaveValue('solid');
+    await expectFillHint(fillStyle, 'Preset (Solid)');
+    expect(await savedPaint(page, host, destination)).toEqual({ preset: 'cool' });
     expect(await paintEditorNodesArePreserved(paint)).toBe(true);
     await expect(layer(page, host, destination)).toHaveCSS('background-image',
       'linear-gradient(to right, rgb(18, 52, 86) 0%, rgb(18, 52, 86) 100%)');
@@ -272,7 +290,8 @@ for (const source of ['src', 'dist']) for (const host of hosts) for (const desti
     page.once('dialog', dialog => dialog.accept());
     await reapply.click();
     await expect.poll(() => savedPaint(page, host, destination)).toEqual({ preset: 'cool' });
-    await expect(paint.locator('[data-paint-property="opacity"]')).toHaveValue('100');
+    await expectInherited(opacity, '100');
+    await expect(layer(page, host, destination)).toHaveCSS('opacity', '1');
     expect(await paintEditorNodesArePreserved(paint)).toBe(true);
     await paint.locator('[data-paint-property="opacity"]').fill('0');
     await preset.selectOption('');
@@ -292,9 +311,10 @@ for (const source of ['src', 'dist']) for (const host of hosts) for (const desti
     await preset.focus();
     await preset.selectOption('');
     await preset.press('Tab');
-    expect((await savedPaint(page, host, destination))?.preset).toBeNull();
+    expect(await savedPaint(page, host, destination)).toEqual({ preset: null });
+    expect(await page.evaluate(() => window.__paintEvents.length)).toBe(1);
     await expect(preset).toHaveValue('');
-    await expect(paint.locator('[data-paint-property="opacity"]')).toHaveValue(host === 'Entity' ? '80' : '100');
+    await expectInherited(paint.locator('[data-paint-property="opacity"]'), host === 'Entity' ? '80' : '100');
     await expect(layer(page, host, destination)).toHaveCSS('opacity', host === 'Entity' ? '0.8' : '1');
     await expect(paint.locator('.paint-editor-description')).not.toContainText('warm');
     const previewPaint = await paint.locator('.paint-editor-swatch').evaluate(node => getComputedStyle(node).backgroundImage);
@@ -509,12 +529,13 @@ for (const source of ['src', 'dist']) for (const host of hosts) for (const desti
     paint = await openPaint(editor, host, destination);
     if (host === 'Entity') {
       await expect(paint.getByLabel('Enable Paint', { exact: true })).toBeChecked();
+      await expectFillHint(paint.locator('[data-paint-property="fill_style"]'), 'Inherit (Solid)');
       await expect(layer(page, host, destination)).toHaveCSS('opacity', '0.35');
     } else {
       await paint.getByLabel('Enable Paint', { exact: true }).check();
       await expect.poll(() => savedPaint(page, host, destination)).toEqual({});
       paint = await openPaint(editor, host, destination);
-      await expect(paint.locator('[data-paint-property="fill_style"]')).toHaveValue('solid');
+      await expectFillHint(paint.locator('[data-paint-property="fill_style"]'), 'Default (Solid)');
       await expect(paint.locator('[data-paint-source="color"]')).toHaveText('Default');
       await expect(layer(page, host, destination)).toHaveCSS('background-image',
         'linear-gradient(to right, rgb(9, 170, 187) 0%, rgb(9, 170, 187) 100%)');
@@ -525,7 +546,9 @@ for (const source of ['src', 'dist']) for (const host of hosts) for (const desti
     await ensureDisclosureOpen(disclosure);
     const firstBoundary = paint.locator(`[data-kind="${host === 'Entity' ? 'entity-' : ''}segment-from"]`).first();
     await expect(firstBoundary).toBeVisible();
-    await expect(firstBoundary).toHaveValue('0%');
+    await expectInherited(firstBoundary, '0%');
+    await expect(paint.locator('[data-paint-property="fill_style"]')).toHaveValue('bands');
+    expect(await savedPaint(page, host, destination)).toEqual({ fill_style: 'bands' });
     await expect(layer(page, host, destination)).toHaveCSS('display', 'block');
   });
 }
@@ -610,7 +633,9 @@ for (const source of ['src', 'dist']) for (const host of hosts) test(`${host} le
   expect(await page.evaluate(() => structuredClone(window.__paintConfig))).toEqual(before);
 
   const fillStyle = section.locator('[data-paint-property="fill_style"]');
-  await expect(fillStyle).toHaveValue('solid');
+  await expectFillHint(fillStyle, 'Default (Solid)');
+  await expect(layer(page, host, 'bar')).toHaveCSS('background-image',
+    'linear-gradient(to right, rgb(18, 52, 86) 0%, rgb(18, 52, 86) 100%)');
   await fillStyle.dispatchEvent('change');
   expect.soft(await page.evaluate(() => window.__paintEvents)).toEqual([]);
   await fillStyle.selectOption('gradient');
@@ -930,7 +955,9 @@ for (const source of ['src', 'dist']) test(`Entity Bar None uses the same defaul
       && window.__entityNoneMounted[0] === document.querySelector('sensor-bar-card-plus-editor').shadowRoot.querySelector('#entity-0-paint-editor'),
   }));
   const fillStyle = paint.locator('[data-paint-property="fill_style"]');
+  await expectFillHint(fillStyle, 'Default (Bands)');
   await fillStyle.selectOption('bands');
+  await expect(fillStyle).toHaveValue('bands');
   await expect.poll(() => savedPaint(page, 'Entity', 'bar')).toEqual({ opacity: 65, preset: null, fill_style: 'bands' });
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   const afterBands = await page.evaluate(() => ({
@@ -979,7 +1006,7 @@ for (const source of ['src', 'dist']) test(`Entity Bar None uses the same defaul
     editorOpacityAfterNone: '0.65',
     inheritedCheckbox: false,
     barSummary: 'Custom row settings',
-    fillStyleAfterNone: 'bands',
+    fillStyleAfterNone: 'inherit',
     selectedPresetAfterNone: '',
     opacitySourceAfterNone: 'Local',
     noneConfigEcho: 1,
