@@ -156,6 +156,12 @@ kind('formatting-unit-attribute','Formatting','text','formatting.unit.entity.att
 field('stack-legend-mode','Legend','select','legend.mode','collapsed',{hosts:['standalone'],journey:'legend'});
 field('segment-label','Stack presentation','select','segment_labels.show_name',true,{hosts:['standalone'],journey:'legend'});
 kind('bar-legend','Legend','select','entities.0.legend',true,{hosts:['standalone'],journey:'legend',scope:'entity'});
+// The Automatic sorting editor journeys in editor-bars-infrastructure.spec.js
+// exercise these shared routes for Entities, Stacks and Components.
+kind('sort-by','Sorting','select','sort.entities.by',['name','value','abs_value',''],{hosts:['standalone'],journey:'sorting'});
+kind('sort-direction','Sorting','select','sort.entities.direction',['asc','desc',''],{hosts:['standalone'],journey:'sorting',conditional:true});
+kind('sort-position','Sorting','select','stacks.1.position',['first','last','specific',''],{hosts:['standalone'],journey:'sorting',scope:'stack'});
+kind('sort-slot','Sorting','number','stacks.1.position','2',{hosts:['standalone'],journey:'sorting',scope:'stack',conditional:true,clear:true});
 // editor-actions.spec.js exercises the native selector in each scope. Stack
 // and Entity rows share the entity-action route.
 for (const [name,scope,path] of [['card-action','root',''],['entity-action','entity','entities.0.'],
