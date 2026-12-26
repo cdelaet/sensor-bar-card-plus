@@ -597,3 +597,97 @@ describe('S4 proportional stack geometry', () => {
     expect(result.denominator).toBeNull();
   });
 });
+
+describe('automatic Component sorting from semantic zero', () => {
+  const order = (result, side = 'positive') => result.segments.filter(s => s.side === side)
+    .sort((a, b) => Math.abs(a.valueStart ?? a.shareStart) - Math.abs(b.valueStart ?? b.shareStart))
+    .map(s => s.componentIndex);
+  const bipolar = {
+    mode: 'actual', scale: { min: -50, max: 50, direction: 'reverse' },
+    components: [
+      { name: 'Zone 10', value: 2 }, { name: 'Zone 2', value: -10 },
+      { name: 'zone 2', value: 10 }, { name: 'Zone 10', value: -2 },
+      { name: 'ZONE 2', value: 10 }, { name: 'ZONE 10', value: -2 },
+      { available: true, side: 'negative' }, { available: true },
+    ],
+  };
+  it.each([
+    ['name', 'asc', [2, 4, 0], [1, 3, 5]],
+    ['name', 'desc', [0, 2, 4], [3, 5, 1]],
+    ['value', 'asc', [0, 2, 4], [1, 3, 5]],
+    ['value', 'desc', [2, 4, 0], [3, 5, 1]],
+    ['abs_value', 'asc', [0, 2, 4], [3, 5, 1]],
+    ['abs_value', 'desc', [2, 4, 0], [1, 3, 5]],
+  ])('uses %s %s with stable ties, mirrored projection and fixed Available', (by, direction, positive, negative) => {
+    const manual = geometry(bipolar).model;
+    const { model, geometry: result } = geometry({ ...bipolar, sort: { by, direction } });
+    expect(order(result)).toEqual([...positive, 7]);
+    expect(order(result, 'negative')).toEqual([...negative, 6]);
+    expect(byId(result, 'component:' + positive[0]).endPct).toBe(50);
+    expect(byId(result, 'component:' + negative[0]).startPct).toBe(50);
+    expect(model.components).toEqual(manual.components);
+    expect(model.quantities).toEqual(manual.quantities);
+    expect(model.sortKeys).toEqual(manual.sortKeys);
+  });
+
+  it('resolves reservations against current membership and reports original indices on both sides', () => {
+    const raw = { mode: 'actual', scale: { min: -50, max: 50 }, sort: { by: 'abs_value' },
+      components: [null, { value: 'sensor.moving', position: 'first' }, { value: 4, position: 1 },
+        { value: 7, position: 3 }, { value: -8, position: 'last' }, { value: -12 }, { available: true }] };
+    const read = (v, componentStates, sort = raw.sort) =>
+      geometry({ ...raw, sort }, { 'sensor.moving': state(v) }, { componentStates }).geometry;
+    const warnings = result => result.diagnostics.map(({ code, path }) => [code, path]);
+    const start = read(2);
+    expect(order(start)).toEqual([2, 1, 3, 6]);
+    expect(warnings(start)).toEqual([1, 2].map(i => ['position.duplicate', 'stacks[0].components[' + i + '].position']));
+    const moved = read(-2);
+    expect(order(moved)).toEqual([2, 3, 6]);
+    expect(order(moved, 'negative')).toEqual([1, 5, 4]);
+    expect(warnings(moved)).toEqual([['position.out_of_range', 'stacks[0].components[3].position']]);
+    expect(order(read(-2, { 'component:1': 'hidden' }), 'negative')).toEqual([1, 5, 4]);
+    expect(order(read(-2, { 'component:1': 'excluded' }), 'negative')).toEqual([5, 4]);
+    for (const v of [0, 'unavailable']) {
+      expect(order(read(v), 'negative')).toEqual([5, 4]);
+      expect(warnings(read(v))).toEqual(warnings(moved));
+    }
+    const disabled = read(-2, {}, null);
+    expect(order(disabled, 'negative')).toEqual([1, 4, 5]);
+    expect(warnings(disabled)).toEqual([]);
+  });
+
+  it('frees last/number collisions and ignores Available claims outside the consumption slots', () => {
+    const { geometry: result } = geometry({ mode: 'actual', sort: { by: 'value' }, components: [
+      { available: true, position: 'first' }, { value: 3, position: 'last' },
+      { value: 4, position: 3 }, { value: 2, position: 'first' },
+    ] });
+    expect(order(result)).toEqual([3, 2, 1, 0]);
+    expect(result.diagnostics.map(d => d.code)).toEqual(['position.duplicate', 'position.duplicate']);
+  });
+
+  it.each(['asc', 'desc'])('places unknown proportional keys last %s without changing membership or shares', direction => {
+    const raw = { mode: 'proportional', sort: { by: 'value', direction }, capacity: { positive: 100 },
+      components: [{ value: -5 }, { value: 10 }, { value: 'sensor.missing' }, { value: 30 }, { value: 0 },
+        { value: 90, position: 'first' }, { value: 20, position: 2 }] };
+    const { geometry: result, model } = proportionalGeometry(raw, {}, {
+      componentStates: { 'component:5': 'excluded', 'component:6': 'hidden' },
+    });
+    expect(order(result)).toEqual(direction === 'asc' ? [1, 6, 3] : [3, 6, 1]);
+    expect(result).toMatchObject({ denominator: 60, incomplete: true, invalid: true });
+    expect(byId(result, 'component:6')).toMatchObject({ painted: false, hidden: true });
+    expect(result.missingIndicators).toMatchObject([{ componentIndices: [0, 2], scalePercent: 100 }]);
+    expect(model.components.map(c => c.sortKeys.value)).toEqual([null, 10, null, 30, 0, null, 20]);
+  });
+
+  it('keeps proportional Available outermost, preserves input precision and suppresses mixed units', () => {
+    const raw = { mode: 'proportional', sort: { by: 'value' }, capacity: { positive: 100 },
+      components: [{ available: true }, { value: 'sensor.a' }, { value: 'sensor.b' }, { value: 1, position: 'last' }] };
+    const run = unit => proportionalGeometry(raw, { 'sensor.a': state(4.001, { unit_of_measurement: 'W' }),
+      'sensor.b': state(4.002, { unit_of_measurement: unit }) });
+    const good = run('W');
+    expect(order(good.geometry)).toEqual([2, 1, 3, 0]);
+    expect(good.geometry.denominator).toBeCloseTo(100);
+    const mixed = run('V');
+    expect(mixed.geometry).toMatchObject({ state: 'suppressed', segments: [] });
+    expect(mixed.model.components.map(c => c.sortKeys.value)).toEqual([null, 4.001, 4.002, 1]);
+  });
+});

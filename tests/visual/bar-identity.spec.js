@@ -1220,7 +1220,8 @@ scenario('automatic Stack sorting shares keyed placement with independent Entity
     stacks: [
       null,
       { name: 'Live', order: 100, mode: 'actual', scale: { min: -200, max: 100 },
-        display: { quantity: 'capacity' }, components: [{ value: 'sensor.a' }, { value: 5 }],
+        display: { quantity: 'capacity' }, sort: { by: 'value' },
+        components: [{ name: 'Load', value: 'sensor.a' }, { name: 'Base', value: 15 }],
         peak: { enabled: true, entity: 'sensor.a', window: '15m' },
         tap_action: { action: 'more-info', entity: 'sensor.a' } },
       { mode: 'invalid', position: 'last' },
@@ -1240,9 +1241,16 @@ scenario('automatic Stack sorting shares keyed placement with independent Entity
     const groups = new Map([...root.querySelectorAll('.sbcp-stack-legend-group')].map(g => [g.dataset.key, g]));
     const history = [...card._historicalRuntime.entries.values()];
     const marker = rows.get('stack:1').querySelector('.peak-marker');
+    const layers = [...rows.get('stack:1').querySelectorAll('.bar-paint-layer')];
+    const entry = groups.get('stack:1').querySelector('li[data-key="component:0"]');
+    window.loadNearer = () => {
+      const left = node => parseFloat(node.style.clipPath.split(' round ')[0].split(' ')[3]);
+      return left(layers[0]) < left(layers[1]);
+    };
     const observer = new MutationObserver(() => {});
     observer.observe(list, { childList: true });
     observer.observe(groups.get('stack:1').parentNode, { childList: true });
+    observer.observe(layers[0].parentNode, { childList: true });
     window.eventsSeen = [];
     card.addEventListener('config-changed', () => window.eventsSeen.push('config'));
     card.addEventListener('hass-action', e => window.eventsSeen.push(e.detail.config.tap_action.entity));
@@ -1258,10 +1266,12 @@ scenario('automatic Stack sorting shares keyed placement with independent Entity
       groups: [...root.querySelectorAll('.sbcp-stack-legend-group')].map(g => groups.get(g.dataset.key) === g && g.dataset.key),
       history: history.length === 1 && card._historicalRuntime.entries.get(history[0].id) === history[0],
       marker: !!marker && rows.get('stack:1').contains(marker),
+      entry: !!entry && groups.get('stack:1').contains(entry),
       raw: card._actionConfig, events: window.eventsSeen,
     });
   });
   expect(await page.evaluate(() => window.change(11))).toEqual([0, 0]);
+  expect(await page.evaluate(() => window.loadNearer())).toBe(false);
   const action = page.locator('[data-bar-key="stack:1"] .stack-action');
   await action.focus();
   // Deliver the release to the same Component as a captured touch would.
@@ -1271,7 +1281,9 @@ scenario('automatic Stack sorting shares keyed placement with independent Entity
   await layer.dispatchEvent('pointerup', { ...pointer(80, 0), pointerType: 'touch' });
   await expect(action).toBeFocused();
   expect(await sequence()).toEqual(high);
-  const intact = { rows: true, bindings: true, indexes: true, history: true, marker: true, raw: config };
+  // Both bar collections and the Load/Base rank changed in one snapshot.
+  expect(await page.evaluate(() => window.loadNearer())).toBe(true);
+  const intact = { rows: true, bindings: true, indexes: true, history: true, marker: true, entry: true, raw: config };
   expect(await page.evaluate(() => window.intact())).toEqual({ ...intact, groups: ['stack:1', 'stack:3', 'stack:4'], events: [] });
   await action.press('Enter');
   const cycle = page.locator('.sbcp-stack-legend-group[data-key="stack:1"] li[data-key="component:0"] [data-command="cycle"]');

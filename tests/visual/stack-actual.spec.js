@@ -859,6 +859,13 @@ scenario('actual stack renders keyed component layers and patches them without r
 scenario('Stack motion keeps each computed frame a coherent composition', async ({ page, source }) => {
   // A229 reproductions, delivered as one attribute update per Stack, like the showcase.
   const cases = [
+    { name: 'sorted growth', by: 'value', values: [[30, 20], [40, 23]], motion: true },
+    { name: 'rank exchange', by: 'value', values: [[30, 20], [10, 40]], first: 1 },
+    { name: 'interrupted exchange', by: 'value', values: [[30, 20], [35, 18], [10, 40]], motion: true, first: 1 },
+    { name: 'rapid exchange', by: 'value', values: [[30, 20], [35, 18], [10, 40]], rapid: true, first: 1 },
+    { name: 'signed exchange', by: 'value', values: [[-15, 20, -23], [-30, -10, 25]], bipolar: true, first: 1 },
+    { name: 'absolute exchange', by: 'abs_value', values: [[-15, 20, -23], [-30, -10, 25]], bipolar: true, first: 0 },
+    { name: 'share exchange', by: 'value', values: [[40, 30, 30], [20, 45, 35]], proportional: true, first: 1 },
     { name: 'both grow', values: [[18, 20], [36, 33]], motion: true },
     { name: 'both shrink', values: [[35, 36], [20, 15]], motion: true },
     { name: 'opposing', values: [[30, 30], [50, 10]], motion: true },
@@ -895,6 +902,7 @@ scenario('Stack motion keeps each computed frame a coherent composition', async 
           bar: { animated },
           stacks: [{
             mode: spec.proportional ? 'proportional' : 'actual',
+            sort: spec.by ? { by: spec.by } : undefined,
             scale: { min: spec.bipolar ? -100 : 0, max: 100 },
             components,
           }],
@@ -978,6 +986,13 @@ scenario('Stack motion keeps each computed frame a coherent composition', async 
         expect.soft(sample.frame, spec.name).toEqual(sample.expected);
       }
       expect.soft(sample.disabledMotion, spec.name).toBe(0);
+    }
+    if (spec.by) {
+      expect.soft(final.layers.map(l => [l.id, l.paint]), spec.name).toEqual(before.layers.map(l => [l.id, l.paint]));
+      if (spec.first !== undefined) {
+        const first = interval(final.layers.find(l => l.id === 'component:' + spec.first));
+        expect.soft(spec.bipolar ? first[1] : first[0], spec.name).toBeCloseTo(spec.bipolar ? 50 : 0, 3);
+      }
     }
     expect.soft(final, spec.name).toEqual(expectedFinal);
   }

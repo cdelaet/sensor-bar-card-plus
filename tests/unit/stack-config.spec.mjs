@@ -370,7 +370,7 @@ describe('stack shape retention (DESIGN §3.3)', () => {
     expect(stack.mode).toBe('actual');
     expect(stack.order).toBe(120);
     expect(stack.position).toBe('first');
-    expect(stack.sort).toEqual({ by: 'value' });
+    expect(stack.sort).toEqual({ by: 'value', direction: 'desc' });
     expect(stack.paint).toMatchObject({ color: '#123456', fill_style: 'solid', opacity: 100 });
     expect(stack.target).toEqual({ at: { fixed: 60 } });
     expect(stack.peak).toEqual({ entity: 'sensor.peak' });
@@ -721,4 +721,16 @@ describe('S4 proportional annotation applicability', () => {
     });
     expect(codes(unauthored)).not.toContain('stacks.bar_direction_not_applicable');
   });
+});
+
+it('validates Component sorting independently of bar scopes at the authored Stack path', () => {
+  const config = normalizeCardConfig({ sort: { stacks: { by: 'magnitude' } },
+    stacks: [null, false, { by: 'utilization', direction: 'up' }, { by: 'magnitude' }, { by: 'name' }]
+      .map(sort => sort === null ? null : { mode: 'actual', components: [{ value: 1 }], sort }) });
+  expect(config.sort.stacks.by).toBe('magnitude');
+  expect(config.stacks.at(-1).sort).toEqual({ by: 'name', direction: 'asc' });
+  expect(warnings(config).filter(w => w.code.startsWith('sort.')).map(w => [w.code, w.path])).toEqual([
+    ['sort.invalid_structure', 'stacks[1].sort'], ['sort.invalid_by', 'stacks[2].sort.by'],
+    ['sort.invalid_direction', 'stacks[2].sort.direction'], ['sort.invalid_by', 'stacks[3].sort.by'],
+  ]);
 });
