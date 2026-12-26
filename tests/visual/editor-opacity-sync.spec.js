@@ -70,11 +70,28 @@ for (const source of ['src', 'dist']) {
     await entityOpacity.fill('');
     await entityOpacity.press('-');
     expect(await entityOpacity.evaluate(node => node.validity.badInput)).toBe(true);
-    await cardOpacity.fill('60');
+    await expect(entityOpacity).toBeFocused();
+    await entityOpacity.evaluate(node => { window.__entityOpacity = node; });
+    expect(await eventCount(page)).toBe(0);
+    // As in the Formatting journey, change the parent without blurring the
+    // incomplete child. A real focusout reconciles a native number draft.
+    await cardOpacity.evaluate(input => {
+      input.value = '60';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
     await expect(cardOpacity).toHaveValue('60');
     await expect(swatch).toHaveCSS('opacity', '0.6');
     expect(await entityOpacity.evaluate(node => node.validity.badInput)).toBe(true);
-    expect((await saved(editor)).bar.paint.opacity).toBe(60);
+    await expect(entityOpacity).toBeFocused();
+    expect(await entityOpacity.evaluate(node => node === window.__entityOpacity)).toBe(true);
+    const parent = { entities: [{ entity: 'sensor.power' }], bar: { paint: { opacity: 60 } } };
+    expect(await saved(editor)).toEqual(parent);
+    expect(await page.evaluate(() => window.__opacityEvents)).toEqual([parent]);
+
+    await entityOpacity.press('Tab');
+    await expectInherited(entityOpacity, '60');
+    expect(await entityOpacity.evaluate(node => node.validity.badInput)).toBe(false);
+    expect(await saved(editor)).toEqual(parent);
     expect(await eventCount(page)).toBe(1);
 
     await entityOpacity.fill('25');
