@@ -1,5 +1,7 @@
 # Stacked Bars, Ranges and Universal Legend
 
+**For a guided tour, start with [A day at home](../../docs/a-day-at-home.md).** Its [eight-view dashboard](sensor-bar-card-plus-at-home.yaml) uses the same [household package](../packages/sensor_bar_card_plus_v112_showcase_package.yaml) as this development showcase. Install the package once. The two dashboards share their sliders. Use the checks below for detailed behavior and upgrades of the existing showcase.
+
 ## Upgrade a UI-managed dashboard for Assignment 243
 
 Use the development Home Assistant instance. The existing A237–A239 showcase package supplies every helper and template sensor for this update. Keep the current slider values. No package edit or Home Assistant restart is needed.

@@ -10,6 +10,7 @@ For focused, copyable configurations and visual comparisons, see the [Examples G
 - [Scope, inheritance, and replacement](#scope-inheritance-and-replacement)
 - [Configuration hierarchy](#configuration-tree)
 - [Property overview](#configuration-overview)
+- [Stacks and Components](#stacks-and-components)
 - [Automatic Entity and Stack sorting](#automatic-entity-and-stack-sorting)
 - [Component sorting](#component-sorting)
 - [Universal Legend and Stack labels](#stack-legend-and-in-segment-labels)
@@ -40,7 +41,7 @@ For focused, copyable configurations and visual comparisons, see the [Examples G
 
 The standalone card uses `type: custom:sensor-bar-card-plus`. To put a compact Bar in a Home Assistant Tile, add `type: custom:sensor-bar-card-plus-feature` under the Tile's `features` list. Both use the same installed `sensor-bar-card-plus.js` Module resource and have a Visual Editor. Keep its matching `sensor-bar-card-plus-editor.js` and `sensor-bar-card-plus-seasonal.js` companions in the same directory; the Visual Editor loads when opened, and the third companion loads only when needed.
 
-Omit the Feature's `entity` to inherit the parent Tile entity, or set a singular `entity` inside the Feature to override it. Inheritance is transient: the parent entity is not saved into Feature YAML. The Feature rejects `entities`; it displays one entity.
+Omit the Feature's `entity` to inherit the parent Tile entity, or set a singular `entity` inside the Feature to override it. Inheritance is transient: the parent entity is not saved into Feature YAML. The Feature accepts a single Entity. Stacks, Ranges, the Legend and automatic sorting belong to the standalone Card. A Tile Feature reports unsupported `ranges` in **Messages**.
 
 Use the existing `scale`, `bar`, `baseline`, `target`, `peak`, `floor`, `markers` and `formatting` syntax below. The Feature renders the Bar and compact marker labels. Card title, entity-row name/icon content, Layout modes, Hero and standalone primary-value placement do not become Feature content. Home Assistant controls feature size and Bottom/Inline placement.
 
@@ -64,6 +65,13 @@ entity (standalone single-row shorthand / Card Feature parent override)
 legend.mode (standalone Card)
 sort.entities.by / direction (standalone Card)
 sort.stacks.by / direction (standalone Card)
+stacks[].name / icon / mode / order (standalone Card)
+stacks[].scale / layout / formatting / segment_labels
+stacks[].capacity.positive / negative
+stacks[].display.quantity
+stacks[].paint / components[].paint
+stacks[].components[].name / value / available / side
+stacks[].target / peak / floor / markers / ranges (Actual)
 stacks[].position (within Stack slots)
 stacks[].sort.by / direction (within each side)
 stacks[].components[].position (within the current side)
@@ -310,9 +318,63 @@ The Scale must have a minimum below its maximum. Two dynamic bounds are resolved
 | `bar.gradient_stops[].pos` | required | number or percentage string | Semantic percentage from Scale minimum (`0`) to maximum (`100`): `50` and `50%` both mean the midpoint. Unlike Segment boundaries, bare numbers are not Scale values. Scale Direction determines physical placement. | Yes |
 | `bar.gradient_stops[].color` | — | hex color | Color at the gradient stop; interpolation requires supported hex colors. | Yes |
 
+### Stacks and Components
+
+Use `stacks` for one or more bars made up of Components. A Card can have only Stacks or mix them with Entities. A Stack needs a `mode` and a list of `components`. Try this complete Card without any helpers.
+
+```yaml
+type: custom:sensor-bar-card-plus
+legend: {mode: expanded}
+stacks:
+  - name: Studio power
+    mode: actual
+    scale: {min: 0, max: 1000}
+    capacity: {positive: 1000}
+    formatting: {unit: W, decimal: 0}
+    components:
+      - {name: Computer, value: 360, paint: {color: '#629BFF'}}
+      - {name: Lights, value: 240, paint: {color: '#37D5AB'}}
+      - {name: Spare, available: true, paint: {color: '#94A4BF', opacity: 38}}
+```
+
+This shows **600 / 1,000 W** with 400 W spare. [The live version](../examples/recipes/at-home/studio.yaml) takes both readings from Attributes on one sensor.
+
+| Field inside a Stack | Meaning |
+|---|---|
+| `name`, `icon`, `order` | Row title, icon and positive whole-number manual order. Use `position` for a reservation during sorting. |
+| `mode: actual` | Draw each contribution in Scale units from zero outwards. A Scale such as `{min: -2000, max: 4000}` puts negative and positive loads on opposite sides. |
+| `mode: proportional` | Divide the width by the sum of participating positive sizes, including participating positive Available space. Hidden Components keep their share. A negative contribution is invalid. Use Actual for signed data. |
+| `components[].value` | Choose one source. Use a fixed number, an Entity ID, `{entity: {id: sensor.desk, attribute: watts}}` or a percentage such as `'25%'` of the capacity on that side. A negative percentage uses the negative side. |
+| `components[].available` | Set to `true` instead of supplying a value. The Card computes unused capacity on `side: positive` (default) or `side: negative`. One per side, always outermost. Proportional draws only the positive side. Available adds no consumption. |
+| `paint`, `components[].paint` | Set the Stack Paint or override an individual Component. See [Universal Paint](#universal-paint). |
+| `capacity.positive`, `capacity.negative` | Nonnegative limits. Each defaults to the distance from zero to the Scale limit on that side, or zero when that side is absent. Use a fixed number, an Entity or Attribute, or a percentage of that default. An unavailable live limit leaves that capacity unknown. |
+| `display.quantity` | Choose the primary reading independently of segment widths and ordering. Omit for Automatic. |
+
+Keep values in one unit. A Stack requires a complete numeric reading, so `12 kWh` in a sensor's state is invalid. Supply `12` and use the unit metadata. Conflicting inferred units prevent a reliable composition. Setting `formatting.unit` declares a shared unit without converting the data. Use **Messages** to identify missing readings or invalid sources.
+
+For a live capacity, the Card compares the source Entity's unit with the inferred Stack unit, even if the reading comes from an Attribute. If both units are known and differ, that side's capacity stays unknown until the mismatch clears. The other side remains independent. An explicit Stack unit tells the Card you have already made the numbers compatible.
+
+Choose a single source per Component or capacity. If several appear together, `entity` takes precedence over `fixed`, then `percent`. They do not form a fallback chain. An invalid fixed capacity, such as a negative limit, warns and uses the Scale default. A valid live source that becomes unavailable stays unresolved. For example, on a 4,000 W positive Scale, `capacity: {positive: '75%'}` sets a 3,000 W limit. A Component with `value: '50%'` then contributes 1,500 W.
+
+#### Displayed quantities
+
+| `display.quantity` | Reading |
+|---|---|
+| `value`, `abs_value`, `magnitude` | Signed total, absolute value of that total, or sum of the absolute contributions. |
+| `capacity`, `available` | Sum of both capacities, or sum of the remaining amounts. Remaining capacity on each side stops at zero. |
+| `utilization` | Higher of the two percentages used. A nonzero load against zero capacity has no defined percentage. The combined Legend percentage uses total magnitude and combined capacity. |
+| `capacity.positive`, `available.positive`, `utilization.positive` | Reading for the positive side only. Replace `.positive` with `.negative` for the other side. |
+| `value_capacity` | Signed total and capacity together. Uses positive capacity for Proportional, the applicable side for a one-sided Actual Scale, or combined capacity for a bipolar Scale. |
+
+For a one-sided Actual Stack or a Proportional Stack, Automatic uses `value_capacity` when you configure a valid capacity override on the applicable side. Otherwise it uses `value`. For examples, compare [energy mix, load and grid exchange](a-day-at-home.md#energy).
+
+Actual Stacks support [Ranges](#card-ranges), Targets and Reference Markers. For [Peak and Floor](#peak-and-floor-history-windows), supply the recorded source locally on each marker. A Stack has no single primary Entity to use for history. Proportional Stacks show Components without those overlays. See [Reference Extrema on a net meter](a-day-at-home.md#grid).
+
+#### Editing and motion
+
 In the Visual Editor’s **Bars** section, choose **+ Add entity bar** or **+ Add stacked bar**. The new bar opens with focus on its Entity or Stack name. For Stack **Displayed quantity**, the Automatic option shows the reading the Stack would choose with no override, such as **Automatic (Value / capacity)**. The caption follows changes to the Scale, mode and capacity settings.
 
-With `bar.animated: true`, actual and proportional Stacks animate compatible compositions from rest. If a Component appears, disappears or changes side, or a new update interrupts a transition, the Stack applies the complete new composition immediately. Changes to Paint or cues tied to the composition can also make an update immediate.
+With `bar.animated: true`, actual and proportional Stacks animate compatible compositions from rest. If a Component appears, disappears, changes side or moves in the composition, or a new update interrupts a transition, the Stack applies the complete new composition immediately. Changes to Paint or cues tied to the composition can also make an update immediate.
 
 Stack runtime warnings in Messages identify the Stack by name. When an actual Stack exceeds capacity and the same limit clips its Components, one warning describes both effects. Independent capacity and Scale conditions have separate messages. Capacity compares readings with the configured capacity, while the Scale controls the visible intervals.
 
@@ -348,7 +410,14 @@ Manual `order` determines where Entity and Stack slots appear. Each collection r
 
 An invalid mapping, missing or unsupported `by`, or invalid `direction` warns and keeps manual order in the affected collection. Invalid and out-of-range positions warn and leave that bar unpinned. When multiple bars claim one slot in the same collection, all claimants receive a warning and sort normally. For example, `first` and `1` conflict. See [live loads with sliders](examples.md#live-loads-with-sliders) and [rank Stacks by utilization](examples.md#rank-stacks-by-utilization).
 
+#### Keyboard navigation and position editing
+
+- On a page with smooth scrolling, a live rank change during Tab navigation can stop scrolling before the focused item is visible. In WebKit this can also affect End while focus is in the Card. Scroll to the focused control or navigate again before activating it.
+- If you clear a **Specific position**, enter an invalid number such as zero and leave the field, the position becomes **Unreserved**. Selecting **Specific position** again can temporarily show the discarded zero or an empty field while the preview uses position 1. Focus the field and Tab out, or reopen the Editor to check the saved value.
+
 ### Component sorting
+
+[Compare the two orders on the same live phases](a-day-at-home.md#two-ways-to-rank-exports) or [try all three sorting controls in the Visual Editor](a-day-at-home.md#try-all-three-sorts-in-the-visual-editor).
 
 Expand a Stack in **Bars** and choose **Sort Components by** under **Components**, or put `sort` inside the Stack in YAML. Each side fills independently from zero outward. This works independently of Entity and whole-Stack sorting. Reversing the Scale mirrors the result. Proportional Stacks rank their positive contributions.
 
@@ -676,7 +745,8 @@ Legacy flat options are listed separately in the Legacy Compatibility and Migrat
 |---|---|---|---|---|
 | `title` | string | `—` | Optional Lovelace card title | — |
 | `entity` | string | `—` | Creates one row without an `entities` list | Yes — optional override |
-| `entities` | list | required unless using `entity` shorthand | Rows to render; items may be entity ID strings or entity objects | — |
+| `entities` | list | optional with `entity` or `stacks` | Entity IDs or Entity objects, one per row | — |
+| `stacks` | list | optional with `entity` or `entities` | [Stacks and Components](#stacks-and-components), one Stack per row | — |
 | `sort.entities.by` | string | required when sorting Entities | [Sort](#automatic-entity-and-stack-sorting) by `name`, `value` or `abs_value` | — |
 | `sort.entities.direction` | string | `asc` for names, `desc` for numbers | Use `asc` or `desc` | — |
 | `sort.stacks.by` | string | required when sorting Stacks | [Sort](#automatic-entity-and-stack-sorting) by `name`, `value`, `abs_value`, `magnitude` or `utilization` | — |

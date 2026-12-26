@@ -1,0 +1,85 @@
+type: custom:sensor-bar-card-plus
+easter_eggs: never
+title: Kitchen and grid power
+layout:
+  height: 34
+  label: {position: above}
+scale:
+  min: 0
+  max: 4000
+bar:
+  animated: true
+formatting:
+  decimal: 0
+legend:
+  mode: compact
+segment_labels:
+  show_name: true
+  show_value: false
+entities:
+  - entity: sensor.sbcp_v112_oven
+    name: Oven
+    icon: mdi:stove
+    bar: {paint: {color: '#d79145'}}
+  - entity: sensor.sbcp_v112_heat_pump
+    name: Heat pump
+    icon: mdi:heat-pump-outline
+    bar: {paint: {color: '#149c91'}}
+  - entity: sensor.sbcp_v112_always_on
+    name: Always on
+    icon: mdi:power-socket-eu
+    bar: {paint: {color: '#8772bc'}}
+    position: last
+stacks:
+  - name: Grid phases
+    icon: mdi:transmission-tower
+    mode: actual
+    scale:
+      min: -4500
+      max: 4500
+    peak:
+      enabled: true
+      entity: sensor.sbcp_v112_grid_net
+      window: 15m
+      color: '#b6761d'
+    components:
+      - name: L2
+        value: sensor.sbcp_v112_grid_l2
+        paint:
+          color: '#008577'
+        position: 2
+      - name: L1
+        value: sensor.sbcp_v112_grid_l1
+        paint:
+          color: '#346eb5'
+      - name: L3
+        value: sensor.sbcp_v112_grid_l3
+        paint:
+          color: '#b84767'
+      - available: true
+        name: Spare
+        paint:
+          color: '#94a3b8'
+          opacity: 40
+    position: 2
+    sort:
+      by: value
+      direction: desc
+  - name: Appliances
+    icon: mdi:home-lightning-bolt-outline
+    mode: actual
+    components:
+      - name: Oven
+        value: sensor.sbcp_v112_oven
+        paint:
+          color: '#d79145'
+      - name: Heat pump
+        value: sensor.sbcp_v112_heat_pump
+        paint:
+          color: '#149c91'
+sort:
+  entities:
+    by: abs_value
+    direction: desc
+  stacks:
+    by: utilization

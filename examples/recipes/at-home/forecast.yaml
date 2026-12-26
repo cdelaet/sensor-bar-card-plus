@@ -1,0 +1,155 @@
+# Install sbcp_studio_forecast.yaml first. All readings here are simulated.
+# Keep a shared Celsius scale and one color ramp across all six days.
+type: custom:sensor-bar-card-plus
+easter_eggs: never
+title: Six-day forecast · simulated
+legend: {mode: 'off'}
+layout:
+  height: 32
+  label: {position: hero}
+  hero: {value_size: 18}
+scale: {min: 0, max: 26}
+bar:
+  paint: {opacity: 0}
+formatting: {unit: °C, decimal: 0}
+entities:
+  - entity: sensor.sbcp_studio_forecast
+    name: Today · now
+    layout:
+      height: 44
+      label: {position: hero}
+      hero: {value_size: 46}
+    bar:
+      needle: {show: true, fill_extent: value, color: '#FFFFFF'}
+    ranges:
+      - name: Daily range
+        start:
+          entity: {id: sensor.sbcp_studio_forecast, attribute: d0_low}
+        end:
+          entity: {id: sensor.sbcp_studio_forecast, attribute: d0_high}
+        paint: &temperatures
+          fill_style: gradient
+          gradient_stops:
+            - {pos: 0, color: '#8059DE'}
+            - {pos: 21, color: '#518FF3'}
+            - {pos: 38, color: '#3BC9D8'}
+            - {pos: 50, color: '#3DD8A5'}
+            - {pos: 68, color: '#FDD060'}
+            - {pos: 85, color: '#FF895B'}
+            - {pos: 100, color: '#EB5A76'}
+    markers:
+      - at:
+          entity: {id: sensor.sbcp_studio_forecast, attribute: d0_low}
+        color: var(--primary-text-color)
+        show_marker: false
+        label: {show: true}
+      - at:
+          entity: {id: sensor.sbcp_studio_forecast, attribute: d0_high}
+        color: var(--primary-text-color)
+        show_marker: false
+        label: {show: true}
+  - entity: sensor.sbcp_studio_forecast
+    name: Tomorrow
+    attribute: d1_date
+    ranges:
+      - name: Daily range
+        start:
+          entity: {id: sensor.sbcp_studio_forecast, attribute: d1_low}
+        end:
+          entity: {id: sensor.sbcp_studio_forecast, attribute: d1_high}
+        paint: *temperatures
+    markers:
+      - at:
+          entity: {id: sensor.sbcp_studio_forecast, attribute: d1_low}
+        color: var(--primary-text-color)
+        show_marker: false
+        label: {show: true}
+      - at:
+          entity: {id: sensor.sbcp_studio_forecast, attribute: d1_high}
+        color: var(--primary-text-color)
+        show_marker: false
+        label: {show: true}
+  - entity: sensor.sbcp_studio_forecast
+    name: In two days
+    attribute: d2_date
+    ranges:
+      - name: Daily range
+        start:
+          entity: {id: sensor.sbcp_studio_forecast, attribute: d2_low}
+        end:
+          entity: {id: sensor.sbcp_studio_forecast, attribute: d2_high}
+        paint: *temperatures
+    markers:
+      - at:
+          entity: {id: sensor.sbcp_studio_forecast, attribute: d2_low}
+        color: var(--primary-text-color)
+        show_marker: false
+        label: {show: true}
+      - at:
+          entity: {id: sensor.sbcp_studio_forecast, attribute: d2_high}
+        color: var(--primary-text-color)
+        show_marker: false
+        label: {show: true}
+  - entity: sensor.sbcp_studio_forecast
+    name: In three days
+    attribute: d3_date
+    ranges:
+      - name: Daily range
+        start:
+          entity: {id: sensor.sbcp_studio_forecast, attribute: d3_low}
+        end:
+          entity: {id: sensor.sbcp_studio_forecast, attribute: d3_high}
+        paint: *temperatures
+    markers:
+      - at:
+          entity: {id: sensor.sbcp_studio_forecast, attribute: d3_low}
+        color: var(--primary-text-color)
+        show_marker: false
+        label: {show: true}
+      - at:
+          entity: {id: sensor.sbcp_studio_forecast, attribute: d3_high}
+        color: var(--primary-text-color)
+        show_marker: false
+        label: {show: true}
+  - entity: sensor.sbcp_studio_forecast
+    name: In four days
+    attribute: d4_date
+    ranges:
+      - name: Daily range
+        start:
+          entity: {id: sensor.sbcp_studio_forecast, attribute: d4_low}
+        end:
+          entity: {id: sensor.sbcp_studio_forecast, attribute: d4_high}
+        paint: *temperatures
+    markers:
+      - at:
+          entity: {id: sensor.sbcp_studio_forecast, attribute: d4_low}
+        color: var(--primary-text-color)
+        show_marker: false
+        label: {show: true}
+      - at:
+          entity: {id: sensor.sbcp_studio_forecast, attribute: d4_high}
+        color: var(--primary-text-color)
+        show_marker: false
+        label: {show: true}
+  - entity: sensor.sbcp_studio_forecast
+    name: In five days
+    attribute: d5_date
+    ranges:
+      - name: Daily range
+        start:
+          entity: {id: sensor.sbcp_studio_forecast, attribute: d5_low}
+        end:
+          entity: {id: sensor.sbcp_studio_forecast, attribute: d5_high}
+        paint: *temperatures
+    markers:
+      - at:
+          entity: {id: sensor.sbcp_studio_forecast, attribute: d5_low}
+        color: var(--primary-text-color)
+        show_marker: false
+        label: {show: true}
+      - at:
+          entity: {id: sensor.sbcp_studio_forecast, attribute: d5_high}
+        color: var(--primary-text-color)
+        show_marker: false
+        label: {show: true}

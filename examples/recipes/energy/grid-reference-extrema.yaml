@@ -1,6 +1,7 @@
 # Use the v1.12 showcase package or replace all four sensors with your own.
 # The net meter needs Recorder history in the same unit as the Stack.
 type: custom:sensor-bar-card-plus
+easter_eggs: never
 legend: {mode: expanded}
 stacks:
   - name: Grid exchange by phase

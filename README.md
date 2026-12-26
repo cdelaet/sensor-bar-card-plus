@@ -6,11 +6,19 @@
 [![Validate](https://github.com/cdelaet/sensor-bar-card-plus/actions/workflows/validate.yml/badge.svg)](https://github.com/cdelaet/sensor-bar-card-plus/actions/workflows/validate.yml)
 [![License: MIT](https://img.shields.io/badge/License: MIT-yellow.svg)](https://github.com/cdelaet/sensor-bar-card-plus/blob/main/LICENSE)
 
-Sensor Bar Card Plus (SBCP) presents numeric sensor values as configurable bars or gauges in Home Assistant dashboards. Use it as a standalone card or as a native Card Feature inside a Tile card. It is useful when a value needs visual context: its scale, operating range, target, historic extrema, or relationship to a neutral point.
+How much of your power budget is left? Is the living room still comfortable? Which phase is feeding the grid? **Sensor Bar Card Plus** (SBCP) puts readings, limits and history together on your Home Assistant dashboard.
 
-![Sensor Bar Card Plus showcase](images/showcase-v1.11.1.png)
+<picture>
+  <source media="(max-width: 640px)" srcset="images/at-home/home-narrow.png">
+  <source media="(prefers-color-scheme: light)" srcset="images/at-home/home-light.png">
+  <img src="images/at-home/home-dark.png" alt="Six Home Assistant Cards showing the energy mix, room temperature, appliance demand, grid exchange, server storage and studio power.">
+</picture>
 
-Both presentations support structured YAML, animated reveal fills, Needle gauges, five fill styles, dynamic Scales, independent Scale and Bar Direction, Baseline fill origins, directional Target and Baseline Paint, Peak/Floor and Reference Markers, and a Visual Editor. Universal Paint gives the Bar and each overlay the same fill controls; named Paint presets can be shared by cards on one dashboard. The standalone card also supports multiple entities, attribute values, tap, hold and double-tap actions, five label layouts including Hero, per-entity overrides, and responsive row content.
+**[A day at home](docs/a-day-at-home.md)** · [Dark](images/at-home/home-dark.png) · [Light](images/at-home/home-light.png) · [Narrow](images/at-home/home-narrow.png) · [Dashboard YAML](examples/dashboards/sensor-bar-card-plus-at-home.yaml)
+
+Try the pictured dashboard with simulated readings and sliders. See [what is using the power](docs/a-day-at-home.md#energy), [change the heating limits](docs/a-day-at-home.md#climate) or [rank the loads as they change](docs/a-day-at-home.md#ranking). For a different use of Ranges, try the [six-day forecast](docs/six-day-forecast.md) with a simulated weather station.
+
+Use the standalone **Card** for multiple Entities, Stacks, Ranges, an interactive Legend and automatic sorting. Use the **Tile Feature** for a compact Bar inside a native Home Assistant Tile. Both support YAML and a Visual Editor with live preview. Choose an animated fill or a Needle gauge, set a dynamic Scale and add a Baseline, Target, Peak, Floor or Reference Marker. Share Paint presets across the dashboard.
 
 Now you have no excuse not to build that pretty dashboard. Go forth and dash those boards. -Chris (with unapologetic dadhumor)
 
@@ -100,13 +108,32 @@ The Feature reuses SBCP's Scale, Bar and Universal Paint (including directional 
 
 ## How a card works
 
-Each standalone card row starts with a sensor state or a scalar entity attribute. SBCP compares that value with the row’s effective minimum and maximum to place it on a Scale. Those bounds, Baseline, Target, and generic marker values can also use live Home Assistant entity sources. The track represents the Scale; the fill or Needle shows the current value. Peak and Floor show extrema based on a calendar or rolling history window. Scale Direction controls where values appear (highest value right or left); Bar Direction chooses whether a reveal fills left-to-right or right-to-left. A Baseline sets its own reveal origin, where the card fills below or above the Baseline. Labels and layout determine how the value and its context fit around the track.
+A standalone Card can mix Entity rows and Stacks. An Entity row starts with a sensor state or a scalar Attribute. SBCP compares that value with the row’s effective minimum and maximum to place it on a Scale. Those bounds, Baseline, Target, and generic marker values can also use live Home Assistant entity sources. The track represents the Scale; the fill or Needle shows the current value. Peak and Floor show extrema based on a calendar or rolling history window. Scale Direction controls where values appear (highest value right or left); Bar Direction chooses whether a reveal fills left-to-right or right-to-left. A Baseline sets its own reveal origin, where the card fills below or above the Baseline. Labels and layout determine how the value and its context fit around the track.
 
 Card settings provide defaults for supported row settings. Entity rows can override layout, scale, bar, Baseline, Target, Peak, Floor, generic markers, and formatting; card-only settings such as `title` and `entities` are not row overrides. Lists such as markers replace the inherited list. See [Configuration: scope and inheritance](docs/configuration.md#scope-inheritance-and-replacement) for the detailed rules.
 
 [Formatting Unit](docs/configuration.md#unit-override) can follow an Entity state or Attribute. Enter fixed text such as `kWh` in **Unit** and optionally choose a **Unit entity**. A usable source takes priority. If the source fails, the text remains available as a fallback. With no override, the bar uses its automatic unit. Changing the label never converts the reading.
 
 Open **Messages** at the bottom of the Card or Tile Feature to check an unexpected reading or a missing bar. Warnings flag incomplete results, temporary outages and fallbacks. Errors identify configuration or structural problems that prevent a feature from working. Messages clear as readings recover, and the disclosure disappears when empty.
+
+## Stacks and Components
+
+A Stack puts several values on one Bar. Each colored part is a Component. In the Visual Editor, choose **Bars → + Add stacked bar**.
+
+- **Actual** shows how much you use against a Scale. A 600 W load on a 1,000 W Scale fills 60%. Add an **Available** Component to show the spare 400 W.
+- **Bipolar** uses an Actual Stack with zero between the limits. Import and export extend in opposite directions. A small net value can hide a lot of activity on the individual phases.
+- **Proportional** shows the mix. When solar supplies 12.6 of today's 22 kWh, it takes 57% of the width. The shares change as other sources contribute.
+
+<details>
+<summary>Watch the studio split a fixed 600 W between a computer and lights</summary>
+
+![The blue computer and green lights trade space. The grey 400 W reserve stays in place.](images/at-home/studio-split.gif)
+
+[Studio power YAML](examples/recipes/at-home/studio.yaml) · [Replay both animations with sliders](docs/a-day-at-home.md#studio)
+
+</details>
+
+[Compare three Stacks](docs/a-day-at-home.md#energy) · [Configure Components, capacity and displayed quantities](docs/configuration.md#stacks-and-components)
 
 ## Rendering and fill styles
 
@@ -178,7 +205,7 @@ Baseline does not change the scale or the meaning of its values. Its full field 
 
 ## Card Ranges
 
-Show a comfort band or operating window on an Entity bar or actual Stack with [Ranges](docs/configuration.md#card-ranges). In the Visual Editor, open **Ranges** on the Card, in an Entity’s **Overrides**, or on an actual Stack. Choose **Add Range** to start with 25% and 75% of the Scale. Choose an Entity or Attribute for either limit to follow it live. The number or percentage stays as a fallback. Clear that field if the Range should disappear when its source fails. New Ranges start as outlines. Raise **Range Paint → Opacity** to tint the interval while keeping the underlying Bar or Stack visible. Adding a Range to an Entity also enables a tracking Needle if no Needle setting exists. This also applies at Card level when a single Entity inherits the Card list. By default the Legend shows the live limits even when the Scale clips the band. Try the [interactive showcase](examples/dashboards/sensor-bar-card-plus-v1.12-showcase.md#evaluate-card-ranges).
+Show a comfort band or operating window on an Entity bar or actual Stack with [Ranges](docs/configuration.md#card-ranges). In the Visual Editor, open **Ranges** on the Card, in an Entity’s **Overrides**, or on an actual Stack. Choose **Add Range** to start with 25% and 75% of the Scale. Choose an Entity or Attribute for either limit to follow it live. The number or percentage stays as a fallback. Clear that field if the Range should disappear when its source fails. New Ranges start as outlines. Raise **Range Paint → Opacity** to tint the interval while keeping the underlying Bar or Stack visible. Adding a Range to an Entity also enables a tracking Needle if no Needle setting exists. This also applies at Card level when a single Entity inherits the Card list. By default the Legend shows the live limits even when the Scale clips the band. [Compare overlapping Ranges and both Needle modes](docs/a-day-at-home.md#climate) or [test endpoint fallbacks](examples/dashboards/sensor-bar-card-plus-v1.12-showcase.md#evaluate-card-ranges).
 
 ## Markers: targets, extrema and references
 
@@ -192,7 +219,7 @@ Target supports fixed, percentage, or entity-driven shared and independent Above
 
 Peak and Floor show the highest and lowest values in a Home Assistant history window and can recover after a dashboard reload when the requested data is retained. Choose calendar windows such as `today` or `previous_week`, or rolling windows such as `24h` and `7d`. A Dropdown Helper can change either window dynamically; each marker can use its own helper or share one. Windows longer than 24 hours require compatible long-term statistics; entity attributes are limited to raw Recorder history. History loads quietly. **Messages** explains incomplete, stale or unavailable readings and invalid history windows. A returned Recorder response does not prove full historical coverage, and Peak/Floor are not substituted with the current reading. See [Peak and Floor history windows](docs/configuration.md#peak-and-floor-history-windows) and [Recorder coverage](docs/configuration.md#recorder-statistics-and-coverage).
 
-For an **Actual Stack**, choose a separately recorded Entity for Peak and Floor. The [grid exchange example](docs/examples.md#recorded-grid-extrema-on-an-actual-stack) shows three live phases and the highest and lowest readings of a single net meter. Each phase can reach its maximum at a different time, so adding the individual peaks would give a misleading total.
+On an **Actual Stack**, **Reference Extrema** use a separately recorded Entity for Peak and Floor. [Try the net meter with sliders](docs/a-day-at-home.md#recorded-net-power). The [grid exchange example](docs/examples.md#recorded-grid-extrema-on-an-actual-stack) shows three live phases and the highest and lowest readings of a single net meter. Each phase can reach its maximum at a different time, so adding the individual peaks would give a misleading total.
 
 The Visual Editor preserves [legacy history settings](docs/configuration.md#legacy-reset-migration) until you edit that marker’s time window at the same scope. Changing the Dropdown Helper leaves the static window intact.
 
@@ -244,13 +271,13 @@ entities:
   - sensor.heat_pump
 ```
 
-Choose `name` for alphabetical order, `value` for the signed reading or `abs_value` for its magnitude. Stack slots stay fixed in this example. See [live loads with sliders](docs/examples.md#live-loads-with-sliders).
+Choose `name` for alphabetical order, `value` for the signed reading or `abs_value` for its magnitude. [Watch the oven overtake the heat pump](docs/a-day-at-home.md#ranking) or [try a tie with sliders](docs/examples.md#live-loads-with-sliders).
 
 To put the Stack with the highest utilization at the top, set **Sort Stacks by** to **Utilization**. You can enable both collections together. Each one fills its own slots, so a Stack between two Entities stays a Stack slot. **Manual** restores the order shown in **Bars** for that collection.
 
-To rank Components within one Stack, expand it in **Bars** and choose **Sort Components by** under **Components**. With **Value** in descending order, −2 W sits closer to zero than −10 W. With **Absolute value**, −10 W sits closer. Try the [two phase bars with sliders](docs/examples.md#sort-components-on-each-side-of-zero).
+To rank Components within one Stack, expand it in **Bars** and choose **Sort Components by** under **Components**. With **Value** in descending order, −2 W sits closer to zero than −10 W. With **Absolute value**, −10 W sits closer. [Compare signed and absolute order on the same phases](docs/a-day-at-home.md#two-ways-to-rank-exports).
 
-See the [sorting options](docs/configuration.md#automatic-entity-and-stack-sorting) and [three live Stacks](docs/examples.md#rank-stacks-by-utilization).
+[Try all three sorts in the Visual Editor](docs/a-day-at-home.md#try-all-three-sorts-in-the-visual-editor) · [Keys, directions and reservations](docs/configuration.md#automatic-entity-and-stack-sorting)
 
 ## Stack actions
 
@@ -268,7 +295,7 @@ Open **Details** to inspect Stack capacity, available capacity and utilization, 
 
 Your browser remembers each Card’s open or folded Legend, its last **Compact** or **Details** view and the status of each entry. Exclusions still affect totals after you return or reload. Selection and highlighting are temporary. Dashboard YAML stays unchanged. See [what the browser remembers](docs/configuration.md#legend-preferences).
 
-Stack segments show values where space permits. Choose the label fields for the Card or an individual Stack. [Legend and label settings](docs/configuration.md#stack-legend-and-in-segment-labels) · [Interactive showcase](examples/dashboards/sensor-bar-card-plus-v1.12-showcase.md#evaluate-the-universal-legend)
+Stack segments show values where space permits. Choose the label fields for the Card or an individual Stack. [Legend and label settings](docs/configuration.md#stack-legend-and-in-segment-labels) · [Watch the difference between Hidden and Excluded](docs/a-day-at-home.md#storage)
 
 ## Practical examples
 
@@ -289,7 +316,7 @@ An empty override field shows its inherited value or automatic behavior as a hin
 
 Both presentations have a Home Assistant Visual Editor and live preview. The editor includes Universal Paint controls, dashboard Paint preset selection, and directional Target controls. On a standalone Card, **Share Paint Presets** adds that Card's `preset_library` to the current dashboard's shared Paint presets. Multiple Cards can share libraries; unique names merge automatically, while each duplicated name becomes unavailable and produces a warning on every Card defining it. A Card or Feature that references a conflicting name receives a separate resolution warning and uses its established fallback Paint. **Reapply preset** clears local Paint changes after confirmation. Sharing applies across views of the same dashboard, not across dashboards, and consumers use the saved dashboard configuration. The reorganized editor includes Scale and Bar Direction controls. The standalone editor also configures entity rows, supported attribute values, Layout, tap, hold and double-tap actions, Scale, Bar and markers. The Card Feature editor offers applicable shared sections: Entities, Scale, Markers, Bar Appearance, Segments, Gradient Stops and Formatting, with parent-entity inheritance or an explicit override. When palettes are unset, the editor displays shared default Segments and Gradient Stops for inspection; they remain display-only until edited. Home Assistant Tile cards continue to own interactions for Card Features.
 
-**Known limitation in v1.11:** Newly created Paint presets are not immediately available in Paint selectors, even within the Card defining them. Save the Card and reopen its editor to select the new presets.
+Save the Card and reopen its editor to select newly created **Paint presets**, even on the Card where you defined them.
 
 Color controls pair a native picker with an editable CSS value. The picker shows the resolved color, and the editor preserves the authored CSS expression until you edit it. Paint groups show Base color alongside Opacity when space allows.
 
@@ -323,10 +350,13 @@ Standalone marker labels can overlap when references are close together. Compact
 
 ## Compatibility
 
-Existing standalone dashboards do not require a syntax migration for v1.11.0. Target’s default appearance changed to Diamond; set `target.shape: triangle` to retain the former triangle. A selected named Paint preset now uses standard defaults for omitted properties, including opacity `100`; add a local property when that destination should differ from the preset. Ordinary Card-to-Entity Paint inheritance remains when no Entity preset is explicitly selected. Legacy flat configuration remains supported. See [Legacy compatibility and migration](docs/configuration.md#legacy-compatibility-and-migration) for aliases and the converter.
+Stacks, Ranges and sorting are opt-in. The standalone Card keeps manual ordering when a sort is omitted. Marker-only Cards start with the Legend off unless you request it. Read the [keyboard and position editing tips](docs/configuration.md#keyboard-navigation-and-position-editing) if a live ranking change or an invalid draft affects navigation.
+
+When upgrading from before v1.11.0, note that the default Target shape changed to Diamond. Set `target.shape: triangle` to retain the former triangle. A selected named Paint preset uses standard defaults for omitted properties, including opacity `100`. Add a local property when that destination should differ from the preset. Ordinary Card-to-Entity Paint inheritance remains when no Entity preset is explicitly selected. Legacy flat configuration remains supported. See [Legacy compatibility and migration](docs/configuration.md#legacy-compatibility-and-migration) for aliases and the converter.
 
 ## Documentation and examples
 
+- [A day at home](docs/a-day-at-home.md) with eight connected views and a separate [simulated six-day forecast](docs/six-day-forecast.md).
 - [Configuration Reference](docs/configuration.md) — shared syntax, options, defaults, and Card Feature applicability.
 - [Examples Guide](docs/examples.md) — compare layouts, fills, and references with focused, copyable YAML.
 - [Recipe Catalogue](examples/recipes/README.md) — practical, copyable configurations for common use cases.

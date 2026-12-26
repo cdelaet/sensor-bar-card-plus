@@ -1,0 +1,32 @@
+type: custom:sensor-bar-card-plus
+easter_eggs: never
+layout:
+  height: 40
+  label: {position: hero}
+  hero: {value_size: 46}
+legend: {mode: compact}
+stacks:
+  - name: Energy today
+    icon: mdi:solar-power-variant-outline
+    mode: proportional
+    formatting: {unit: kWh, decimal: 1}
+    components:
+      - name: Solar
+        value: {entity: sensor.sbcp_v112_energy_solar}
+        paint:
+          fill_style: bands
+          segments:
+            - {from: 0%, to: 100%, color: '#FFCA64'}
+      - name: Grid
+        value: {entity: sensor.sbcp_v112_energy_grid}
+        paint:
+          fill_style: bands
+          segments:
+            - {from: 0%, to: 100%, color: '#629BFF'}
+      - name: Battery
+        value: {entity: sensor.sbcp_v112_energy_battery}
+        paint:
+          fill_style: bands
+          segments:
+            - {from: 0%, to: 100%, color: '#37D5AB'}
+    segment_labels: {show_name: true, show_value: false, show_unit: false}

@@ -1,6 +1,7 @@
 # Use the v1.12 showcase package or replace these four power sensors.
 # The three appliances rank by watts. The subtotal and Always on stay put.
 type: custom:sensor-bar-card-plus
+easter_eggs: never
 title: Power now
 sort:
   entities: {by: value}

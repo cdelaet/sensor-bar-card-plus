@@ -1,0 +1,44 @@
+type: custom:sensor-bar-card-plus
+easter_eggs: never
+layout:
+  height: 46
+  label: {position: hero}
+  hero: {value_size: 54}
+scale: {min: 14, max: 30}
+formatting: {unit: °C, decimal: 1}
+legend: {mode: compact}
+bar:
+  animated: true
+  paint: {opacity: 0}
+  needle: {show: true, fill_extent: full, color: '#FFFFFF'}
+entity: sensor.sbcp_v112_room_temperature
+name: Sunroom
+icon: mdi:thermometer
+ranges:
+  - name: Comfort
+    start: {entity: input_number.sbcp_v112_heating_low}
+    end:
+      entity: {id: sensor.sbcp_v112_room_temperature, attribute: upper_limit}
+    paint:
+      fill_style: gradient
+      gradient_stops:
+        - {pos: 0, color: '#357BFF'}
+        - {pos: 25, color: '#3BB1FE'}
+        - {pos: 40, color: '#23D8D6'}
+        - {pos: 52, color: '#3FDDA2'}
+        - {pos: 66, color: '#9DD06F'}
+        - {pos: 100, color: '#45CF75'}
+      opacity: 94
+  - name: Afternoon sun
+    start: 20.5
+    end: 26.5
+    paint:
+      fill_style: gradient
+      gradient_stops:
+        - {pos: 0, color: '#2CCCB1'}
+        - {pos: 25, color: '#27D6B0'}
+        - {pos: 40, color: '#8EE785'}
+        - {pos: 52, color: '#FFE16B'}
+        - {pos: 66, color: '#FFAA5C'}
+        - {pos: 100, color: '#FF586D'}
+      opacity: 84

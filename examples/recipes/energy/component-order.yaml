@@ -1,6 +1,7 @@
 # Use the v1.12 showcase package or replace the four sensor IDs with power meters in W.
 # Negative readings mean export. Both bars use the same phases and capacity.
 type: custom:sensor-bar-card-plus
+easter_eggs: never
 title: Grid power by phase
 layout: {height: 34}
 bar: {animated: true}

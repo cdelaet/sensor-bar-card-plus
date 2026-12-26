@@ -1,0 +1,30 @@
+type: custom:sensor-bar-card-plus
+easter_eggs: never
+layout:
+  height: 40
+  label: {position: hero}
+  hero: {value_size: 46}
+legend: {mode: compact}
+stacks:
+  - name: Household load
+    icon: mdi:home-lightning-bolt-outline
+    mode: actual
+    scale: {min: 0, max: 5000}
+    formatting: {unit: W, decimal: 0}
+    components:
+      - name: Heat pump
+        value: {entity: sensor.sbcp_v112_heat_pump}
+        paint: {color: '#35C9BA'}
+      - name: Oven
+        value: {entity: sensor.sbcp_v112_oven}
+        paint: {color: '#FFB660'}
+      - name: Water heater
+        value: {entity: sensor.sbcp_v112_water_heater}
+        paint: {color: '#629BFF'}
+      - name: Base load
+        value: {entity: sensor.sbcp_v112_always_on}
+        paint: {color: '#A18AFB'}
+    segment_labels: {show_name: false, show_value: true, show_unit: false}
+    capacity:
+      positive: {fixed: 5000}
+    display: {quantity: value_capacity}

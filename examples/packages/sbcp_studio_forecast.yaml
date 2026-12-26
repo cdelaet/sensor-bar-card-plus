@@ -1,0 +1,108 @@
+template:
+  # Offline demonstration. No network request or real station.
+  # Each pair is the Celsius low and high for one local day.
+  - weather:
+      - name: SBCP Studio Weather
+        default_entity_id: weather.sbcp_studio_weather
+        condition: "{{ 'partlycloudy' }}"
+        temperature: "{{ 13 }}"
+        temperature_unit: °C
+        humidity: "{{ 65 }}"
+        forecast_daily: >-
+          {% set pairs = [[7, 17], [9, 20], [12, 23], [10, 18], [6, 14], [4, 12]] %}
+          {% set out = namespace(rows=[]) %}
+          {% for lo, hi in pairs %}
+            {% set day = today_at('12:00') + timedelta(days=loop.index0) %}
+            {% set out.rows = out.rows + [dict(datetime=day.isoformat(), templow=lo,
+                temperature=hi, condition='partlycloudy')] %}
+          {% endfor %}
+          {{ out.rows }}
+
+  # One reader for the whole Card. Refresh at startup, reload and each half-hour.
+  - triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: event
+        event_type: event_template_reloaded
+      - trigger: time_pattern
+        minutes: "/30"
+      # Check restored data separately, even if a refresh was missed.
+      - trigger: time_pattern
+        minutes: "/5"
+        seconds: 30
+        id: expiry
+    conditions:
+      - condition: template
+        value_template: >-
+          {% set reader = 'sensor.sbcp_studio_forecast' %}
+          {% set stamp = as_datetime(state_attr(reader, 'refreshed'), none) %}
+          {{ trigger.id != 'expiry' or (has_value(reader) and
+             (stamp is none or as_local(stamp).date() != now().date() or
+              not 0 <= as_timestamp(now()) - as_timestamp(stamp) < 2100)) }}
+    actions:
+      - variables:
+          station: weather.sbcp_studio_weather
+          daily: {}
+      - if: "{{ trigger.id != 'expiry' }}"
+        then:
+          - action: weather.get_forecasts
+            target:
+              entity_id: "{{ station }}"
+            data:
+              type: daily
+            response_variable: daily
+            continue_on_error: true
+      - variables:
+          celsius: "{{ has_value(station) and state_attr(station, 'temperature_unit') == '°C' }}"
+          rows: >-
+            {% set result = daily.get(station) if daily is mapping else none %}
+            {% set data = result.get('forecast') if result is mapping else none %}
+            {{ data if data is sequence and data is not string and data is not mapping else [] }}
+      - variables:
+          days: >-
+            {% set out = namespace(by_date={}, days=[]) %}
+            {% for row in rows if row is mapping %}
+              {% set ts = as_datetime(row.get('datetime'), none) %}
+              {% if ts is not none %}
+                {% set key = as_local(ts).date().isoformat() %}
+                {% set lo, hi = row.get('templow'), row.get('temperature') %}
+                {% set good = celsius and key not in out.by_date and is_number(lo)
+                              and is_number(hi) and lo | float < hi | float %}
+                {% set pair = [lo | float, hi | float] if good else [none, none] %}
+                {% set out.by_date = dict(out.by_date, **{key: pair}) %}
+              {% endif %}
+            {% endfor %}
+            {% for i in range(6) %}
+              {% set day = now().date() + timedelta(days=i) %}
+              {% set lo, hi = out.by_date.get(day.isoformat(), [none, none]) %}
+              {% set out.days = out.days + [dict(lo=lo, hi=hi, date=day.strftime('%a %d'))] %}
+            {% endfor %}
+            {{ out.days }}
+    sensor:
+      - name: SBCP Studio Forecast
+        default_entity_id: sensor.sbcp_studio_forecast
+        unit_of_measurement: °C
+        availability: >-
+          {{ celsius and is_number(state_attr(station, 'temperature'))
+             and days | selectattr('lo', 'number') | list | count > 0 }}
+        state: "{{ state_attr(station, 'temperature') | float(none) }}"
+        attributes:
+          refreshed: "{{ now().isoformat() if rows else none }}"
+          d0_low: "{{ days[0].lo }}"
+          d0_high: "{{ days[0].hi }}"
+          d0_date: "{{ days[0].date }}"
+          d1_low: "{{ days[1].lo }}"
+          d1_high: "{{ days[1].hi }}"
+          d1_date: "{{ days[1].date }}"
+          d2_low: "{{ days[2].lo }}"
+          d2_high: "{{ days[2].hi }}"
+          d2_date: "{{ days[2].date }}"
+          d3_low: "{{ days[3].lo }}"
+          d3_high: "{{ days[3].hi }}"
+          d3_date: "{{ days[3].date }}"
+          d4_low: "{{ days[4].lo }}"
+          d4_high: "{{ days[4].hi }}"
+          d4_date: "{{ days[4].date }}"
+          d5_low: "{{ days[5].lo }}"
+          d5_high: "{{ days[5].hi }}"
+          d5_date: "{{ days[5].date }}"

@@ -2,9 +2,24 @@
 
 These practical examples show useful Sensor Bar Card Plus combinations rather than every option. Replace the example entity IDs with your own entities and adjust the Scale to match their values. Both the standalone card and Card Feature use the sensor's unit by default; neither converts values between units. The [Configuration Reference](configuration.md) covers all options, defaults, and advanced behavior.
 
-The standalone comparisons below follow the **Visual Examples** view in the [example dashboard](../examples/dashboards/sensor-bar-card-plus-screenshots.yaml). To try its live controls, load the [playground package](../examples/packages/sensor_bar_card_plus_playground_package.yaml) as well. The comparison sensor is `sensor.sbcp_examples_primary`, initially **7200 W** on a **0–10000 W** Scale. The fixed-Scale cards below also work with your own power sensor without those helpers.
+The standalone layout comparisons below follow the **Visual Examples** view in the [example dashboard](../examples/dashboards/sensor-bar-card-plus-screenshots.yaml). To try its live controls, load the [playground package](../examples/packages/sensor_bar_card_plus_playground_package.yaml) as well. The comparison sensor is `sensor.sbcp_examples_primary`, initially **7200 W** on a **0–10000 W** Scale. The fixed-Scale cards below also work with your own power sensor without those helpers.
 
 Each YAML block is a complete card unless introduced as a replacement or an addition to an existing card. New Bar Paint uses grouped `bar.paint`; examples using flat Bar Paint fields preserve supported compatibility syntax.
+
+## A day at home
+
+Use [eight connected dashboard views](a-day-at-home.md) to try these Cards together. The [household package](../examples/packages/sensor_bar_card_plus_v112_showcase_package.yaml) supplies simulated sensors and sliders. If you already have that package, use it once across all the views. These examples use the standalone Card.
+
+| Question | Copy a Card | Try it |
+|---|---|---|
+| Which appliances are running? | [Actual](../examples/recipes/at-home/actual.yaml) · [Proportional](../examples/recipes/at-home/proportional.yaml) · [Bipolar](../examples/recipes/at-home/grid.yaml) | [Compare load, mix and net power](a-day-at-home.md#energy) |
+| Is the room inside both comfort bands? | [Full Needle](../examples/recipes/at-home/overlap.yaml) · [Tracking Needle](../examples/recipes/at-home/tracking.yaml) | [Change two live endpoints](a-day-at-home.md#climate) |
+| How much power is left at the desk? | [Studio](../examples/recipes/at-home/studio.yaml) | [Watch the total and the split change](a-day-at-home.md#studio) |
+| What if you moved the backups? | [Home server](../examples/recipes/at-home/storage.yaml) | [Hide, exclude, reload and restore](a-day-at-home.md#storage) |
+| What needs attention first? | [Kitchen and grid power](../examples/recipes/at-home/kitchen-and-grid.yaml) | [Edit all three sorting contexts together](a-day-at-home.md#try-all-three-sorts-in-the-visual-editor) |
+| How far did the grid swing? | [Signed and absolute power](../examples/recipes/energy/component-order.yaml) · [Reference Extrema](../examples/recipes/energy/grid-reference-extrema.yaml) | [Compare phase order and net history](a-day-at-home.md#grid) |
+
+For a separate example with **simulated weather**, follow the [six-day forecast recipe](six-day-forecast.md). One template sensor supplies all six Ranges and today's Needle. Use the [weather package](../examples/packages/sbcp_studio_forecast.yaml) and [forecast Card](../examples/recipes/at-home/forecast.yaml) together.
 
 ## Card Feature
 
@@ -703,7 +718,7 @@ The Legend shows the live heating limits and a hollow Night comfort swatch. To c
 
 ## Live loads with sliders
 
-The [live loads recipe](../examples/recipes/energy/live-loads.yaml) compares four sensors in watts. Follow the [showcase setup](../examples/dashboards/sensor-bar-card-plus-v1.12-showcase.md) to load the [simulated sensors](../examples/packages/sensor_bar_card_plus_v112_showcase_package.yaml), then paste the recipe into a manual Card. Add this standard Entities card beside it to change the readings.
+The [live loads recipe](../examples/recipes/energy/live-loads.yaml) compares four sensors in watts. Follow the [household setup](a-day-at-home.md#set-up-the-demo) to load the [simulated sensors](../examples/packages/sensor_bar_card_plus_v112_showcase_package.yaml), then paste the recipe into a manual Card. Add this standard Entities card beside it to change the readings.
 
 ```yaml
 type: entities
@@ -715,15 +730,21 @@ entities:
   - input_number.sbcp_v112_always_on
 ```
 
+| Heat pump leads | Oven leads |
+|---|---|
+| ![Heat pump draws 1,600 W, above the oven at 1,350 W. The subtotal is 3,750 W.](../images/at-home/power-before.png) | ![Oven now draws 2,200 W. The subtotal is 4,600 W and Always on stays last.](../images/at-home/power-after.png) |
+
+To reproduce the pictures, raise Oven alone to 2,200 W, then return it to 1,350 W. [Watch the change](a-day-at-home.md#ranking) or try a tie and a fixed position below.
+
 1. Set Heat pump to 1,600 W, Oven to 1,350 W, Water heater to 800 W and Always on to 250 W. The first three bars appear in that order. The Appliance subtotal Stack reads 3,750 W in row four.
 2. Raise Oven to 1,600 W. Oven wins the tie because it precedes Heat pump in the manual list.
 3. Raise Water heater to 2,400 W. It moves to the top. Set Always on to 600 W and Heat pump to zero. Always on stays in the last Entity slot because it has `position: last`. The subtotal stays in row four and excludes Always on.
 
-Choose **Sorting → Sort Entities by → Manual** to see the manual order again. Choose **Value** to reactivate the saved reservation. See [Automatic Entity and Stack sorting](configuration.md#automatic-entity-and-stack-sorting) for name and magnitude sorting.
+Restore the four starting readings before trying a different recipe. Choose **Sorting → Sort Entities by → Manual** to see the manual order again. Choose **Value** to reactivate the saved reservation. See [Automatic Entity and Stack sorting](configuration.md#automatic-entity-and-stack-sorting) for name and magnitude sorting.
 
 ## Rank Stacks by utilization
 
-Paste the [Stack utilization recipe](../examples/recipes/energy/stack-utilization.yaml) into a manual Card after loading the [showcase package](../examples/packages/sensor_bar_card_plus_v112_showcase_package.yaml). All three Stacks use watts. The most heavily loaded direction determines the order, even when a row displays a different quantity. Add these controls beside the Card.
+Paste the [Stack utilization recipe](../examples/recipes/energy/stack-utilization.yaml) into a manual Card after loading the [showcase package](../examples/packages/sensor_bar_card_plus_v112_showcase_package.yaml). All three Stacks use watts. The most heavily loaded direction determines the order, even when a row displays a different quantity. For this single Card, add the controls below. If you are using the full dashboard, follow [Ranking](a-day-at-home.md#ranking) for a sequence that also keeps the adjacent Appliances Stack within its Scale.
 
 ```yaml
 type: entities
@@ -738,7 +759,7 @@ entities:
 2. Raise Heat pump to 2,800 W. Heating moves first at 90%. Raise Oven to 2,500 W. Kitchen moves above Grid exchange at about 86%.
 3. Set Heat pump to zero. Kitchen leads and Heating falls to 20%. Raise Phase L3 to +1,500 W. Grid exchange takes the lead at 87.5%. Its Peak follows the separately recorded net grid meter.
 
-Choose **Sorting → Sort Stacks by → Manual** or remove `sort.stacks` to restore Kitchen, Heating, Grid exchange. See [automatic sorting](configuration.md#automatic-entity-and-stack-sorting) for exact keys and slot reservations.
+Return Oven to 1,350 W, Heat pump to 1,600 W and Phase L3 to −1,450 W. Choose **Sorting → Sort Stacks by → Manual** or remove `sort.stacks` to restore Kitchen, Heating, Grid exchange. See [automatic sorting](configuration.md#automatic-entity-and-stack-sorting) for exact keys and slot reservations.
 
 ## Sort Components on each side of zero
 
@@ -758,7 +779,7 @@ entities:
 3. Move L2 to −750 W. Follow the negative side from zero to the left. Signed power puts L2 first because −750 is greater than −1,450. Absolute power puts L3 first because 1,450 is larger than 750. Both totals read −1,100 W.
 4. Set L2 to zero. Its interval disappears and its Legend entry remains. The grey Available intervals show spare export and import capacity at the outer ends. Peak on the first bar follows the recorded net grid meter.
 
-See [Component sorting](configuration.md#component-sorting) for reservations and direction choices.
+Return L2 to +900 W before comparing history. See [Component sorting](configuration.md#component-sorting) for reservations and direction choices.
 
 ## Recorded grid extrema on an Actual Stack
 
@@ -778,6 +799,8 @@ floor:
 ```
 
 Place these fields inside the Stack. With the initial phases at 1,100 W, 900 W and −1,450 W, net power is 550 W. Move L1 to −1,500 W, then L3 to 1,500 W. Net power drops to −2,050 W and rises to 900 W. If the window contains only these readings, Floor stays at −2,050 W and Peak reaches 900 W. Reload after Recorder has saved the readings to check the same history.
+
+See [the two recorded markers](a-day-at-home.md#recorded-net-power). Restore L3 first, then L1.
 
 To use a recorded Attribute, put `attribute: load_a` alongside `entity: sensor.sbcp_v112_animation_load` on one marker. The other marker keeps its original source. See [history windows and unit compatibility](configuration.md#peak-and-floor-history-windows).
 

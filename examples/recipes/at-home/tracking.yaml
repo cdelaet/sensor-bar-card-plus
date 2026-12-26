@@ -1,0 +1,28 @@
+type: custom:sensor-bar-card-plus
+easter_eggs: never
+layout:
+  height: 46
+  label: {position: hero}
+  hero: {value_size: 54}
+scale: {min: 14, max: 30}
+formatting: {unit: °C, decimal: 1}
+legend: {mode: compact}
+bar:
+  animated: true
+  paint:
+    fill_style: gradient
+    gradient_stops:
+      - {pos: 0, color: '#6168E5'}
+      - {pos: 34, color: '#5798FF'}
+      - {pos: 62, color: '#31CFB0'}
+      - {pos: 100, color: '#FFD074'}
+  needle: {show: true, fill_extent: value, color: '#FFFFFF'}
+entity: sensor.sbcp_v112_room_temperature
+name: Living room
+icon: mdi:thermometer
+ranges:
+  - name: Heating limits
+    start: {entity: input_number.sbcp_v112_heating_low}
+    end:
+      entity: {id: sensor.sbcp_v112_room_temperature, attribute: upper_limit}
+    paint: {color: '#27CC9F', opacity: 24}
