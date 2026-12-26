@@ -45,7 +45,13 @@ function sortSlots(manual, kind, definition, locale) {
   });
   let slot = 0;
   let index = 0;
-  return manual.map(item => kind && item.kind !== kind ? item : slots[slot++] ?? free[index++]);
+  return manual.map(item => {
+    if (kind && item.kind !== kind) return item;
+    // A named status cue can occur between intervals without taking a slot.
+    // Numeric sorts already place these unknowns after all reserved intervals.
+    if (!kind && names && free[index]?.contributes === false) return free[index++];
+    return slots[slot++] ?? free[index++];
+  });
 }
 
 export function sortBarSlots(manual, kind, definition, locale) {
