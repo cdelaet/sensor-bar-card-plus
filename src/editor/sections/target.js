@@ -364,7 +364,7 @@ export class TargetSection {
       return `<div class="field-row"><label for="${id}-${name}">${label}</label><select id="${id}-${name}" ${field(name)} value="${escapeAttribute(choice)}">
         ${side || isBarScope(scope) ? inheritedOption(choice, fallback) : ''}
         ${values.includes(choice) || choice === 'inherit' ? '' : `<option value="${escapeAttribute(choice)}" disabled selected>Configured (${escapeAttribute(choice)})</option>`}
-        ${values.map(value => `<option value="${value}"${choice === value ? ' selected' : ''}>${value}</option>`).join('')}
+        ${values.map(value => `<option value="${value}"${choice === value ? ' selected' : ''}>${name === 'direction' ? value[0].toUpperCase() + value.slice(1) : value}</option>`).join('')}
       </select></div>`;
     }).join('');
   }
