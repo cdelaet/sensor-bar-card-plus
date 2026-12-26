@@ -11,6 +11,7 @@ For focused, copyable configurations and visual comparisons, see the [Examples G
 - [Configuration hierarchy](#configuration-tree)
 - [Property overview](#configuration-overview)
 - [Automatic Entity and Stack sorting](#automatic-entity-and-stack-sorting)
+- [Component sorting](#component-sorting)
 - [Universal Legend and Stack labels](#stack-legend-and-in-segment-labels)
 - [Card Ranges](#card-ranges)
 - [Universal Paint](#universal-paint)
@@ -64,6 +65,8 @@ legend.mode (standalone Card)
 sort.entities.by / direction (standalone Card)
 sort.stacks.by / direction (standalone Card)
 stacks[].position (within Stack slots)
+stacks[].sort.by / direction (within each side)
+stacks[].components[].position (within the current side)
 stacks[].legend (optional boolean)
 stacks[].tap_action / hold_action / double_tap_action
 stacks[].components[].tap_action / hold_action / double_tap_action
@@ -340,6 +343,35 @@ Both directions (`asc` and `desc`) work with every supported key. Names follow t
 Manual `order` determines where Entity and Stack slots appear. Each collection reserves its own positions. In **Entity, Stack, Entity, Stack**, `position: 2` reserves row three for an Entity or row four for a Stack. Use `first`, `last` or a positive whole number starting at 1. Only rendered Stacks count. Reservations apply before sorting, even if a pinned reading is unavailable. The remaining bars fill the free slots of their own kind. With sorting off for a collection, its positions have no effect.
 
 An invalid mapping, missing or unsupported `by`, or invalid `direction` warns and keeps manual order in the affected collection. Invalid and out-of-range positions warn and leave that bar unpinned. When multiple bars claim one slot in the same collection, all claimants receive a warning and sort normally. For example, `first` and `1` conflict. See [live loads with sliders](examples.md#live-loads-with-sliders) and [rank Stacks by utilization](examples.md#rank-stacks-by-utilization).
+
+### Component sorting
+
+Put `sort` inside an individual Stack to fill each side from zero outward. This works independently of Entity and whole-Stack sorting. Reversing the Scale mirrors the result. Proportional Stacks rank their positive contributions.
+
+```yaml
+stacks:
+  - mode: actual
+    scale: {min: -20, max: 20}
+    sort: {by: abs_value}
+    components:
+      - {name: Workshop, value: 2, position: first}
+      - {name: Heating, value: 10}
+      - {name: Solar, value: -10}
+      - {name: Battery, value: -2}
+      - {available: true, side: negative}
+```
+
+| Key | Default | Positive order from zero before reservations | Negative order from zero |
+|---|---|---|---|
+| `name` | `asc` | Heating, Workshop | Battery, Solar |
+| `value` | `desc` | +10, +2 | −2, −10 |
+| `abs_value` | `desc` | +10, +2 | −10, −2 |
+
+Use `direction: asc` or `direction: desc` to choose either direction. Name sorting uses the Legend label, falling back to the Entity ID or the numbered Component. Natural ordering, stable ties and unknown numeric keys last apply here too. Invalid settings warn and leave that Stack in declaration order.
+
+In this example Workshop stays first on the positive side. A Component reserves `first`, `last` or a one-based number on its **current side**. Hidden intervals count. Excluded, zero, unavailable and invalid contributions occupy no interval. If the side gets shorter or two claims coincide, the affected Components sort normally and a warning identifies the conflict. A reservation can become valid again on the next reading. Without `sort`, positions have no effect.
+
+Computed Available stays beyond the final consumption interval. The Legend keeps declaration order and each Component retains its color and actions. A rank or side exchange takes effect immediately, while compatible changes in size can animate. Try [signed and absolute power with sliders](examples.md#sort-components-on-each-side-of-zero).
 
 ### Stack Legend and in-segment labels
 
@@ -654,6 +686,9 @@ Legacy flat options are listed separately in the Legacy Compatibility and Migrat
 | `ranges` | list | `[]` | [Default intervals](#card-ranges) on Entity bars and actual Stacks | — |
 | `legend.mode` | string | Automatic (omit) | [Universal Legend](#stack-legend-and-in-segment-labels) starting mode, one of `'off'`, `collapsed`, `compact`, `expanded` | — |
 | `stacks[].position` | string or positive integer | unpinned | Reserve `first`, `last` or a one-based Stack slot during [sorting](#automatic-entity-and-stack-sorting) | — |
+| `stacks[].sort.by` | string | required when sorting Components | [Sort each side](#component-sorting) by `name`, `value` or `abs_value` | — |
+| `stacks[].sort.direction` | string | `asc` for names, `desc` for numbers | Use `asc` or `desc` | — |
+| `stacks[].components[].position` | string or positive integer | unpinned | Reserve `first`, `last` or a one-based consumption slot on the current side | — |
 | `stacks[].legend` | boolean | Automatic (omit) | Request or suppress this Stack's [Legend group](#stack-legend-and-in-segment-labels) | — |
 | `markers` | list | `[]` | Generic reference markers inherited by entity rows unless replaced | Yes |
 | `formatting` | object | locale-aware numbers; entity unit | Default decimal precision and displayed unit text | Yes |

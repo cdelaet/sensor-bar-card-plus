@@ -740,6 +740,26 @@ entities:
 
 Remove `sort.stacks` to restore Kitchen, Heating, Grid exchange. See [automatic sorting](configuration.md#automatic-entity-and-stack-sorting) for exact keys and slot reservations.
 
+## Sort Components on each side of zero
+
+Load the [showcase package](../examples/packages/sensor_bar_card_plus_v112_showcase_package.yaml), paste the [Component order recipe](../examples/recipes/energy/component-order.yaml) into a manual Card and add this Entities card beside it.
+
+```yaml
+type: entities
+title: Phase controls
+entities:
+  - input_number.sbcp_v112_grid_l1
+  - input_number.sbcp_v112_grid_l2
+  - input_number.sbcp_v112_grid_l3
+```
+
+1. At the defaults, L1 (+1,100 W) sits closer to zero than L2 (+900 W) in both bars. L3 exports 1,450 W. Both totals read +550 W.
+2. Raise L2 to +1,500 W. Its green segment moves next to zero in both bars.
+3. Move L2 to −750 W. Follow the negative side from zero to the left. Signed power puts L2 first because −750 is greater than −1,450. Absolute power puts L3 first because 1,450 is larger than 750. Both totals read −1,100 W.
+4. Set L2 to zero. Its interval disappears and its Legend entry remains. The grey Available intervals show spare export and import capacity at the outer ends. Peak on the first bar follows the recorded net grid meter.
+
+See [Component sorting](configuration.md#component-sorting) for reservations and direction choices.
+
 ## Recorded grid extrema on an Actual Stack
 
 The [grid exchange recipe](../examples/recipes/energy/grid-reference-extrema.yaml) uses the [showcase package](../examples/packages/sensor_bar_card_plus_v112_showcase_package.yaml). The three phases show the live composition. Both triangles follow the separately recorded net power over the last 15 minutes.

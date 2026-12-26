@@ -246,7 +246,11 @@ entities:
 
 Choose `name` for alphabetical order, `value` for the signed reading or `abs_value` for its magnitude. Stack slots stay fixed in this example. See [live loads with sliders](docs/examples.md#live-loads-with-sliders).
 
-To put the Stack with the highest utilization at the top, use `sort.stacks` with `by: utilization`. You can enable both collections together. Each one fills its own slots, so a Stack between two Entities stays a Stack slot. Removing `sort` restores the manual order, which the Visual Editor keeps throughout. See the [sorting options](docs/configuration.md#automatic-entity-and-stack-sorting) and [three live Stacks](docs/examples.md#rank-stacks-by-utilization).
+To put the Stack with the highest utilization at the top, use `sort.stacks` with `by: utilization`. You can enable both collections together. Each one fills its own slots, so a Stack between two Entities stays a Stack slot. Removing `sort` restores the manual order, which the Visual Editor keeps throughout.
+
+To rank Components within one Stack, give that Stack its own `sort`. With `sort: {by: value}`, −2 W sits closer to zero than −10 W. With `sort: {by: abs_value}`, −10 W sits closer. Try the [two phase bars with sliders](docs/examples.md#sort-components-on-each-side-of-zero).
+
+See the [sorting options](docs/configuration.md#automatic-entity-and-stack-sorting) and [three live Stacks](docs/examples.md#rank-stacks-by-utilization).
 
 ## Stack actions
 
