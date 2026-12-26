@@ -86,7 +86,8 @@ test('companion evaluation exports the pair without registration or discovery si
     const before = JSON.stringify([window.customCards, window.customCardFeatures]);
     const companion = await import('/dist/sensor-bar-card-plus-editor.js');
     const noop = () => {};
-    const model = { normalizeCardConfig: noop, createPaintInventory: noop, preparePaintState: noop, buildBarDescriptors: noop };
+    const model = { normalizeCardConfig: noop, createPaintInventory: noop, preparePaintState: noop,
+      buildBarDescriptors: noop, componentPositionIssues: noop };
     const rejectsIncompleteModel = Object.keys(model).every(key => {
       try { companion.installEditorRuntimeHandoff(noop, noop, noop, { ...model, [key]: undefined }); }
       catch (error) { return error instanceof TypeError; }

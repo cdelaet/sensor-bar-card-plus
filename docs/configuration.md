@@ -320,7 +320,9 @@ When the Scale lies entirely above zero, the default negative capacity is zero. 
 
 ### Automatic Entity and Stack sorting
 
-The standalone Card keeps manual order unless you enable `sort.entities`, `sort.stacks` or both in YAML. The Visual Editor lists bars in manual order. The preview and dashboard show live order. Changes in rank never write to your configuration.
+The standalone Card starts in manual order. In the Visual Editor, open **Sorting** below **Bars**. Set **Sort Entities by** and **Sort Stacks by** independently. The preview and dashboard show live order while **Bars** keeps the manual order used for ties. Changes in rank never write to your configuration.
+
+Choose **Default (Ascending)** or **Default (Descending)** to let the key determine the direction. An explicit **Ascending** or **Descending** stays selected when you change keys. Returning to **Default** removes only `direction`. Choosing **Manual** removes only the selected collection’s sorting definition. Any positions you set remain saved and become active again when you re-enable sorting.
 
 ```yaml
 sort:
@@ -340,13 +342,17 @@ For example, +20 W and −60 W give a signed total of −40 W, an absolute total
 
 Both directions (`asc` and `desc`) work with every supported key. Names follow the Home Assistant language, ignore case and sort Room 2 before Room 10 in ascending order. Compare like units. Numbers are unrounded and there is no unit conversion. Unknown numeric results, including incompatible aggregates and undefined utilization under load at zero capacity, come last among unpinned bars in both directions. Equal keys keep manual order even after earlier updates put them in a different order.
 
+Expand a bar to set **Entity position** or **Stack position**. Choose **First**, **Last** or **Specific position**. A specific position starts at 1 and accepts positive whole numbers. Clear the number or choose **Unreserved** to remove the reservation.
+
 Manual `order` determines where Entity and Stack slots appear. Each collection reserves its own positions. In **Entity, Stack, Entity, Stack**, `position: 2` reserves row three for an Entity or row four for a Stack. Use `first`, `last` or a positive whole number starting at 1. Only rendered Stacks count. Reservations apply before sorting, even if a pinned reading is unavailable. The remaining bars fill the free slots of their own kind. With sorting off for a collection, its positions have no effect.
 
 An invalid mapping, missing or unsupported `by`, or invalid `direction` warns and keeps manual order in the affected collection. Invalid and out-of-range positions warn and leave that bar unpinned. When multiple bars claim one slot in the same collection, all claimants receive a warning and sort normally. For example, `first` and `1` conflict. See [live loads with sliders](examples.md#live-loads-with-sliders) and [rank Stacks by utilization](examples.md#rank-stacks-by-utilization).
 
 ### Component sorting
 
-Put `sort` inside an individual Stack to fill each side from zero outward. This works independently of Entity and whole-Stack sorting. Reversing the Scale mirrors the result. Proportional Stacks rank their positive contributions.
+Expand a Stack in **Bars** and choose **Sort Components by** under **Components**, or put `sort` inside the Stack in YAML. Each side fills independently from zero outward. This works independently of Entity and whole-Stack sorting. Reversing the Scale mirrors the result. Proportional Stacks rank their positive contributions.
+
+Expand a Component to set **Component position on current side**. **First** keeps it nearest zero on whichever side it occupies. **Last** keeps it after the other contributing Components. Computed Available always stays outermost and has no position control. **Manual** on this Stack leaves other Stacks and both Card sorting choices unchanged.
 
 ```yaml
 stacks:

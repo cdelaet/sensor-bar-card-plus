@@ -4,7 +4,7 @@ import { normalizeStackComponentList, normalizeStackSource } from '../config/sta
 import { resolveRowAction, ROW_ACTION_SLOTS } from '../actions/row-actions.js';
 import {
   normalizeCardConfig, createPaintInventory, preparePaintState, buildBarDescriptors,
-  validateEditorConfig, releaseEditorPaintPresetConsumer, syncEditorPaintPresetConsumer,
+  validateEditorConfig, releaseEditorPaintPresetConsumer, syncEditorPaintPresetConsumer, componentPositionIssues,
 } from './runtime-handoff.js';
 import { getResolvedScale } from '../config/resolve.js';
 import { isPaintPresetCompatible, resolvePaintScope } from '../view-model/paint-preset-resolver.js';
@@ -68,6 +68,7 @@ import {
   resolveAvailableConversionSide,
 } from './sections/stack.js';
 import { editStackPresentation, legendControlValue, renderLegendMode, renderSegmentLabelFields, syncLegendCaptions, syncInheritedSegmentLabelOptions } from './sections/stack-presentation.js';
+import { editSorting, renderCardSorting, renderPosition, syncPosition, syncSortFields } from './sections/sorting.js';
 import { createDestinationBindings, getDestinationEditorState, handlePaintAction, handlePaintPresetControl, handlePaintPropertyControl, paintSourceSignature } from './shared/paint-destination.js';
 import {
   createPaintSectionPair, paintSectionSelector, scopePaintSectionUi, readPaintPalette, readDirectionalPaintPalettes,
@@ -1108,6 +1109,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
   }
 
   _syncStateDependentEditorControls() {
+    this._syncSorting(true);
     const scaleDependencies = this._getDynamicPaintScaleDependencies();
     const scaleSignature = serializeConfig(scaleDependencies.map(({ scope, sources }) =>
       [scope, dynamicScaleStateSignature(this._hass, sources)]));
@@ -1478,7 +1480,51 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     syncQuantityCaption(this._getShadowElementById(`stack-${key}-display-quantity`), stack, this._hass);
   }
 
+  _syncSorting(liveOnly = false) {
+    const stackIndex = this._barSession.indexOf('stack', this._expandedBarKey);
+    const stack = stackIndex >= 0 ? this._getNormalizedScope({ type: 'stack', index: stackIndex }) : null;
+    const pinned = stack?.sort?.by && stack.components.some(item => !item.available && item.position != null);
+    if (liveOnly && !pinned) return;
+    const issues = this._getValidationDiagnostics().filter(issue =>
+      issue.code.startsWith('sort.') || issue.code.startsWith('position.'));
+    if (pinned) issues.push(...componentPositionIssues(stack, this._hass));
+    const notes = (group, path) => {
+      const slot = group.querySelector('.sort-issues');
+      const html = renderDiagnosticNotes(issues.filter(issue => issue.path === path
+        || issue.path.startsWith(path + '.') || path === 'card.sort.entities' && issue.path === 'card.sort'));
+      if (slot.innerHTML !== html) slot.innerHTML = html;
+    };
+    if (!liveOnly) {
+      for (const collection of ['entities', 'stacks']) {
+        const group = this._getShadowElementById(`${collection}-sort-by`)?.closest('[data-sort]');
+        if (!group) continue;
+        syncSortFields(group);
+        notes(group, `card.sort.${collection}`);
+      }
+    }
+    const row = this._expandedBarKey && this._barRowByKey(this._expandedBarKey);
+    if (!row) return;
+    const sort = row.querySelector('[data-sort="components"]');
+    if (!liveOnly && sort) {
+      syncSortFields(sort);
+      notes(sort, `stacks[${stackIndex}].sort`);
+    }
+    for (const group of row.querySelectorAll('.sort-fields[data-position]')) {
+      const scope = this._resolveControlScope(group);
+      if (!scope) continue;
+      const component = scope.type === 'component';
+      const collection = scope.type === 'entity' ? 'entities' : 'stacks';
+      if (!liveOnly) {
+        const enabled = component ? stack?.sort?.by : this._getEditorPaintConfig().normalized.sort?.[collection];
+        syncPosition(group, this._getScopedValue(scope, ['position']), enabled, this._numericDrafts);
+      }
+      const path = component ? `stacks[${stackIndex}].components` : collection;
+      notes(group, `${path}[${scope.index}].position`);
+    }
+  }
+
   _syncAutomaticCaptions() {
+    this._syncSorting();
     const { normalized } = this._getEditorPaintConfig();
     const bars = buildBarDescriptors(normalized, this._draftConfig).filter(bar => bar.renderable !== false);
     const key = bar => this._barSession.keyAt('stack', bar.declarationIndex);
@@ -2306,6 +2352,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
         body.style.display = expanded ? 'grid' : 'none';
       }
     }
+    this._syncSorting();
   }
 
   _confirmDelete(message) {
@@ -3633,6 +3680,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
                           ${renderEntityAttributeInput('entity-attribute', index, entry.attribute, entry.entity, this._hass)}
                         </div>
                         ${renderLegendMode(entry.legend, `entity-${index}`)}
+                        ${renderPosition(this._getEntityRawEntry(index)?.position, `entity-${index}`, 'Entity')}
                         ${(() => {
                           const iconMode = this._getEntityIconMode(entry, index);
                           const iconPicker = customElements.get?.('ha-icon-picker')
@@ -3810,6 +3858,8 @@ ${this._renderDecorativeEffectsSection()}
           </div>
 	        </div>
 
+
+        ${renderCardSorting(this._draftConfig.sort)}
 
         <div class="section">
           <div class="section-head"><h3>Layout</h3></div>
@@ -4535,6 +4585,14 @@ ${this._renderFormattingSection({ type: 'card' })}
       : (kind?.startsWith('entity-') ? { type: 'entity', index: Number(target?.dataset?.index) } : null);
     const entityIndex = owned?.kind === 'entity' ? owned.index : Number(target?.dataset?.index);
     const controlIndex = owned ? owned.index : target?.dataset?.index;
+
+    if (kind?.startsWith('sort-')) {
+      const scope = ownedComponent ?? barScope ?? { type: 'card' };
+      if (this._applyScopedMutation(scope, config => editSorting(config, target), { skipPaintSync: true })) {
+        target.querySelector('option:disabled')?.remove();
+      }
+      return;
+    }
 
     if (field === 'stack-legend-mode' || field === 'segment-label' || (kind === 'bar-legend' && owned)
       || (kind === 'stack-segment-label' && owned?.kind === 'stack')) {

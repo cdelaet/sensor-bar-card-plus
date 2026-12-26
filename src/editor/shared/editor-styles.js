@@ -128,6 +128,13 @@ export const editorStyles = `
 	          font-size: 0.82rem;
 	          color: var(--secondary-text-color, #666);
 	        }
+        .sort-fields { display: grid; gap: 6px; min-width: 0; }
+        .sort-pair { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+        .sort-pair > .field-row { flex: 1 1 144px; }
+        .sort-pair > .field-row:has([data-kind="sort-direction"]) { flex-basis: 182px; }
+        .sort-issues:empty, .sort-slot:not(:has(:invalid)) .section-note,
+        .sort-fields:not(.specific) .sort-slot:not(:focus-within),
+        .sort-pair > .field-row:has([data-kind="sort-direction"]:disabled) { display: none; }
 	        .field-grid {
 	          display: grid;
 	          gap: 12px;

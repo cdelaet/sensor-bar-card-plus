@@ -719,7 +719,7 @@ entities:
 2. Raise Oven to 1,600 W. Oven wins the tie because it precedes Heat pump in the manual list.
 3. Raise Water heater to 2,400 W. It moves to the top. Set Always on to 600 W and Heat pump to zero. Always on stays in the last Entity slot because it has `position: last`. The subtotal stays in row four and excludes Always on.
 
-Remove `sort` to see the manual order again. See [Automatic Entity and Stack sorting](configuration.md#automatic-entity-and-stack-sorting) for name and magnitude sorting.
+Choose **Sorting → Sort Entities by → Manual** to see the manual order again. Choose **Value** to reactivate the saved reservation. See [Automatic Entity and Stack sorting](configuration.md#automatic-entity-and-stack-sorting) for name and magnitude sorting.
 
 ## Rank Stacks by utilization
 
@@ -738,7 +738,7 @@ entities:
 2. Raise Heat pump to 2,800 W. Heating moves first at 90%. Raise Oven to 2,500 W. Kitchen moves above Grid exchange at about 86%.
 3. Set Heat pump to zero. Kitchen leads and Heating falls to 20%. Raise Phase L3 to +1,500 W. Grid exchange takes the lead at 87.5%. Its Peak follows the separately recorded net grid meter.
 
-Remove `sort.stacks` to restore Kitchen, Heating, Grid exchange. See [automatic sorting](configuration.md#automatic-entity-and-stack-sorting) for exact keys and slot reservations.
+Choose **Sorting → Sort Stacks by → Manual** or remove `sort.stacks` to restore Kitchen, Heating, Grid exchange. See [automatic sorting](configuration.md#automatic-entity-and-stack-sorting) for exact keys and slot reservations.
 
 ## Sort Components on each side of zero
 

@@ -135,13 +135,17 @@ test.describe('shared bar infrastructure', () => {
       await stackPosition.selectOption('first');
       await stackPosition.selectOption('last');
       await stackPosition.selectOption('specific');
-      await stack.locator('[data-kind="sort-slot"]').first().fill('2');
+      const stackSlot = stack.locator('[data-kind="sort-slot"]').first();
+      await stackSlot.fill('2');
+      await stackSlot.press('Tab');
+      expect((await output()).stacks[1].position).toBe(2);
       await stackPosition.selectOption('');
       await stackPosition.selectOption('last');
       const components = stack.locator('.stack-component-shell');
       const expand = async row => {
         const toggle = row.locator('[data-action="toggle-stack-component"]');
-        if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+        if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.press('Enter');
+        await expect(toggle).toHaveAttribute('aria-expanded', 'true');
       };
       await expand(components.first());
       await reserve(components.first(), '2');
@@ -182,6 +186,49 @@ test.describe('shared bar infrastructure', () => {
       await by.selectOption('');
       await editor.locator('[data-sort="entities"] [data-kind="sort-by"]').selectOption('');
       expect(await page.evaluate(() => window.__barEvents.at(-1))).toEqual({ entity: 'sensor.room', attribute: 'power' });
+    });
+
+    test(`Automatic sorting editor tracks current sides, duplicate and reordered Components (${source})`, async ({ page }) => {
+      const sort = { by: 'value', direction: 'asc' };
+      const config = {
+        sort: { stacks: { by: 'magnitude' } },
+        stacks: [{ name: 'Phases', mode: 'actual', position: 0, scale: { min: -50, max: 50 }, sort,
+          components: [false, { name: 'A', value: 'sensor.a', position: 1 }, { name: 'B', value: 10, position: 'first' }] }],
+      };
+      const editor = await mount(page, source, config);
+      const rows = editor.locator('.stack-component-shell');
+      const output = () => page.evaluate(() => window.__barEvents.at(-1));
+      const setReading = value => editor.evaluate((el, reading) => {
+        el.hass = { states: { 'sensor.a': window.__sbcpCreateState(reading) } };
+      }, value);
+      const stackPosition = editor.locator('.stack-core-fields [data-kind="sort-position"]');
+      await expect(stackPosition).toHaveValue('configured');
+      await expect(editor.locator('.stack-core-fields')).toContainText('positive whole number');
+      await stackPosition.selectOption('first');
+      await rows.first().locator('[data-action="toggle-stack-component"]').press('Enter');
+      const position = rows.first().locator('[data-kind="sort-position"]');
+      await position.focus();
+      await setReading(5);
+      await expect(rows.first()).toContainText('Multiple Components');
+      await setReading(-5);
+      await expect(rows.first()).not.toContainText('Multiple Components');
+      await expect(position).toBeFocused();
+      expect((await output()).stacks[0]).toEqual({ ...config.stacks[0], position: 'first' });
+      await position.selectOption('last');
+      await rows.first().locator('[data-action="move-stack-component-down"]').press('Enter');
+      const switched = (await output()).stacks[0].components;
+      expect(switched).toEqual([false, config.stacks[0].components[2], { ...config.stacks[0].components[1], position: 'last' }]);
+      await rows.last().locator('[data-action="duplicate-stack-component"]').press('Enter');
+      expect((await output()).stacks[0].components.at(-1).position).toBe('last');
+      await expect(rows.last()).toContainText('Multiple Components');
+      page.once('dialog', dialog => dialog.accept());
+      await rows.last().locator('[data-action="remove-stack-component"]').press('Enter');
+      await expect(rows).toHaveCount(2);
+      await expect(rows.last()).not.toContainText('Multiple Components');
+      await editor.locator('[data-action="add-stack-component"]').press('Enter');
+      expect((await output()).stacks[0].components.slice(0, 3)).toEqual(switched);
+      expect((await output()).stacks[0].sort).toEqual(sort);
+      expect((await output()).sort).toEqual(config.sort);
     });
 
     test(`Stack presentation edits preserve inherited and untouched fields (${source})`, async ({ page }) => {

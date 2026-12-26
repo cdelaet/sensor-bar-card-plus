@@ -18,6 +18,7 @@ import {
 import { resolveAutomaticStackQuantity } from '../../view-model/stack-quantities.js';
 import { getResolvedScale } from '../../config/resolve.js';
 import { renderLegendMode, syncAutomaticCaption } from './stack-presentation.js';
+import { renderSortFields, renderPosition } from './sorting.js';
 
 // CONTRACT §10.2: exact presentation order and labels for Stack display.quantity.
 export const STACK_DISPLAY_QUANTITY_OPTIONS = Object.freeze([
@@ -188,6 +189,8 @@ export function collectStackDiagnostics(allIssues, stackIndex) {
     const path = String(issue?.path ?? '');
     if (path !== prefix && !path.startsWith(`${prefix}.`) && !path.startsWith(`${prefix}[`)) continue;
     const rest = path.slice(prefix.length);
+    // The corresponding controls have their own inline diagnostic slots.
+    if (issue.code?.startsWith('sort.') || issue.code?.startsWith('position.')) continue;
     if (rest.startsWith('.capacity.positive')) {
       capacity.positive.push(issue);
     } else if (rest.startsWith('.capacity.negative')) {
@@ -381,6 +384,8 @@ function renderStackComponentBody({
       </div>
     </div>
     ${sourceBody}
+    ${isAvailable ? '<div class="section-note">Available stays at the outer end of its side.</div>'
+      : renderPosition(component?.position, idPrefix, 'Component')}
     <div class="stack-component-diagnostics">${renderDiagnosticNotes(issues)}</div>
     <div class="stack-component-paint">${paintMarkup}</div>
     ${actionsMarkup}`;
@@ -493,6 +498,7 @@ export function renderStackBody({
           </select>
         </div>
         ${renderLegendMode(stack?.legend, `stack-${stackKey}`)}
+        ${renderPosition(stack?.position, `stack-${stackKey}`, 'Stack')}
         <div class="entity-icon-field">
           <label>Icon</label>
           <div class="entity-icon-modes" role="radiogroup" aria-label="Stack ${stackIndex + 1} icon mode">
@@ -545,6 +551,8 @@ export function renderStackBody({
             <button type="button" data-action="add-stack-available-component" data-stack-key="${stackKey}"${canAddAvailable ? '' : ' disabled'}>Add Available</button>
           </div>
         </div>
+        ${renderSortFields('components', stack?.sort, `stack-${stackKey}`)}
+        <div class="section-note">Sort each side independently from zero outward. Positions follow the current side. Available stays outermost.</div>
         <div class="list stack-component-list" data-stack-components-list="${stackKey}">
           ${componentsMarkup || '<div class="section-note stack-component-empty">No components yet. Add a component to populate this stack.</div>'}
         </div>

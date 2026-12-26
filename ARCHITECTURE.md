@@ -60,6 +60,8 @@ The accepted baseline covers v1.11.3 (`b4fb0a7`), the v1.12 bar-identity foundat
 
 ## Visual Editor and configuration transactions
 
+- **Sorting controls (Assignment 289 candidate, pending independent acceptance).** The [Sorting section](src/editor/sections/sorting.js) presents the three definitions and per-row positions. The [Card editor](src/editor/SensorBarCardPlusEditor.js) uses keyed scopes, the existing draft and numeric input owners and inline validation. The [runtime handoff](src/editor-loader.js) supplies live position warnings for the expanded Stack from the same resolved model and geometry as the preview. Manual ordering, session keys and display placement retain their existing owners.
+
 - **Read-only Entity projections.** In the [Card editor](src/editor/SensorBarCardPlusEditor.js), `_getEntityRawEntry` and `_getScopedValue` borrow objects from the installed draft. Treat nested values as read-only. String entries and root shorthand retain their existing projections. `_applyScopedMutation` copies the edited entry. Draft installation, structural staging, palette editing, selector values and emitted configurations retain their own isolation.
 
 - **Title and Entity Name edits.** Only these two inputs supply a local text scope to `_commitConfigChange`. They retain draft installation, session snapshots, mounted identity, emission and acknowledgement. Title needs no derived controls. Entity Name updates the keyed heading and reorder label before emission, using the same fallbacks as initial rendering and structural reconciliation. Attribute edits retain the normal derived refresh. External replacement, Paint and HA updates keep their own synchronization paths.

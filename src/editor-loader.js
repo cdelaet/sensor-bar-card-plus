@@ -1,6 +1,8 @@
 import { defineCompanion, loadCompanion } from './companion-loader.js';
 import { normalizeCardConfig } from './config/normalize.js';
 import { buildBarDescriptors } from './view-model/bar-descriptor.js';
+import { resolveStackModel } from './view-model/stack-quantities.js';
+import { buildStackGeometry } from './view-model/stack-geometry.js';
 import { createPaintInventory, preparePaintState } from './view-model/paint-destinations.js';
 
 const editorFile = typeof __SBCP_EDITOR_FILE__ === 'string'
@@ -61,6 +63,11 @@ defineCompanion('editor', {
     })) throw new Error(conflictMessage);
     companion.installEditorRuntimeHandoff(runtimeValidator, syncRuntimePresetConsumer, releaseRuntimePresetConsumer, {
       normalizeCardConfig, createPaintInventory, preparePaintState, buildBarDescriptors,
+      componentPositionIssues(config, hass) {
+        const model = resolveStackModel({ config, hass });
+        return buildStackGeometry({ model, pathPrefix: `stacks[${config.stack_index}]` })
+          .diagnostics.filter(issue => issue.code.startsWith('position.'));
+      },
     });
     for (let index = 0; index < editorTags.length; index++) {
       if (!customElements.get(editorTags[index])) customElements.define(editorTags[index], constructors[index]);
