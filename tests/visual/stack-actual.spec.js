@@ -537,7 +537,8 @@ test.describe('Expanded Legend on touch', () => {
     const config = {
       bar: { animated: false }, formatting: { unit: 'W' }, legend: { mode: 'expanded' },
       stacks: [
-        { name: 'Power', mode: 'actual', scale: { min: -50, max: 100 }, components: [
+        { name: 'Power', mode: 'actual', scale: { min: -50, max: 100 },
+          sort: { by: 'value', direction: 'asc' }, components: [
           { name: 'Grid', value: 'sensor.grid', hold_action: { action: 'more-info' } }, { name: 'Load', value: 30, tap_action: { action: 'more-info', entity: 'sensor.load' } }, { name: 'Export', value: -10 },
           { available: true, side: 'negative' },
         ] },
@@ -2178,6 +2179,60 @@ scenario('Component presses follow the moving clips and cancel when their target
   await expect(holdB).toHaveCount(0);
   await old.evaluate(button => button.click());
   expect(await take()).toEqual([]);
+});
+
+scenario('Component ranks preserve keyboard and Paint identity, hit targets and live position warnings', async ({ page, source }) => {
+  const config = {
+    legend: { mode: 'expanded' }, bar: { animated: true },
+    stacks: [{ name: 'Grid', mode: 'actual', sort: { by: 'value' }, scale: { min: -100, max: 100 },
+      components: [{ name: 'A', value: 'sensor.a', position: 'first' },
+        { name: 'B', value: 'sensor.b', position: 1 }, { name: 'C', value: -10, position: 2 }],
+    }],
+  };
+  await mountCard(page, source, config, { 'sensor.a': state(60), 'sensor.b': state(20) });
+  const row = page.locator('[data-bar-key="stack:0"]');
+  const a = row.locator('[data-layer="component:0"]');
+  const select = page.locator('li[data-key="component:0"] [data-command="select"]');
+  await select.click();
+  await a.focus();
+  await page.evaluate(() => {
+    const card = window.__card, layers = [...card.shadowRoot.querySelectorAll('.bar-paint-layer')];
+    const observer = new MutationObserver(() => {});
+    observer.observe(layers[0].parentNode, { childList: true });
+    const actions = [], paints = layers.map(n => getComputedStyle(n).background);
+    card.addEventListener('hass-action', e => actions.push(e.detail.config.entity));
+    card.addEventListener('config-changed', () => actions.push('config'));
+    window.updateRanks = (x, y) => {
+      card.hass = { states: { 'sensor.a': { state: String(x), attributes: {} }, 'sensor.b': { state: String(y), attributes: {} } } };
+      return {
+        stable: layers.every((n, i) => n.isConnected && paints[i] === getComputedStyle(n).background),
+        moves: observer.takeRecords().length, actions: actions.splice(0),
+        warnings: card._diagnostics.warnings.filter(d => d.code.startsWith('position.'))
+          .map(d => [d.code, d.path]).sort(),
+      };
+    };
+  });
+  const change = (x, y) => page.evaluate(([a, b]) => window.updateRanks(a, b), [x, y]);
+  const stable = { stable: true, moves: 0, actions: [], warnings: [] };
+  const collision = { ...stable, warnings: [
+    ['position.duplicate', 'stacks[0].components[0].position'],
+    ['position.duplicate', 'stacks[0].components[1].position'],
+    ['position.out_of_range', 'stacks[0].components[2].position'],
+  ] };
+  expect(await change(55, 25)).toEqual(collision);
+  expect(await change(20, 60)).toEqual(collision);
+  await expect(a).toBeFocused();
+  await expect(a).toHaveAttribute('data-legend-highlight', '');
+  await a.press('Enter');
+  await page.mouse.click(...await trackPoint(row, .60));
+  expect(await change(-20, 60)).toEqual({ ...stable, actions: ['sensor.a', 'sensor.b'] });
+  await expect(select).toHaveAttribute('aria-pressed', 'true');
+  await expect(a).toHaveAttribute('data-legend-highlight', '');
+  await page.mouse.click(...await trackPoint(row, .45));
+  expect(await change(40, 40)).toEqual({ ...collision, actions: ['sensor.a'] });
+  await page.mouse.click(...await trackPoint(row, .60));
+  expect(await change(40, 40)).toEqual({ ...collision, actions: ['sensor.a'] });
+  expect(await page.evaluate(() => window.__card._actionConfig)).toEqual(config);
 });
 
 scenario('explicit stack actions dispatch while implicit more-info stays disabled', async ({ page, source }) => {

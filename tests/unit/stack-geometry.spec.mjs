@@ -678,6 +678,28 @@ describe('automatic Component sorting from semantic zero', () => {
     expect(model.components.map(c => c.sortKeys.value)).toEqual([null, 10, null, 30, 0, null, 20]);
   });
 
+  it('keeps a named status cue from consuming a reserved interval', () => {
+    const raw = { mode: 'proportional', sort: { by: 'name' }, components: [
+      { name: 'A', value: 'sensor.missing' }, { name: 'Z', value: 30, position: 'last' },
+      { name: 'C', value: 20 }, { name: 'B', value: 10 },
+    ] };
+    const { geometry: result } = proportionalGeometry(raw);
+    expect(order(result)).toEqual([3, 2, 1]);
+    expect(result.missingIndicators).toMatchObject([{ componentIndices: [0], scalePercent: 0 }]);
+  });
+
+  it('orders unnamed Components by their Legend labels and respects HA locale changes', () => {
+    const config = normalizedStack({ mode: 'actual', sort: { by: 'name' }, components: [
+      { value: 'sensor.room10' }, { value: 'sensor.room2' }, { name: 'Zulu', value: 1 }, { name: 'Åland', value: 1 },
+    ] });
+    const read = language => {
+      const hass = { locale: { language }, states: { 'sensor.room10': state(1), 'sensor.room2': state(1) } };
+      return order(buildActualStackGeometry({ model: resolveStackModel({ config, hass }) }));
+    };
+    expect(read('en')).toEqual([3, 1, 0, 2]);
+    expect(read('sv')).toEqual([1, 0, 2, 3]);
+  });
+
   it('keeps proportional Available outermost, preserves input precision and suppresses mixed units', () => {
     const raw = { mode: 'proportional', sort: { by: 'value' }, capacity: { positive: 100 },
       components: [{ available: true }, { value: 'sensor.a' }, { value: 'sensor.b' }, { value: 1, position: 'last' }] };
