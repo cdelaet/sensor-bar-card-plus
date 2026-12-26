@@ -32,9 +32,18 @@ for (const source of ['src', 'dist']) for (const width of [360, 240]) test(`Feat
   await expectEditorLayout(section, expect);
   expect(await editor.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await expect(section.locator('#target-direction option')).toHaveText(['Inward', 'Outward']);
+  expect(await section.locator('#target-direction option').evaluateAll(options => options.map(option => option.value)))
+    .toEqual(['inward', 'outward']);
+  await expect(section.locator('#target-direction')).toHaveValue('outward');
   await expect(section.locator('#target-shape option')).toHaveText(['diamond', 'triangle']);
   await editor.locator('#target-show').check();
   await editor.locator('#target-shape').selectOption('diamond'); await editor.locator('#target-direction').selectOption('inward');
+  expect((await saved(editor)).target.direction).toBe('inward');
+  for (const side of ['above', 'below']) {
+    const direction = editor.locator(`#target-${side}-direction`);
+    await expect(direction).toHaveValue('inherit');
+    await expect(direction.locator('option')).toHaveText(['Inherit (inward)', 'Inward', 'Outward']);
+  }
   await editor.locator('[data-field="target-color-text-fallback"]').fill('var(--primary-color)');
   await expect(editor.locator('[data-field="target-color-text-fallback"]')).toBeFocused();
   const fallback = editor.locator('#target-value'); await fallback.evaluate(node => { window.__targetFallbackNode = node; });
