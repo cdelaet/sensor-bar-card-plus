@@ -1496,7 +1496,7 @@ export class SensorBarCardPlusEditor extends HTMLElement {
     };
     if (!liveOnly) {
       for (const collection of ['entities', 'stacks']) {
-        const group = this._getShadowElementById(`${collection}-sort-by`)?.closest('[data-sort]');
+        const group = this.shadowRoot.querySelector(`[data-sort="${collection}"]`);
         if (!group) continue;
         syncSortFields(group);
         notes(group, `card.sort.${collection}`);

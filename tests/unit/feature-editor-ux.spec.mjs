@@ -4,7 +4,7 @@ const root={type:'card'};
 for(const source of ['src','dist'])it(`canonical standalone structure and disclosure lifecycle (${source})`,async()=>{
  const {editor}=await createDomEditorFixture({source});editor.setConfig({entities:['sensor.a'],target:{at:'75%'},baseline:{at:'35%'},markers:[{at:25}],bar:{fill_style:'solid'}});
  const html=editor.shadowRoot.innerHTML;
- expect([...html.matchAll(/<h3>([^<]+)<\/h3>/g)].map(m=>m[1])).toEqual(['Basics','Bars','Layout','Scale','Bar','Markers','Formatting','Actions']);
+ expect([...html.matchAll(/<h3>([^<]+)<\/h3>/g)].map(m=>m[1])).toEqual(['Basics','Bars','Sorting','Layout','Scale','Bar','Markers','Formatting','Actions']);
  expect(html.indexOf('id="bar-fill-style"')).toBeGreaterThan(html.indexOf('<h3>Bar</h3>'));
  expect(html.indexOf('id="card-group-baseline"')).toBeGreaterThan(html.indexOf('id="bar-color"'));
  expect(html.indexOf('id="card-group-needle"')).toBeGreaterThan(html.indexOf('id="card-group-baseline"'));
