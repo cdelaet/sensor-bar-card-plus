@@ -51,6 +51,139 @@ async function rowBox(editor, key) {
 
 test.describe('shared bar infrastructure', () => {
   for (const source of ['src', 'dist']) {
+    test(`Automatic sorting editor preserves independent definitions, positions and live preview (${source})`, async ({ page }) => {
+      const config = {
+        entities: ['sensor.oven', { entity: 'sensor.pump', position: 'first' }],
+        stacks: [null, { name: 'Zone 2', mode: 'actual', components: [
+          { name: 'Two', value: 2 }, { name: 'Ten', value: 10, position: 'last' }, { available: true },
+        ] }, { name: 'Zone 1', mode: 'actual', components: [{ value: 30 }] }],
+        sort: { future: true }, title: 'Kitchen',
+      };
+      const editor = await mount(page, source, config);
+      const output = () => page.evaluate(() => window.__barEvents.at(-1));
+      const key = scope => editor.locator(`[data-sort="${scope}"] [data-kind="sort-by"]`);
+      const direction = scope => editor.locator(`[data-sort="${scope}"] [data-kind="sort-direction"]`);
+      await expect(key('entities')).toHaveCount(1, { timeout: 1500 });
+      await editor.evaluate(el => {
+        const card = document.createElement('sensor-bar-card-plus');
+        card.hass = { states: { 'sensor.oven': window.__sbcpCreateState(2), 'sensor.pump': window.__sbcpCreateState(10) } };
+        el.addEventListener('config-changed', e => card.setConfig(e.detail.config));
+        document.body.append(card);
+      });
+      const original = await keys(editor);
+      expect(await output()).toBeUndefined();
+      const exercise = async scope => {
+        const read = async () => scope === 'components' ? (await output()).stacks[1].sort : (await output()).sort[scope];
+        const by = key(scope).first(), dir = direction(scope).first();
+        await expect(by).toHaveValue('');
+        await expect(dir).toBeDisabled();
+        for (const field of ['name', 'value', 'abs_value', ...scope === 'stacks' ? ['magnitude', 'utilization'] : []]) {
+          await by.selectOption(field);
+          await expect(dir.locator('option').first()).toHaveText(field === 'name' ? 'Default (Ascending)' : 'Default (Descending)');
+          expect(await read()).toEqual({ by: field });
+          for (const value of ['asc', 'desc', '']) {
+            await dir.selectOption(value);
+            expect(await read()).toEqual(value ? { by: field, direction: value } : { by: field });
+          }
+        }
+      };
+      await exercise('entities');
+      await key('entities').focus();
+      await page.keyboard.press('Tab');
+      await expect(direction('entities')).toBeFocused();
+      await exercise('stacks');
+      await expect(editor.locator('[data-sort="stacks"]')).toContainText('higher');
+      expect(await output()).toEqual({ ...config, sort: {
+        future: true, entities: { by: 'abs_value' }, stacks: { by: 'utilization' },
+      } });
+      await expect.poll(() => page.locator('sensor-bar-card-plus [data-bar-key]').evaluateAll(rows =>
+        rows.map(row => row.dataset.barKey))).toEqual(['entity:1', 'entity:0', 'stack:2', 'stack:1']);
+      const reserve = async (row, conflict) => {
+        const position = row.locator('[data-kind="sort-position"]').first();
+        const slot = row.locator('[data-kind="sort-slot"]').first();
+        await position.selectOption('first');
+        await position.selectOption('last');
+        await position.selectOption('specific');
+        await slot.fill('3');
+        await expect(slot).toBeFocused();
+        await expect(row).toContainText('from 1 to 2');
+        const valid = await output();
+        await slot.fill('1.5');
+        expect(await output()).toEqual(valid);
+        await slot.press('Tab');
+        await expect(slot).toHaveValue('3');
+        await slot.fill(conflict);
+        await expect(row).toContainText('Multiple');
+        await slot.fill('');
+        await slot.press('Tab');
+        await expect(position).toHaveValue('');
+        await expect(row).not.toContainText('Multiple');
+        await position.selectOption('last');
+        await position.selectOption('');
+        await position.selectOption('first');
+      };
+      const entity = editor.locator('.bar-shell[data-bar-kind="entity"]').first();
+      await reserve(entity, '1');
+      await key('entities').selectOption('');
+      await expect(entity).toContainText('inactive', { ignoreCase: true });
+      expect((await output()).sort).toEqual({ future: true, stacks: { by: 'utilization' } });
+      await key('entities').selectOption('value');
+      const stack = editor.locator('.bar-shell[data-bar-kind="stack"]').first();
+      await stack.locator('[data-action="toggle-bar"]').click();
+      await exercise('components');
+      const stackPosition = stack.locator('[data-kind="sort-position"]').first();
+      await stackPosition.selectOption('first');
+      await stackPosition.selectOption('last');
+      await stackPosition.selectOption('specific');
+      await stack.locator('[data-kind="sort-slot"]').first().fill('2');
+      await stackPosition.selectOption('');
+      await stackPosition.selectOption('last');
+      const components = stack.locator('.stack-component-shell');
+      const expand = async row => {
+        const toggle = row.locator('[data-action="toggle-stack-component"]');
+        if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+      };
+      await expand(components.first());
+      await reserve(components.first(), '2');
+      const saved = await output();
+      expect(saved.stacks[0]).toBeNull();
+      expect(saved.stacks[1]).toEqual({ ...config.stacks[1], position: 'last', sort: { by: 'abs_value' },
+        components: [{ ...config.stacks[1].components[0], position: 'first' }, ...config.stacks[1].components.slice(1)] });
+      expect(saved.entities).toEqual([{ entity: 'sensor.oven', position: 'first' }, config.entities[1]]);
+      expect(await keys(editor)).toEqual(original);
+      await expand(components.last());
+      await expect(components.last().locator('[data-kind="sort-position"]')).toHaveCount(0);
+      await key('components').first().selectOption('');
+      await key('stacks').selectOption('');
+      expect((await output()).sort).toEqual({ future: true, entities: { by: 'value' } });
+      expect((await output()).stacks[1]).toEqual(expect.objectContaining({ position: 'last', components: saved.stacks[1].components }));
+      expect((await output()).stacks[1].sort).toBeUndefined();
+      await page.evaluate(() => { window.__mount.style.width = '280px'; });
+      expect(await editor.locator('[data-sort]').evaluateAll(nodes => nodes.every(node =>
+        node.scrollWidth <= node.clientWidth + 1))).toBe(true);
+    });
+
+    test(`Automatic sorting editor reopens YAML, repairs invalid options and preserves singular Entity (${source})`, async ({ page }) => {
+      const config = { entity: 'sensor.room', attribute: 'power',
+        sort: { entities: { by: 'value', direction: 'desc', extra: 7 }, stacks: { by: 'bad' } } };
+      const editor = await mount(page, source, config);
+      const by = editor.locator('[data-sort="stacks"] [data-kind="sort-by"]');
+      const dir = editor.locator('[data-sort="entities"] [data-kind="sort-direction"]');
+      await expect(dir).toHaveValue('desc', { timeout: 1500 });
+      await expect(editor.locator('[data-sort="stacks"]')).toContainText('Keeping manual order');
+      await by.selectOption('name');
+      await dir.selectOption('');
+      const edited = { ...config, sort: { entities: { by: 'value', extra: 7 }, stacks: { by: 'name' } } };
+      expect(await page.evaluate(() => window.__barEvents)).toEqual([
+        { ...config, sort: { ...config.sort, stacks: { by: 'name' } } }, edited,
+      ]);
+      await editor.evaluate((el, original) => el.setConfig(original), config);
+      await expect(dir).toHaveValue('desc');
+      await by.selectOption('');
+      await editor.locator('[data-sort="entities"] [data-kind="sort-by"]').selectOption('');
+      expect(await page.evaluate(() => window.__barEvents.at(-1))).toEqual({ entity: 'sensor.room', attribute: 'power' });
+    });
+
     test(`Stack presentation edits preserve inherited and untouched fields (${source})`, async ({ page }) => {
       const config = {
         legend: { mode: 'expanded', future: { keep: true } },
