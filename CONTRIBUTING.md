@@ -241,7 +241,22 @@ Release preparation and every related external action require explicit authoriza
 
 Before preparing a release candidate, set `package.json` to the intended version. If source or any build input changes, run `npm run build`, include all three regenerated dist files, and confirm them with `npm run verify-dist`. The version, source and matching dist trio must be committed together.
 
-After the change is merged, wait for Fast Validation triggered by the push to the current `main` commit. The release workflow accepts only that successful Fast Validation push run for the exact `main` SHA; a branch dispatch, pull request run, or scheduled HACS-only run does not qualify. Then prepare the release draft:
+### Protected-branch release integration
+
+Every release enters `main` through a GitHub pull request. Never push directly to `main`, force-push, change protection rules or use a bypass, including an administrator override.
+
+1. **Check the live repository.** Inspect the rulesets and branch protection that apply to `main`, required checks and reviews, update requirements and allowed merge methods. Record the actual remote `main` and release branch tips, the approved release commit and its Git tree (`git rev-parse HEAD^{tree}` on the approved checkout). Preserve the qualification evidence and account for every change since qualification.
+2. **Open the PR with Chris’s explicit approval.** Obtain authorization for both the release branch push and the PR against `main`. Push only the approved release branch without tags. Match the remote head to the approved commit and confirm the PR head and base. Include the validation summary and keep private evidence out of the PR.
+3. **Meet the PR requirements.** Wait for all required PR checks and reviews, including any required approvals or conversation resolution. Keep the branch up to date if required. Recheck the live base, approved head, proposed merge tree and GitHub mergeability immediately before merging. If the head or base changes, reassess the delta, approvals and checks. Obtain renewed approval for any changed release content.
+4. **Merge through GitHub.** Use only a method permitted by both the repository and the active rules, with Chris’s explicit merge authorization. Pin the expected PR head SHA when merging. Record the PR URL, checks, review decision, merge method and resulting commit.
+5. **Verify the integrated tree.** Fetch the live `main` tip and confirm it is the reported merge result. Compare its entire Git tree with the approved release tree. The commit SHA can change during integration. The tree must match exactly. Preserve any divergent local work and reconcile local `main` only by a safe, authorized fast-forward.
+6. **Verify the release gate.** Require a successful **Fast Validation** run (`.github/workflows/validate.yml`) with event `push`, branch `main` and the exact current remote `main` SHA. Verify **HACS**, **Dist and unit tests** and **Browser smoke (Chromium and WebKit)** all succeeded. Record the run URL and SHA, then recheck the live tip. PR checks, manual runs, scheduled runs and runs for another SHA cannot satisfy this gate.
+
+Stop and preserve evidence if a required check fails, the tree differs, the tip moves during verification or a repository rule blocks integration. Resolve the discrepancy with Chris before proceeding.
+
+### Draft preparation
+
+Dispatch the Release workflow only after the [protected-branch procedure](#protected-branch-release-integration) succeeds and Chris separately authorizes draft preparation. Replace the example inputs below with the approved version and version-free title.
 
 ~~~sh
 gh workflow run release-dist.yml --ref main -f version=1.11.1 -f title="Usability and Performance Improvements"
@@ -249,7 +264,7 @@ gh workflow run release-dist.yml --ref main -f version=1.11.1 -f title="Usabilit
 
 The Release workflow checks that its commit is still the tip of `main`, requires successful Fast Validation from a `push` event for that exact SHA (scheduled HACS-only and pull request runs do not qualify), checks that the requested version matches `package.json`, refuses an existing tag or release, verifies all three tracked dist files, and records each SHA-256 and size. It then creates the annotated `vX.Y.Z` tag through the GitHub API, creates a DRAFT GitHub Release with the supplied title, and uploads both companions followed by the core. It verifies the exact three-asset set and downloads all three to check bytes, hashes and sizes. The workflow never publishes the release.
 
-After the workflow succeeds, open the draft GitHub Release, paste and review the canonical release notes from the private `private/WHATS-NEW.md`, verify the title, notes, tag, and all three attached JavaScript files, then manually click **Publish release**. Never publish an incomplete draft or a draft from a failed preparation run; repair and verify all matching assets first.
+After the workflow succeeds, open the draft GitHub Release, paste and review the canonical release notes from `private/WHATS-NEW.md` and verify the title, notes, tag and all three attached JavaScript files. Leave the verified draft for Chris. Only Chris may click **Publish release**. An incomplete draft or failed preparation run blocks publication.
 
 Permanent release-management rules:
 
