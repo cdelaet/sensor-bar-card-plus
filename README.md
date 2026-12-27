@@ -8,15 +8,23 @@
 
 How much of your power budget is left? Is the living room still comfortable? Which phase is feeding the grid? **Sensor Bar Card Plus** (SBCP) puts readings, limits and history together on your Home Assistant dashboard.
 
+**[Try Sensor Bar Card Plus online, without installing Home Assistant.](https://sbcp-demo.apexone.be/)**
+
+Start with **Evening**, one of four simulated household scenarios. Turn down the oven and watch its orange segment shrink. The playground runs the real SBCP Card in your browser. Move the sliders to change simulated readings and see how they compare with historical data.
+
+[Explore 17 interactive feature destinations](https://sbcp-demo.apexone.be/#explore) and copy the YAML for **33 distinct Card configurations**. Try [Automatic Sorting](https://sbcp-demo.apexone.be/#sorting) to see which appliance takes the lead, or [Peak & Floor](https://sbcp-demo.apexone.be/#windows) to see how long a high reading stays in view.
+
 <picture>
   <source media="(max-width: 640px)" srcset="images/at-home/home-narrow.png">
   <source media="(prefers-color-scheme: light)" srcset="images/at-home/home-light.png">
   <img src="images/at-home/home-dark.png" alt="Six Home Assistant Cards showing the energy mix, room temperature, appliance demand, grid exchange, server storage and studio power.">
 </picture>
 
-**[A day at home](docs/a-day-at-home.md)** · [Dark](images/at-home/home-dark.png) · [Light](images/at-home/home-light.png) · [Narrow](images/at-home/home-narrow.png) · [Dashboard YAML](examples/dashboards/sensor-bar-card-plus-at-home.yaml)
+**[A Day at Home](docs/a-day-at-home.md)** · [Dark](images/at-home/home-dark.png) · [Light](images/at-home/home-light.png) · [Narrow](images/at-home/home-narrow.png) · [Dashboard YAML](examples/dashboards/sensor-bar-card-plus-at-home.yaml) · [Household package](examples/packages/sensor_bar_card_plus_v112_showcase_package.yaml)
 
-Try the pictured dashboard with simulated readings and sliders. See [what is using the power](docs/a-day-at-home.md#energy), [change the heating limits](docs/a-day-at-home.md#climate) or [rank the loads as they change](docs/a-day-at-home.md#ranking). For a different use of Ranges, try the [six-day forecast](docs/six-day-forecast.md) with a simulated weather station.
+**Want the whole dashboard in Home Assistant?** Open **Dashboard YAML** in the playground and download **Full dashboard · 8 views** and the required household simulation package. [Set up A Day at Home](docs/a-day-at-home.md#set-up-the-demo) to explore Home, [Energy](docs/a-day-at-home.md#energy), [Climate](docs/a-day-at-home.md#climate), [Storage](docs/a-day-at-home.md#storage), [Studio](docs/a-day-at-home.md#studio), [Ranking](docs/a-day-at-home.md#ranking), [Grid](docs/a-day-at-home.md#grid) and [Controls](docs/a-day-at-home.md#match-the-screenshots).
+
+For a single Card, choose **View YAML** in a feature example to find the required simulation packages. The separate [six-day forecast](docs/six-day-forecast.md) comes with its own simulated weather package.
 
 Use the standalone **Card** for multiple Entities, Stacks, Ranges, an interactive Legend and automatic sorting. Use the **Tile Feature** for a compact Bar inside a native Home Assistant Tile. Both support YAML and a Visual Editor with live preview. Choose an animated fill or a Needle gauge, set a dynamic Scale and add a Baseline, Target, Peak, Floor or Reference Marker. Share Paint presets across the dashboard.
 
@@ -308,7 +316,7 @@ The [recipe catalogue](examples/recipes/README.md) contains copyable dashboard p
 - **Server health**, **network latency**, and **dense telemetry** demonstrate compact operational dashboards: [server health](examples/recipes/telemetry/server-health.yaml), [network latency](examples/recipes/telemetry/network-latency.yaml), and [dense AV telemetry](examples/recipes/telemetry/dense-av-telemetry.yaml).
 - [Needle basics](examples/recipes/gauges/needle-gauge-basics.yaml) and [Needle with soft bands](examples/recipes/gauges/needle-soft-bands.yaml) keep the whole scale in view.
 
-The interactive Playground brings feature combinations together in larger working examples; the Heritage dashboard compares legacy and structured configurations.
+For larger examples in Home Assistant, download the [Playground dashboard](examples/dashboards/sensor-bar-card-plus-playground.yaml) and its [simulation package](examples/packages/sensor_bar_card_plus_playground_package.yaml). The [Heritage dashboard](examples/dashboards/sensor-bar-card-plus-heritage.yaml) compares legacy and structured configurations.
 
 ## Visual Editor
 
@@ -356,11 +364,12 @@ When upgrading from before v1.11.0, note that the default Target shape changed t
 
 ## Documentation and examples
 
-- [A day at home](docs/a-day-at-home.md) with eight connected views and a separate [simulated six-day forecast](docs/six-day-forecast.md).
+- [Online playground](https://sbcp-demo.apexone.be/) · [All features](https://sbcp-demo.apexone.be/#explore) · [Try the forecast](https://sbcp-demo.apexone.be/#forecast)
+- [A Day at Home](docs/a-day-at-home.md) with eight connected Home Assistant views and a separate [six-day forecast guide](docs/six-day-forecast.md).
 - [Configuration Reference](docs/configuration.md) — shared syntax, options, defaults, and Card Feature applicability.
 - [Examples Guide](docs/examples.md) — compare layouts, fills, and references with focused, copyable YAML.
 - [Recipe Catalogue](examples/recipes/README.md) — practical, copyable configurations for common use cases.
-- [Example Dashboards](examples/dashboards/sensor-bar-card-plus-playground.yaml) — larger working configurations and feature demonstrations in the interactive Playground.
+- [Home Assistant Playground YAML](examples/dashboards/sensor-bar-card-plus-playground.yaml) · [Home Energy & Storage setup](examples/dashboards/sensor-bar-card-plus-v1.12-showcase.md)
 - [Contributor and development guide](CONTRIBUTING.md)
 
 ## About, support and license

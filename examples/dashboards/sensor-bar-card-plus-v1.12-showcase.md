@@ -1,17 +1,24 @@
 # Stacked Bars, Ranges and Universal Legend
 
-**For a guided tour, start with [A day at home](../../docs/a-day-at-home.md).** Its [eight-view dashboard](sensor-bar-card-plus-at-home.yaml) uses the same [household package](../packages/sensor_bar_card_plus_v112_showcase_package.yaml) as this development showcase. Install the package once. The two dashboards share their sliders. Use the checks below for detailed behavior and upgrades of the existing showcase.
+**Home Energy & Storage** is a two-view Home Assistant dashboard. Try Stacks in **Overview** and compare comfort bands, Needles and markers in **Ranges**. To explore without installing anything, [open the online playground](https://sbcp-demo.apexone.be/).
 
-## Upgrade a UI-managed dashboard for Assignment 243
+For a guided tour, start with [A Day at Home](../../docs/a-day-at-home.md). Its [eight-view dashboard](sensor-bar-card-plus-at-home.yaml) shares this dashboard’s household package and sliders. Install the package only once.
 
-Use the development Home Assistant instance. The existing A237–A239 showcase package supplies every helper and template sensor for this update. Keep the current slider values. No package edit or Home Assistant restart is needed.
+## Install in Home Assistant
+
+1. [Install Sensor Bar Card Plus](../../README.md#install) on a test instance. Keep the three matching files together and register only `sensor-bar-card-plus.js` as a JavaScript module. Dashboard resources apply across the instance. Reload the frontend before editing.
+2. If the [household package](../packages/sensor_bar_card_plus_v112_showcase_package.yaml) is already active, skip to step 3. Otherwise, copy it to your packages directory, typically `/config/packages/`. If you’re new to [Home Assistant packages](https://www.home-assistant.io/docs/configuration/packages/), add `packages: !include_dir_named packages` under the existing `homeassistant:` key in `configuration.yaml`. Check the configuration and restart the test instance to load the helpers and sensors. This package can run alongside the [native Playground package](../packages/sensor_bar_card_plus_playground_package.yaml).
+3. In **Settings → Dashboards → Add dashboard → New dashboard from scratch**, create **Home Energy & Storage**. Open the new dashboard, choose **Edit dashboard → ⋮ → Raw configuration editor**, paste the entire [showcase dashboard YAML](sensor-bar-card-plus-v1.12-showcase.yaml), then save. A dashboard created this way supports saving Visual Editor changes. [Home Assistant dashboards](https://www.home-assistant.io/dashboards/dashboards/#creating-a-new-dashboard)
+4. [Try the sliders in Overview](#explore-the-dashboard), then [compare the Ranges](#evaluate-card-ranges).
+
+## Upgrade an existing dashboard
+
+In **Developer tools → States**, look for `input_number.sbcp_v112_room_temperature`, `input_number.sbcp_v112_heating_low`, `input_number.sbcp_v112_heating_high` and `sensor.sbcp_v112_room_temperature` (**Showcase Room Temperature**). If all four are present, keep the current slider values and skip the package update and restart. If any are missing, merge the missing entries from the [household package](../packages/sensor_bar_card_plus_v112_showcase_package.yaml), check the configuration and restart the test instance.
 
 1. Back up the current dashboard in **Home Energy & Storage → Edit dashboard → ⋮ → Raw configuration editor**. Copy its complete YAML somewhere safe, then close the editor without saving. Keep the previous three resource files together for rollback.
-2. In the existing development resource directory, replace `sensor-bar-card-plus-editor.js` and `sensor-bar-card-plus-seasonal.js` first, then `sensor-bar-card-plus.js`. Take all three files from the same [dist directory](../../dist/). Keep a single JavaScript module registration for the core. Refresh the existing resource's cache key if needed and reload the frontend before editing.
-3. Return to the **Raw configuration editor**. Open the [updated showcase YAML](sensor-bar-card-plus-v1.12-showcase.yaml). Copy the complete final view from the line `  - title: Ranges` through the end of the file. In your saved dashboard, replace just that item under `views:`, stopping before the next view at the same indentation. Keep **Overview** and any other views. If you have local changes in Ranges, merge the **Living room**, **Temperature guides** and **Grid balancing** Cards and the two nearby instruction blocks instead.
+2. If SBCP needs updating, use your [installation method](../../README.md#install). For a manual update, replace `sensor-bar-card-plus-editor.js` and `sensor-bar-card-plus-seasonal.js` first, then `sensor-bar-card-plus.js`. Use all three files from the same release. Keep a single JavaScript module registration for the core. Refresh the existing resource’s cache key if needed and reload the frontend before editing.
+3. Return to the **Raw configuration editor**. Open the [updated showcase YAML](sensor-bar-card-plus-v1.12-showcase.yaml). Copy the complete final view from the line `  - title: Ranges` through the end of the file. Append it under `views:` if it’s missing. Otherwise, replace just that item, stopping before the next view at the same indentation. Keep **Overview** and any other views. If you have local changes in Ranges, merge the **Living room**, **Temperature guides** and **Grid balancing** Cards and the two nearby instruction blocks instead.
 4. Save, leave edit mode and open **Ranges**. Expect seven Living room bars with one Heating limits entry, a Temperature guides Card with four Marker entries and Grid balancing open in Details. Overview picks up the new controls from the resource. To undo the upgrade, restore the saved YAML and the previous matching trio, companions first, then refresh.
-
-For a showcase older than A237, load the [current package](../packages/sensor_bar_card_plus_v112_showcase_package.yaml) using the installation steps below. Preserve local changes and append the Ranges view if it is missing. The added inputs for that view are `room_temperature`, `heating_low` and `heating_high` with the `sbcp_v112_` prefix, plus **Showcase Room Temperature**.
 
 ## Evaluate the Universal Legend
 
@@ -28,12 +35,6 @@ For a showcase older than A237, load the [current package](../packages/sensor_ba
 | In **Grid balancing**, set L1 to 1,100 W, L2 to 750 W and L3 to 0 W. Then change L3 to −900 W. | With 9,000 W combined capacity, Overall starts at 7,150 W Available and 21% utilization. Positive shows 41% and Negative 0%. After the change, Overall rises to 31% while net exchange falls to 950 W. Positive stays at 41% and Negative rises to 20%. |
 | Open **Details** on **Home server** in Overview and cycle Available. Repeat with a source on **Where today's energy came from**. | Removing the Available segment leaves the NAS figures intact. Hiding a proportional source reserves its share. Excluding it redistributes the width among the remaining sources. |
 | Use Tab, Enter, Space and Escape. Repeat at phone width, with touch and both themes. | Focus is visible, Escape returns it to Legend and closed previews count the entries that do not fit. Legend interactions leave saved YAML unchanged. |
-
-## Install on development Home Assistant
-
-1. Copy the [showcase package](../packages/sensor_bar_card_plus_v112_showcase_package.yaml) into the development instance's existing packages directory, typically `/config/packages/`. If packages are new to that instance, add `packages: !include_dir_named packages` under its existing `homeassistant:` key in `configuration.yaml`. Check the configuration and restart the development instance to load the helpers and sensors. The package can run alongside the existing Playground. [Home Assistant packages](https://www.home-assistant.io/docs/configuration/packages/)
-2. Use the existing development SBCP resource if it already serves the matching candidate. If the development instance needs the candidate, copy the three matching files from [dist](../../dist/) into its dedicated development resource directory, with both companions alongside the core. Register only `sensor-bar-card-plus.js` as a JavaScript module and reload the development page. Home Assistant loads dashboard resources across dashboards, so use an instance that can load the development core by itself. [SBCP development resource instructions](../../CONTRIBUTING.md#source-and-generated-bundles)
-3. In **Settings → Dashboards → Add dashboard → New dashboard from scratch**, create **Home Energy & Storage**. Open the new dashboard, choose **Edit dashboard → ⋮ → Raw configuration editor**, paste the entire [showcase dashboard YAML](sensor-bar-card-plus-v1.12-showcase.yaml), then save. A dashboard created this way supports saving Visual Editor changes. [Home Assistant dashboards](https://www.home-assistant.io/dashboards/dashboards/#creating-a-new-dashboard)
 
 ## Evaluate Card Ranges
 
@@ -55,13 +56,13 @@ On a copy of **Grid balancing**, open **Exchange by phase → Ranges**. Override
 
 ## Add Stack animation to an existing showcase
 
-1. Replace the installed showcase package with the [updated package](../packages/sensor_bar_card_plus_v112_showcase_package.yaml). If you have local package edits, merge the two `sbcp_v112_animation_*` entries under `input_number` and the **Showcase Animation Load** entry under `template`. Check the Home Assistant configuration and restart to load the new helpers. Use the three matching development bundles as described above.
+1. If your household package already provides **Overall load**, **Load distribution** and **Showcase Animation Load**, skip to step 2. Otherwise, merge the two `sbcp_v112_animation_*` entries under `input_number` and the **Showcase Animation Load** entry under `template` from the [current package](../packages/sensor_bar_card_plus_v112_showcase_package.yaml). Check the Home Assistant configuration and restart to load the new helpers.
 2. Open **Edit dashboard → ⋮ → Raw configuration editor** on your existing dashboard. From the [showcase YAML](sensor-bar-card-plus-v1.12-showcase.yaml), copy the last `- type: grid` block in Overview, from the **Stack animation** heading through both slider entities. Append that grid under the existing **Overview** view's `sections:`, at the same indentation as the other grids, then save. This adds only the new section to your saved layout.
 3. Start at **600 W** and **50%**. Set **Overall load** to **800 W**, then **400 W**, to grow and shrink both Components together. At **600 W**, move **Load distribution** to **75%** to get **450 W** in blue and **150 W** in green, with the combined reading still at **600 W**. At **0%** or **100%**, one Component disappears. At **0 W**, only Available remains. An isolated change that keeps the same arrangement can animate smoothly. Crossing zero or retargeting a moving Stack applies the new composition immediately.
 
 ## Evaluate Legend and in-segment labels
 
-Use the matching candidate bundles from [dist](../../dist/) with the existing A230 showcase package. The default Legend and value labels appear after a resource reload. To add the two authored examples to an existing dashboard, set `legend: {mode: collapsed}` on **Where today's energy came from** and `segment_labels: {show_name: true, show_unit: true}` on the **NAS storage** Stack in **Home server**. Both settings are in the [showcase YAML](sensor-bar-card-plus-v1.12-showcase.yaml). A new installation can paste the complete dashboard as described above.
+The default Legend and value labels appear after a resource reload. To add the two examples to an existing dashboard, set `legend: {mode: collapsed}` on **Where today's energy came from** and `segment_labels: {show_name: true, show_unit: true}` on the **NAS storage** Stack in **Home server**. Both settings are in the [showcase YAML](sensor-bar-card-plus-v1.12-showcase.yaml).
 
 | Try this | What you should see |
 | --- | --- |

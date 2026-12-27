@@ -1,14 +1,22 @@
 # Examples Guide
 
+**[Try the online playground](https://sbcp-demo.apexone.be/)** without installing Home Assistant. Choose one of four household scenarios or [explore 17 interactive feature destinations](https://sbcp-demo.apexone.be/#explore). The real SBCP Card renders simulated readings and history. Move a slider, then copy the YAML for any of **33 distinct Card configurations**.
+
+Try [Automatic Sorting](https://sbcp-demo.apexone.be/#sorting) and raise the oven above the heat pump. In [Peak & Floor](https://sbcp-demo.apexone.be/#windows), choose **New high**, then lower the temperature and watch the Peak stay put.
+
+Choose **View YAML** for the configuration and its required simulation packages. For the dropdown controls in [Attributes & units](https://sbcp-demo.apexone.be/#dynamic/attributes) and Peak & Floor, download the extra dropdown package linked there. Your slider positions and simulated history stay in the browser.
+
+## Using the examples in Home Assistant
+
 These practical examples show useful Sensor Bar Card Plus combinations rather than every option. Replace the example entity IDs with your own entities and adjust the Scale to match their values. Both the standalone card and Card Feature use the sensor's unit by default; neither converts values between units. The [Configuration Reference](configuration.md) covers all options, defaults, and advanced behavior.
 
-The standalone layout comparisons below follow the **Visual Examples** view in the [example dashboard](../examples/dashboards/sensor-bar-card-plus-screenshots.yaml). To try its live controls, load the [playground package](../examples/packages/sensor_bar_card_plus_playground_package.yaml) as well. The comparison sensor is `sensor.sbcp_examples_primary`, initially **7200 W** on a **0–10000 W** Scale. The fixed-Scale cards below also work with your own power sensor without those helpers.
+The [native Playground dashboard](../examples/dashboards/sensor-bar-card-plus-playground.yaml) and the **Visual Examples** view in the [layout comparison dashboard](../examples/dashboards/sensor-bar-card-plus-screenshots.yaml) use the [Home Assistant Playground package](../examples/packages/sensor_bar_card_plus_playground_package.yaml) for their live controls. The comparisons below start with `sensor.sbcp_examples_primary` at **7200 W** on a **0–10000 W** Scale. The fixed-Scale cards also work with your own power sensor without those helpers.
 
 Each YAML block is a complete card unless introduced as a replacement or an addition to an existing card. New Bar Paint uses grouped `bar.paint`; examples using flat Bar Paint fields preserve supported compatibility syntax.
 
-## A day at home
+## A Day at Home
 
-Use [eight connected dashboard views](a-day-at-home.md) to try these Cards together. The [household package](../examples/packages/sensor_bar_card_plus_v112_showcase_package.yaml) supplies simulated sensors and sliders. If you already have that package, use it once across all the views. These examples use the standalone Card.
+Download the [complete eight-view dashboard](../examples/dashboards/sensor-bar-card-plus-at-home.yaml) and its [household package](../examples/packages/sensor_bar_card_plus_v112_showcase_package.yaml) from the playground’s **Dashboard YAML** menu or follow the [Home Assistant setup guide](a-day-at-home.md#set-up-the-demo). Install the household package once for all eight views. These examples use the standalone Card.
 
 | Question | Copy a Card | Try it |
 |---|---|---|
@@ -19,7 +27,7 @@ Use [eight connected dashboard views](a-day-at-home.md) to try these Cards toget
 | What needs attention first? | [Kitchen and grid power](../examples/recipes/at-home/kitchen-and-grid.yaml) | [Edit all three sorting contexts together](a-day-at-home.md#try-all-three-sorts-in-the-visual-editor) |
 | How far did the grid swing? | [Signed and absolute power](../examples/recipes/energy/component-order.yaml) · [Reference Extrema](../examples/recipes/energy/grid-reference-extrema.yaml) | [Compare phase order and net history](a-day-at-home.md#grid) |
 
-For a separate example with **simulated weather**, follow the [six-day forecast recipe](six-day-forecast.md). One template sensor supplies all six Ranges and today's Needle. Use the [weather package](../examples/packages/sbcp_studio_forecast.yaml) and [forecast Card](../examples/recipes/at-home/forecast.yaml) together.
+[Try the six-day forecast online](https://sbcp-demo.apexone.be/#forecast) or follow the separate [Home Assistant recipe](six-day-forecast.md). One template sensor supplies all six Ranges and today's Needle. Use the [simulated weather package](../examples/packages/sbcp_studio_forecast.yaml) and [forecast Card](../examples/recipes/at-home/forecast.yaml) together.
 
 ## Card Feature
 
@@ -714,7 +722,7 @@ To build this example visually, set the Card Scale to 14–30 and add the two te
 
 Open the bedroom’s **Overrides → Ranges → Override**. Edit the copied Range, rename it **Night comfort**, clear both Entity pickers with **×**, enter 16 and 20, and change its Paint to `#b28cff` at 0% opacity. The living room still follows the Card.
 
-The Legend shows the live heating limits and a hollow Night comfort swatch. To compare the same limits on a filled bar and a Needle, see the [interactive showcase](../examples/dashboards/sensor-bar-card-plus-v1.12-showcase.md#evaluate-card-ranges).
+The Legend shows the live heating limits and a hollow Night comfort swatch. Compare the same limits on a filled bar and a Needle in the [Home Energy & Storage dashboard](../examples/dashboards/sensor-bar-card-plus-v1.12-showcase.md#evaluate-card-ranges).
 
 ## Live loads with sliders
 
@@ -806,7 +814,7 @@ To use a recorded Attribute, put `attribute: load_a` alongside `entity: sensor.s
 
 ## Stack actions for solar arrays
 
-The [solar panel recipe](../examples/recipes/energy/stack-actions.yaml) uses the playground’s East and West sensors. Tap either painted segment for its reading. Hold either segment or the Stack name to open the forecast. Double-tap West to inspect the separate production meter. Holding Available does nothing.
+The [solar panel recipe](../examples/recipes/energy/stack-actions.yaml) uses the East and West sensors from the [Home Assistant Playground package](../examples/packages/sensor_bar_card_plus_playground_package.yaml). Tap either painted segment for its reading. Hold either segment or the Stack name to open the forecast. Double-tap West to inspect the separate production meter. Holding Available does nothing.
 
 To try inheritance in the Visual Editor, expand **Available → Actions** and change **Hold action** from **None** to **Default**. Holding Available now opens the same forecast. Tap still does nothing there. You can also tab between East and West and press Enter to inspect either sensor with the Legend off. [How actions resolve](configuration.md#stack-and-component-actions)
 
@@ -977,7 +985,7 @@ bar:
 
 The historical extrema come directly from Home Assistant Recorder; no helper package is required. Recorder retention and compatible statistics must cover the requested window. See [Recorder, statistics, and coverage](configuration.md#recorder-statistics-and-coverage) for requirements and limitations. The fixed Scale keeps all six rooms comparable; optional dynamic minimum or maximum sources can be configured separately if the desired range varies.
 
-The example uses `at: 100%` for label-only humidity markers: the label reads the humidity entity, while the marker glyph is hidden. For reusable Home Assistant extrema entities, automation inputs, or a historical max-minus-min delta, see the [optional advanced helper-sensor guide](../examples/sbcp_historical_extrema_HOWTO.md).
+The example uses `at: 100%` for label-only humidity markers. The label reads the humidity entity while the marker glyph stays hidden. For reusable Home Assistant extrema entities, automation inputs or a historical max-minus-min delta, see the [optional advanced helper-sensor guide](../examples/sbcp_historical_extrema_HOWTO.md). Its [example Entity rows](../examples/recipes/markers/sbcp_historical_extrema_rows.yaml) show how to use those sensors as Min and Max markers.
 
 **Temperature color scale**
 

@@ -1,8 +1,10 @@
-# A day at home
+# A Day at Home
 
 The heat pump and the oven are running. The house is importing 550 W, yet one phase is sending power back to the grid. How do the numbers add up?
 
-This Home Assistant dashboard lets you try it with **simulated readings**. You can move a slider without turning on an appliance. The six Cards on **Home** share their inputs with the larger examples, so a change you make in the studio follows you back to the overview.
+**[Try it in your browser](https://sbcp-demo.apexone.be/)** without installing Home Assistant. Choose **Afternoon** and move L3 from −1,450 W to zero. With nothing flowing back, the house now draws 2,000 W. Switch between four household scenarios or [explore 17 interactive feature destinations](https://sbcp-demo.apexone.be/#explore). The real SBCP Card uses simulated readings and history. You can copy the YAML for 33 distinct Card configurations.
+
+**Take the whole dashboard into Home Assistant.** On the playground’s home page, choose **Dashboard YAML** (**YAML** on small screens), select **Full dashboard · 8 views** and download both the dashboard and the household package. The six Cards on **Home** share their inputs with the larger examples, so a change you make in the studio follows you back to the overview.
 
 <picture>
   <source media="(max-width: 640px)" srcset="../images/at-home/home-narrow.png">
@@ -12,12 +14,16 @@ This Home Assistant dashboard lets you try it with **simulated readings**. You c
 
 [Dark](../images/at-home/home-dark.png) · [Light](../images/at-home/home-light.png) · [Narrow](../images/at-home/home-narrow.png) · [Dashboard YAML](../examples/dashboards/sensor-bar-card-plus-at-home.yaml) · [Household package](../examples/packages/sensor_bar_card_plus_v112_showcase_package.yaml)
 
-**Choose a view** &nbsp; [Energy](#energy) · [Climate](#climate) · [Studio](#studio) · [Storage](#storage) · [Ranking](#ranking) · [Grid](#grid) · [Six-day forecast](six-day-forecast.md)
+**Home Assistant views** &nbsp; [Home](#a-day-at-home) · [Energy](#energy) · [Climate](#climate) · [Storage](#storage) · [Studio](#studio) · [Ranking](#ranking) · [Grid](#grid) · [Controls](#match-the-screenshots)
+
+The [six-day forecast](six-day-forecast.md) is a separate example with its own simulated weather package.
 
 ## Set up the demo
 
+The steps below are for the native Home Assistant dashboard. The download includes the layout and sensor references. Your browser’s slider positions and history stay in the playground. In Home Assistant the package supplies the sliders and simulated sensors, and Recorder builds history as the readings change.
+
 1. Use a test Home Assistant instance with [Sensor Bar Card Plus installed](../README.md#install). Use matching Core, Editor and Seasonal files. Register only the Core module. These examples use the standalone Card.
-2. Install the [household package](../examples/packages/sensor_bar_card_plus_v112_showcase_package.yaml) **once**. If the [interactive showcase](../examples/dashboards/sensor-bar-card-plus-v1.12-showcase.md) already runs here, it provides the same sensors. Skip to step 4.
+2. Install the [household package](../examples/packages/sensor_bar_card_plus_v112_showcase_package.yaml) **once**. If the [Home Energy & Storage dashboard](../examples/dashboards/sensor-bar-card-plus-v1.12-showcase.md) already uses this package, skip to step 4.
 3. Put the file in your existing packages directory, usually `/config/packages/`. If you are new to packages, merge the setting below into the existing `homeassistant` section of `configuration.yaml`. Check the configuration and restart the test instance. Check **Developer tools → States** for `input_number.sbcp_v112_oven` and `sensor.sbcp_v112_grid_net`.
 4. Create an empty dashboard in **Settings → Dashboards**. Open it and choose **Edit dashboard → ⋮ → Raw configuration editor**. Paste the complete [eight-view YAML](../examples/dashboards/sensor-bar-card-plus-at-home.yaml) and save. To keep an existing dashboard, back it up and append only the list items under `views` after checking that the `sbcp-home` paths are free.
 5. For the history examples, confirm Recorder includes `sensor.sbcp_v112_grid_net` and `sensor.sbcp_v112_oven`. Give the sensors time to record a change. The other readings work independently of history.

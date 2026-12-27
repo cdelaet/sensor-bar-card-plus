@@ -2,11 +2,13 @@
 
 **Simulated weather · Celsius · no network requests to a provider**
 
+[Try the six-day forecast online](https://sbcp-demo.apexone.be/#forecast) without installing Home Assistant. The sliders let you change the forecast in your browser. The separate Home Assistant example below starts with fixed daily lows and highs and uses its own weather package.
+
 The first row puts the current reading inside today's expected low and high. Scan down the right ends of the Ranges to find the warmest afternoon. In this example it is two days from now, at 23 °C. All six rows use the same 0–26 °C Scale.
 
 ![Six simulated days in Home Assistant. Today's white Needle reads 13 °C inside a 7–17 °C Range. The warmest day spans 12–23 °C.](../images/at-home/forecast.png)
 
-[Template package](../examples/packages/sbcp_studio_forecast.yaml) · [Complete Card YAML](../examples/recipes/at-home/forecast.yaml) · [A day at home](a-day-at-home.md)
+[Template package](../examples/packages/sbcp_studio_forecast.yaml) · [Complete Card YAML](../examples/recipes/at-home/forecast.yaml) · [A Day at Home](a-day-at-home.md)
 
 ## Try it on its own
 

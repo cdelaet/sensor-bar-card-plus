@@ -637,6 +637,8 @@ The shared editor exposes **Enable Paint**, **Paint preset**, **Fill style**, **
 
 If a dashboard preset refreshes during a Segment boundary or Gradient Stop position edit, the editor keeps the palette rows you were editing. Committing the edit creates a local palette override from those rows.
 
+If a preset refresh removes the gap before the first Segment while you’re editing **From**, the field can lose focus and its validation message can disappear. Your unfinished text stays in place. Select the field again to finish the edit and check the preview.
+
 ### Baseline options
 
 | Path | Default | Values | Description | Card Feature |
