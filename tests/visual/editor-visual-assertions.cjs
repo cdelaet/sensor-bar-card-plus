@@ -1,7 +1,17 @@
-/**
- * Assert editor geometry without comparing browser-native control pixels.
- * Interaction/state assertions remain in the individual editor journeys.
- */
+const { expect } = require('@playwright/test');
+
+// Effective content is visible without becoming an authored override.
+async function expectInherited(control, hint) {
+  await expect(control).toHaveValue('');
+  await expect(control).toHaveAttribute('placeholder', hint);
+}
+
+async function expectFillHint(select, label) {
+  await expect(select).toHaveValue('inherit');
+  await expect(select.locator('option:checked')).toHaveText(label);
+}
+
+// Assert geometry without comparing browser-native control pixels.
 async function expectEditorLayout(target, expect) {
   const geometry = await target.evaluate(node => {
     const root = node.shadowRoot || node;
@@ -29,4 +39,4 @@ async function expectEditorLayout(target, expect) {
   expect(geometry.outside).toEqual([]);
 }
 
-module.exports = { expectEditorLayout };
+module.exports = { expectEditorLayout, expectInherited, expectFillHint };

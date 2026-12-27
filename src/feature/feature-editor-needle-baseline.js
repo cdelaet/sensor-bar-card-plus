@@ -1,4 +1,5 @@
 import { isObject, setPathValue, deletePathValue, pruneEmptyObjectsInTarget } from '../editor/shared/editor-config.js';
+import { expandedNeedle } from '../editor/sections/needle.js';
 import { normalizeColorComparisonValue } from '../editor/shared/editor-controls.js';
 
 // Only the selected Needle field is owned. Mode changes never touch Baseline.
@@ -13,8 +14,7 @@ export function patchFeatureNeedle(config, { field, value }) {
   const clear = !value || normalizeColorComparisonValue(value) === normalizeColorComparisonValue('#ffffff');
   if (clear) return pruneEmptyObjectsInTarget(deletePathValue(config, [...path, 'color']), path);
   // Color requires object syntax; retain a boolean's explicit show state.
-  const needle = isObject(raw) ? raw : typeof raw === 'boolean' ? { show: raw } : {};
-  return setPathValue(config, path, { ...needle, color: value });
+  return setPathValue(config, path, { ...expandedNeedle(raw), color: value });
 }
 
 export function patchFeatureBaselineField(config, { path, value }) {

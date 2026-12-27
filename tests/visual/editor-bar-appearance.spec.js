@@ -35,12 +35,14 @@ test('Bar Appearance controls retain inherited behavior inside the Bar section',
   await ensureDisclosureOpen(editor.locator('button[data-action="toggle-entity-overrides"]'));
   await ensureDisclosureOpen(editor.locator('#entity-0-group-bar'));
   await ensureDisclosureOpen(editor.locator('#entity-0-paint-editor'));
-  await expect(editor.locator('#entity-0-bar-fill-style')).toHaveValue('band_gradient');
+  await expect(editor.locator('#entity-0-bar-fill-style')).toHaveValue('inherit');
+  await expect(editor.locator('#entity-0-bar-fill-style option:checked')).toHaveText('Inherit (Band gradient)');
   await expect(editor.locator('#entity-0-bar-solid-fill')).toBeChecked();
   await editor.locator('[data-kind="entity-bar-color-text-fallback"]').fill('blue');
   await expect.poll(() => editor.evaluate(element => element.shadowRoot.activeElement?.dataset.kind)).toBe('entity-bar-color-text-fallback');
   await editor.locator('#entity-0-bar-inherit').check();
-  await expect(editor.locator('[data-kind="entity-bar-color-text-fallback"]')).toHaveValue('red');
+  await expect(editor.locator('[data-kind="entity-bar-color-text-fallback"]')).toHaveValue('');
+  await expect(editor.locator('[data-kind="entity-bar-color-text-fallback"]')).toHaveAttribute('placeholder', 'red');
   await expect(editor.locator('#entity-0-paint-editor')).toHaveAttribute('open');
 });
 

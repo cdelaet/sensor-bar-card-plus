@@ -148,6 +148,7 @@ describe('destination-aware paint bindings', () => {
 describe('paint bindings through existing editor mutation policies', () => {
   async function editorFor(kind, config) {
     const classes = loadCardClass();
+    await classes.editorReady;
     const editor = new (kind === 'Card' ? classes.editor : classes.featureEditor)();
     const events = [];
     editor.dispatchEvent = event => { events.push(event.detail.config); return true; };

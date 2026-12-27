@@ -364,21 +364,13 @@ describe('seasonal Card integration', () => {
     expect(card._seasonalNeedsDashboardRegistry()).toBe(true);
   });
 
-  it('reports a duplicate dashboard setting only on a defining Card', () => {
+  it('retains the dashboard conflict for seasonal resolution on owners and inheritors', () => {
     const card = createCard();
     card._paintPresetRegistry = { status: 'ready', dashboardSettingConflicts: { easter_eggs: 2 } };
-    card._actionConfig = { entity: 'sensor.room', dashboard_settings: { easter_eggs: 'random' } };
-    const diagnostics = card._seasonalDiagnostics();
-    expect(diagnostics).toHaveLength(1);
-    expect(diagnostics[0]).toMatchObject({
-      code: 'dashboard_settings.easter_eggs_duplicate_definition',
-      path: 'dashboard_settings.easter_eggs',
-      ownerCount: 2,
-      area: 'Seasonal decorations',
-    });
-
-    card._actionConfig = { entity: 'sensor.room' };
-    expect(card._seasonalDiagnostics()).toEqual([]);
+    for (const config of [{ dashboard_settings: { easter_eggs: 'random' } }, {}]) {
+      card._actionConfig = { entity: 'sensor.room', ...config };
+      expect(card._seasonalDashboardSnapshot().settingConflicts).toEqual({ easter_eggs: 2 });
+    }
   });
 
   it('does not resynchronize the seasonal controller on ordinary hass updates', () => {

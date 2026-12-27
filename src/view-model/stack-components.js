@@ -1,0 +1,371 @@
+// Resolved stack components, side membership, percentage conversion,
+// Available components and per-stack completeness.
+//
+// This module owns the resolved component record defined by
+// CONTRACT-v1.12-stack-quantities.md §1.2, §2 and parts of §4. It performs the
+// snapshot reads, unit inference and component arithmetic in the binding order
+// (§1.1). It never renders, reads the DOM or resolves Paint.
+//
+// `stack-quantities.js` composes these records into capacity, quantities,
+// overflow and sort keys.
+
+import { readNumericEntitySource, resolveFormattingUnit } from '../config/resolve.js';
+
+const COMPONENT_STATES = new Set(['visible', 'hidden', 'excluded']);
+
+export function componentKey(component) {
+  return `component:${component.index}`;
+}
+
+export function normalizeZero(value) {
+  return value === 0 ? 0 : value;
+}
+
+export function signOf(value) {
+  return value > 0 ? 'positive' : value < 0 ? 'negative' : 'none';
+}
+
+/**
+ * Normalise the optional temporary Legend state per component. Configuration
+ * never carries this state. The live bar owns it for one configuration.
+ */
+export function normalizeComponentStates(config, input) {
+  const states = new Map();
+  const source = input instanceof Map ? input : (input && typeof input === 'object' ? input : null);
+  for (const component of config?.components ?? []) {
+    let state = source?.get?.(componentKey(component)) ?? source?.[componentKey(component)] ?? 'visible';
+    if (source && typeof source.get !== 'function' && source[component.index] !== undefined) {
+      state = source[component.index];
+    }
+    states.set(component.index, COMPONENT_STATES.has(state) ? state : 'visible');
+  }
+  return states;
+}
+
+function readComponentSource(hass, component) {
+  if (component.available) return { kind: 'available' };
+  const source = component.source;
+  if (!source || source.kind === null) return { kind: null, invalid: true };
+  if (source.kind === 'entity') return { kind: 'entity', ...readNumericEntitySource(hass, source) };
+  if (source.kind === 'fixed') {
+    return { kind: 'fixed', parsed: source.fixed_invalid ? null : source.fixed };
+  }
+  if (source.kind === 'percent') {
+    return { kind: 'percent', parsed: source.percent_invalid ? null : source.percent };
+  }
+  return { kind: null, invalid: true };
+}
+
+function readCapacitySource(hass, side) {
+  if (!side?.configured) return { configured: false };
+  const source = side.source;
+  if (source.kind === 'entity') {
+    return { configured: true, kind: 'entity', ...readNumericEntitySource(hass, source) };
+  }
+  if (source.kind === 'fixed') {
+    return { configured: true, kind: 'fixed', parsed: source.fixed_invalid ? null : source.fixed };
+  }
+  if (source.kind === 'percent') {
+    return { configured: true, kind: 'percent', parsed: source.percent_invalid ? null : source.percent };
+  }
+  return { configured: true, kind: null };
+}
+
+/**
+ * One snapshot read for every configured source (CONTRACT §1.1 step 1/3).
+ * Components are keyed by declaration index; capacity sides are separate.
+ */
+export function readStackSources(hass, config) {
+  const components = new Map();
+  for (const component of config?.components ?? []) {
+    components.set(component.index, readComponentSource(hass, component));
+  }
+  return {
+    components,
+    capacity: {
+      positive: readCapacitySource(hass, config?.capacity?.positive),
+      negative: readCapacitySource(hass, config?.capacity?.negative),
+    },
+  };
+}
+
+/**
+ * Unit-first inference (CONTRACT §8.1). Included non-Available entity-backed
+ * components with known unit metadata determine the inferred unit; Hidden
+ * components participate, Excluded ones do not.
+ */
+export function deriveStackUnits(config, componentReads, states, pathPrefix, hass) {
+  const declaredUnit = resolveFormattingUnit(hass, config?.formatting?.unit);
+  const unitSources = [];
+  for (const component of config?.components ?? []) {
+    if (component.available) continue;
+    if (states.get(component.index) === 'excluded') continue;
+    const read = componentReads.get(component.index);
+    if (read?.kind === 'entity' && read.unit) {
+      unitSources.push({ unit: read.unit, path: `${pathPrefix}.components[${component.index}].value` });
+    }
+  }
+  const distinctUnits = [...new Set(unitSources.map((entry) => entry.unit))];
+  const inferredUnit = distinctUnits.length === 1 ? distinctUnits[0] : null;
+  const effectiveUnit = declaredUnit ?? inferredUnit;
+  const unitsComplete = declaredUnit !== null || distinctUnits.length < 2;
+  return {
+    declaredUnit,
+    inferredUnit,
+    effectiveUnit,
+    distinctUnits,
+    unitSources,
+    unitsComplete,
+    geometryEligible: unitsComplete,
+  };
+}
+
+function baseComponentRecord(component, state) {
+  const included = state !== 'excluded';
+  const visible = state !== 'hidden' && included;
+  return {
+    key: componentKey(component),
+    index: component.index,
+    position: component.position,
+    name: component.name ?? null,
+    available: false,
+    sourceKind: null,
+    sourceState: 'unknown',
+    entityId: null,
+    configuredSide: null,
+    side: 'unknown',
+    signedValue: null,
+    known: false,
+    modeValid: false,
+    included,
+    visible,
+    contributes: false,
+    paintable: false,
+    geometryApplicable: true,
+    unit: null,
+    availableMagnitude: null,
+    availableGeometryIncomplete: false,
+    diagnostic: null,
+    sortKeys: { name: component.name ?? null, value: null, abs_value: null },
+  };
+}
+
+function resolveNonAvailableComponent({ component, read, state, capacity, units, mode }) {
+  const record = baseComponentRecord(component, state);
+  const source = component.source;
+  if (read.kind === 'entity') record.entityId = source?.entity ?? null;
+
+  if (read.kind === 'fixed') {
+    record.sourceKind = 'fixed';
+    if (read.parsed === null) {
+      record.sourceState = 'invalid_fixed';
+    } else {
+      record.known = true;
+      record.signedValue = normalizeZero(read.parsed);
+      record.side = signOf(record.signedValue);
+      record.sourceState = 'known';
+    }
+    record.unit = units.effectiveUnit;
+  } else if (read.kind === 'entity') {
+    record.sourceKind = 'entity';
+    if (source?.entity_invalid) record.sourceState = 'invalid_entity';
+    else if (!read.found) record.sourceState = 'missing_entity';
+    else if (!read.available) record.sourceState = 'unavailable';
+    else if (source?.attribute && !read.attributeFound) record.sourceState = 'missing_attribute';
+    else if (read.parsed === null) record.sourceState = 'non_numeric';
+    else {
+      record.known = true;
+      record.signedValue = normalizeZero(read.parsed);
+      record.side = signOf(record.signedValue);
+      record.sourceState = 'known';
+    }
+    record.unit = read.unit;
+  } else if (read.kind === 'percent') {
+    record.sourceKind = 'percent';
+    if (read.parsed === null) {
+      record.sourceState = 'invalid_percent';
+    } else {
+      const initialSide = signOf(normalizeZero(read.parsed));
+      if (initialSide === 'none') {
+        record.known = true;
+        record.signedValue = 0;
+        record.side = 'none';
+        record.sourceState = 'known';
+      } else {
+        const capSide = initialSide === 'positive' ? capacity.positive.value : capacity.negative.value;
+        if (capSide === null) {
+          record.sourceState = 'capacity_unresolved';
+          record.side = initialSide;
+        } else {
+          const product = (read.parsed / 100) * capSide;
+          if (!Number.isFinite(product)) {
+            record.sourceState = 'numeric_overflow';
+            record.side = initialSide;
+            record.diagnostic = 'stacks.component.numeric_overflow';
+          } else {
+            record.known = true;
+            record.signedValue = normalizeZero(product);
+            record.side = signOf(record.signedValue);
+            record.sourceState = 'known';
+          }
+        }
+      }
+    }
+    record.unit = units.effectiveUnit;
+  } else {
+    record.sourceState = source?.invalid_source ? 'invalid_source' : 'unknown';
+    record.unit = units.effectiveUnit;
+  }
+
+  record.modeValid = record.known && (mode === 'actual' || record.signedValue >= 0);
+  record.contributes = record.included && record.modeValid && record.signedValue !== 0;
+  record.paintable = record.contributes && record.visible;
+  record.sortKeys = {
+    name: record.name ?? record.entityId ?? `Component ${record.index + 1}`,
+    value: record.included && record.modeValid ? record.signedValue : null,
+    abs_value: record.included && record.modeValid ? Math.abs(record.signedValue) : null,
+  };
+  if (record.known && mode === 'proportional' && record.signedValue < 0 && record.included) {
+    record.diagnostic = 'stacks.component.negative_proportional';
+  }
+  return record;
+}
+
+export function stackReadingProblem(name, reason, attribute) {
+  switch (reason) {
+    case 'missing_entity': return `${name} entity not found.`;
+    case 'unavailable': return `${name} reading unavailable.`;
+    case 'missing_attribute': return `${name} attribute “${attribute}” not found.`;
+    case 'non_numeric': return `${name} ${attribute ? `attribute “${attribute}”` : 'reading'} is not a number.`;
+    case 'negative': return 'Capacity cannot be negative.';
+    case 'unit_incompatible': return 'Capacity and Stack units differ.';
+    default: return null;
+  }
+}
+
+/**
+ * Resolve every non-Available component against the declared capacity. The
+ * returned Map is keyed by declaration index so Available records can be
+ * resolved afterwards and merged in declaration order.
+ */
+export function resolveNonAvailableComponents({ config, reads, states, capacity, units, mode, pathPrefix, diagnostics }) {
+  const records = new Map();
+  for (const component of config?.components ?? []) {
+    if (component.available) continue;
+    const state = states.get(component.index) ?? 'visible';
+    const read = reads.get(component.index) ?? { kind: null, invalid: true };
+    const record = resolveNonAvailableComponent({ component, read, state, capacity, units, mode });
+    records.set(component.index, record);
+    const problem = record.included && stackReadingProblem('Component', record.sourceState, component.source?.attribute);
+    if (problem) {
+      diagnostics.add(`stacks.component.${record.sourceState}`,
+        `${pathPrefix}.components[${component.index}].value`,
+        `${problem} The Stack total is unavailable.`,
+        { reason: record.sourceState, entity: record.entityId });
+    }
+    if (record.included && record.sourceState === 'numeric_overflow') {
+      diagnostics.add('stacks.component.numeric_overflow',
+        `${pathPrefix}.components[${component.index}].value`,
+        'Component value is too large to calculate. Check the percentage and capacity.',
+        { reason: 'numeric_overflow', entity: record.entityId });
+    }
+    if (record.diagnostic === 'stacks.component.negative_proportional') {
+      diagnostics.add('stacks.component.negative_proportional',
+        `${pathPrefix}.components[${component.index}].value`,
+        'Negative values cannot be shown in a proportional Stack. This Component is omitted and totals are incomplete.',
+        { reason: 'negative_proportional', entity: record.entityId });
+    }
+  }
+  return records;
+}
+
+/**
+ * Resolve one computed Available component after capacity and contribution
+ * completeness are known. Available is excluded from consumption sums by
+ * construction and remains calculable when the component is Excluded (D28).
+ */
+export function resolveAvailableComponent({ component, state, mode, capacity, units, completeness, partial, pathPrefix, diagnostics }) {
+  const included = state !== 'excluded';
+  const visible = state !== 'hidden' && included;
+  const side = component.side ?? 'positive';
+  const geometryApplicable = mode === 'actual' || side === 'positive';
+  const record = {
+    ...baseComponentRecord(component, state),
+    available: true,
+    sourceKind: 'available',
+    sourceState: 'unknown',
+    configuredSide: side,
+    side,
+    geometryApplicable,
+    unit: units.effectiveUnit,
+  };
+
+  const capSide = capacity[side].known ? capacity[side].value : null;
+  // The quantity model already diagnoses a non-finite side total.
+  if (completeness.aggregate && capSide !== null && partial[side].finite) {
+    const raw = capSide - partial[side].value;
+    if (Number.isFinite(raw)) {
+      record.availableMagnitude = Math.max(0, normalizeZero(raw));
+      record.sourceState = 'known';
+    }
+  }
+  record.known = record.availableMagnitude !== null;
+  // Available has a computed signed value: positive on its side, negative on
+  // the negative side. Mode validity follows the generic sign rule; a
+  // negative-side Available in proportional mode stays calculable but is not
+  // geometry-applicable (D27).
+  record.signedValue = record.known
+    ? normalizeZero(side === 'negative' ? -record.availableMagnitude : record.availableMagnitude)
+    : null;
+  record.modeValid = record.known && (mode === 'actual' || record.signedValue >= 0);
+  record.contributes = included && record.modeValid && geometryApplicable && record.availableMagnitude > 0;
+  record.paintable = record.contributes && visible;
+  record.availableGeometryIncomplete = included && geometryApplicable && !record.known;
+  record.sortKeys = { name: record.name, value: null, abs_value: null };
+  if (mode === 'proportional' && side === 'negative' && included) {
+    diagnostics.add('stacks.component.available_negative_not_applicable',
+      `${pathPrefix}.components[${component.index}]`,
+      'Negative-side Available has no segment in a proportional Stack. The value can still appear in the Legend.',
+      { reason: 'negative_proportional_available', side });
+  }
+  return record;
+}
+
+/**
+ * Authoritative partial sums (CONTRACT §4.1). They are geometry/overflow inputs
+ * only; non-finite sums are retained internally with `finite: false` and are
+ * never exposed as Infinity.
+ */
+export function sumPartialContributions(components) {
+  const sums = {
+    positive: { value: 0, finite: true },
+    negative: { value: 0, finite: true },
+  };
+  for (const component of components) {
+    if (component.available || !component.included || !component.known || !component.modeValid) continue;
+    if (component.side === 'positive') {
+      sums.positive.value += component.signedValue;
+      if (!Number.isFinite(sums.positive.value)) sums.positive.finite = false;
+    } else if (component.side === 'negative') {
+      sums.negative.value += Math.abs(component.signedValue);
+      if (!Number.isFinite(sums.negative.value)) sums.negative.finite = false;
+    }
+  }
+  return sums;
+}
+
+/**
+ * Per-quantity completeness (CONTRACT §4.2). Contribution completeness ignores
+ * arithmetic failures; unit compatibility is independent.
+ */
+export function computeCompleteness(components, units) {
+  const contribution = components
+    .filter((component) => component.included)
+    .every((component) => component.known && component.modeValid);
+  const aggregate = contribution && units.unitsComplete;
+  return {
+    contribution,
+    units: units.unitsComplete,
+    aggregate,
+  };
+}

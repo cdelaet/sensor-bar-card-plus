@@ -113,13 +113,17 @@ for (const source of ['src', 'dist']) test(`Feature extrema (${source}): default
   expect(await saved(editor)).toEqual({ type: 'custom:sensor-bar-card-plus-feature' });
   for (const key of ['peak', 'floor']) {
     await expect(editor.locator(`#${key}-show`)).not.toBeChecked(); await expect(editor.locator(`#${key}-window`)).toHaveValue('today');
-    await editor.locator(`#${key}-show`).check(); await editor.locator(`#${key}-show`).uncheck(); expect((await saved(editor))[key]).toEqual({ enabled: false, window: 'today' });
+    await editor.locator(`#${key}-show`).check(); await editor.locator(`#${key}-show`).uncheck(); expect((await saved(editor))[key]).toEqual({ enabled: false });
   }
   await editor.evaluate(async el => { el.setConfig({ type: 'custom:sensor-bar-card-plus-feature', peak: { reset: { mode: 'duration', duration: '15m', future: true } }, floor: { reset: { mode: 'calendar', future: true } } }); await el.updateComplete; });
   const raw = await saved(editor);
+  expect(raw.peak).toEqual({ reset: { mode: 'duration', duration: '15m', future: true } });
+  expect(raw.floor).toEqual({ reset: { mode: 'calendar', future: true } });
   await editor.locator('#peak-label-text').fill('Edited'); await editor.locator('#floor-color').evaluate(el => { el.value = '#556677'; el.dispatchEvent(new Event('input', { bubbles: true })); });
-  expect((await saved(editor)).peak.window).toEqual(raw.peak.window); expect((await saved(editor)).floor.window).toEqual(raw.floor.window);
-  await editor.locator('#peak-window').selectOption('15m'); expect((await saved(editor)).peak.window).toBe('15m'); expect((await saved(editor)).floor.window).toEqual(raw.floor.window);
+  const edited = { ...raw, peak: { ...raw.peak, label: { text: 'Edited' } }, floor: { ...raw.floor, color: '#556677' } };
+  expect(await saved(editor)).toEqual(edited);
+  await editor.locator('#peak-window').selectOption('15m');
+  expect(await saved(editor)).toEqual({ ...edited, peak: { window: '15m', label: { text: 'Edited' } } });
   await editor.evaluate(async el => { el.setConfig({ type: 'custom:sensor-bar-card-plus-feature', peak: { label: { text: 'Foreign' }, reset: 'daily' } }); await el.updateComplete; });
   await expect(editor.locator('#peak-label-text')).toHaveValue('Foreign'); await expect(editor.locator('#peak-window')).toHaveValue('today');
 });

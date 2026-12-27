@@ -4,14 +4,14 @@ const root={type:'card'};
 for(const source of ['src','dist'])it(`canonical standalone structure and disclosure lifecycle (${source})`,async()=>{
  const {editor}=await createDomEditorFixture({source});editor.setConfig({entities:['sensor.a'],target:{at:'75%'},baseline:{at:'35%'},markers:[{at:25}],bar:{fill_style:'solid'}});
  const html=editor.shadowRoot.innerHTML;
- expect([...html.matchAll(/<h3>([^<]+)<\/h3>/g)].map(m=>m[1])).toEqual(['Basics','Entities','Layout','Scale','Bar','Markers','Formatting','Actions']);
+ expect([...html.matchAll(/<h3>([^<]+)<\/h3>/g)].map(m=>m[1])).toEqual(['Basics','Bars','Sorting','Layout','Scale','Bar','Markers','Formatting','Actions']);
  expect(html.indexOf('id="bar-fill-style"')).toBeGreaterThan(html.indexOf('<h3>Bar</h3>'));
  expect(html.indexOf('id="card-group-baseline"')).toBeGreaterThan(html.indexOf('id="bar-color"'));
  expect(html.indexOf('id="card-group-needle"')).toBeGreaterThan(html.indexOf('id="card-group-baseline"'));
  expect(html.indexOf('id="card-group-segments"')).toBeGreaterThan(html.indexOf('id="card-paint-editor"'));
  expect(html.indexOf('id="card-group-gradient-stops"')).toBeGreaterThan(html.indexOf('id="card-group-segments"'));
  const cardGroups=[...html.matchAll(/id="card-group-([^"]+)"\s+class="override-group-toggle"/g)].map(m=>m[1]).filter(group=>!group.startsWith('entity-')&&!group.startsWith('target-'));
- expect(cardGroups).toEqual(['decorative-effects','segments','gradient-stops','baseline','needle','marker-target','marker-peak','marker-floor','generic-markers']);
+ expect(cardGroups).toEqual(['decorative-effects','segments','gradient-stops','baseline','needle','ranges','marker-target','marker-peak','marker-floor','generic-markers']);
  const toggle=editor.shadowRoot.querySelector('#card-group-marker-target');
  const wrapper=toggle.closest('.override-group'),body=wrapper.querySelector('.override-group-body');
  const events=[];editor.addEventListener('config-changed',event=>events.push(event));
@@ -26,13 +26,14 @@ for(const source of ['src','dist'])it(`canonical standalone structure and disclo
 });
 for(const source of ['src','dist'])it(`Feature keeps its structure and shared section semantics (${source})`,async()=>{
  const {loadCardClass}=await import('../support/load-card-class.cjs');const classes=loadCardClass({source});
+ await classes.editorReady;
  const config={type:'custom:sensor-bar-card-plus-feature',target:{at:'75%'},baseline:{at:{percent:35,future:true}},peak:{enabled:true,window:'today'},floor:{enabled:true},markers:[{at:'25%'}],bar:{animated:false,fill_style:'solid'},future:{unset:undefined}};
  const standalone=new classes.editor();standalone.setConfig({...config,entities:['sensor.a']});
  const editor=new classes.featureEditor(),events=[];editor.dispatchEvent=e=>{events.push(e.detail.config);editor.setConfig(e.detail.config);return true;};editor.setConfig(config);editor.context={entity_id:'sensor.parent'};await editor.updateComplete;
  const headings=html=>[...html.matchAll(/<h3>([^<]+)<\/h3>/g)].map(m=>m[1]);expect(headings(editor.shadowRoot.innerHTML)).toEqual(['Entities','Scale','Markers','Bar Appearance','Formatting']);
  const groups=html=>[...html.matchAll(/id="card-group-([^"]+)"\s+class="override-group-toggle"/g)].map(m=>m[1]).filter(group=>!group.startsWith('entity-')&&!group.startsWith('target-'));
  expect(groups(editor.shadowRoot.innerHTML)).toEqual(['marker-target','marker-peak','marker-floor','generic-markers','segments','gradient-stops','baseline']);
- expect(groups(standalone.shadowRoot.innerHTML).filter(group=>!['needle','decorative-effects'].includes(group)).sort()).toEqual(groups(editor.shadowRoot.innerHTML).sort());
+ expect(groups(standalone.shadowRoot.innerHTML).filter(group=>!['needle','ranges','decorative-effects'].includes(group)).sort()).toEqual(groups(editor.shadowRoot.innerHTML).sort());
  for(const [group,title,summary] of [
   ['marker-target','Target',editor._targetSection._getCardTargetMarkerSummary()],['marker-peak','Peak',editor._extremaSection._getMarkerResetSummary('peak')],['marker-floor','Floor',editor._extremaSection._getMarkerResetSummary('floor')],['generic-markers','Generic Reference Markers',editor._referenceMarkersSection._getGenericMarkersSummary(root)],['baseline','Baseline',editor._baselineSection._getCardBaselineSummary()],['segments','Segments',editor._segmentsSection._getSegmentsSummary(root)],['gradient-stops','Gradient Stops',editor._gradientStopsSection._getGradientStopsSummary(root)]]){
   const options={group,title,summary,content:'SAME'};expect(editor._renderCardGroup(options)).toBe(standalone._renderCardGroup(options));

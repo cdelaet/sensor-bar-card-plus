@@ -38,10 +38,58 @@ async function colors(page) {
       return { id: marker.id, color: getComputedStyle(node).color, glyph: root.querySelector(glyphSelector).style.getPropertyValue('--marker-color'),
         glyphPaint: getComputedStyle(root.querySelector(`${glyphSelector} svg`)).color,
         variable: node.style.getPropertyValue('--marker-color'), canonical: getComputedStyle(standalone.querySelector(labelSelector)).color,
-        expected: card._getEffectiveMarkerColor(marker), hidden: node.hidden, text: node.textContent };
+        expected: standalone.querySelector(labelSelector).style.getPropertyValue('--marker-color'), hidden: node.hidden, text: node.textContent };
     });
   });
 }
+test('scaled ancestors keep Card, Stack and Tile labels on their glyphs or clamped to the rail', async ({ page }) => {
+  await page.goto('/tests/visual/fixtures/harness.html');
+  const config = markerConfig();
+  config.markers.push({ at: 0, lane: 'above', label: textOnly('Start') },
+    { at: 100, lane: 'below', label: textOnly('End') });
+  for (const scale of [1, 0.75, 1.28, 1.5, 'transform']) {
+    await page.evaluate(async ({ config, scale }) => {
+      const mount = document.querySelector('#mount');
+      mount.style.zoom = scale === 'transform' ? 1 : scale;
+      mount.style.transform = scale === 'transform' ? 'scale(1.28)' : '';
+      const entity = 'sensor.power';
+      const states = { [entity]: window.__sbcpCreateState(50, { unit_of_measurement: 'W' }) };
+      const hass = window.__sbcpHistoryFixture(states, [50]).hass;
+      const width = 440.5;
+      await window.__sbcpRenderCard({ width, hass, config: {
+        layout: { label: { position: 'off' } }, entities: [{ entity, ...config }],
+        stacks: [{ name: 'Power', mode: 'actual', scale: config.scale, components: [{ value: 50 }],
+          target: config.target, markers: config.markers }],
+      } });
+      const inline = scale === 0.75 || scale === 1.5;
+      await window.__sbcpRenderFeature({ config, hass, width, context: { entity_id: entity },
+        position: inline ? 'inline' : 'bottom', height: inline ? 36 : 42 });
+    }, { config, scale });
+    await frames(page);
+    const errors = await page.locator('.row[data-bar-key], #surface').evaluateAll(rows => rows.map(row => {
+      const track = row.querySelector('.bar-track').getBoundingClientRect();
+      const markers = row.querySelectorAll('.target-marker, .peak-marker, .floor-marker, .generic-marker');
+      return [...markers].map(marker => {
+        const type = marker.classList[0].replace('-marker', '');
+        const id = marker.dataset.markerId || type;
+        const selector = row.id === 'surface' ? `.compact-marker-label[data-marker-id="${id}"]`
+          : type === 'generic' ? `.generic-value-label[data-marker-id="${id}"]` : `.${type}-value-label`;
+        const label = row.querySelector(selector);
+        const glyph = marker.querySelector(marker.dataset.shape === 'triangle' ? '[class$="-inset"]' : 'svg');
+        const box = label.getBoundingClientRect(), symbol = glyph.getBoundingClientRect();
+        if (!box.width || !symbol.width || getComputedStyle(label).visibility !== 'visible') throw Error(id);
+        const center = symbol.left + symbol.width / 2;
+        const expected = Math.min(track.right - box.width / 2, Math.max(track.left + box.width / 2, center));
+        return Math.abs(box.left + box.width / 2 - expected);
+      });
+    }));
+    expect(errors.map(row => row.length)).toEqual([6, 4, 6]);
+    for (const [index, row] of errors.entries()) {
+      expect.soft(Math.max(...row), `${scale} ${['Card', 'Stack', 'Tile'][index]}`).toBeLessThan(0.6);
+    }
+  }
+});
+
 for (const source of ['src', 'dist']) for (const [height, position] of [[42, 'bottom'], [36, 'inline']]) {
   for (const color of [undefined, 'red', '#ff8800', 'rgb(10, 120, 200)', 'var(--some-theme-color)']) {
     test(`Label color ${position} ${source}: all marker types match standalone and glyphs (${color ?? 'defaults'})`, async ({ page }) => {

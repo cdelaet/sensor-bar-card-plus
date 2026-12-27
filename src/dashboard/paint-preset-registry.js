@@ -29,23 +29,12 @@ function visitCards(config, visit) {
   }
 }
 
-function findMasters(config) {
+function readDashboardRegistry(config) {
   const masters = [];
-  visitCards(config, card => {
-    if (card.type === MASTER_TYPE && Object.hasOwn(card, 'preset_library')) masters.push(card);
-  });
-  return masters;
-}
-
-/**
- * Read dashboard-wide settings from standalone SBCP cards. This deliberately
- * reuses the same dashboard discovery walk as shared Paint presets, but keeps
- * the resulting registry data separate from Paint presets.
- */
-function readDashboardSettings(config) {
   const owners = new Map();
   visitCards(config, card => {
     if (card.type !== MASTER_TYPE) return;
+    if (Object.hasOwn(card, 'preset_library')) masters.push(card);
     const settings = card.dashboard_settings;
     if (!isRecord(settings)) return;
     for (const key of DASHBOARD_SETTING_KEYS) {
@@ -66,7 +55,7 @@ function readDashboardSettings(config) {
       Object.defineProperty(dashboardSettings, key, { value: definitions[0], enumerable: true });
     }
   }
-  return { dashboardSettings, dashboardSettingConflicts };
+  return { ...readPaintPresets(config, masters), dashboardSettings, dashboardSettingConflicts };
 }
 
 function isRecord(value) {
@@ -114,8 +103,7 @@ function stableValue(value) {
   return JSON.stringify(value);
 }
 
-function readPaintPresets(config) {
-  const masters = findMasters(config);
+function readPaintPresets(config, masters) {
   if (masters.length > 0) {
     const owners = new Map();
     for (const master of masters) {
@@ -206,7 +194,7 @@ function requestRefresh(entry) {
         type: 'lovelace/config', url_path: entry.dashboardPath,
       });
       if (!entry.active || !entry.online || generation !== entry.refreshGeneration) return;
-      publish(entry, { ...readPaintPresets(config), ...readDashboardSettings(config) });
+      publish(entry, readDashboardRegistry(config));
     } catch (error) {
       if (!entry.active || !entry.online || generation !== entry.refreshGeneration) return;
       publish(entry, { status: 'error', presets: {}, conflicts: {},

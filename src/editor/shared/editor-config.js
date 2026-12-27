@@ -152,6 +152,12 @@ export function getScopedPath(scope, keyPath) {
   if (scope.type === 'entity') {
     return ['entities', scope.index, ...normalizedPath];
   }
+  if (scope.type === 'stack') {
+    return ['stacks', scope.index, ...normalizedPath];
+  }
+  if (scope.type === 'component') {
+    return ['stacks', scope.stackIndex, 'components', scope.index, ...normalizedPath];
+  }
   return normalizedPath;
 }
 
@@ -179,7 +185,7 @@ export function pruneEmptyObjectsInTarget(target, keyPath) {
   return nextTarget;
 }
 
-export function hasExplicitOverrideValue(value) {
+function hasExplicitOverrideValue(value) {
   return value !== '' && value !== undefined && value !== null;
 }
 

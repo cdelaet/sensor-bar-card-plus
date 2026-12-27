@@ -1,0 +1,61 @@
+# Use the v1.12 showcase package or replace these power sensors and limits.
+# Each Stack competes on its busiest direction. The grid meter supplies Peak.
+type: custom:sensor-bar-card-plus
+easter_eggs: never
+title: Load by capacity
+sort:
+  stacks: {by: utilization}
+layout:
+  height: 28
+  label: {position: above}
+formatting: {decimal: 0}
+legend: {mode: compact}
+stacks:
+  - name: Kitchen
+    mode: proportional
+    icon: mdi:stove
+    capacity: {positive: 3200}
+    components:
+      - name: Oven
+        value: sensor.sbcp_v112_oven
+        paint:
+          fill_style: bands
+          segments: [{from: '0%', to: '100%', color: '#d79145'}]
+      - name: Always on
+        value: sensor.sbcp_v112_always_on
+        paint:
+          fill_style: bands
+          segments: [{from: '0%', to: '100%', color: '#9674c4'}]
+      - name: Available
+        available: true
+        paint:
+          fill_style: bands
+          segments: [{from: '0%', to: '100%', color: '#94a3b8'}]
+          opacity: 40
+  - name: Heating
+    mode: actual
+    icon: mdi:heat-pump-outline
+    scale: {min: 0, max: 4000}
+    display: {quantity: utilization}
+    components:
+      - name: Heat pump
+        value: sensor.sbcp_v112_heat_pump
+        paint: {color: '#169d90'}
+      - name: Water heater
+        value: sensor.sbcp_v112_water_heater
+        paint: {color: '#6281d5'}
+  - name: Grid exchange
+    mode: actual
+    icon: mdi:transmission-tower
+    scale: {min: -2000, max: 4000}
+    peak: {enabled: true, entity: sensor.sbcp_v112_grid_net, window: 15m, color: '#e68a17'}
+    components:
+      - name: Phase L1
+        value: sensor.sbcp_v112_grid_l1
+        paint: {color: '#508dc7'}
+      - name: Phase L2
+        value: sensor.sbcp_v112_grid_l2
+        paint: {color: '#27afa0'}
+      - name: Phase L3
+        value: sensor.sbcp_v112_grid_l3
+        paint: {color: '#c95b72'}

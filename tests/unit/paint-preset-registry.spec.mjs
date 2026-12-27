@@ -91,14 +91,17 @@ describe('dashboard paint preset registry', () => {
 
   it('uses the sole saved master library across views and nested cards, preserving unknown categories', async () => {
     const library = { paint: { warm: { fill_style: 'solid', color: '#ff9800', opacity: 80 } }, layout: { future: true } };
+    const children = vi.fn(() => [{ type: 'custom:sensor-bar-card-plus', preset_library: library,
+      dashboard_settings: { easter_eggs: 'never' } }]);
     const connection = createConnection({ views: [
-      { cards: [{ type: 'vertical-stack', cards: [{ type: 'custom:sensor-bar-card-plus', preset_library: library }] }] },
+      { cards: [{ type: 'vertical-stack', get cards() { return children(); } }] },
       { cards: [] },
     ], sbcp_fragments: { paint_presets: { ignored: { color: 'red' } } } });
     const consumer = subscribeDashboardPaintPresets(hassFor(connection), 'dashboard-a', vi.fn());
     await flush();
     expect(consumer.getSnapshot()).toMatchObject({ status: 'ready', libraryCount: 1,
-      conflicts: {}, presets: library.paint });
+      conflicts: {}, presets: library.paint, dashboardSettings: { easter_eggs: 'never' } });
+    expect(children).toHaveBeenCalledOnce();
     consumer.unsubscribe();
   });
 

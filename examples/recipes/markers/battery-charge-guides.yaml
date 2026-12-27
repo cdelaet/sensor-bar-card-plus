@@ -1,0 +1,17 @@
+type: custom:sensor-bar-card-plus
+entities:
+  - entity: sensor.sbcp_docs_battery_soc
+    name: Battery charge
+    legend: true
+    target:
+      at: 80
+      color: '#149c91'
+      label: {text: Charge goal}
+    markers:
+      - at: 20
+        shape: pin
+        lane: above
+        color: '#e18a32'
+        label: {text: Reserve}
+    peak: {enabled: true, window: today}
+    floor: {enabled: true, window: today}

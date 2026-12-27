@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
-  compilePaint, getGradientInterpolationStops, getSegmentsForRendering,
+  compilePaint, compilePaintLayer, getGradientInterpolationStops, getSegmentsForRendering,
+  hasAbsolutePaintAnchors, sampleCompiledPaint,
 } from '../../src/view-model/paint-compiler.js';
 import * as barModel from '../../src/view-model/bar-render-model.js';
 
@@ -89,6 +90,23 @@ describe('paint compilation without a containing bar or host', () => {
     expect(compilePaint(paint, { minValue: 100, maxValue: 300, samplePercent: 35 }).color).toBe('#112233');
   });
 
+  it('reuses a compiled layer background when only the reading changes', () => {
+    const readSegments = vi.fn(() => [{ from: { fixed: 10 }, to: { fixed: 50 }, color: 'red' }]);
+    const paint = { fill_style: 'bands', color: '#000000', get segments() { return readSegments(); } };
+    const first = compilePaintLayer(paint, { minValue: 0, maxValue: 100, samplePercent: 20 });
+    readSegments.mockClear();
+    expect(compilePaintLayer(paint, { minValue: 0, maxValue: 100, samplePercent: 30 }).paintStyle)
+      .toBe(first.paintStyle);
+    expect.soft(readSegments).not.toHaveBeenCalled();
+    const rescaled = compilePaintLayer(paint, { minValue: 0, maxValue: 200, samplePercent: 20 });
+    expect(rescaled.gradient).toContain('red 25%');
+    expect(rescaled.paintStyle).not.toBe(first.paintStyle);
+    expect(compilePaintLayer(paint, { scaleDirection: 'reverse' }).gradient).toContain('red 50%, red 90%');
+    const updated = { fill_style: 'bands', segments: [{ from: 0, to: 100, color: 'blue' }], opacity: 0 };
+    expect(compilePaintLayer(updated).paintStyle).toContain('blue 100%');
+    expect(compilePaintLayer(updated).paintStyle).toContain('opacity:0;');
+  });
+
   it('keeps interpolated CSS gaps and edge extension separate from sampled fallback colors', () => {
     const paint = { fill_style: 'bands', color: 'var(--fallback)', segments: [
       { from: 10, to: 20, color: 'red' }, { from: 40, to: 60, color: 'blue' },
@@ -100,6 +118,31 @@ describe('paint compilation without a containing bar or host', () => {
     expect(compilePaint(paint, { samplePercent: 80 }).color).toBe('var(--fallback)');
     expect(compilePaint({ ...paint, solid_fill: true }, { samplePercent: 30 }).gradient)
       .toBe('linear-gradient(to right,var(--fallback) 0%,var(--fallback) 100%)');
+    const resolveColor = color => ({ red: '#ff0000', blue: '#0000ff' })[color];
+    for (const [samplePercent, color] of [[5, 'rgb(255,0,0)'], [30, 'rgb(128,0,128)'], [80, 'rgb(0,0,255)']]) {
+      expect(sampleCompiledPaint(paint, { samplePercent, scaleDirection: 'reverse', resolveColor })).toBe(color);
+    }
+
+    const translucent = { ...paint, fill_style: 'gradient', gradient_stops: [
+      { pos: 0, color: 'rgba(255,0,0,0.2)' }, { pos: 100, color: 'rgba(0,0,255,0.8)' },
+    ] };
+    const identity = color => color;
+    expect.soft(sampleCompiledPaint(translucent, { samplePercent: 0, resolveColor: identity })).toBe('rgba(255,0,0,0.2)');
+    expect.soft(sampleCompiledPaint(translucent, { samplePercent: 50, resolveColor: identity })).toBe('rgba(51,0,204,0.5)');
+    expect.soft(compilePaintLayer({ ...translucent, solid_fill: true, opacity: 40 },
+      { samplePercent: 50, resolveColor: identity }).paintStyle)
+      .toContain('rgba(51,0,204,0.5) 100%');
+
+    const mixed = { ...translucent, gradient_stops: [
+      { pos: 0, color: 'color(display-p3 1 0 0 / 0.2)' }, translucent.gradient_stops[1],
+    ] };
+    const resolveWithoutMixing = color => {
+      if (color.startsWith('color-mix(')) return null;
+      if (color.startsWith('color(from ')) return 'color(srgb 1.1 -0.02 0 / 0.2)';
+      return color;
+    };
+    expect(sampleCompiledPaint(mixed, { samplePercent: 50, resolveColor: resolveWithoutMixing }))
+      .toBe('rgba(51,0,204,0.5)');
   });
 
   it('retains segment end inference, invalid-boundary filtering and legacy Scale coordinates', () => {
@@ -152,6 +195,7 @@ describe('paint compilation without a containing bar or host', () => {
       color: 'rgb(255,255,255)',
       gradient: 'linear-gradient(to right,rgb(255,255,255) -100%,rgb(255,255,255) 50%,rgb(0,0,0) 50%,rgb(0,0,0) 200%)',
     });
+    expect(sampleCompiledPaint(paint, { samplePercent: 50, resolveColor: color => color })).toBe('rgb(255,255,255)');
   });
 
   it.each(['bands', 'soft_bands', 'band_gradient'])('preserves empty %s paint behavior', fill_style => {
@@ -170,5 +214,19 @@ describe('paint compilation without a containing bar or host', () => {
       expect(compilePaint({ ...paint, color_mode }, { samplePercent: 25 }))
         .toEqual(compilePaint(paintDefinition(fill_style), { samplePercent: 25 }));
     }
+  });
+
+  it('classifies proportional Segment anchors and leaves gradient stops separate', () => {
+    expect(hasAbsolutePaintAnchors({
+      segments: [{ from: { percent: 10 }, to: { percent: 90 }, color: '#123456' }],
+    })).toBe(false);
+    expect(hasAbsolutePaintAnchors({
+      segments: [{ from: { fixed: 10 }, to: { percent: 90 }, color: '#123456' }],
+    })).toBe(true);
+    expect(hasAbsolutePaintAnchors({
+      gradient_stops: [{ pos: 0, color: '#123456' }, { pos: 100, color: '#abcdef' }],
+      segments: [{ from: { percent: 10 }, to: { percent: 90 }, color: '#123456' }],
+    })).toBe(false);
+    expect(hasAbsolutePaintAnchors({ segment_space: 'scale', segments: [] })).toBe(true);
   });
 });

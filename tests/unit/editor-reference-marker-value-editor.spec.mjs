@@ -5,9 +5,12 @@ import { normalizeGenericMarkerList } from '../../src/config/normalize.js';
 const cardScope = { type: 'card' };
 const entityScope = { type: 'entity', index: 0 };
 const type = 'custom:sensor-bar-card-plus-feature';
+const sourceClasses = loadCardClass({ source: 'src' });
+await sourceClasses.editorReady;
 
 async function createHost(host, config) {
   const classes = loadCardClass({ source: 'src' });
+  await classes.editorReady;
   const editor = new (host === 'card' ? classes.editor : classes.featureEditor)();
   editor.setConfig(host === 'card' ? config : { type, ...config });
   if (host === 'feature') await editor.updateComplete;
@@ -29,7 +32,7 @@ describe('Reference Marker value editor', () => {
   });
 
   it('shows a direct value field without a Source selector for a fixed marker', () => {
-    const { editor: Editor } = loadCardClass({ source: 'src' });
+    const Editor = sourceClasses.editor;
     const editor = new Editor();
     editor.setConfig({ markers: [{ at: { fixed: 25 } }] });
 
@@ -41,7 +44,7 @@ describe('Reference Marker value editor', () => {
   });
 
   it('keeps entity and attribute sources editable without changing their meaning', () => {
-    const { editor: Editor } = loadCardClass({ source: 'src' });
+    const Editor = sourceClasses.editor;
     const editor = new Editor();
     editor.setConfig({ markers: [{ at: { entity: { id: 'sensor.reference', attribute: 'reading' } } }] });
 
@@ -49,15 +52,14 @@ describe('Reference Marker value editor', () => {
     expect(markup).not.toContain('generic-marker-source-mode');
     expect(markup).toContain('value="sensor.reference"');
     expect(markup).toContain('value="reading"');
-    expect(editor._getGenericMarkerSource(editor._draftConfig.markers[0])).toMatchObject({
-      mode: 'entity', entity: 'sensor.reference', attribute: 'reading', fixed: '',
-    });
+    expect(editor.shadowRoot.querySelectorAll('input[data-kind="generic-marker-fixed"]')[0].value).toBe('');
+    expect(markup).toContain('Below · Circle · sensor.reference');
     editor._referenceMarkersSection._setGenericMarkerField(cardScope, 0, 'generic-marker-attribute', 'level');
     expect(editor._draftConfig.markers[0].at.entity).toEqual({ id: 'sensor.reference', attribute: 'level' });
   });
 
   it('reads and writes scale percentages through the Value suffix', () => {
-    const { editor: Editor } = loadCardClass({ source: 'src' });
+    const Editor = sourceClasses.editor;
     const editor = new Editor();
     editor.setConfig({ markers: [{ at: '25%' }] });
 
@@ -74,10 +76,10 @@ describe('Reference Marker value editor', () => {
   });
 
   it('infers the current entity row when editing an entity-scoped marker', () => {
-    const { editor: Editor } = loadCardClass({ source: 'src' });
+    const Editor = sourceClasses.editor;
     const editor = new Editor();
     editor.setConfig({ entities: ['sensor.row'], markers: [{ at: { fixed: 25 } }] });
-    editor._setGenericMarkerField(entityScope, 0, 'generic-marker-fixed', '30');
+    editor._referenceMarkersSection._setGenericMarkerField(entityScope, 0, 'generic-marker-fixed', '30');
 
     expect(editor._draftConfig.entities[0].markers[0].at).toEqual({ fixed: 30 });
     expect(editor._draftConfig.markers[0].at).toEqual({ fixed: 25 });
@@ -87,7 +89,7 @@ describe('Reference Marker value editor', () => {
   });
 
   it('uses the same direct value and optional entity controls in the Feature editor', async () => {
-    const { featureEditor: Editor } = loadCardClass({ source: 'src' });
+    const Editor = sourceClasses.featureEditor;
     const editor = new Editor();
     editor.setConfig({ type: 'custom:sensor-bar-card-plus-feature', markers: [{ at: 25 }] });
     await editor.updateComplete;

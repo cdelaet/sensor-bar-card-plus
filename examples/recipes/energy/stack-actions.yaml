@@ -1,0 +1,22 @@
+# Use the playground package or substitute your own power sensors.
+# Tap East or West for its source. Hold either array for the forecast.
+type: custom:sensor-bar-card-plus
+legend: {mode: 'off'}
+stacks:
+  - name: Solar arrays
+    mode: actual
+    scale: {min: 0, max: 8500}
+    hold_action:
+      action: more-info
+      entity: sensor.sbcp_showcase_solar_forecast
+    components:
+      - name: East
+        value: sensor.sbcp_showcase_solar_east
+      - name: West
+        value: sensor.sbcp_showcase_solar_west
+        double_tap_action:
+          action: more-info
+          entity: sensor.sbcp_showcase_solar
+      - name: Available
+        available: true
+        hold_action: {action: none}

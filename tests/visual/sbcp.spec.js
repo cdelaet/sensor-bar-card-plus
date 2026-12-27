@@ -384,7 +384,9 @@ test('left responsive layout converges across config rebuilds and fresh renderin
         entityId,
         top: row.querySelector('.row-stack').dataset.forceTopValue === 'true',
         mainWidth: mainLine.getBoundingClientRect().width,
+        trackLeft: track.getBoundingClientRect().left,
         trackWidth: track.getBoundingClientRect().width,
+        gutter: !!row.querySelector('.label-gutter'),
         labelWidth: budget.labelWidth,
         iconWidth: budget.iconWidth,
         valueWidth: budget.valueWidth,
@@ -439,6 +441,7 @@ test('left responsive layout converges across config rebuilds and fresh renderin
     .toEqual([['sensor.power', false], ['sensor.small', false]]);
   const afterRelevantChange = await readRows();
   expect(afterRelevantChange[0].iconWidth).toBe(0);
+  expect(afterRelevantChange[0].gutter).toBe(false);
   expect(afterRelevantChange[0].inlineShare).toBeGreaterThan(0.52);
 
   const onlyPowerConfig = { ...noIconConfig, entities: [noIconConfig.entities[0]] };
@@ -460,6 +463,34 @@ test('left responsive layout converges across config rebuilds and fresh renderin
   await expect.poll(async () => (await readRows())[0]?.top).toBe(beforeNeedle[0].top);
   expect((await readRows())[0].inlineShare).toBeCloseTo(0.4878, 3);
   expect((await readRows())[0]).toEqual(beforeNeedle[0]);
+});
+
+test('ordinary-only cards preserve the released iconless row rail', async ({ page }) => {
+  await render(page, {
+    width: 720,
+    config: {
+      layout: { label: { position: 'left' } },
+      scale: { min: 0, max: 100 },
+      entities: [
+        { entity: 'sensor.icon_row', name: 'Icon row' },
+        { entity: 'sensor.noicon_row', name: 'No icon row', icon: false },
+      ],
+    },
+    states: {
+      'sensor.icon_row': sensor(50, { friendly_name: 'Icon row', icon: 'mdi:memory' }),
+      'sensor.noicon_row': sensor(50, { friendly_name: 'No icon row' }),
+    },
+  });
+  const result = await page.evaluate(() => [...document.querySelector('sensor-bar-card-plus').shadowRoot.querySelectorAll('.row[data-bar]')]
+    .map(row => ({
+      track: row.querySelector('.bar-track').getBoundingClientRect().left,
+      gutter: !!row.querySelector('.label-gutter'),
+      icon: !!row.querySelector('.icon-wrap'),
+    })));
+  expect(result.map(({ gutter }) => gutter)).toEqual([false, false]);
+  expect(result[0].icon).toBe(true);
+  expect(result[1].icon).toBe(false);
+  expect(result[0].track).toBeGreaterThan(result[1].track);
 });
 
 test('marker editor keeps focused inputs mounted and disclosures usable at narrow width', async ({ page }) => {
@@ -772,6 +803,10 @@ test('adjacent configured label lanes clear only facing rows and preserve compac
     }
   }
 
+  const card = page.locator('sensor-bar-card-plus');
+  const peak = card.locator('.row[data-entity="sensor.adjacent_dynamic_above"] .peak-value-label');
+  await expect(peak).toBeVisible();
+  await expect(peak).toHaveText('42 W');
   const dynamicPairGeometry = async () => page.evaluate(() => {
     const rows = [...document.querySelector('sensor-bar-card-plus').shadowRoot.querySelectorAll('.row[data-entity]')];
     const previous = rows[10];
@@ -783,11 +818,10 @@ test('adjacent configured label lanes clear only facing rows and preserve compac
       facingLabelGap: aboveLabel.top - belowLabel.bottom,
     };
   });
-  const card = page.locator('sensor-bar-card-plus');
   for (const state of ['60', 'unavailable']) {
     await page.evaluate((nextState) => {
       const element = document.querySelector('sensor-bar-card-plus');
-      element.hass = { states: {
+      element.hass = { ...element._hass, states: {
         ...element._hass.states,
         'sensor.adjacent_dynamic_source': {
           state: nextState,
@@ -795,6 +829,9 @@ test('adjacent configured label lanes clear only facing rows and preserve compac
         },
       } };
     }, state);
+    await expect(peak).toBeVisible();
+    await expect(peak).toHaveText('42 W');
+    expect(await card.evaluate(node => node._hass.connection === window.__visualHistory.connection)).toBe(true);
     await expect.poll(dynamicPairGeometry).toMatchObject({ rowGap: 23 });
     if (state === '60') {
       await expect.poll(() => card.locator('.row[data-entity="sensor.adjacent_dynamic_below"] .generic-value-label').evaluate((label) => getComputedStyle(label).visibility)).toBe('visible');
@@ -830,6 +867,9 @@ test('adjacent configured label lanes clear only facing rows and preserve compac
         'sensor.layout_above': sensor(58, { friendly_name: 'Layout upper row' }),
       },
     });
+    const layoutPeak = card.locator('.row[data-entity="sensor.layout_above"] .peak-value-label');
+    await expect(layoutPeak).toBeVisible();
+    await expect(layoutPeak).toHaveText('58 W');
     const layoutMetrics = await page.evaluate(() => {
       const rows = [...document.querySelector('sensor-bar-card-plus').shadowRoot.querySelectorAll('.row[data-entity]')];
       const previous = rows[0];
@@ -1419,6 +1459,14 @@ for (const source of ['src', 'dist']) test(`marker labels inherit their own mark
     states,
   });
 
+  const card = page.locator('sensor-bar-card-plus');
+  const extrema = card.locator('.peak-value-label, .floor-value-label');
+  const expectHistory = async () => {
+    expect(await card.evaluate(node => node._hass.connection === window.__visualHistory.connection)).toBe(true);
+    await expect(extrema).toHaveText(['50 W', '50 W']);
+    await expect(extrema.first()).toBeVisible();
+    await expect(extrema.last()).toBeVisible();
+  };
   const readLabels = () => page.evaluate(() => {
     const card = document.querySelector('sensor-bar-card-plus');
     const row = card.shadowRoot.querySelector('.row[data-entity="sensor.marker_color_row"]');
@@ -1450,6 +1498,7 @@ for (const source of ['src', 'dist']) test(`marker labels inherit their own mark
     };
   });
 
+  await expectHistory();
   const initial = await readLabels();
   expect(initial.labels.map(({ id, color }) => [id, color])).toEqual([
     ['target', '#F8FAFC'],
@@ -1474,11 +1523,12 @@ for (const source of ['src', 'dist']) test(`marker labels inherit their own mark
   await page.evaluate(() => {
     const card = document.querySelector('sensor-bar-card-plus');
     window.__markerColorLabelRefs = [...card.shadowRoot.querySelectorAll('.target-value-label, .peak-value-label, .floor-value-label, .generic-value-label')];
-    card.hass = { states: {
+    card.hass = { ...card._hass, states: {
       ...card._hass.states,
       'sensor.marker_color_row': window.__sbcpCreateState(50, { friendly_name: 'Marker color row', icon: 'mdi:flash', unit_of_measurement: 'W' }),
     } };
   });
+  await expectHistory();
   const afterHass = await readLabels();
   expect(afterHass.labels.map(({ id, color }) => [id, color])).toEqual(initial.labels.map(({ id, color }) => [id, color]));
   expect(afterHass.row).toEqual(initial.row);
@@ -1502,6 +1552,7 @@ for (const source of ['src', 'dist']) test(`marker labels inherit their own mark
     card.setConfig(config);
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   }, nextConfig);
+  await expectHistory();
   const afterConfigChange = await readLabels();
   expect(afterConfigChange.labels.map(({ id, color }) => [id, color])).toEqual([
     ['target', '#16A34A'],
@@ -1531,6 +1582,14 @@ for (const source of ['src', 'dist']) test(`marker labels inherit their own mark
     return [...card.shadowRoot.querySelectorAll('.target-value-label, .peak-value-label, .floor-value-label, .generic-value-label')]
       .every((label, index) => label === window.__markerColorLabelRefs[index]);
   })).toBe(true);
+
+  // Only actual loss of the history provider may empty these mounted labels.
+  await card.evaluate(node => { node.hass = { states: node._hass.states }; });
+  await expect(extrema).toHaveText(['', '']);
+  await expect(extrema.first()).toBeHidden();
+  await expect(extrema.last()).toBeHidden();
+  await card.evaluate(node => { node.hass = window.__visualHistory.hass; });
+  await expectHistory();
 });
 
 test('built-in hover promotes only its own overlapping label and restores stacking on leave', async ({ page }) => {
@@ -1981,6 +2040,7 @@ test('generic marker DOM identity survives unresolved and resolved source update
     const nextRow = card.shadowRoot.querySelector('.row[data-entity="sensor.following_row"]');
     return {
       sameNode: window.__genericMarkerNode === marker,
+      sameLabel: window.__genericLabelNode === label,
       connected: marker?.isConnected ?? false,
       display: marker?.style.display ?? null,
       position: marker?.style.left ?? null,
@@ -1996,7 +2056,9 @@ test('generic marker DOM identity survives unresolved and resolved source update
   });
   const retainMarker = () => page.evaluate(() => {
     const card = document.querySelector('sensor-bar-card-plus');
-    window.__genericMarkerNode = card.shadowRoot.querySelector('.generic-marker[data-marker-id="generic-0"]');
+    const row = card.shadowRoot.querySelector('.row[data-entity="sensor.reference_row"]');
+    window.__genericLabelNode = row.querySelector('.generic-value-label[data-marker-id="generic-0"]');
+    window.__genericMarkerNode = row.querySelector('.generic-marker[data-marker-id="generic-0"]');
   });
   const updateLimit = async (state) => {
     await page.evaluate((nextState) => {
@@ -2018,6 +2080,7 @@ test('generic marker DOM identity survives unresolved and resolved source update
   await retainMarker();
   expect(await readMarker()).toEqual({
     sameNode: true,
+    sameLabel: true,
     connected: true,
     display: 'none',
     position: '0%',
@@ -2034,6 +2097,7 @@ test('generic marker DOM identity survives unresolved and resolved source update
   await updateLimit(35);
   expect(await readMarker()).toEqual({
     sameNode: true,
+    sameLabel: true,
     connected: true,
     display: '',
     position: '35%',
@@ -2050,11 +2114,12 @@ test('generic marker DOM identity survives unresolved and resolved source update
   await updateLimit('unknown');
   expect(await readMarker()).toEqual({
     sameNode: true,
+    sameLabel: true,
     connected: true,
     display: 'none',
     position: '35%',
     labelVisibility: 'hidden',
-    label: '35 W',
+    label: '',
     belowOccupied: 'true',
     labelLaneBelow: 'true',
     rowHeight: 42,
@@ -2066,6 +2131,7 @@ test('generic marker DOM identity survives unresolved and resolved source update
   await updateLimit(72);
   expect(await readMarker()).toEqual({
     sameNode: true,
+    sameLabel: true,
     connected: true,
     display: '',
     position: '72%',
@@ -2263,12 +2329,13 @@ test('shared marker renderer reuses the marker node for all six shapes', async (
     },
   });
 
-  const result = await page.evaluate(() => {
+  const result = await page.evaluate(async () => {
+    const { patchMarker } = await import('/src/render/bar-renderer.js');
     const card = document.querySelector('sensor-bar-card-plus');
     const marker = card.shadowRoot.querySelector('.target-marker');
     const shapes = ['circle', 'diamond', 'triangle', 'chevron', 'arrow', 'pin'];
     const sameMarker = shapes.map((shape) => {
-      card._patchMarker(marker, {
+      patchMarker(marker, {
         type: 'target',
         lane: 'below',
         shape,
@@ -2313,7 +2380,8 @@ test('marker shapes preserve inward direction, numeric anchoring, and lane fit',
     },
   });
 
-  const geometry = await page.evaluate(() => {
+  const geometry = await page.evaluate(async () => {
+    const { patchMarker } = await import('/src/render/bar-renderer.js');
     const card = document.querySelector('sensor-bar-card-plus');
     const target = card.shadowRoot.querySelector('.target-marker');
     const peak = card.shadowRoot.querySelector('.peak-marker');
@@ -2324,7 +2392,7 @@ test('marker shapes preserve inward direction, numeric anchoring, and lane fit',
       return values?.[3] ?? 1;
     };
     const read = (marker, type, lane, shape, direction = 'inward') => {
-      card._patchMarker(marker, {
+      patchMarker(marker, {
         type,
         lane,
         shape,
@@ -3141,7 +3209,7 @@ for (const scenario of scenarios) {
   });
 }
 
-test('Baseline indicator follows the themed foreground and dynamic Baseline without moving markers', async ({ page }) => {
+test('Baseline indicator uses the shared line and theme-aware glows with dynamic Baseline without moving markers', async ({ page }) => {
   const config = {
     type: 'custom:sensor-bar-card-plus',
     min: 0,
@@ -3179,9 +3247,10 @@ test('Baseline indicator follows the themed foreground and dynamic Baseline with
     ];
 
     card.style.setProperty('--primary-text-color', 'rgb(248, 250, 252)');
-    const darkColor = getComputedStyle(indicator).backgroundColor;
+    const darkShadow = getComputedStyle(indicator).boxShadow;
     card.style.setProperty('--primary-text-color', 'rgb(31, 41, 55)');
-    const lightColor = getComputedStyle(indicator).backgroundColor;
+    const lightShadow = getComputedStyle(indicator).boxShadow;
+    const lineColor = getComputedStyle(indicator).backgroundColor;
     const beforeMarkers = readMarkerPositions();
     const before = {
       display: getComputedStyle(indicator).display,
@@ -3206,8 +3275,9 @@ test('Baseline indicator follows the themed foreground and dynamic Baseline with
       },
     };
     return {
-      darkColor,
-      lightColor,
+      lineColor,
+      darkShadow,
+      lightShadow,
       before,
       afterLeft: indicator.style.left,
       afterDisplay: getComputedStyle(indicator).display,
@@ -3216,13 +3286,13 @@ test('Baseline indicator follows the themed foreground and dynamic Baseline with
     };
   });
 
-  expect(result.darkColor).toBe('rgb(248, 250, 252)');
-  expect(result.lightColor).toBe('rgb(31, 41, 55)');
+  expect(result.lineColor).toBe('rgba(255, 255, 255, 0.96)');
+  expect(result.darkShadow).not.toBe(result.lightShadow);
   expect(result.before).toMatchObject({
     display: 'block',
     left: '25%',
     width: '1px',
-    opacity: '0.6',
+    opacity: '1',
     transitionDuration: '0.6s',
     zIndex: '3',
     fillDuration: '0.6s',
@@ -3272,9 +3342,13 @@ test('Reveal Fill crossing selects adaptive timing and preserves settled Baselin
       },
     };
     const row = card.shadowRoot.querySelector('.row[data-entity="sensor.transitioning"]');
+    const reveal = row.querySelector('.bar-fill-reveal');
+    const revealDuration = getComputedStyle(reveal).transitionDuration;
+    // Inspect the settled CSS geometry, including inherited custom properties.
+    reveal.getAnimations().forEach(animation => animation.finish());
     return {
-      revealDuration: getComputedStyle(row.querySelector('.bar-fill-reveal')).transitionDuration,
-      revealClip: row.querySelector('.bar-fill-reveal').style.clipPath,
+      revealDuration,
+      revealClip: getComputedStyle(reveal).clipPath,
       markerDuration: getComputedStyle(row.querySelector('.peak-marker')).transitionDuration,
     };
   });
@@ -3284,6 +3358,18 @@ test('Reveal Fill crossing selects adaptive timing and preserves settled Baselin
   expect(clip).not.toBeNull();
   expect(Number(clip[1])).toBeCloseTo(10.4167, 4);
   expect(state.markerDuration).toBe('0.6s');
+  const corners = await mount.locator('.bar-track').evaluate(track => {
+    const reveal = track.querySelector('.bar-fill-reveal');
+    return ['', '0px', '3px', ''].map(radius => {
+      track.getRootNode().host.style.setProperty('--sbcp-bar-radius', radius);
+      reveal.getAnimations().forEach(animation => animation.finish());
+      return [getComputedStyle(track).borderRadius, getComputedStyle(reveal).clipPath];
+    });
+  });
+  expect(corners).toEqual([
+    ['6px', state.revealClip], ['0px', state.revealClip.replace(/ round .+\)$/, ')')],
+    ['3px', state.revealClip.replaceAll('6px', '3px')], ['6px', state.revealClip],
+  ]);
 });
 
 test('adaptive Reveal timing leaves Needle timing and disabled animation unchanged', async ({ page }) => {
@@ -3838,7 +3924,7 @@ test('off mode keeps narrow long values inside the row before hiding the unit', 
     }),
     expect.objectContaining({ entity: 'sensor.zero_value', numberText: '0,00' }),
     expect.objectContaining({ entity: 'sensor.negative_value', numberText: '-95,00' }),
-    expect.objectContaining({ entity: 'sensor.unavailable_value', numberText: 'unavailable' }),
+    expect.objectContaining({ entity: 'sensor.unavailable_value', numberText: '?' }),
   ]));
 
   for (const row of result) {

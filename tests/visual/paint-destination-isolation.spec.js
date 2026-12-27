@@ -294,13 +294,27 @@ for (const source of ['src', 'dist']) {
     });
 
     test(`${destination} ${palette} coordinate commits refresh the palette track (${source})`, async ({ page }) => {
-      await mount(page, source);
+      const cross = destination === 'Card' && palette === 'gradient_stops';
+      const config = structuredClone(initial);
+      if (cross) config.card.bar.paint.gradient_stops[1].pos = 40;
+      await mount(page, source, config);
       const root = await open(page, destination, palette);
       const segment = palette === 'segments';
       const track = root.locator(segment ? '.segment-preview-track' : '.gradient-preview-track:not(.segment-preview-track)');
       const before = await track.evaluate(node => node.getAttribute('style') + node.innerHTML);
       const input = root.locator(`input[data-kind="${kind(destination, segment ? 'segment-to' : 'gradient-pos')}"]`).first();
-      await input.fill(segment ? '40%' : '10');
+      if (cross) {
+        await input.evaluate(node => { window.__editedStop = node; });
+        await input.fill('5');
+        await input.press('End');
+        await input.pressSequentially('0');
+        const result = await page.evaluate(() => ({
+          retained: window.__editedStop.isConnected,
+          stops: window.__destinationEvents.card.at(-1)?.config.bar.paint.gradient_stops,
+        }));
+        expect(result).toEqual({ retained: true, stops: [{ pos: 40, color: '#009922' }, { pos: 50, color: '#990011' }] });
+      } else await input.fill(segment ? '40%' : '10');
+      await expect.poll(() => track.evaluate(node => node.getAttribute('style') + node.innerHTML)).not.toBe(before);
       await input.press('Tab');
       await expect.poll(() => track.evaluate(node => node.getAttribute('style') + node.innerHTML)).not.toBe(before);
       expect(await page.evaluate(() => window.__destinationEvents.card.length + window.__destinationEvents.feature.length)).toBeGreaterThan(0);

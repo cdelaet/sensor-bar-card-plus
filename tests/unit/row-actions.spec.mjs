@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { attachRowActionHandlers, isRowActionEnabled, resolveRowAction } from '../../src/actions/row-actions.js';
+import { attachRowActionHandlers, isRowActionEnabled, resolveRowAction, ROW_ACTION_SLOTS } from '../../src/actions/row-actions.js';
 
 class FakeRow extends EventTarget {
   constructor() {
@@ -64,6 +64,23 @@ describe('standalone row actions', () => {
     expect(isRowActionEnabled({ action: 'future-ha-action', custom: true })).toBe(true);
     expect(isRowActionEnabled({ action: 'none' })).toBe(false);
     expect(card.hold_action).toBeUndefined();
+
+    for (const slot of ROW_ACTION_SLOTS) {
+      const local = { action: 'more-info', entity: 'sensor.target' };
+      const parent = { action: 'navigate', navigation_path: '/energy' };
+      const root = { action: 'perform-action', target: { entity_id: 'light.desk' }, data: { brightness: 70 } };
+      const none = { action: 'none' };
+      const resolve = (component, stack, hasEntity = true) =>
+        resolveRowAction({ [slot]: root }, stack, slot, { component, hasEntity });
+      expect(resolve({ [slot]: local }, { [slot]: parent })).toBe(local);
+      expect(resolve({ [slot]: none }, { [slot]: parent })).toBe(none);
+      expect(resolve({ [slot]: undefined }, { [slot]: parent }, false)).toBe(parent);
+      expect(resolve({}, { [slot]: none })).toBe(none);
+      expect(resolve({}, {}, false)).toBe(root);
+      expect(resolveRowAction({}, {}, slot, { hasEntity: false })).toEqual(none);
+      expect(resolveRowAction({}, {}, slot, { component: {}, hasEntity: true }))
+        .toEqual(slot === 'tap_action' ? { action: 'more-info' } : none);
+    }
   });
 
   it('fires an immediate tap if double tap is not enabled', () => {
@@ -97,10 +114,13 @@ describe('standalone row actions', () => {
 
   it('clears delayed gestures when the row is removed or reconfigured', () => {
     vi.useFakeTimers();
-    const { row, calls, cleanup } = fixture({ double_tap_action: { action: 'navigate' } });
+    const { row, calls, cleanup } = fixture({
+      double_tap_action: { action: 'navigate' }, hold_action: { action: 'more-info' },
+    });
     row.dispatchEvent(pointer('pointerdown')); row.dispatchEvent(pointer('pointerup'));
+    row.dispatchEvent(pointer('pointerdown', 2));
     cleanup();
-    vi.advanceTimersByTime(300);
+    vi.advanceTimersByTime(500);
     expect(calls).toHaveLength(0);
   });
 
@@ -236,12 +256,13 @@ describe('standalone row actions', () => {
     expect(calls).toEqual([{ config: actionConfig, action: 'tap' }]);
   });
 
-  it('cancels an interrupted pointer gesture', () => {
+  it.each(['pointercancel', 'lostpointercapture'])('cancels an interrupted pointer gesture on %s', (type) => {
     vi.useFakeTimers();
-    const { row, calls } = fixture();
+    const { row, calls } = fixture({ hold_action: { action: 'more-info' } });
     row.dispatchEvent(pointer('pointerdown'));
-    row.dispatchEvent(pointer('pointercancel'));
+    row.dispatchEvent(pointer(type));
     row.dispatchEvent(pointer('pointerup'));
+    vi.advanceTimersByTime(500);
     expect(calls).toHaveLength(0);
   });
 

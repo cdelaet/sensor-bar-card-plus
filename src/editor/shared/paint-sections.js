@@ -1,6 +1,6 @@
 import { SegmentsSection } from '../sections/segments.js';
 import { GradientStopsSection } from '../sections/gradient-stops.js';
-import { BAR_PAINT, PAINT_DESTINATIONS } from '../../view-model/paint-destinations.js';
+import { BAR_PAINT, STACK_PAINT, COMPONENT_PAINT, RANGE_PAINT } from '../../view-model/paint-destinations.js';
 
 export function createPaintSectionPair(context, ui, createArray) {
   return {
@@ -10,6 +10,14 @@ export function createPaintSectionPair(context, ui, createArray) {
 }
 
 export function paintSectionSelector(destination, scope) {
+  if (scope?.type === 'range') return destination === RANGE_PAINT ? `#${scope.key}-paint-editor` : null;
+  if (scope?.type === 'component') {
+    return destination === COMPONENT_PAINT ? `#stack-${scope.key}-component-${scope.componentKey}-paint-editor` : null;
+  }
+  if (scope?.type === 'stack') {
+    return destination === STACK_PAINT ? `#stack-${scope.key}-paint-editor` : null;
+  }
+  if (destination.repeated) return null;
   const entity = scope?.type === 'entity' ? `entity-${scope.index}` : '';
   if (destination === BAR_PAINT) return `#${entity || 'card'}-paint-editor`;
   return `#${entity ? `${entity}-` : ''}${destination.id}-paint-editor`;
@@ -18,15 +26,21 @@ export function paintSectionSelector(destination, scope) {
 export function scopePaintSectionUi(root, ui, selector) {
   return {
     ...ui,
-    root: scope => root?.querySelector(selector(scope)),
-    focus: (control, scope, options) => ui.focus(`${selector(scope)} ${control}`, scope, options),
+    root: scope => {
+      const sel = selector(scope);
+      return sel ? root?.querySelector(sel) : null;
+    },
+    focus: (control, scope, options) => {
+      const sel = selector(scope);
+      if (sel) ui.focus(`${sel} ${control}`, scope, options);
+    },
   };
 }
 
 export function readPaintPalette(sections, scope) {
   return {
-    segments: sections.segments._getScopedSegmentsValue(scope),
-    gradient_stops: sections.gradientStops._getScopedGradientStopsValue(scope),
+    segments: sections.segments.readRows(scope),
+    gradient_stops: sections.gradientStops.readRows(scope),
   };
 }
 
@@ -37,10 +51,10 @@ export function readDirectionalPaintPalettes(sections, marker, scope) {
   };
 }
 
-export function renderPaintPalette(sections, scope, renderGroup) {
+export function renderPaintPalette(sections, scope, renderGroup, options = {}) {
   return {
-    segments: sections.segments.render(scope, renderGroup, { section: false }),
-    gradient_stops: sections.gradientStops.render(scope, renderGroup, { section: false }),
+    segments: sections.segments.render(scope, renderGroup, { section: false, ...options }),
+    gradient_stops: sections.gradientStops.render(scope, renderGroup, { section: false, ...options }),
   };
 }
 
@@ -78,10 +92,15 @@ export function clearPaintSectionState(sections, scope, property) {
   if (!property || property === 'gradient_stops') sections?.gradientStops.clearScopeState(scope);
 }
 
+export function invalidatePresetPaletteDrafts(sections, scope) {
+  sections?.segments.invalidatePresetDraft(scope);
+  sections?.gradientStops.invalidatePresetDraft(scope);
+}
+
 export function handlePaintPaletteEvent(sections, event, mode = event.type) {
   return sections?.segments.handle(event, mode) || sections?.gradientStops.handle(event, mode) || false;
 }
 
 export function handlePaintSectionEvent(sections, event, mode = event.type) {
-  return PAINT_DESTINATIONS.some(({ id }) => handlePaintPaletteEvent(sections[id], event, mode));
+  return Object.values(sections ?? {}).some(section => handlePaintPaletteEvent(section, event, mode));
 }

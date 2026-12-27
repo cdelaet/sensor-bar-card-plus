@@ -1,78 +1,22 @@
-import { normalizeBarConfig } from '../../config/normalize.js';
+import { normalizeBarConfig, PAINT_PROPERTY_SOURCES } from '../../config/normalize.js';
 import {
-  isObject, getPathValue,
+  isObject, setPathValue, deletePathValue,
   removePathsFromTarget, pruneEmptyObjectsInTarget,
 } from '../shared/editor-config.js';
 import { escapeAttribute, normalizeColorComparisonValue } from '../shared/editor-controls.js';
 import { renderDirectionControl, setDirectionValue } from '../shared/direction-control.js';
-import { createPaintBindings } from '../shared/paint-bindings.js';
-import { usesGroupedBarPaint, readBarPaintProperty, ownsBarPaintProperty, clearBarPaintProperties } from '../shared/bar-paint-bindings.js';
 import { renderPaintEditor, syncPaintEditor } from '../shared/paint-editor.js';
 import { BAR_PAINT } from '../../view-model/paint-destinations.js';
 import { getDestinationEditorState, resetDestinationPaint, selectDestinationPreset, clearDestinationProperty, setDestinationProperty, hasDestinationConfiguration } from '../shared/paint-destination.js';
 
 const LEGACY_BAR_PAINT_PATHS = Object.values(BAR_PAINT.aliases).flat().filter(path => path.length === 1);
 
-export function getFillStyleFromColorMode(colorMode) {
-  switch (colorMode) {
-    case 'single': return 'solid';
-    case 'gradient': return 'gradient';
-    case 'severity': return 'bands';
-    case 'severity_gradient': return 'band_gradient';
-    default: return 'bands';
-  }
-}
-
-export function getFillStyleValue(context, scope) {
-  const fillStyle = readBarPaintProperty(context, scope, 'fill_style');
-  if (fillStyle) return fillStyle;
-  const colorMode = context.read(scope, ['bar', 'color_mode']) ?? context.read(scope, ['color_mode']);
-  return getFillStyleFromColorMode(colorMode);
-}
-
-export function getEffectiveFillStyleValue(context, scope) {
-  return getBarPaintEditorState(context, scope).paint.fill_style;
-}
-
-export function getBarColorValue(context, scope) {
-  return readBarPaintProperty(context, scope, 'color') ?? '#4a9eff';
-}
-
-export function getEffectiveBarColorValue(context, scope) {
-  return getBarPaintEditorState(context, scope).paint.color;
-}
-
-// Field-specific canonical edits keep the existing alias removal and pruning.
-// Cleanup, emission and scheduling are entirely the host's mutation policy.
-function setAppearanceValue(context, scope, key, value, deprecatedKeys = []) {
-  const options = { deprecatedKeys, prunePaths: [['bar']] };
-  const cleanup = target => pruneEmptyObjectsInTarget(removePathsFromTarget(target, deprecatedKeys), ['bar']);
-  // Promotion belongs to this bar adapter. Present the promoted destination to
-  // the bindings and apply it atomically with the edit, without a separate emit.
-  const promoteBar = target => target?.bar === null ? { ...target, bar: {} } : target;
-  const bindings = createPaintBindings({
-    read: (scope, path) => getPathValue(promoteBar(context.read(scope, [])), path),
-    mutate: (scope, mutation, options) => context.mutate(scope, target => cleanup(mutation(promoteBar(target))), options),
-  }, { scope, path: ['bar'] });
-  // Clearing an absent structured field must still remove its legacy alias.
-  if (value === undefined && !bindings.hasOverride(key)) return context.mutate(scope, cleanup, options);
-  return value === undefined ? bindings.clear(key, options) : bindings.set(key, value, options);
-}
-
 export function setBarFillStyle(context, scope, rawValue) {
   return setDestinationProperty(context, scope, BAR_PAINT, 'fill_style', rawValue);
 }
 
-export function setBarColor(context, scope, rawValue, options = {}) {
-  return setDestinationProperty(context, scope, BAR_PAINT, 'color', rawValue, options);
-}
-
-export function getBarSolidFillValue(context, scope) {
-  return !!readBarPaintProperty(context, scope, 'solid_fill');
-}
-
-export function getEffectiveBarSolidFillValue(context, scope) {
-  return !!getBarPaintEditorState(context, scope).paint.solid_fill;
+export function setBarColor(context, scope, rawValue) {
+  return setDestinationProperty(context, scope, BAR_PAINT, 'color', rawValue);
 }
 
 export function setBarSolidFill(context, scope, value) {
@@ -88,26 +32,26 @@ export function getBarAnimatedValue(context, scope) {
 }
 
 export function setBarAnimated(context, scope, value) {
-  // Keep a canonical true only when an inherited/flat false needs overriding.
+  // At root, true is implicit unless a flat false still applies.
   const fallback = context.read(scope, ['animated'])
-    ?? (scope?.type === 'entity' ? normalizeBarConfig(context.read({ type: 'card' }, []), null).animated : true);
-  return setAppearanceValue(context, scope, 'animated', value ? (fallback ? undefined : true) : false);
+    ?? true;
+  return context.mutate(scope, target => scope.type !== 'entity' && value && fallback
+    ? deletePathValue(target, ['bar', 'animated'])
+    : setPathValue(target, ['bar', 'animated'], !!value));
 }
 
 export function clearBarAppearanceOverride(context, scope) {
+  if (scope?.type === 'entity' && getBarPaintEditorState(context, scope).malformedLocalPalette) return false;
   context.clearPaintPaletteState?.(scope, BAR_PAINT);
-  const grouped = usesGroupedBarPaint(context, scope);
   return context.mutate(scope, target => {
     if (scope?.type === 'entity') {
       return removePathsFromTarget(target, [['bar'], ...LEGACY_BAR_PAINT_PATHS, ['animated']]);
     }
-    const nextTarget = removePathsFromTarget(usesGroupedBarPaint(context, scope)
-      ? clearBarPaintProperties(target, ['preset', 'color', 'fill_style', 'solid_fill', 'opacity'])
-      : clearBarPaintProperties(target, ['preset', 'opacity']), [
-      ['bar', 'fill_style'], ['bar', 'color'], ['bar', 'solid_fill'], ['bar', 'direction'], ['bar', 'animated'], ['animated'], ['color_mode'], ['color'],
-    ]);
+    const properties = ['fill_style', 'color', 'solid_fill', 'opacity', 'preset'];
+    const paths = properties.flatMap(property => [['bar', 'paint', property], ...(BAR_PAINT.aliases[property] ?? [])]);
+    const nextTarget = removePathsFromTarget(target, [...paths, ['bar', 'direction'], ['bar', 'animated'], ['animated']]);
     return pruneEmptyObjectsInTarget(nextTarget, ['bar']);
-  }, { rerender: true, ...(scope?.type === 'entity' || grouped ? { preserveRawConfig: true } : {}) });
+  }, { rerender: true });
 }
 
 export function hasLocalBarPaintConfiguration(context, scope) {
@@ -127,10 +71,10 @@ export function hasBarAppearanceOverride(context, scope) {
 
 export function getBarAppearanceSummary(context, scope) {
   const parts = [];
-  const fillStyle = getFillStyleValue(context, scope);
-  const color = readBarPaintProperty(context, scope, 'color');
+  const { paint } = BAR_PAINT.normalize(context.read(scope, []) ?? {});
+  const { fill_style: fillStyle, color } = paint;
   const direction = context.read(scope, ['bar', 'direction']);
-  if (fillStyle && fillStyle !== 'bands') parts.push(fillStyle.replace(/_/g, ' '));
+  if (paint[PAINT_PROPERTY_SOURCES].fill_style && fillStyle && fillStyle !== 'bands') parts.push(fillStyle.replace(/_/g, ' '));
   if (color && normalizeColorComparisonValue(color) !== normalizeColorComparisonValue('#4a9eff')) parts.push('Custom color');
   if (direction !== undefined) parts.push(`Direction ${direction === 'reverse' ? 'Reverse' : 'Normal'}`);
   return parts.length ? parts.join(' • ')
@@ -177,6 +121,10 @@ export function getBarPaintEditorState(context, scope, paletteValues, registry =
 export function syncBarPaintEditor(root, context, scope, paletteValues, options) {
   const id = scope?.type === 'entity' ? `entity-${scope.index}-paint-editor` : 'card-paint-editor';
   const state = getBarPaintEditorState(context, scope, paletteValues, options?.registry);
+  if (scope?.type === 'entity') {
+    const inherit = root?.querySelector(`#entity-${scope.index}-bar-inherit`);
+    if (inherit) inherit.disabled = state.malformedLocalPalette;
+  }
   syncPaintEditor(root, id, state, options);
   return state;
 }
@@ -196,8 +144,9 @@ export function renderBarAppearanceSection(context, scope, renderChildren = () =
     ? { id: `entity-${index}-bar-${key}`, kind: `entity-bar-${key}`, index }
     : { id: `bar-${key}`, field: `bar-${key}` };
   const palette = options.paintChildren?.() ?? '';
+  const paintState = getBarPaintEditorState(context, scope, options.paletteValues, options.paintPresetRegistry);
   const paintEditor = renderPaintEditor({
-    ...getBarPaintEditorState(context, scope, options.paletteValues, options.paintPresetRegistry),
+    ...paintState,
     id: entity ? `entity-${index}-paint-editor` : 'card-paint-editor', root: options.root,
     resetLabel: entity ? 'Reset to Card paint settings' : 'Reset to default paint settings',
     resetDisabled: !hasLocalBarPaintConfiguration(context, scope),
@@ -214,7 +163,7 @@ export function renderBarAppearanceSection(context, scope, renderChildren = () =
   </div></div>` : '';
   if (entity) return `
     <div class="field-row"><div class="toggle">
-      <input id="entity-${index}-bar-inherit" type="checkbox" data-kind="entity-bar-inherit" data-index="${index}"${!hasBarAppearanceOverride(context, scope) ? ' checked' : ''}>
+      <input id="entity-${index}-bar-inherit" type="checkbox" data-kind="entity-bar-inherit" data-index="${index}"${!hasBarAppearanceOverride(context, scope) ? ' checked' : ''}${paintState.malformedLocalPalette ? ' disabled' : ''}>
       <label for="entity-${index}-bar-inherit">Inherit card settings</label>
     </div></div>
     ${direction}${animation}${paintEditor}`;

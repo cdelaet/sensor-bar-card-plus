@@ -22,9 +22,11 @@ for (const source of ['src', 'dist']) for (const host of ['standalone', 'feature
       document.querySelector('#mount').append(editor);
       await editor.updateComplete;
     };
-    const config = host === 'feature'
-      ? { type: 'custom:sensor-bar-card-plus-feature', peak: { enabled: true, window: 'today' }, floor: { enabled: true, window: 'yesterday' } }
-      : { entities: ['sensor.a'], peak: { enabled: true, window: 'today' }, floor: { enabled: true, window: 'yesterday' } };
+    const config = {
+      ...(host === 'feature' ? { type: 'custom:sensor-bar-card-plus-feature' } : { entities: ['sensor.a'] }),
+      peak: { enabled: true, reset: 'never', extra: 7 },
+      floor: { enabled: true, window: 'last_week', reset: 'yearly', future: { keep: true } },
+    };
     window.__windowHelperInitial = structuredClone(config);
     window.__windowHelperEvents = [];
     await window.__mountWindowHelperEditor(config);
@@ -42,13 +44,14 @@ for (const source of ['src', 'dist']) for (const host of ['standalone', 'feature
   await expect(peak).toHaveValue('');
   expect(await page.evaluate(() => window.__windowHelperEvents)).toHaveLength(0);
 
+  await expect(editor.locator('#peak-window')).toHaveValue('today');
+  await expect(editor.locator('#floor-window')).toHaveValue('previous_week');
+  const initial = await page.evaluate(() => window.__windowHelperInitial);
   await peak.selectOption('input_select.shared_window');
   await floor.selectOption('input_select.shared_window');
   let saved = await page.evaluate(() => window.__windowHelperEvents.at(-1));
-  expect(saved.peak.window_entity).toBe('input_select.shared_window');
-  expect(saved.floor.window_entity).toBe('input_select.shared_window');
-  expect(saved.peak.window).toBe('today');
-  expect(saved.floor.window).toBe('yesterday');
+  expect(saved).toEqual({ ...initial, peak: { ...initial.peak, window_entity: 'input_select.shared_window' },
+    floor: { ...initial.floor, window_entity: 'input_select.shared_window' } });
 
   // Simulate Cancel by reopening from the unchanged parent config.
   await page.evaluate(config => window.__mountWindowHelperEditor(config), await page.evaluate(() => window.__windowHelperInitial));
@@ -71,6 +74,13 @@ for (const source of ['src', 'dist']) for (const host of ['standalone', 'feature
   await expect(persistedFloor).toHaveValue('input_select.floor_window');
   expect(await persisted.evaluate(el => el._config.peak.window_entity)).toBe('input_select.shared_window');
   expect(await persisted.evaluate(el => el._config.floor.window_entity)).toBe('input_select.floor_window');
+  const peakGroup = persisted.locator('#card-group-marker-peak');
+  if (await peakGroup.getAttribute('aria-expanded') === 'false') await peakGroup.click();
+  await persisted.locator('#peak-window').selectOption('15m');
+  expect(await page.evaluate(() => window.__windowHelperEvents)).toHaveLength(5);
+  expect(await page.evaluate(() => window.__windowHelperEvents.at(-1))).toEqual({
+    ...saved, peak: { enabled: true, extra: 7, window_entity: 'input_select.shared_window', window: '15m' },
+  });
   if (host === 'standalone') {
     await persisted.locator('button[data-action="toggle-entity-overrides"]').click();
     for (const [key, inheritedHelper, localHelper] of [
@@ -82,7 +92,15 @@ for (const source of ['src', 'dist']) for (const host of ['standalone', 'feature
       const helper = persisted.locator(`#entity-0-${key}-window-entity`);
       const summary = persisted.locator(`#entity-0-group-${key}-summary`);
       const inherit = persisted.locator(`#entity-0-${key}-inherit`);
-      await expect(helper).toHaveValue(inheritedHelper);
+      const windowChoice = persisted.locator(`#entity-0-${key}-window`);
+      await expect(windowChoice).toHaveValue('inherit');
+      await expect(windowChoice.locator('option:checked')).toHaveText(key === 'peak' ? 'Inherit (15m)' : 'Inherit (previous_week)');
+      await expect(helper).toHaveValue('inherit');
+      await expect(helper.locator('option:checked')).toContainText(inheritedHelper);
+      await helper.selectOption(inheritedHelper);
+      expect(await persisted.evaluate((el, marker) => el._config.entities[0][marker].window_entity, key)).toBe(inheritedHelper);
+      await helper.selectOption('inherit');
+      expect(await persisted.evaluate((el, marker) => el._config.entities[0][marker]?.window_entity, key)).toBeUndefined();
       await helper.selectOption(localHelper);
       saved = await page.evaluate(() => structuredClone(window.__windowHelperEvents.at(-1)));
       expect(saved.entities[0][key].window_entity).toBe(localHelper);

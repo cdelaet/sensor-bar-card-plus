@@ -3,14 +3,14 @@ import { createEditor } from '../support/load-card-class.cjs';
 import { getPathValue, setPathValue } from '../../src/editor/shared/editor-config.js';
 import { renderScaleSection, handleScaleField } from '../../src/editor/sections/scale.js';
 import {
-  renderFormattingSection, getFormattingValue, getEffectiveFormattingValue,
+  renderFormattingSection, getFormattingValue, formattingHint,
   handleFormattingField,
 } from '../../src/editor/sections/formatting.js';
 
 const root = { type: 'card' };
 const entity = { type: 'entity', index: 0 };
-function setup(source, config) {
-  const editor = createEditor({ source });
+async function setup(source, config) {
+  const editor = await createEditor({ source });
   const events = [];
   editor.dispatchEvent = event => { events.push(event); return true; };
   editor.setConfig(config);
@@ -23,8 +23,8 @@ function input(editor, id, value) {
 }
 
 for (const source of ['src', 'dist']) describe(`Scale/Formatting characterization (${source})`, () => {
-  it('retains Scale source parts and mounted inputs through fixed edits and config echoes', () => {
-    const { editor, events } = setup(source, {
+  it('retains Scale source parts and mounted inputs through fixed edits and config echoes', async () => {
+    const { editor, events } = await setup(source, {
       entity: 'sensor.power', extra: { keep: true },
       scale: { min: { fixed: 0, entity: 'sensor.minimum' }, max: { fixed: 100, entity: 'sensor.maximum' } },
     });
@@ -39,20 +39,22 @@ for (const source of ['src', 'dist']) describe(`Scale/Formatting characterizatio
     expect(events.at(-1).detail.config.extra).toEqual({ keep: true });
   });
 
-  it('retains entity-only Scale behavior and clears just managed override fields', () => {
-    const { editor, events } = setup(source, {
+  it('retains entity-only Scale behavior and clears just managed override fields', async () => {
+    const { editor, events } = await setup(source, {
       scale: { min: { fixed: 10, entity: 'sensor.minimum' }, max: 100 },
       entities: [{ entity: 'sensor.power', min_entity: 'sensor.local', scale: { max: { entity: 'sensor.maximum' }, future: true } }],
     });
     expect(editor._getEffectiveResolvableScopedValue(entity, 'max')).toEqual({ fixed: '', entity: 'sensor.maximum' });
-    editor._clearScaleOverride(entity);
+    const inherit = editor.shadowRoot.querySelector('#entity-0-scale-inherit');
+    inherit.checked = true;
+    inherit.dispatchEvent({ type: 'change' });
     expect(events.at(-1).detail.config.entities[0]).toEqual({ entity: 'sensor.power', scale: { future: true } });
     expect(editor._getEffectiveResolvableScopedValue(entity, 'min')).toEqual({ fixed: 10, entity: 'sensor.minimum' });
     expect(editor._getScaleOverrideSummary(entity)).toBe('Inherited');
   });
 
-  it('preserves Formatting zero precision, invalid-input handling and config echoes', () => {
-    const { editor, events } = setup(source, { entity: 'sensor.power', formatting: { unit: 'W', decimal: 2, future: true } });
+  it('preserves Formatting zero precision, invalid-input handling and config echoes', async () => {
+    const { editor, events } = await setup(source, { entity: 'sensor.power', formatting: { unit: 'W', decimal: 2, future: true } });
     const decimal = editor.shadowRoot.querySelector('#formatting-decimal');
     input(editor, 'formatting-decimal', '0');
     editor.setConfig(events.at(-1).detail.config);
@@ -65,18 +67,20 @@ for (const source of ['src', 'dist']) describe(`Scale/Formatting characterizatio
     expect(events.at(-1).detail.config.formatting).toEqual({ unit: 'kW', decimal: 0, future: true });
   });
 
-  it('preserves local/effective Formatting distinctions and removes only managed override keys', () => {
-    const { editor, events } = setup(source, {
+  it('preserves local/effective Formatting distinctions and removes only managed override keys', async () => {
+    const { editor, events } = await setup(source, {
       unit: 'W', decimal: 2,
       entities: [{ entity: 'sensor.power', formatting: { unit: '', decimal: 0, future: true }, extra: true }],
     });
-    expect(editor._getScopedFormattingValue(entity, 'unit')).toBe('');
-    expect(editor._getEffectiveScopedFormattingValue(entity, 'unit')).toBe('W');
-    expect(editor._getEffectiveScopedFormattingValue(entity, 'decimal')).toBe(0);
+    expect(getFormattingValue(editor._createSectionContext(), entity, 'unit')).toBe('');
+    expect(formattingHint(editor._createSectionContext(), entity, 'unit')).toBe('W');
+    expect(getFormattingValue(editor._createSectionContext(), entity, 'decimal')).toBe(0);
     expect(editor._hasFormattingOverride(entity)).toBe(true);
-    editor._clearFormattingOverride(entity);
+    const inherit = editor.shadowRoot.querySelector('#entity-0-formatting-inherit');
+    inherit.checked = true;
+    inherit.dispatchEvent({ type: 'change' });
     expect(events.at(-1).detail.config.entities[0]).toEqual({ entity: 'sensor.power', formatting: { future: true }, extra: true });
-    expect(editor._getEffectiveScopedFormattingValue(entity, 'decimal')).toBe(2);
+    expect(formattingHint(editor._createSectionContext(), entity, 'decimal')).toBe('2');
     expect(editor._hasFormattingOverride(entity)).toBe(false);
   });
 });
@@ -109,7 +113,7 @@ describe('shared sections with a root-only host context', () => {
     const context = { read: host.context.read, mutate: host.context.mutate };
     expect(renderFormattingSection(context, root)).toContain('data-field="formatting-decimal" value="0"');
     expect(getFormattingValue(context, root, 'unit')).toBe('W');
-    expect(getEffectiveFormattingValue(context, root, 'decimal')).toBe(0);
+    expect(formattingHint(context, root, 'decimal')).toBe('Automatic precision');
     expect(handleFormattingField(context, { field: 'formatting-unit', value: ' kW ' })).toBe(true);
     expect(handleFormattingField(context, { field: 'formatting-decimal', value: '-1' })).toBe(true);
     expect(host.edits).toHaveLength(1);

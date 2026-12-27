@@ -52,7 +52,7 @@ for (const source of ['src', 'dist']) test(`a second pointer cancellation cannot
 
     await page.mouse.up();
     await expect.poll(() => d.count(page)).toBe(beforeEvents + 1);
-    expect(d.read(await d.saved(page), 'bar.segments')).toEqual([
+    expect(d.read(await d.saved(page), 'bar.paint.segments')).toEqual([
       { from: 10, to: 15, color: '#112233' },
       { from: 20, to: 40, color: '#aabbcc' },
       { from: 40, to: 60, color: '#445566' },

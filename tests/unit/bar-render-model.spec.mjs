@@ -53,7 +53,34 @@ describe('shared bar presentation without a card instance', () => {
     expect([baselineAbove, baselineBelow, aboveTarget].every(layer => !layer.paintStyle.includes('opacity:'))).toBe(true);
     expect(model.fill.revealStyle).toContain('clip-path:');
     expect(model.needle.show).toBe(true);
+    expect(model.fill.geometry).toMatchObject({ start: 0, end: 100 });
+    appearance.bar.needle.fill_extent = 'value';
+    const tracking = buildBarRenderModel(row, appearance, { height: 28 });
+    expect(tracking.fill.geometry).toMatchObject({ start: 0, end: 75 });
+    expect(tracking.fill.paintLayers[0]).toEqual(base);
     expect(renderBar(model)).toContain('class="needle-marker"');
+  });
+
+  it('inherits Needle extent independently of visibility and uses conventional Target clips in all directions', () => {
+    for (const direction of ['normal', 'reverse']) for (const barDirection of ['normal', 'reverse']) {
+      const appearances = normalizeCardConfig({
+        scale: { direction }, bar: { direction: barDirection, needle: { show: true, color: 'red', fill_extent: 'value' } },
+        target: { when_above: { at: 60, paint: { color: 'blue' } }, when_below: { at: 40, paint: { color: 'green' } } },
+        entities: [entity, ...[false, { color: 'blue' }, { fill_extent: 'full' }, true].map(needle => ({ entity, bar: { needle } }))],
+      }).entities;
+      for (const value of [25, 75]) {
+        const [tracking, disabled, partial, full, shorthand] = appearances.map(a =>
+          buildBarRenderModel(resolvedRow(a, value), a, { height: 24 }));
+        expect(disabled.needle.configured).toBe(false);
+        expect(tracking.needle).toMatchObject({ show: true, pct: direction === 'reverse' ? 100 - value : value, color: 'red' });
+        expect(partial.needle.color).toBe('blue');
+        expect(tracking.fill).toEqual(disabled.fill);
+        expect(partial.fill).toEqual(tracking.fill);
+        expect(full.fill.geometry).toMatchObject({ start: 0, end: 100 });
+        expect(shorthand.fill).toEqual(full.fill);
+        expect(tracking.fill.paintLayers.find(layer => layer.id === (value > 60 ? 'above-target' : 'below-target')).visible).toBe(true);
+      }
+    }
   });
 
   it.each([[0, 'opacity:0;'], [50, 'opacity:0.5;'], [100, '']])('uses opacity %s without changing the legacy default', opacity => {
@@ -99,6 +126,23 @@ describe('shared bar presentation without a card instance', () => {
       .toBe('#4a9eff');
   });
 
+  it('projects Baseline glows onto physical sides under reversed Scales', () => {
+    const build = direction => {
+      const appearance = normalizeCardConfig({ entities: [{
+        entity,
+        scale: { min: 0, max: 100, direction },
+        baseline: { at: 50, below: '#ffffff', above: '#000000' },
+      }] }).entities[0];
+      return buildBarRenderModel(resolvedRow(appearance, 75), appearance, { height: 28 });
+    };
+    const normal = build('normal');
+    const reverse = build('reverse');
+    expect(reverse.baseline.leftGlow).toBe(normal.baseline.rightGlow);
+    expect(reverse.baseline.rightGlow).toBe(normal.baseline.leftGlow);
+    expect(normal.baseline.leftGlow).toContain('hsl(0 40% 10%)');
+    expect(normal.baseline.rightGlow).toContain('hsl(0 40% 90%)');
+  });
+
   it.each(['solid', 'bands', 'soft_bands', 'gradient', 'band_gradient'])('%s uses resolved rows without changing input or retaining previous values', fillStyle => {
     const appearance = normalizeCardConfig({ entities: [{
       entity,
@@ -112,7 +156,7 @@ describe('shared bar presentation without a card instance', () => {
     const row = resolvedRow(appearance, 10);
     const before = JSON.stringify({ row, appearance });
     const model = buildBarRenderModel(row, appearance, { height: 28 });
-    expect(model.baseline).toEqual({ configured: true, percent: 50, positionPercent: 50, scalePercent: 50 });
+    expect(model.baseline).toMatchObject({ configured: true, percent: 50, positionPercent: 50, scalePercent: 50 });
     expect(model.fill.geometry).toMatchObject({ start: 50, end: 75 });
     expect(model.fill.revealStyle).toContain('height:28px');
     const html = renderBar(model);

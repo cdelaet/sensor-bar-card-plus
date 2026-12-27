@@ -5,6 +5,7 @@ import { buildRowViewModel } from '../../src/view-model/row-view-model.js';
 import { buildBarRenderModel } from '../../src/view-model/bar-render-model.js';
 import { createMarkerLabelPresentation } from '../../src/utils/format.js';
 import { getTargetSourceEntities } from '../../src/config/directional-targets.js';
+import { resolveDirectionalTargets } from '../../src/view-model/directional-targets.js';
 
 const entity = 'sensor.power';
 function fixture(target = {}, local, states = {}, options = {}) {
@@ -49,6 +50,29 @@ describe('Stage 3 directional source contract', () => {
     expect(result.appearance.target_directions.above.source).toEqual({ entity: 'sensor.local', fixed: null });
     expect(result.row.markers[0].visible).toBe(false);
     expect(result.row.markerLaneOccupancy.below).toBe(true);
+    let reads = 0;
+    const hass = { states: { get 'sensor.local'() { reads += 1; return { state: '0' }; } } };
+    const targets = resolveDirectionalTargets(result.appearance, hass, 0, 100);
+    expect([targets.above.value, targets.below.value]).toEqual([0, 0]);
+    expect(reads).toBe(1);
+  });
+
+  it('reserves a slot only for usable fixed thresholds or configured dynamic sources', () => {
+    const options = { markers: [10, 20, 30, 40].map(at => ({ at })) };
+    for (const [at, expected] of [[0, 0], ['0', 0], [{ fixed: ' 2.5e1 ' }, 25], [{ fixed: '35 W' }, 35], ['20%', 20]]) {
+      const { appearance, row } = fixture({ at }, null, {}, options);
+      expect(row.markers[0]).toMatchObject({ visible: true, value: expected });
+      expect(appearance.generic_markers.map(marker => marker.accepted)).toEqual([true, true, true, false]);
+    }
+    for (const target of [{ at: 'not-a-number' }, { at: { fixed: 'Infinity' } }, { enabled: false, at: 50 }]) {
+      const { appearance, row } = fixture(target, null, {}, options);
+      expect(row.markers[0].visible).toBe(false);
+      expect(appearance.generic_markers.map(marker => marker.accepted)).toEqual([true, true, true, true]);
+    }
+    const invalid = { at: 'not-a-number' };
+    expect(fixture(invalid).appearance.target_directions.above.source.fixed).toBe(invalid.at);
+    const inverted = fixture({ when_above: { at: 10 }, when_below: { at: 20 } });
+    expect(inverted.row.targetDiagnostics[0].message).toBe('Lower Target exceeds upper Target. Check both thresholds.');
   });
 
   it('inherits marker properties independently and formats the independent labels', () => {

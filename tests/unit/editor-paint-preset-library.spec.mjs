@@ -83,6 +83,16 @@ describe('master Paint Presets library editor', () => {
     expect(events.at(-1).preset_library.paint.warm).toMatchObject({
       fill_style: 'bands', solid_fill: true, opacity: 61, color: '#336699',
     });
+    const draft = root.querySelector('#preset-paint-editor #gradient-draft-pos');
+    draft.value = '47';
+    dispatchDomEvent(draft, 'input');
+    const before = events.length;
+    const replacement = structuredClone(editor._draftConfig);
+    replacement.preset_library.paint = { cool: replacement.preset_library.paint.warm };
+    editor.setConfig(replacement);
+    expect(root.querySelector('[aria-selected="true"]').dataset.presetName).toBe('cool');
+    expect(root.querySelector('#preset-paint-editor #gradient-draft-pos').value).toBe('');
+    expect(events).toHaveLength(before);
   });
 
   it('creates unique trimmed names in the local draft and preserves unknown categories', async () => {

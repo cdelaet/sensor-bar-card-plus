@@ -1,9 +1,10 @@
+import { onPickerDefinition, syncAttributePicker, syncMountedPickerHass, syncPickerValue, upgradePickerFallbacks, upgradePickersAfterBlur } from '../editor/shared/resolvable-source-controls.js';
 import {
   cloneDeep, serializeConfig, isObject, getPathValue, setPathValue, deletePathValue,
 } from '../editor/shared/editor-config.js';
 import {
-  escapeAttribute, formatScaleValueInput, renderEntitySourceInput, renderEntityAttributeInput, renderWindowOptions,
-  renderWindowHelperOptions, getEntityAttributeSuggestions,
+  escapeAttribute, renderEntitySourceInput, renderEntityAttributeInput, canAuthorControl,
+  renderWindowHelperOptions,
   handleCssColorInput, syncColorInput, syncCssColorDrafts,
 } from '../editor/shared/editor-controls.js';
 import { editorStyles } from '../editor/shared/editor-styles.js';
@@ -11,10 +12,10 @@ import { applyEnabledPaintDisclosureDefaults, handlePaintDisclosureClick, render
 import { NumericInputDrafts } from '../editor/shared/editor-numeric-drafts.js';
 import { indexedControlSuffix, captureFocusState, restoreFocusState } from '../editor/shared/interaction-state.js';
 import { cancelDeferredPaletteSyncs, deferPaletteSyncUntilClick, trackPalettePointerSync } from '../editor/shared/palette-section.js';
-import { renderScaleSection, handleScaleField } from '../editor/sections/scale.js';
+import { renderScaleSection, syncScaleControls, handleScaleField } from '../editor/sections/scale.js';
 import { getDirectionSelection } from '../editor/shared/direction-control.js';
 import {
-  renderFormattingSection, handleFormattingField, getFormattingValue,
+  renderFormattingSection, renderFormattingUnit, syncFormattingControls, handleFormattingField,
 } from '../editor/sections/formatting.js';
 import {
   renderBarAppearanceSection, handleBarAppearanceField,
@@ -24,23 +25,24 @@ import { getFeatureScaleSource, patchFeatureScaleSource, getFeatureBaselineSourc
 
 import { createFeaturePaletteArray } from './feature-editor-palettes.js';
 import { BAR_PAINT, BASELINE_PAINTS, TARGET_ABOVE_PAINT, PAINT_DESTINATIONS } from '../view-model/paint-destinations.js';
-import { handlePaintAction, handlePaintPresetControl, handlePaintPropertyControl, paintSourceSignature } from '../editor/shared/paint-destination.js';
+import { handlePaintAction, handlePaintPresetControl, handlePaintPropertyControl, paintSourceSignature, readBarPalette } from '../editor/shared/paint-destination.js';
 import { dynamicScaleStateSignature, syncDynamicPaintSwatches } from '../editor/shared/dynamic-paint-swatch.js';
 import {
   createPaintSectionPair, paintSectionSelector, scopePaintSectionUi, readPaintPalette, readDirectionalPaintPalettes,
   renderPaintPalette, directionalPaintChildren, syncDirectionalPaintRows, clearPaintSectionState, handlePaintSectionEvent,
+  invalidatePresetPaletteDrafts,
 } from '../editor/shared/paint-sections.js';
 
 import { NeedleSection } from '../editor/sections/needle.js';
 import { BaselineSection } from '../editor/sections/baseline.js';
 import { TargetSection } from '../editor/sections/target.js';
-import { ExtremaSection, migrateExtremaConfig } from '../editor/sections/extrema.js';
-import { ReferenceMarkersSection, getMarkerLabelSource } from '../editor/sections/reference-markers.js';
-import { getFeatureReferenceMarkerSource, patchFeatureReferenceMarkerSource, patchFeatureReferenceMarkerLabelSource, patchFeatureReferenceMarker } from './feature-editor-reference-markers.js';
+import { ExtremaSection } from '../editor/sections/extrema.js';
+import { ReferenceMarkersSection } from '../editor/sections/reference-markers.js';
+
 import { patchFeatureExtremumField } from './feature-editor-extrema.js';
 import { patchFeatureTargetField } from './feature-editor-target.js';
 import { patchFeatureNeedle, patchFeatureBaselineField } from './feature-editor-needle-baseline.js';
-import { releasePaintPresetConsumer, syncPaintPresetConsumer } from '../dashboard/paint-preset-consumer.js';
+import { releaseEditorPaintPresetConsumer, syncEditorPaintPresetConsumer } from '../editor/runtime-handoff.js';
 
 const root = { type: 'card' };
 
@@ -63,7 +65,6 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     this._themeVariableNames = [];
     this._paintScaleStateSignature = null;
     this._windowHelperInventorySignature = null;
-    this._attributeSuggestionSignatures = new WeakMap();
     this._paintPresetHandle = null;
     this._paintPresetRegistry = { status: 'loading', presets: {} };
     this._cssColorDrafts = new Map();
@@ -84,10 +85,8 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
       focus: (selector, _scope, options) => this._focusPaletteControl(selector, options),
       hass: () => this._hass,
     };
-    this._referenceMarkersSection = new ReferenceMarkersSection(context, { root: ui.root, render: () => this._requestRender() });
-    customElements.whenDefined('ha-entity-attribute-picker').then(() => {
-      if (this.isConnected && this.shadowRoot.querySelector('input[data-kind$="-attribute"]')) this._requestRender();
-    });
+    this._referenceMarkersSection = new ReferenceMarkersSection(context,
+      { root: ui.root, render: (_scope, addedId) => this._requestRender({ referenceFocusId: addedId }) }, { pruneEmptyLabel: true });
     this._paintSections = Object.fromEntries(PAINT_DESTINATIONS.map(destination => {
       const rootOnly = destination === BAR_PAINT || destination === TARGET_ABOVE_PAINT;
       const paletteUi = scopePaintSectionUi(this.shadowRoot, ui, scope => paintSectionSelector(destination, rootOnly ? root : scope));
@@ -97,6 +96,8 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     this._segmentsSection = this._paintSections.bar.segments;
     this._gradientStopsSection = this._paintSections.bar.gradientStops;
     for (const type of ['click', 'keydown']) this.shadowRoot.addEventListener(type, event => {
+      if (this._isRendering || this._configReplaced || !canAuthorControl(event.target, this.shadowRoot)) return;
+      if (type === 'keydown' && this._numericDrafts.complete(event, this.shadowRoot, edit => this._handleField(edit))) return;
       if (type === 'click') {
         const target = event.target?.closest?.('[data-action]') ?? event.target;
         if (handlePaintAction(this._createSectionContext(), target)) return;
@@ -106,22 +107,20 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
         }
         if (this._baselineSection.handleClick(target) || this._targetSection.handleClick(target)) { this._requestRender(); return; }
         if (this._referenceMarkersSection.handleClick(target)) {
-          if (target?.dataset?.action === 'add-generic-marker') {
-            const markers = this._referenceMarkersSection._getGenericMarkers(root);
-            this._pendingReferenceFocusId = this._referenceMarkersSection._getGenericMarkerUiIds(root, markers.length).at(-1);
-          }
           this._requestRender();
           return;
         }
       }
       handlePaintSectionEvent(this._paintSections, event);
     });
-    const handleField = event => {
-      if (event._sbcpEntityPickerHandled || event.target?.tagName === 'HA-ENTITY-PICKER') return;
-      this._handleField(event);
-    };
-    for (const type of ['input', 'change', 'value-changed']) this.shadowRoot.addEventListener(type, handleField);
+    this._onEntityPickerChange = event => this._handleField(event);
+    for (const type of ['input', 'change', 'value-changed']) {
+      this.shadowRoot.addEventListener(type, event => {
+        if (event.target?.tagName !== 'HA-ENTITY-PICKER') this._handleField(event);
+      });
+    }
     this.shadowRoot.addEventListener('focusout', event => {
+      if (!this._isRendering && !this._configReplaced) this._numericDrafts.complete(event, this.shadowRoot, edit => this._handleField(edit));
       // Only editable controls can defer reconciliation until blur. Refreshing
       // after a button loses focus can move WebKit's pending click target.
       const kind = event.target?.dataset?.kind ?? '';
@@ -135,38 +134,32 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
         if (!deferPaletteSyncUntilClick(event, synchronize, this.shadowRoot, this)) synchronize();
       }
     });
-    // HA may load its picker after the editor. No polling or global observers.
-    customElements.whenDefined('ha-entity-picker').then(() => {
-      if (this.isConnected) this._requestRender();
-    });
+    onPickerDefinition(this);
+  }
+
+  _upgradePickerFallbacks(tag) {
+    const active = this.shadowRoot.activeElement;
+    if (active?.matches('input[data-kind$="-text-fallback"], input[data-field$="-text-fallback"]')) {
+      active.addEventListener('blur', upgradePickersAfterBlur, { once: true });
+      return;
+    }
+    if (this._configReplaced) this._requestRender({ upgradePickers: true });
+    else upgradePickerFallbacks(this.shadowRoot, this._hass, tag);
   }
 
   setConfig(config) {
     if (!isObject(config)) throw new Error('Invalid Sensor Bar Card Plus feature configuration');
     const changed = serializeConfig(config) !== serializeConfig(this._config);
-    const migrated = migrateExtremaConfig(config);
-    if (migrated) {
-      this.setConfig(migrated);
-      const signature = serializeConfig(migrated);
-      Promise.resolve().then(() => {
-        if (serializeConfig(this._config) !== signature || this._lastMigrationSignature === signature) return;
-        this._lastMigrationSignature = signature;
-        this.dispatchEvent(new CustomEvent('config-changed', {
-          bubbles: true, composed: true, detail: { config: cloneDeep(this._config) },
-        }));
-      });
-      return;
-    }
     if (changed) {
+      const previous = this._config;
+      this._config = cloneDeep(config);
       for (const destination of PAINT_DESTINATIONS) {
         const sections = this._paintSections[destination.id];
-        const changed = paintSourceSignature(config, destination) !== paintSourceSignature(this._config, destination);
+        const changed = paintSourceSignature(config, destination) !== paintSourceSignature(previous, destination);
         for (const section of [sections.segments, sections.gradientStops]) {
           if (changed) section.clearScopeState(root); else section.prepareExternalSync(root);
         }
       }
-      this._lastMigrationSignature = null;
-      this._config = cloneDeep(config);
       this._cssColorDrafts.clear();
       this._numericDrafts.reset();
       this._referenceMarkersSection.reset();
@@ -174,14 +167,14 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
       this._configReplaced = true;
     }
     this._syncPaintPresetRegistry();
-    if (changed || !this.shadowRoot?.innerHTML) this._requestRender();
+    if (changed || !this.shadowRoot?.firstElementChild) this._requestRender();
   }
 
   set hass(value) {
     this._hass = value;
     if (!this._canPerformDomWork()) { this._syncPaintPresetRegistry(); return; }
     this._syncPaintPresetRegistry();
-    if (!this.shadowRoot?.innerHTML) { this._requestRender(); return; }
+    if (!this.shadowRoot?.firstElementChild) { this._requestRender(); return; }
     this._syncStateDependentControls();
   }
   get hass() { return this._hass; }
@@ -196,7 +189,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     this._lifecycleManaged = true;
     this._editorConnected = true;
     this._syncPaintPresetRegistry();
-    this._requestRender();
+    this._requestRender({ upgradePickers: true });
   }
   disconnectedCallback() {
     this._lifecycleManaged = true;
@@ -205,22 +198,22 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     this._renderEpoch += 1; this._renderScheduled = false;
     this._pendingRenderOptions = {};
     cancelDeferredPaletteSyncs(this);
-    releasePaintPresetConsumer(this);
+    releaseEditorPaintPresetConsumer(this);
   }
 
   _canPerformDomWork() { return !this._lifecycleManaged || this._editorConnected; }
 
   _syncPaintPresetRegistry() {
     if (!this.isConnected || !this._hass?.connection) {
-      releasePaintPresetConsumer(this, this._hass?.connection
+      releaseEditorPaintPresetConsumer(this, this._hass?.connection
         ? { status: 'loading', presets: {} }
         : { status: 'empty', presets: {}, diagnostic: { code: 'connection_unavailable' } });
       return;
     }
-    syncPaintPresetConsumer(this, handle => {
+    syncEditorPaintPresetConsumer(this, handle => {
       const synchronize = () => {
         if (!this.isConnected || this._paintPresetHandle !== handle) return;
-        if (this.shadowRoot?.innerHTML) this._syncControls();
+        if (this.shadowRoot?.firstElementChild) this._syncControls();
         else this._requestRender({ deferActivePointerSync: true });
       };
       // Preset feedback can move pressed controls outside the Paint editors.
@@ -229,7 +222,6 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
   }
 
   _syncStateDependentControls() {
-    if (!this._canPerformDomWork() || !this.shadowRoot?.innerHTML) return;
     const sources = ['min', 'max'].map(key => getFeatureScaleSource(this._config, key))
       .filter(source => typeof source.entity === 'string' && source.entity.trim())
       .map(source => ({ entity: source.entity.trim(), attribute: source.attribute ?? '' }));
@@ -239,8 +231,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
       syncDynamicPaintSwatches(this.shadowRoot, this._createSectionContext(), root, this._paintSections, this._paintPresetRegistry);
     }
     this._syncWindowHelperOptions();
-    this._syncPickerHass();
-    this._syncAttributePickerDependencies();
+    syncMountedPickerHass(this.shadowRoot, this._hass);
 
     const themeSignature = this._getThemeVariableSignature();
     const themeChanged = this._themeVariableSignature !== null && themeSignature !== this._themeVariableSignature;
@@ -257,15 +248,6 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     const style = this.ownerDocument?.defaultView?.getComputedStyle?.(this);
     if (!style) return '';
     return this._themeVariableNames.map(name => `${name}:${style.getPropertyValue(name).trim()}`).join('|');
-  }
-
-  _syncPickerHass() {
-    for (const picker of this.shadowRoot.querySelectorAll('ha-entity-picker, ha-selector')) {
-      if (picker.hass !== this._hass) picker.hass = this._hass;
-    }
-    for (const picker of this.shadowRoot.querySelectorAll('ha-entity-attribute-picker')) {
-      if (picker.hass !== this._hass) picker.hass = this._hass;
-    }
   }
 
   _syncWindowHelperOptions() {
@@ -293,18 +275,6 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     return JSON.stringify(helpers);
   }
 
-  _getAttributeDependencySource(kind, markerIndex, markers = []) {
-    if (kind === 'feature-attribute') return { entity: this._effectiveEntity };
-    if (kind === 'scale-min-attribute') return getFeatureScaleSource(this._config, 'min');
-    if (kind === 'scale-max-attribute') return getFeatureScaleSource(this._config, 'max');
-    if (kind === 'baseline-attribute') return getFeatureBaselineSource(this._config);
-    if (kind === 'generic-marker-attribute') {
-      return this._referenceMarkersSection._getGenericMarkerSource(markers[markerIndex], root, markerIndex);
-    }
-    if (kind === 'generic-marker-label-attribute') return getMarkerLabelSource(markers[markerIndex]?.label);
-    return null;
-  }
-
   _primeStateDependentSignatures() {
     const sources = ['min', 'max'].map(key => getFeatureScaleSource(this._config, key))
       .filter(source => typeof source.entity === 'string' && source.entity.trim())
@@ -312,42 +282,6 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     this._paintScaleStateSignature = dynamicScaleStateSignature(this._hass, sources);
     this._themeVariableSignature = this._getThemeVariableSignature();
     this._windowHelperInventorySignature = this._getWindowHelperInventorySignature();
-    const controls = this.shadowRoot.querySelectorAll('input[data-kind$="-attribute"]');
-    const markers = [...controls].some(control => control.dataset.kind.startsWith('generic-marker-'))
-      ? this._referenceMarkersSection._getGenericMarkers(root) : [];
-    for (const control of controls) {
-      if (!control.list) continue;
-      const source = this._getAttributeDependencySource(control.dataset.kind, Number(control.dataset.markerIndex), markers);
-      this._attributeSuggestionSignatures.set(control.list,
-        JSON.stringify(getEntityAttributeSuggestions(this._hass, source?.entity)));
-    }
-  }
-
-  _syncAttributePickerDependencies() {
-    const controls = this.shadowRoot.querySelectorAll('[data-kind$="-attribute"]');
-    const markers = [...controls].some(control => control.dataset.kind.startsWith('generic-marker-'))
-      ? this._referenceMarkersSection._getGenericMarkers(root) : [];
-    for (const control of controls) {
-      const source = this._getAttributeDependencySource(control.dataset.kind, Number(control.dataset.markerIndex), markers);
-      if (!source) continue;
-      const entity = source.entity || '';
-      const suggestions = getEntityAttributeSuggestions(this._hass, entity);
-      const suggestionsSignature = JSON.stringify(suggestions);
-      if (control.tagName === 'HA-ENTITY-ATTRIBUTE-PICKER') {
-        if (control.hass !== this._hass) control.hass = this._hass;
-        if (control.entityId !== (entity || undefined)) control.entityId = entity || undefined;
-        const attributes = this._hass?.states?.[entity]?.attributes ?? {};
-        const hidden = Object.entries(attributes).filter(([, value]) => !['string', 'number', 'boolean'].includes(typeof value)).map(([name]) => name);
-        const hiddenSignature = JSON.stringify(hidden);
-        if (control.dataset.hiddenAttributesSignature !== hiddenSignature) {
-          control.dataset.hiddenAttributesSignature = hiddenSignature;
-          control.hideAttributes = hidden;
-        }
-      } else if (control.list && this._attributeSuggestionSignatures.get(control.list) !== suggestionsSignature) {
-        this._attributeSuggestionSignatures.set(control.list, suggestionsSignature);
-        control.list.innerHTML = suggestions.map(name => `<option value="${escapeAttribute(name)}"></option>`).join('');
-      }
-    }
   }
 
   _requestRender(options = {}) {
@@ -369,19 +303,23 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
     const editor = this;
     const context = {
       read: (_scope, path) => getPathValue(this._config, path),
-      mutate: (_scope, mutation, options) => this._mutate(config => options?.referenceMarkerEdit ? patchFeatureReferenceMarker(config, options.referenceMarkerEdit) : options?.needleEdit
+      mutate: (_scope, mutation, options) => this._mutate(config => options?.needleEdit
         ? patchFeatureNeedle(config, options.needleEdit)
         : options?.baselineEdit ? patchFeatureBaselineField(config, options.baselineEdit)
           : options?.targetEdit || options?.markerEdit?.key === 'target' ? patchFeatureTargetField(config, options.targetEdit ?? options.markerEdit)
             : options?.extremumEdit || ['peak', 'floor'].includes(options?.markerEdit?.key) ? patchFeatureExtremumField(config, options.extremumEdit ?? options.markerEdit) : mutation(config), options),
-      source: (_scope, key) => key?.type === 'reference-marker' ? getFeatureReferenceMarkerSource(key.marker) : key === 'baseline' ? getFeatureBaselineSource(this._config) : key === 'target' ? getFeatureTargetSource(this._config) : getFeatureScaleSource(this._config, key),
-      setSource: (_scope, key, part, value) => this._mutate(config => key?.type === 'reference-marker' ? patchFeatureReferenceMarkerSource(config, key.index, part, value) : key?.type === 'reference-marker-label' ? patchFeatureReferenceMarkerLabelSource(config, key.index, part, value) : key === 'baseline' ? patchFeatureBaselineSource(config, part, value) : key === 'target' ? patchFeatureTargetSource(config, part, value) : patchFeatureScaleSource(config, key, part, value), key === 'target' ? { syncTargetControls: true } : {}),
+      source: (_scope, key) => key === 'baseline' ? getFeatureBaselineSource(this._config) : key === 'target' ? getFeatureTargetSource(this._config) : getFeatureScaleSource(this._config, key),
+      setSource: (_scope, key, part, value) => this._mutate(config => key === 'baseline' ? patchFeatureBaselineSource(config, part, value) : key === 'target' ? patchFeatureTargetSource(config, part, value) : patchFeatureScaleSource(config, key, part, value), key === 'target' ? { syncTargetControls: true } : {}),
     };
     Object.defineProperty(context, 'clearPaintPaletteState', {
       configurable: true,
       value: (scope, destination = BAR_PAINT, property) => clearPaintSectionState(this._paintSections[destination.id], scope, property),
       writable: true,
     });
+    Object.defineProperty(context, 'invalidatePresetPaletteDrafts', {
+      value: (scope, destination) => invalidatePresetPaletteDrafts(this._paintSections[destination.id], scope),
+    });
+    Object.defineProperty(context, 'entityIdPrefix', { value: 'feature-' });
     Object.defineProperty(context, 'hass', { get: () => editor._hass });
     Object.defineProperty(context, 'paintPresetRegistry', { get: () => editor._paintPresetRegistry });
     return context;
@@ -390,7 +328,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
   _mutate(mutation, options = {}) {
     const next = mutation(this._config);
     if (serializeConfig(next) === serializeConfig(this._config)) return false;
-    if (next.bar?.segments?.length !== this._config.bar?.segments?.length || next.segments?.length !== this._config.segments?.length || next.severity?.length !== this._config.severity?.length) {
+    if (this._cssColorDrafts.size && readBarPalette(next, 'segments')?.length !== readBarPalette(this._config, 'segments')?.length) {
       for (const key of this._cssColorDrafts.keys()) if (key.startsWith('segment-')) this._cssColorDrafts.delete(key);
     }
     this._config = next;
@@ -417,11 +355,28 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
   _handleField(event) {
     const target = event.target;
     // Replacing focused native controls can dispatch change from the old DOM.
-    if (this._configReplaced || target?.isConnected === false) return;
+    if (this._isRendering || this._configReplaced || !canAuthorControl(target, this.shadowRoot)) return;
     if (event.type === 'input' && target?.type === 'checkbox' && (target.dataset.paintProperty || target.dataset.paintEnabled)) return;
     // Picker input/change events are internal; HA's value-changed is authoritative.
     if (['HA-ENTITY-PICKER', 'HA-ENTITY-ATTRIBUTE-PICKER'].includes(target?.tagName) && event.type !== 'value-changed') return;
+    if (target?.tagName === 'HA-ENTITY-PICKER' && !Object.hasOwn(event.detail ?? {}, 'value')) return;
     if (this._numericDrafts.handle(event, this._isRendering)) return;
+    if (target.type !== 'number' || target.dataset.liveClear !== 'true') return this._writeField(event);
+
+    // Tile renders later. A synchronous config-changed listener can already edit
+    // this control again. Restore the authored default if the writer declines.
+    const previous = this._config;
+    const authored = target.defaultValue;
+    target.defaultValue = target.value;
+    try {
+      return this._writeField(event);
+    } finally {
+      if (this._config === previous) target.defaultValue = authored;
+    }
+  }
+
+  _writeField(event) {
+    const target = event.target;
     const field = target?.dataset?.field?.replace(/-text-fallback$/, '');
     const kind = target?.dataset?.kind?.replace(/-text-fallback$/, '');
     const value = event.type === 'value-changed' ? event.detail?.value
@@ -447,20 +402,13 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
       });
       return;
     }
-    if (kind?.startsWith('generic-marker-')) {
-      const markerId = target.closest?.('.generic-marker-item')?.dataset?.markerUiId;
-      const ids = this._referenceMarkersSection._getGenericMarkerUiIds(root, this._referenceMarkersSection._getGenericMarkers(root).length);
-      // Native blur/change can fire during structural replacement or reorder.
-      // Its old row index must never write into a different current raw item.
-      if (markerId && markerId !== ids[Number(target.dataset.markerIndex)]) return;
-    }
     if (this._referenceMarkersSection.handleField({ target, kind, value })) return;
     if (handlePaintSectionEvent(this._paintSections, event)) {
       return;
     }
     if (handlePaintPresetControl(this._createSectionContext(), target, value, { eventType: event.type })) return;
     if (handlePaintPropertyControl(this._createSectionContext(), target, value)) return;
-    if (this._needleSection.handleField({ field, kind, value }) || this._baselineSection.handleField({ field, kind, value }) || this._targetSection.handleField({ field, kind, value }) || this._extremaSection.handleField({ field, kind, value })) return;
+    if (this._needleSection.handleField({ field, kind, value }) || this._baselineSection.handleField({ field, kind, value }) || this._targetSection.handleField({ target, field, kind, value }) || this._extremaSection.handleField({ field, kind, value })) return;
     const context = this._createSectionContext();
     if (handleScaleField(context, { field, kind, value })) return;
     if (handleFormattingField(context, { field, kind, value })) return;
@@ -483,16 +431,13 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
       </div>` : ''}
       ${this._showEntityPicker ? `<div class="field-row">
         <label for="feature-entity">Entity override</label>
-        ${renderEntitySourceInput('feature-entity-source', 'feature', this._explicitEntity)}
+        ${renderEntitySourceInput('feature-entity-source', 'feature', this._explicitEntity, 'sensor.example', {}, 'feature-entity')}
       </div>` : ''}
       ${this._effectiveEntity ? `<div class="field-row">
         <label>Attribute</label>
-        ${renderEntityAttributeInput('feature-attribute', null, this._config.attribute, this._effectiveEntity, this._hass).replace('data-kind="feature-attribute"', 'id="feature-attribute" data-kind="feature-attribute"')}
+        ${renderEntityAttributeInput('feature-attribute', null, this._config.attribute, this._effectiveEntity, this._hass, {}, 'attribute key', 'feature-attribute')}
       </div>` : ''}
-      <div class="field-row">
-        <label for="formatting-unit">Unit</label>
-        <input id="formatting-unit" type="text" data-field="formatting-unit" value="${escapeAttribute(getFormattingValue(this._createSectionContext(), root, 'unit'))}">
-      </div>
+      ${renderFormattingUnit(this._createSectionContext(), root)}
     </div>`;
   }
 
@@ -543,12 +488,6 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
       const body = wrapper?.querySelector('.override-group-body');
       if (body) body.style.display = expanded ? 'grid' : 'none';
     }
-    for (const row of this.shadowRoot.querySelectorAll('.generic-marker-item')) {
-      const expanded = this._referenceMarkersSection._expandedGenericMarkerUiIds.has(row.dataset.markerUiId);
-      row.setAttribute('data-expanded', String(expanded));
-      row.querySelector('.generic-marker-toggle').setAttribute('aria-expanded', String(expanded));
-      row.querySelector('.generic-marker-body').style.display = expanded ? 'grid' : 'none';
-    }
   }
 
   _captureFocus() {
@@ -578,21 +517,16 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
   _render(options = {}) {
     if (!this._canPerformDomWork()) return;
     const paletteValues = readPaintPalette(this._paintSections.bar, root);
-    const markers = this._referenceMarkersSection._getGenericMarkers(root);
-    const markerIds = this._referenceMarkersSection._getGenericMarkerUiIds(root, markers.length);
-    const markerSignature = JSON.stringify(markers.map((marker, index) => [markerIds[index], this._referenceMarkersSection._getGenericMarkerSource(marker, root, index).mode]));
+    const markerSignature = JSON.stringify(this._referenceMarkersSection._getGenericMarkerUiIds(root));
     const signature = JSON.stringify([
       !!(this._context.entity_id || this._explicitEntity), this._showEntityPicker,
-      !!getFeatureScaleSource(this._config, 'min').entity, !!getFeatureScaleSource(this._config, 'max').entity,
-      !!getFeatureBaselineSource(this._config).entity,
-      !!customElements.get('ha-entity-picker'), !!customElements.get('ha-entity-attribute-picker'),
     ]);
     // Keep active controls mounted through their native input/change sequence.
     const activeField = this.shadowRoot.activeElement?.dataset?.field;
     const activeKind = this.shadowRoot.activeElement?.dataset?.kind;
-    const defer = activeKind?.endsWith('-text-fallback') || activeField?.endsWith('-text-fallback')
+    const defer = !this._configReplaced && (activeKind?.endsWith('-text-fallback') || activeField?.endsWith('-text-fallback')
       || activeField === 'feature-entity-override' && !this._context.entity_id && !this._explicitEntity
-      || this.shadowRoot.activeElement?.validity?.badInput && this._numericDrafts.captureFocus(this.shadowRoot);
+    );
     const structureChanged = signature !== this._structureSignature || markerSignature !== this._referenceStructureSignature;
     if (!defer && structureChanged
       && deferPaletteSyncUntilClick(null, () => this._requestRender(options), this.shadowRoot, this)) return;
@@ -607,7 +541,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
       const context = this._createSectionContext();
       this._isRendering = true;
       try {
-      this.shadowRoot.innerHTML = `<style>${editorStyles}
+      const html = `<style>${editorStyles}
         :host { container-type: inline-size; }
         @container (max-width: 320px) {
           .generic-marker-header { flex-wrap: wrap; }
@@ -639,50 +573,44 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
         })}
         ${renderFormattingSection(context, root, { includeUnit: false })}
       </div>`;
+      const active = this.shadowRoot.activeElement;
+      if (!this._configReplaced && active?.type === 'number' && active.dataset.liveClear === 'true') {
+        const template = this.ownerDocument.createElement('template');
+        template.innerHTML = html;
+        this._numericDrafts.transfer(active, template.content);
+        this.shadowRoot.replaceChildren(template.content);
+      } else this.shadowRoot.innerHTML = html;
       } finally { this._isRendering = false; }
       this._structureSignature = signature;
       this._syncControls(options);
       restoreFocusState(this.shadowRoot, focus);
     } else {
       this._syncControls(options);
+      if (!defer && options.upgradePickers) upgradePickerFallbacks(this.shadowRoot, this._hass);
     }
     if (!defer) this._referenceStructureSignature = markerSignature;
     this._applyPendingPaletteFocus();
-    if (this._pendingReferenceFocusId) {
-      const heading = this.shadowRoot.querySelector(`.generic-marker-item[data-marker-ui-id="${this._pendingReferenceFocusId}"] .generic-marker-toggle`);
-      heading?.focus({ preventScroll: true });
-      heading?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-      this._pendingReferenceFocusId = null;
-    }
+    if (options.referenceFocusId) this._referenceMarkersSection.focusHeading(options.referenceFocusId);
     this._configReplaced = false;
     this._primeStateDependentSignatures();
   }
 
   _syncControls(options = {}) {
-    if (!this._canPerformDomWork() || !this.shadowRoot?.innerHTML) return;
+    if (!this._canPerformDomWork() || !this.shadowRoot?.firstElementChild) return;
     const activePaintControl = options.deferActivePointerSync
       ? this.shadowRoot.querySelector('.paint-editor :active') : null;
     if (activePaintControl
       && deferPaletteSyncUntilClick(activePaintControl, () => this._syncControls(options), this.shadowRoot, this)) return;
-    for (const picker of this.shadowRoot.querySelectorAll('ha-entity-picker')) {
-      if (!picker._sbcpEntityChangeHandler && typeof picker.addEventListener === 'function') {
-        picker._sbcpEntityChangeHandler = event => {
-          if (!event.detail || !Object.prototype.hasOwnProperty.call(event.detail, 'value')) return;
-          event._sbcpEntityPickerHandled = true;
-          this._handleField(event);
-        };
-        picker.addEventListener('value-changed', picker._sbcpEntityChangeHandler);
-      }
-    }
     const context = this._createSectionContext();
     const colorOptions = { cssColorDrafts: this._cssColorDrafts, replaced: this._configReplaced };
-    const paintState = syncBarPaintEditor(this.shadowRoot, context, root, readPaintPalette(this._paintSections.bar, root),
+    syncBarPaintEditor(this.shadowRoot, context, root, readPaintPalette(this._paintSections.bar, root),
       { numericDrafts: this._numericDrafts, ...colorOptions, registry: this._paintPresetRegistry });
     const needle = this._needleSection._getEffectiveScopedNeedleConfig(root);
-    syncColorInput(this.shadowRoot, 'bar-needle-color', needle.color, '#ffffff', colorOptions);
+    this._needleSection.syncExtent(this.shadowRoot, root, needle);
+    syncColorInput(this.shadowRoot, 'bar-needle-color', needle.color, '#ffffff', { ...colorOptions, authored: this._needleSection._getScopedNeedleConfig(root).color });
     for (const key of ['peak', 'floor']) {
       const marker = { ...this._extremaSection._getMarkerConfig(root, key), ...this._extremaSection._getEffectiveMarkerExtras(root, key) };
-      syncColorInput(this.shadowRoot, `${key}-color`, marker.color, key === 'peak' ? '#888' : '#888888', colorOptions);
+      syncColorInput(this.shadowRoot, `${key}-color`, marker.color, key === 'peak' ? '#888' : '#888888', { ...colorOptions, authored: this._extremaSection.authoredColor(root, key) });
     }
     const baselinePaletteValues = readDirectionalPaintPalettes(this._paintSections, 'baseline', root);
     this._baselineSection.syncPaintEditors(this.shadowRoot, root, baselinePaletteValues, this._paintPresetRegistry,
@@ -695,42 +623,26 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
       replaced: this._configReplaced || this._forceTargetSync });
     this._forceTargetSync = false;
     syncDirectionalPaintRows(this._paintSections, 'target', root, rowOptions);
-    const segmentsRebuilt = this._segmentsSection.syncRows(root, rowOptions);
-    const gradientStopsRebuilt = this._gradientStopsSection.syncRows(root, rowOptions);
-    const paletteRoot = this._segmentsSection._getPaletteRoot(root);
+    this._segmentsSection.syncRows(root, rowOptions);
+    this._gradientStopsSection.syncRows(root, rowOptions);
+    const sourceOptions = { numericDrafts: this._numericDrafts, replaced: this._configReplaced };
+    syncScaleControls(context, this.shadowRoot, root, sourceOptions);
+    syncFormattingControls(context, this.shadowRoot, root, sourceOptions);
+    this._baselineSection.syncSourceControls(this.shadowRoot, root, sourceOptions);
     const values = {
-      'scale-min': getFeatureScaleSource(this._config, 'min').fixed,
-      'scale-max': getFeatureScaleSource(this._config, 'max').fixed,
       'scale-direction': getDirectionSelection(context, root, ['scale', 'direction']),
-      'bar-fill-style': paintState.paint.fill_style,
-      'bar-opacity': paintState.paint.opacity,
       'bar-direction': getDirectionSelection(context, root, ['bar', 'direction']),
       'bar-needle-mode': this._needleSection._getScopedNeedleConfig(root).mode === 'enabled',
-      'baseline-value': formatScaleValueInput(getFeatureBaselineSource(this._config)),
-      'formatting-unit': getFormattingValue(context, root, 'unit'),
-      'formatting-decimal': getFormattingValue(context, root, 'decimal'),
     };
     for (const key of ['peak', 'floor']) {
-      const marker = this._extremaSection._getMarkerConfig(root, key);
-      const label = this._extremaSection._getBuiltinMarkerLabelOptions(root, key);
-      Object.assign(values, {
-        [`${key}-window`]: this._extremaSection._getEffectiveMarkerExtras(root, key).window,
-        [`${key}-window-entity`]: this._extremaSection._getEffectiveMarkerExtras(root, key).windowEntity ?? '',
-        [`${key}-direction`]: this._extremaSection._getEffectiveMarkerDirection(root, key),
-        [`${key}-label-text`]: label.text,
-        [`${key}-label-precision`]: label.precision,
-      });
-      for (const [suffix, checked] of [['show', marker.mode === 'enabled'], ['label-show', label.show],
-        ['label-show-value', label.showValue], ['label-show-unit', label.showUnit]]) {
-        const control = this.shadowRoot.querySelector(`#${key}-${suffix}`);
-        if (control) control.checked = checked;
-      }
+      this._extremaSection.syncControls(this.shadowRoot, root, key, this._numericDrafts, this._configReplaced);
     }
     for (const [field, value] of Object.entries(values)) {
-      const controlRoot = ['bar-fill-style', 'bar-opacity'].includes(field) ? paletteRoot : this.shadowRoot;
-      const control = controlRoot?.querySelector(`[data-field="${field}"]`);
-      if (control && /^(peak|floor)-window$/.test(field) && control.options
-        && ![...control.options].some(option => option.value === String(value))) control.innerHTML = renderWindowOptions(value);
+      const control = this.shadowRoot?.querySelector(`[data-field="${field}"]`);
+      if (control?.dataset?.liveClear === 'true') {
+        this._numericDrafts.sync(control, value, undefined, this._configReplaced);
+        continue;
+      }
       if (control && (control !== this.shadowRoot.activeElement || this._configReplaced)) {
         if (control.type === 'checkbox') control.checked = !!value;
         else control.value = String(value);
@@ -740,74 +652,22 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
       const control = this.shadowRoot.querySelector(`#${id}`);
       if (control) control.checked = checked;
     }
-    for (const [section, rebuilt] of [[this._segmentsSection, segmentsRebuilt], [this._gradientStopsSection, gradientStopsRebuilt]]) {
-      const segment = section === this._segmentsSection;
-      const rows = segment ? section._getScopedSegmentsValue(root) : section._getScopedGradientStopsValue(root);
-      for (const field of segment ? ['from', 'to'] : ['pos']) {
-        for (const control of paletteRoot?.querySelectorAll(`input[data-kind="${segment ? 'segment' : 'gradient'}-${field}"]`) ?? []) {
-          const index = Number(control.dataset.index), row = rows[index];
-          if (!row) continue;
-          const value = segment ? section._getSegmentBoundaryText(root, index, field, row[field])
-            : section._getGradientStopPosText(root, index, row.pos ?? '');
-          if (rebuilt) control.value = value ?? '';
-        }
-      }
-    }
-    this._referenceMarkersSection.syncControls(this._hass, this._configReplaced, root, { cssColorDrafts: this._cssColorDrafts });
-    const solid = paletteRoot?.querySelector('#bar-solid-fill');
-    if (solid) solid.checked = !!paintState.paint.solid_fill;
+    this._referenceMarkersSection.syncControls(root, { replaced: this._configReplaced, numericDrafts: this._numericDrafts, cssColorDrafts: this._cssColorDrafts });
     const animated = this.shadowRoot.querySelector('#bar-animated');
     if (animated) animated.checked = getBarAnimatedValue(context, root);
     const override = this.shadowRoot.querySelector('#feature-entity-override');
     if (override) override.checked = !!this._explicitEntity || this._chooseEntity;
     const status = this.shadowRoot.querySelector('#feature-entity-status');
     if (status) status.textContent = this._entityDescription();
-    for (const [kind, value, label, id] of [
-      ['feature-entity-source', this._explicitEntity, 'Entity override', 'feature-entity'],
-      ['scale-min-entity-source', getFeatureScaleSource(this._config, 'min').entity, 'Min entity', 'feature-scale-min-entity'],
-      ['baseline-entity-source', getFeatureBaselineSource(this._config).entity, 'Baseline entity', 'feature-baseline-entity'],
-      ['scale-max-entity-source', getFeatureScaleSource(this._config, 'max').entity, 'Max entity', 'feature-scale-max-entity'],
-    ]) {
-      for (const tag of ['input', 'ha-entity-picker']) {
-        for (const control of this.shadowRoot.querySelectorAll(`${tag}[data-kind="${kind}"]`)) {
-          control.id = id;
-          control.setAttribute('aria-label', label);
-          if (kind === 'feature-entity-source') {
-            control.setAttribute('aria-describedby', 'feature-entity-status');
-            control.setAttribute('aria-required', this._effectiveEntity ? 'false' : 'true');
-          }
-          if (control !== this.shadowRoot.activeElement || this._configReplaced) control.value = value;
-          if (tag === 'ha-entity-picker') {
-            control.hass = this._hass;
-            control.label = label;
-            control.allowCustomEntity = true;
-          }
-        }
-      }
+    const entity = this.shadowRoot.querySelector('#feature-entity');
+    if (entity) {
+      syncPickerValue(entity, this._explicitEntity, 'Entity override', this._hass, this._configReplaced);
+      entity.setAttribute('aria-describedby', 'feature-entity-status');
+      entity.setAttribute('aria-required', this._effectiveEntity ? 'false' : 'true');
     }
-    const sourceForKind = kind => {
-      if (kind === 'scale-min-attribute') return { entity: getFeatureScaleSource(this._config, 'min').entity, attribute: getFeatureScaleSource(this._config, 'min').attribute, label: 'Min attribute' };
-      if (kind === 'scale-max-attribute') return { entity: getFeatureScaleSource(this._config, 'max').entity, attribute: getFeatureScaleSource(this._config, 'max').attribute, label: 'Max attribute' };
-      if (kind === 'baseline-attribute') return { entity: getFeatureBaselineSource(this._config).entity, attribute: getFeatureBaselineSource(this._config).attribute, label: 'Baseline attribute' };
-      return null;
-    };
-    for (const control of this.shadowRoot.querySelectorAll('[data-kind$="-attribute"]')) {
-      let source = control.dataset.kind === 'feature-attribute'
-        ? { entity: this._effectiveEntity, attribute: this._config.attribute ?? '', label: 'Entity attribute' }
-        : sourceForKind(control.dataset.kind);
-      if (!source) continue;
-      if (control !== this.shadowRoot.activeElement || this._configReplaced) control.value = source.attribute ?? '';
-      if (control.tagName === 'HA-ENTITY-ATTRIBUTE-PICKER') {
-        control.hass = this._hass;
-        control.entityId = source.entity || undefined;
-        if (control !== this.shadowRoot.activeElement || this._configReplaced) control.value = source.attribute ?? '';
-        control.label = source.label;
-        control.allowCustomValue = true;
-        const attrs = this._hass?.states?.[source.entity]?.attributes ?? {};
-        control.hideAttributes = Object.entries(attrs).filter(([, item]) => !['string', 'number', 'boolean'].includes(typeof item)).map(([key]) => key);
-      } else if (control.list) {
-        control.list.innerHTML = getEntityAttributeSuggestions(this._hass, source.entity).map(key => `<option value="${escapeAttribute(key)}"></option>`).join('');
-      }
+    const attribute = this.shadowRoot.querySelector('#feature-attribute');
+    if (attribute) {
+      syncAttributePicker(attribute, this._config.attribute ?? '', 'Entity attribute', this._effectiveEntity, this._hass, this._configReplaced);
     }
     this._syncDisclosures();
     this._numericDrafts.apply(this.shadowRoot);
@@ -824,7 +684,7 @@ export class SensorBarCardPlusFeatureEditor extends HTMLElement {
   }
 
   _targetRenderOptions(scope) {
-    return { root: this.shadowRoot, registry: this._paintPresetRegistry, entityInputId: 'feature-target-entity',
+    return { root: this.shadowRoot, registry: this._paintPresetRegistry,
       paletteValues: readDirectionalPaintPalettes(this._paintSections, 'target', scope),
       paintChildren: directionalPaintChildren(this._paintSections, 'target', opts => this._renderCardGroup(opts)) };
   }

@@ -1,0 +1,30 @@
+type: custom:sensor-bar-card-plus
+easter_eggs: never
+layout:
+  height: 48
+  label: {position: hero}
+  hero: {value_size: 56}
+legend: {mode: compact}
+stacks:
+  - name: Studio power
+    icon: mdi:desk
+    mode: actual
+    scale: {min: 0, max: 1000}
+    formatting: {unit: W, decimal: 0}
+    components:
+      - name: Computer
+        value:
+          entity: {id: sensor.sbcp_v112_animation_load, attribute: load_a}
+        paint: {color: '#629BFF'}
+      - name: Lights
+        value:
+          entity: {id: sensor.sbcp_v112_animation_load, attribute: load_b}
+        paint: {color: '#37D5AB'}
+      - name: Spare
+        available: true
+        paint: {color: '#94A4BF', opacity: 38}
+    capacity:
+      positive: {fixed: 1000}
+    display: {quantity: value_capacity}
+    segment_labels: {show_name: true, show_value: true, show_unit: true}
+bar: {animated: true}

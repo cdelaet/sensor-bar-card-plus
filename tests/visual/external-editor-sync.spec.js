@@ -51,7 +51,7 @@ async function pressWithUpdate(page, editor, add, update) {
   await page.mouse.up();
   await expect.poll(() => d.count(page)).toBe(beforeEvents + 1);
   await expect.poll(async () => {
-    const rows = (await d.saved(page)).bar.segments ?? [];
+    const rows = (await d.saved(page)).bar.paint?.segments ?? [];
     return rows.some(row => row.from === 20 && row.to === 40 && row.color === '#aabbcc');
   }).toBe(true);
   return { initial, during, eventDelta: (await d.count(page)) - beforeEvents };
@@ -310,8 +310,14 @@ for (const source of ['src', 'dist']) {
       expect(await d.count(page)).toBe(before);
       expect((await d.saved(page)).entities).toEqual(replacement.entities);
       await expect(input).toHaveValue('mdi:water');
+      // The surviving bar keeps its own disclosure state after replacement.
+      const currentPicker = await picker.elementHandle();
+      const bar = editor.locator('.entity-shell').first();
+      const disclosure = bar.locator('[data-action="toggle-bar"]');
+      if (await disclosure.getAttribute('aria-expanded') === 'false') await disclosure.click();
       // An ordinary entity edit keeps the same icon control and retargets it.
-      await editor.locator('input[data-kind="entity-input"][data-index="0"]').fill('sensor.updated');
+      await bar.locator('input[data-kind="entity-input"]').fill('sensor.updated');
+      expect(await currentPicker.evaluate(node => node.isConnected)).toBe(true);
       await input.fill('mdi:leaf');
       await input.press('Enter');
       expect(await d.count(page)).toBe(before + 2);
@@ -352,19 +358,19 @@ for (const source of ['src', 'dist']) {
       expect(selection).toMatchObject({ trusted: true, start: 0, end: 4 });
       await expect(editor.locator('ha-entity-attribute-picker').first()).toBeAttached();
       expect(await color.evaluate(input => ({
-        replaced: input !== window.__externalFocusNode && !window.__externalFocusNode.isConnected,
+        sameNode: input === window.__externalFocusNode && input.isConnected,
         focused: input.getRootNode().activeElement === input,
         start: input.selectionStart, end: input.selectionEnd, direction: input.selectionDirection,
         value: input.value, invalid: input.getAttribute('aria-invalid'),
         page: scrollY, nested: document.querySelector('#mount').scrollTop,
-      }))).toEqual({ replaced: true, focused: true, start: 0, end: 4, direction: selection.direction, value: 'var(', invalid: 'true',
+      }))).toEqual({ sameNode: true, focused: true, start: 0, end: 4, direction: selection.direction, value: 'var(', invalid: 'true',
         page: before.page, nested: before.nested });
       expect(await d.count(page)).toBe(beforeEvents);
     });
   }
 
   test(`foreign Card title update preserves a pending disclosure click (${source})`, async ({ page }) => {
-    const editor = await mount(page, 'standalone', source, { openSegments: false });
+    const editor = await mount(page, 'standalone', source, { openSegments: false, picker: true });
     await d.openSection(editor, { section: 'Bar Appearance' });
     const disclosure = editor.locator('#card-group-segments');
     if (await disclosure.getAttribute('aria-expanded') === 'true') await disclosure.click();
@@ -378,6 +384,11 @@ for (const source of ['src', 'dist']) {
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
     await d.foreign(editor, config);
+    // A native control can finish a selection while pointer ownership keeps
+    // the old row mounted through the disclosure click.
+    await editor.locator('ha-entity-picker[data-kind="entity-picker"]').first().evaluate(node => {
+      node.dispatchEvent(new CustomEvent('value-changed', { detail: { value: 'sensor.obsolete' } }));
+    });
     const retained = await disclosure.evaluate((node, old) => node === old, original);
     await page.mouse.up();
 
@@ -562,7 +573,7 @@ for (const source of ['src', 'dist']) {
     await expect(replacement).toHaveValue('var(');
     await expect(replacement).toHaveAttribute('aria-invalid', 'true');
     await expect.poll(() => replacement.evaluate(node => node.getRootNode().activeElement === node)).toBe(true);
-    expect(await replacement.evaluate(node => node !== window.__externalFocusNode)).toBe(true);
+    expect(await replacement.evaluate(node => node === window.__externalFocusNode && node.isConnected)).toBe(true);
     expect(await page.evaluate(() => scrollY)).toBe(before);
     expect(await d.count(page)).toBe(beforeEvents);
   });
@@ -590,6 +601,12 @@ for (const source of ['src', 'dist']) {
     });
     expect(pending).toEqual({ sameNode: true, focused: true, value: 'var(', invalid: 'true', pickerCount: 0 });
     expect(await page.evaluate(() => document.querySelector('#mount').scrollTop)).toBe(before);
+    await color.evaluate(input => {
+      input.blur();
+      input.focus({ preventScroll: true });
+    });
+    await expect(color).toBeFocused();
+    expect(await editor.locator('ha-entity-picker').count()).toBe(0);
     await editor.evaluate(el => el.shadowRoot.querySelector('#bar-opacity')?.focus({ preventScroll: true }));
     await expect.poll(() => editor.locator('ha-entity-picker').count()).toBeGreaterThan(0);
     await expect(editor.locator('#bar-color-text-fallback')).toHaveValue('var(');

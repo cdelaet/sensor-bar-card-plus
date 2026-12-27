@@ -30,7 +30,7 @@ async function mountDelayedHistory(page, source) {
       mount.append(card);
       return card;
     };
-    const cardA = makeCard('sensor.history_a', config);
+    const cardA = makeCard('sensor.history_a', { ...config, legend: { mode: 'expanded' } });
     const cardB = makeCard('sensor.history_b', { peak: config.peak });
     const feature = document.createElement('sensor-bar-card-plus-feature');
     feature.setConfig({ ...config, entity: 'sensor.history_feature' });
@@ -93,6 +93,14 @@ for (const source of ['src', 'dist']) {
 
     const counts = await page.evaluate(() => window.__historyLoading.hosts.map(host => host._historicalRuntime.entries.size));
     expect(counts).toEqual([2, 1, 2]);
+    const legend = page.locator('.sbcp-stack-legend');
+    await expect(legend).toHaveCount(1);
+    await expect(legend.locator('.sbcp-stack-legend-value')).toHaveText(['Loading', 'Loading']);
+    await expect(legend.locator('.sbcp-stack-legend-detail')).toHaveText(['15m', '15m']);
+    const original = await page.evaluateHandle(() => [...window.__historyLoading.hosts[0]._historicalRuntime.entries.values()]);
+    const peak = legend.locator('li[data-key="peak"] [data-command="cycle"]');
+    await peak.press('Space');
+    await expect(peak).toHaveAccessibleName('Hidden. Show Peak');
 
     await resolveRecorderCalls(page);
     await page.waitForFunction(() => window.__historyLoading.hosts.every(host => [...host._historicalRuntime.entries.keys()]
@@ -109,6 +117,21 @@ for (const source of ['src', 'dist']) {
       expect(host.diagnostics).toBe(0);
       expect(host.height).toBe(host.initialHeight);
     }
+    await expect(legend.locator('.sbcp-stack-legend-value')).toHaveText(['75', '10']);
+    const card = page.locator('sensor-bar-card-plus').first();
+    await expect(card.locator('.peak-marker')).toHaveCSS('display', 'none');
+    await expect(card.locator('.floor-marker')).not.toHaveCSS('display', 'none');
+    await peak.press('Enter');
+    await expect(card.locator('.peak-marker')).not.toHaveCSS('display', 'none');
+    await legend.locator('[data-command="details"]').click();
+    await expect(legend.locator('.sbcp-stack-legend-detail')).toHaveCount(0);
+    await legend.locator('[data-command="details"]').click();
+    expect(await page.evaluate(original => {
+      const { hosts, calls } = window.__historyLoading;
+      const current = [...hosts[0]._historicalRuntime.entries.values()];
+      return !calls.length && current.length === original.length && current.every((entry, i) => entry === original[i]);
+    }, original)).toBe(true);
+    await original.dispose();
 
     await page.evaluate(() => {
       const host = window.__historyLoading.hosts[0];
@@ -167,8 +190,8 @@ for (const source of ['src', 'dist']) {
       expect(pending.visible).toBe(true);
       expect(pending.warnings).toContain('segments.overlap');
       expect(pending.historyDiagnostics).toEqual([]);
-      await expect(host.locator('.sbcp-messages')).toContainText('Fixed segments overlap');
-      await expect(host.locator('.sbcp-messages .sbcp-message-count[data-severity="info"] span:last-child')).toHaveText('0');
+      await expect(host.locator('.sbcp-messages')).toContainText('Fixed color bands overlap');
+      await expect(host.locator('.sbcp-messages .sbcp-message-count[data-severity="info"]')).toHaveCount(0);
     }
 
     await resolveRecorderCalls(page, 'failure');
@@ -185,8 +208,9 @@ for (const source of ['src', 'dist']) {
           : [...(element._diagnostics.warnings ?? []), ...(element._diagnostics.errors ?? [])]
             .filter(item => item.code?.startsWith('history.marker.')).map(item => item.code),
       }));
-      expect(counts.warnings).toBeGreaterThanOrEqual(1);
-      expect(counts.errors).toBe(2);
+      expect(counts.warnings).toBe(3);
+      expect(counts.errors).toBe(0);
+      await expect(host.locator('.sbcp-messages button')).toHaveAccessibleName('3 warnings Show messages');
       expect(counts.infos).toBe(0);
       expect(counts.diagnosticCodes).toContain('segments.overlap');
       expect(counts.historyCodes).toEqual(['history.marker.unavailable', 'history.marker.unavailable']);
@@ -204,9 +228,46 @@ for (const source of ['src', 'dist']) {
       && window.__historyLoading.hosts.every(host => [...host._historicalRuntime.entries.keys()]
         .every(id => host._historicalRuntime.results.get(id)?.status === 'unavailable')));
     for (const host of [page.locator('sensor-bar-card-plus'), page.locator('sensor-bar-card-plus-feature')]) {
-      await expect(host.locator('.sbcp-messages .sbcp-message[data-severity="error"]')).toHaveCount(2);
+      await expect(host.locator('.sbcp-messages .sbcp-message[data-severity="warning"]')).toHaveCount(3);
       await expect(host.locator('.sbcp-messages')).toContainText('History is temporarily unavailable');
-      await expect(host.locator('.sbcp-messages')).toContainText('Fixed segments overlap');
+      await expect(host.locator('.sbcp-messages')).toContainText('Fixed color bands overlap');
+    }
+  });
+
+  test(`effective helper window replaces an invalid backup until the helper fails (${source})`, async ({ page }) => {
+    await page.goto(`/tests/visual/fixtures/harness.html?source=${source}`);
+    await page.evaluate(async () => {
+      const config = { peak: { enabled: true, window: 'bad', window_entity: 'input_select.period' },
+        floor: { enabled: false, window: 'bad' } };
+      const states = { 'sensor.power': window.__sbcpCreateState(40), 'input_select.period': { state: '15m', attributes: {} } };
+      const card = await window.__sbcpRenderCard({ config: { ...config, entities: ['sensor.power'] }, states });
+      const tile = await window.__sbcpRenderFeature({ config, states, context: { entity_id: 'sensor.power' } });
+      window.__selectPeriod = async state => {
+        for (const host of [card, tile]) {
+          host._historicalRuntime.getResult = () => ({ status: 'available', value: 60 });
+          host.hass = { states: { ...states, 'input_select.period': { state, attributes: {} } } };
+        }
+        await tile.updateComplete;
+      };
+      await window.__selectPeriod('1h');
+    });
+    const hosts = [page.locator('sensor-bar-card-plus'), page.locator('sensor-bar-card-plus-feature')];
+    for (const host of hosts) {
+      await expect(host.locator('.peak-marker')).not.toHaveCSS('display', 'none');
+      expect(await host.locator('.sbcp-message').allTextContents()).toEqual([]);
+    }
+    await page.evaluate(() => window.__selectPeriod('unknown'));
+    for (const host of hosts) {
+      const area = host.locator('.sbcp-messages');
+      await expect(area.locator('button')).toHaveAccessibleName('1 warning, 1 error Show messages');
+      await expect(area).toContainText('Window helper input_select.period is unavailable');
+      await expect(area).toContainText('Cannot show Peak. Check the history window “bad”.');
+      await expect(area).not.toContainText('Floor');
+    }
+    await page.evaluate(() => window.__selectPeriod('15m'));
+    for (const host of hosts) {
+      await expect(host.locator('.peak-marker')).not.toHaveCSS('display', 'none');
+      await expect(host.locator('.sbcp-message')).toHaveCount(0);
     }
   });
 
@@ -247,9 +308,50 @@ for (const source of ['src', 'dist']) {
     for (const host of [page.locator('sensor-bar-card-plus'), page.locator('sensor-bar-card-plus-feature')]) {
       await expect(host.locator('.sbcp-messages')).toBeVisible();
       await expect(host.locator('.sbcp-messages .sbcp-message[data-severity="warning"]')).toHaveCount(2);
-      await expect(host.locator('.sbcp-messages .sbcp-message-count[data-severity="info"] span:last-child')).toHaveText('0');
+      await expect(host.locator('.sbcp-messages .sbcp-message-count[data-severity="info"]')).toHaveCount(0);
       await expect(host.locator('.sbcp-messages')).toContainText('Peak marker · Configured window: 15m');
       await expect(host.locator('.sbcp-messages')).toContainText('Floor marker · Configured window: 15m');
     }
   });
 }
+
+for (const source of ['src', 'dist']) test(`Stack reference extrema refresh independent of HA snapshots and recover units (${source})`, async ({ page }) => {
+  await mountDelayedHistory(page, source);
+  await expectPendingWithoutMessages(page);
+  await page.evaluate(() => {
+    const { hosts: [card] } = window.__historyLoading;
+    const source = { enabled: true, entity: 'sensor.history_a', window: '15m', label: { show: true } };
+    card.setConfig({ legend: { mode: 'expanded' }, stacks: [{
+      name: 'Net', mode: 'actual', components: [{ value: 40 }], formatting: { unit: 'W' },
+      peak: source, floor: source,
+    }] });
+  });
+  const card = page.locator('sensor-bar-card-plus').first();
+  const peak = card.locator('li[data-key="peak"] [data-command="cycle"]');
+  expect(await card.evaluate(host => host._historicalRuntime.entries.size)).toBe(2);
+  const original = await card.evaluateHandle(host => [...host._historicalRuntime.entries.values()]);
+  await peak.press('Space');
+  await resolveRecorderCalls(page);
+  await expect(card.locator('.floor-value-label')).toHaveText('10 W');
+  await expect(card.locator('.floor-value-label')).toBeVisible();
+  await expect(card.locator('.peak-marker')).toHaveCSS('display', 'none');
+  await expect(card.locator('li[data-key="peak"] .sbcp-stack-legend-value')).toHaveText('75 W');
+  await peak.press('Enter');
+  await expect(card.locator('.peak-value-label')).toHaveText('75 W');
+  await expect(card.locator('.peak-value-label')).toBeVisible();
+  const metadata = unit => card.evaluate((host, unit) => {
+    host.hass = { ...host._hass, states: { ...host._hass.states,
+      'sensor.history_a': { state: '50', attributes: { unit_of_measurement: unit } } } };
+  }, unit);
+  await metadata('kW');
+  await expect(card.locator('.peak-marker')).toHaveCSS('display', 'none');
+  await expect(card.locator('.floor-value-label')).toBeHidden();
+  await expect(card.locator('.sbcp-message')).toHaveCount(2);
+  await metadata('W');
+  await expect(card.locator('.peak-marker .peak-inset')).toBeVisible();
+  await expect(card.locator('.floor-value-label')).toBeVisible();
+  await expect(card.locator('.sbcp-message')).toHaveCount(0);
+  expect(await card.evaluate((host, entries) => entries.every(entry =>
+    host._historicalRuntime.entries.get(entry.id) === entry) && !window.__historyLoading.calls.length, original)).toBe(true);
+  await original.dispose();
+});

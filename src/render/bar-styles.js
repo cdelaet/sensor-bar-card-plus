@@ -1,15 +1,46 @@
+import { TRACK_CORNER_RADIUS } from '../view-model/bar-render-model.js';
+
 // Separate chunks let the standalone card preserve its existing CSS rule order.
 // Adapters supply --sbcp-row-height in their own DOM; layout and labels stay outside.
 const markerTransition = '0.6s cubic-bezier(0.4,0,0.2,1)';
+const overflowingStackTrack = '.row:is([data-stack-overflow="positive"], [data-stack-overflow="negative"], [data-stack-overflow="both"]) .bar-track';
 
 export const barTrackStyles = `
         .bar-track {
+          --sbcp-track-background: var(--secondary-background-color, #e8e8e8);
+          --sbcp-stack-outline-inset: 0px;
           position: relative;
           width: 100%;
           height: var(--sbcp-row-height);
-          border-radius: 6px;
-          background: var(--secondary-background-color, #e8e8e8);
+          border-radius: ${TRACK_CORNER_RADIUS};
+          background: var(--sbcp-track-background);
           overflow: hidden;
+        }
+        .bar-range-fills, .bar-range-outlines {
+          position: absolute;
+          inset: 0;
+          pointer-events: none;
+          z-index: 1;
+          border-radius: inherit;
+        }
+        .bar-range-outlines {
+          z-index: 2;
+          inset-block: var(--sbcp-stack-outline-inset);
+        }
+        :is(.bar-range-fills, .bar-range-outlines) > .bar-paint-layer {
+          right: auto;
+          overflow: hidden;
+          border-radius: inherit;
+        }
+        .bar-range-fills > .bar-paint-layer::before {
+          content: '';
+          position: absolute;
+          inset: 0 auto 0 var(--range-offset);
+          width: var(--range-width);
+          background-image: var(--range-paint);
+        }
+        .bar-range-outlines > .bar-paint-layer {
+          box-shadow: inset 0 0 0 1px var(--range-color), inset 0 0 0 2px var(--range-keyline);
         }
         .bar-fill-reveal {
           position: absolute;
@@ -18,11 +49,61 @@ export const barTrackStyles = `
           transition: clip-path var(--sbcp-reveal-duration, 600ms) cubic-bezier(0.4,0,0.2,1);
           z-index: 1;
         }
+        /* Stack clips belong to individual Components. Let edge stripes
+           paint above Range siblings while Components stay below them. */
+        .bar-fill-reveal[data-stack-arrangement] {
+          z-index: auto;
+        }
         .bar-paint-layer {
           position: absolute;
           inset: 0;
           pointer-events: none;
           z-index: 1;
+        }
+        .bar-fill-reveal .bar-paint-layer[data-layer^="component:"],
+        .bar-fill-reveal .bar-paint-layer[data-layer^="available:"] {
+          pointer-events: auto;
+          transition: clip-path var(--sbcp-reveal-duration, 600ms) cubic-bezier(0.4,0,0.2,1);
+        }
+        /* Keep the clipped focus cue visible regardless of inline Paint
+           opacity or an opaque Range fill. Range outlines still paint last. */
+        .bar-paint-layer[data-component-index]:focus-visible {
+          opacity: 1 !important;
+          z-index: 2 !important;
+          outline: 2px solid transparent;
+          outline-offset: -2px;
+          box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 4px #000;
+        }
+        .bar-fill-reveal.no-anim .bar-paint-layer {
+          transition: none;
+        }
+        .bar-paint-layer:is([data-layer^="clip-cue:"], [data-layer^="missing:"]) {
+          --sbcp-stripe-width: 3px;
+          left: clamp(
+            var(--sbcp-stack-outline-inset),
+            calc(var(--sbcp-stripe-position) - var(--sbcp-stripe-width) / 2),
+            calc(100% - var(--sbcp-stack-outline-inset) - var(--sbcp-stripe-width))
+          );
+          right: auto;
+          width: var(--sbcp-stripe-width);
+          opacity: 0.78;
+          background: repeating-linear-gradient(180deg,var(--card-background-color, #ffffff) 0 4px,var(--primary-text-color, #111111) 4px 8px);
+        }
+        ${overflowingStackTrack} {
+          --sbcp-stack-outline-inset: 3px;
+        }
+        ${overflowingStackTrack}::after {
+          content: '';
+          position: absolute;
+          inset: 0;
+          border-radius: inherit;
+          pointer-events: none;
+          z-index: 4;
+          /* Amber outline plus a 1 CSS px inner keyline in the effective track
+             colour. */
+          box-shadow:
+            inset 0 0 0 2px var(--sbcp-overflow-color, var(--warning-color, #e0a000)),
+            inset 0 0 0 var(--sbcp-stack-outline-inset) var(--sbcp-outline-keyline-color, var(--sbcp-track-background, var(--secondary-background-color, #e8e8e8)));
         }
         .bar-paint-layer[data-layer="above-target"],
         .bar-paint-layer[data-layer="below-target"] {
@@ -41,11 +122,16 @@ export const barTrackStyles = `
           bottom: 0;
           width: 1px;
           transform: translateX(-50%);
-          background-color: var(--primary-text-color, currentColor);
-          opacity: 0.6;
+          background-color: var(--sbcp-separator-line-color, rgba(255, 255, 255, 0.96));
+          box-shadow:
+            -1px 0 3px var(--sbcp-separator-left-glow, transparent),
+            1px 0 3px var(--sbcp-separator-right-glow, transparent);
           pointer-events: none;
           transition: left ${markerTransition};
           z-index: 3;
+        }
+        .bar-fill-reveal.no-anim ~ .baseline-indicator[data-separator-kind="zero"] {
+          transition: none;
         }
 `;
 
@@ -117,7 +203,7 @@ export const barMarkerStyles = `
           width: 6px;
           transform: translateX(-50%);
           pointer-events: none;
-          transition: left 0.6s cubic-bezier(0.4,0,0.2,1);
+          transition: left var(--sbcp-reveal-duration, 600ms) cubic-bezier(0.4,0,0.2,1);
           background: var(--needle-color, #ffffff);
           border-radius: 0;
           filter:
@@ -295,6 +381,7 @@ export const barMarkerStyles = `
         .marker-shape-svg path[data-shape] {
           pointer-events: visiblePainted;
         }
+        .marker-shape-svg[data-shape="triangle"] path[data-shape="triangle"],
         .marker-shape-svg[data-shape="circle"] path[data-shape="circle"],
         .marker-shape-svg[data-shape="diamond"] path[data-shape="diamond"],
         .marker-shape-svg[data-shape="chevron"] path[data-shape="chevron"],
@@ -305,9 +392,11 @@ export const barMarkerStyles = `
         .marker-shape-svg[data-shape="chevron"] path[data-shape="chevron"] {
           fill: none;
         }
+        .marker-shape-svg[data-shape="triangle"][data-lane="below"][data-direction="inward"] .marker-shape-paths,
         .marker-shape-svg[data-shape="chevron"][data-lane="below"][data-direction="inward"] .marker-shape-paths,
         .marker-shape-svg[data-shape="arrow"][data-lane="below"][data-direction="inward"] .marker-shape-paths,
         .marker-shape-svg[data-shape="pin"][data-lane="below"][data-direction="inward"] .marker-shape-paths,
+        .marker-shape-svg[data-shape="triangle"][data-lane="above"][data-direction="outward"] .marker-shape-paths,
         .marker-shape-svg[data-shape="chevron"][data-lane="above"][data-direction="outward"] .marker-shape-paths,
         .marker-shape-svg[data-shape="arrow"][data-lane="above"][data-direction="outward"] .marker-shape-paths,
         .marker-shape-svg[data-shape="pin"][data-lane="above"][data-direction="outward"] .marker-shape-paths {

@@ -5,6 +5,8 @@ import { buildBarRenderModel, getColor, getSegmentsForRendering } from '../../sr
 import { renderBar } from '../../src/render/bar-renderer.js';
 import { validateNormalizedConfig } from '../../src/config/validate.js';
 import { loadCardClass } from '../support/load-card-class.cjs';
+import { getBarPaintEditorState } from '../../src/editor/sections/bar-appearance.js';
+import { BAR_PAINT, resolveConfiguredDestination } from '../../src/view-model/paint-destinations.js';
 
 const entity = 'sensor.power';
 const segments = [{ from: 0, to: '40%', color: '#123456' }, { from: '60%', to: 200, color: '#abcdef' }];
@@ -36,6 +38,7 @@ for (const fill_style of ['solid', 'gradient', 'bands', 'soft_bands', 'band_grad
 
 async function setup(source, host, config) {
   const classes = loadCardClass({ source });
+  await classes.editorReady;
   const editor = new (host === 'Card' ? classes.editor : classes.featureEditor)();
   const events = [];
   editor.dispatchEvent = event => { events.push(event.detail.config); editor.setConfig(event.detail.config); return true; };
@@ -61,7 +64,8 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
     if (host === 'Card') {
       const scope = { type: 'entity', index: 0 };
       const opacity = editor.shadowRoot.querySelector('#entity-0-bar-opacity');
-      expect(opacity.value).toBe('35');
+      expect(opacity.value).toBe('');
+      expect(opacity.placeholder).toBe('35');
       expect(editor._hasEntityBarAppearanceOverride(scope)).toBe(true);
       await edit(editor, 'entity-0-bar-opacity', '0');
       expect(state.config().entities[0]).toEqual({ entity, bar: { needle: { show: true }, future: true, paint: { opacity: 0 } } });
@@ -88,7 +92,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
     const state = await setup(source, host, raw), { editor } = state;
     expect(state.events).toHaveLength(0);
     expect(editor.shadowRoot.querySelector('#bar-fill-style').value).toBe('gradient');
-    await edit(editor, 'bar-color', '#4a9eff');
+    await edit(editor, 'bar-color-text-fallback', '#4a9eff');
     expect(state.config().bar.paint.color).toBe('#4a9eff');
     expect(state.config().bar.color).toBeUndefined();
     expect(state.config().bar.fill_style).toBe('gradient');
@@ -124,9 +128,9 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
 it('Card entity grouped overrides inherit per property and clear without copying parent paint', async () => {
   const parent = { color: 'red', fill_style: 'gradient', solid_fill: true, segments, gradient_stops };
   const s = await setup('src', 'Card', { bar: { paint: parent }, entities: [{ entity, bar: { paint: { color: null } }, future: true }] });
-  expect(s.editor._getEffectiveScopedBarColorValue({ type: 'entity', index: 0 })).toBe('red');
+  expect(getBarPaintEditorState(s.editor._createSectionContext(), { type: 'entity', index: 0 }).paint.color).toBe('red');
   await edit(s.editor, 'entity-0-bar-solid-fill', false, 'change');
-  await edit(s.editor, 'entity-0-bar-color', '#4a9eff');
+  await edit(s.editor, 'entity-0-bar-color-text-fallback', '#4a9eff');
   expect(s.config().entities[0].bar.paint).toEqual({ color: '#4a9eff', solid_fill: false });
   const normalized = normalizeCardConfig(s.config()).entities[0].bar.paint;
   expect(normalized).toMatchObject({ color: '#4a9eff', solid_fill: false, fill_style: 'gradient' });
@@ -137,32 +141,44 @@ it('Card entity grouped overrides inherit per property and clear without copying
 
 for (const host of ['Card', 'Feature']) it(`${host} preserves explicit default blue and false while editing legacy paint`, async () => {
   const s = await setup('src', host, { bar: { color: 'red', solid_fill: true } });
-  await edit(s.editor, 'bar-color', '#4a9eff');
+  await edit(s.editor, 'bar-color-text-fallback', '#4a9eff');
   await edit(s.editor, 'bar-solid-fill', false, 'change');
-  expect(s.config().bar).toEqual({ color: '#4a9eff', solid_fill: false });
+  expect(s.config().bar).toEqual({ paint: { color: '#4a9eff', solid_fill: false } });
   expect(normalizeCardConfig({ ...s.config(), entities: [entity] }).bar.paint).toMatchObject({ color: '#4a9eff', solid_fill: false });
 });
 
 it('does not let legacy default elision make a child override ineffective', async () => {
   const s = await setup('src', 'Card', { bar: { color: 'red', solid_fill: true }, entities: [{ entity, bar: { color: 'green' } }] });
-  await edit(s.editor, 'entity-0-bar-color', '#4a9eff');
+  await edit(s.editor, 'entity-0-bar-color-text-fallback', '#4a9eff');
   await edit(s.editor, 'entity-0-bar-solid-fill', false, 'change');
   expect(normalizeCardConfig(s.config()).entities[0].bar.paint).toMatchObject({ color: '#4a9eff', solid_fill: false });
 });
 
-it('Card save preserves grouped percentage coordinates while cleaning a legacy coordinate hint', async () => {
+it('retains the inherited preset fill style when sampling a legacy Entity color', async () => {
+  const config = { bar: { paint: { preset: 'night' } }, entities: [{ entity, color: '#abcdef' }] };
+  const registry = { status: 'ready', presets: { night: { fill_style: 'gradient', gradient_stops } } };
+  const s = await setup('src', 'Card', config);
+  await edit(s.editor, 'entity-0-bar-solid-fill', true, 'change');
+  const emitted = s.events.at(-1);
+  expect(emitted.bar).toEqual(config.bar);
+  expect(emitted.entities[0]).toEqual({ ...config.entities[0], bar: { paint: { solid_fill: true } } });
+  const resolved = resolveConfiguredDestination(emitted.entities[0], emitted, BAR_PAINT, registry);
+  expect(resolved.paint).toMatchObject({ fill_style: 'gradient', color: '#abcdef', solid_fill: true });
+});
+
+it('Card save preserves the legacy coordinate hint and grouped percentage semantics', async () => {
   const s = await setup('src', 'Card', { bar: { segment_space: 'percent', paint: { fill_style: 'bands', segments: [{ from: 25, to: 75, color: 'red' }] } } });
   const before = normalizeCardConfig(s.config()).entities[0].bar.paint.segments;
   await edit(s.editor, 'title', 'Saved');
-  expect(s.events.at(-1).bar.segment_space).toBeUndefined();
-  expect(s.events.at(-1).bar.paint.segments[0]).toMatchObject({ from: '25%', to: '75%' });
+  expect(s.events.at(-1).bar.segment_space).toBe('percent');
+  expect(s.events.at(-1).bar.paint.segments[0]).toMatchObject({ from: 25, to: 75 });
   expect(normalizeCardConfig(s.events.at(-1)).entities[0].bar.paint.segments).toEqual(before);
 });
 for (const host of ['Card', 'Feature']) it(`${host} promotes Severity percentages without changing their coordinate meaning`, async () => {
   const s = await setup('src', host, { severity: [{ from: 0, to: 100, color: 'red', future: true }], bar: { paint: {} } });
-  s.editor._segmentsSection._setScopedSegments({ type: 'card' }, [{ from: 0, to: 100, color: 'blue', future: true }], {}, { type: 'edit', index: 0, field: 'color', value: 'blue' });
+  await edit(s.editor, 'segment-color-0', '#0000ff');
   await s.editor.updateComplete;
-  expect(s.config().bar.paint.segments[0]).toMatchObject({ from: '0%', to: '100%', color: 'blue', future: true });
+  expect(s.config().bar.paint.segments[0]).toMatchObject({ from: '0%', to: '100%', color: '#0000ff', future: true });
   expect(s.config().severity).toBeUndefined();
 });
 
@@ -177,10 +193,58 @@ it('promotes inherited legacy Severity to an entity grouped palette without resc
   expect(s.config().severity).toEqual([{ from: 0, to: 100, color: 'red' }]);
 });
 
+it('keeps flat absolute and nested percentage Segment anchors distinct when an Entity edits inherited legacy Paint', async () => {
+  const original = {
+    bar: { segment_space: 'percent', segments: [{ from: 25, to: 75, color: '#112233' }] },
+    scale: { min: 20, max: 200 },
+    entities: [{ entity, segments: [{ from: 25, to: 75, color: '#112233' }] }, { entity: 'sensor.inheriting' }],
+  };
+  const s = await setup('src', 'Card', original);
+  const control = s.editor.shadowRoot.querySelectorAll('input[data-kind="entity-segment-color"]')[0];
+  control.value = '#445566';
+  control.dispatchEvent({ type: 'input' });
+  const emitted = s.events.at(-1);
+  expect(emitted.bar).toEqual(original.bar);
+  expect(emitted.entities[0]).toEqual({ entity, bar: { paint: {
+    segments: [{ from: { fixed: 25 }, to: { fixed: 75 }, color: '#445566' }],
+  } } });
+  const before = normalizeCardConfig(original).entities;
+  const after = normalizeCardConfig(emitted).entities;
+  expect(after[0].bar.paint.segments[0]).toEqual({ ...before[0].bar.paint.segments[0], color: '#445566' });
+  expect(after[1].bar.paint.segments).toEqual(before[1].bar.paint.segments);
+});
+
+for (const host of ['Card', 'Feature']) it(`${host} retains the shared legacy Target source and Above Paint when editing Target Below`, async () => {
+  const original = { target: 60, target_entity: 'sensor.target', target_color: '#666666',
+    above_target_color: '#112233', baseline: { at: 20, above: '#334455' }, markers: [{ at: 30, color: '#556677' }] };
+  const s = await setup('src', host, original);
+  await edit(s.editor, 'target-color', '#666666');
+  expect(s.events).toHaveLength(0);
+  await edit(s.editor, 'target-below-paint-enabled', true, 'change');
+  await edit(s.editor, 'target-below-paint-color-text-fallback', '#778899');
+  const emitted = s.events.at(-1);
+  expect(emitted).toMatchObject({ ...original, target: { at: { fixed: 60, entity: 'sensor.target' },
+    when_below: { paint: { color: '#778899' } } } });
+  const before = normalizeCardConfig(original);
+  const after = normalizeCardConfig(emitted);
+  expect(after.target_directions).toEqual(before.target_directions);
+  expect(after.target_above).toEqual(before.target_above);
+  expect(after.baseline).toEqual(before.baseline);
+  const marker = s.editor.shadowRoot.querySelectorAll('input[data-kind="generic-marker-color"]')[0];
+  const count = s.events.length;
+  marker.value = '#556677';
+  marker.dispatchEvent({ type: 'input' });
+  expect(s.events).toHaveLength(count);
+  marker.value = '#aabbcc';
+  marker.dispatchEvent({ type: 'input' });
+  expect(s.events.at(-1).markers).toEqual([{ at: 30, color: '#aabbcc' }]);
+  expect(s.events.at(-1).target).toEqual(emitted.target);
+});
+
 it('keeps inherited explicit empty palettes empty in entity controls', async () => {
   const s = await setup('src', 'Card', { bar: { paint: { fill_style: 'gradient', gradient_stops: [], segments: [] } }, entities: [{ entity, bar: { paint: {} } }] });
   const scope = { type: 'entity', index: 0 };
-  expect(s.editor._gradientStopsSection._getScopedGradientStopsValue(scope)).toEqual([]);
-  expect(s.editor._segmentsSection._getScopedSegmentsValue(scope)).toEqual([]);
+  expect(s.editor._gradientStopsSection.readRows(scope)).toEqual([]);
+  expect(s.editor._segmentsSection.readRows(scope)).toEqual([]);
   expect(s.events).toHaveLength(0);
 });

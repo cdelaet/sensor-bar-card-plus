@@ -1,4 +1,4 @@
-import { getFiniteNumber, looksLikeEntityId } from './normalize.js';
+import { getFiniteNumber, looksLikeEntityId } from './values.js';
 
 export function resolveEntityState(stateObj, attribute = null) {
   if (!stateObj) {
@@ -31,22 +31,55 @@ export function resolveEntitySource(hass, entityId, attribute = null) {
   return resolveEntityState(stateObj, attribute);
 }
 
-export function getEntityNumericValue(hass, entityId, attribute = null) {
-  const source = resolveEntitySource(hass, entityId, attribute);
-  if (!source.found || !source.available || !source.attributeFound) return null;
-  const raw = source.value;
-  const num = parseFloat(raw);
+function readUnit(stateObj) {
+  const unit = stateObj?.attributes?.unit_of_measurement;
+  return typeof unit === 'string' && unit.trim() ? unit.trim() : null;
+}
+
+// Return only an explicit unit. Each consumer owns its automatic behaviour.
+export function resolveFormattingUnit(hass, unit) {
+  if (typeof unit === 'string') return unit;
+  if (!unit?.entity) return null;
+  const source = resolveEntitySource(hass, unit.entity, unit.attribute);
+  const text = source.available && typeof source.value === 'string' ? source.value.trim() : '';
+  return text && !['unknown', 'unavailable'].includes(text.toLowerCase()) ? text : unit.fixed;
+}
+
+// Strict, unit-aware reads for Stack quantities and Range endpoints.
+export function readNumericEntitySource(hass, source) {
+  const entityId = typeof source?.entity === 'string' ? source.entity : null;
+  if (!entityId) {
+    return { found: false, available: false, attributeFound: false, parsed: null, raw: undefined, unit: null };
+  }
+  const resolved = resolveEntitySource(hass, entityId, source.attribute ?? null);
+  const parsed = resolved.found && resolved.available && resolved.attributeFound
+    ? getFiniteNumber(resolved.value)
+    : null;
+  return {
+    found: resolved.found,
+    available: resolved.available,
+    attributeFound: resolved.attributeFound,
+    parsed,
+    raw: resolved.value,
+    unit: readUnit(resolved.stateObj),
+  };
+}
+
+function parseNumericReading(value) {
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
+  const num = parseFloat(value);
   return Number.isFinite(num) ? num : null;
 }
 
+export function getEntityNumericValue(hass, entityId, attribute = null) {
+  if (!entityId) return null;
+  const source = resolveEntitySource(hass, entityId, attribute);
+  if (!source.found || !source.available || !source.attributeFound) return null;
+  return parseNumericReading(source.value);
+}
+
 export function getNumericValue(hass, value, entityId = null) {
-  const entityValue = getEntityNumericValue(hass, entityId);
-  if (entityValue !== null) return entityValue;
-
-  if (value === null || value === undefined || value === '') return null;
-
-  const num = parseFloat(value);
-  return Number.isFinite(num) ? num : null;
+  return getEntityNumericValue(hass, entityId) ?? parseNumericReading(value);
 }
 
 export function resolvePercentValue(percent, minValue, maxValue) {
@@ -61,7 +94,7 @@ export function getNormalizedResolvableNumericValue(hass, resolvable, minValue =
   const entityValue = getEntityNumericValue(hass, resolvable.entity, resolvable.attribute);
   if (entityValue !== null) return entityValue;
 
-  const fixedValue = getNumericValue(hass, resolvable.fixed ?? resolvable.value, null);
+  const fixedValue = parseNumericReading(resolvable.fixed ?? resolvable.value);
   if (fixedValue !== null) return fixedValue;
 
   if (Number.isFinite(resolvable.percent)) {

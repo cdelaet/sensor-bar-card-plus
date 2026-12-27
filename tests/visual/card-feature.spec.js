@@ -12,6 +12,32 @@ async function mount(page, options = {}) {
 const feature = page => page.locator('sensor-bar-card-plus-feature').first();
 
 for (const source of ['src', 'dist']) {
+  test(`Unit Attributes update both hosts independently of the numeric reading (${source})`, async ({ page }) => {
+    await page.goto(`/tests/visual/fixtures/harness.html?source=${source}`);
+    const readings = await page.evaluate(async () => {
+      const config = {
+        formatting: { unit: { entity: { id: 'sensor.meter', attribute: 'symbol' }, fixed: 'Wh' } },
+        target: { at: 55, label: { show: true } }, bar: { animated: false },
+      };
+      const states = { 'sensor.power': window.__sbcpCreateState(30, { unit_of_measurement: 'W' }) };
+      await window.__sbcpRenderCard({ config: { ...config, entity: 'sensor.power' }, states });
+      await window.__sbcpRenderFeature({ config, states, context: { entity_id: 'sensor.power' } });
+      const card = document.querySelector('sensor-bar-card-plus');
+      const tile = document.querySelector('sensor-bar-card-plus-feature');
+      const results = [];
+      for (const [state, symbol] of [['on', 'kWh'], ['on', 'MWh'], ['unavailable', 'kWh'], ['on', 'J']]) {
+        card.hass = tile.hass = { states: { ...states, 'sensor.meter': { state, attributes: { symbol } } } };
+        await tile.updateComplete;
+        const label = tile.shadowRoot.querySelector('[data-state="numeric"]').getAttribute('aria-label');
+        results.push([card.shadowRoot.querySelector('.row .unit').textContent.trim(), label]);
+      }
+      return results;
+    });
+    expect(readings).toEqual(['kWh', 'MWh', 'Wh', 'J'].map(unit => [
+      unit, expect.stringContaining(`30 ${unit}. Range 0 to 100 ${unit}. Target at 55 ${unit}`),
+    ]));
+  });
+
   test(`Card registry updates reconcile owner and consumer Messages without duplicates (${source})`, async ({ page }) => {
     await page.goto(`/tests/visual/fixtures/harness.html?source=${source}`);
     await page.evaluate(async () => {
@@ -50,7 +76,7 @@ for (const source of ['src', 'dist']) {
     await expect(messages(1).locator('.sbcp-message')).toHaveCount(1);
     await expect(messages(2)).toBeHidden();
     await expect(messages(0)).toContainText('defined by 2 Cards');
-    await expect(messages(0)).toContainText('defined more than once in this dashboard and cannot be used');
+    await expect(messages(0)).toContainText('Keep one definition.');
     await expect(messages(1)).toContainText('defined by 2 Cards');
     await expect(warningCount(0)).toHaveText('2');
     await expect(warningCount(1)).toHaveText('1');
@@ -82,6 +108,23 @@ for (const source of ['src', 'dist']) {
     await expect(messages(0).locator('.sbcp-message')).toHaveCount(0);
     await expect(messages(1).locator('.sbcp-message')).toHaveCount(0);
     await expect(messages(0)).toBeHidden();
+
+    // The settings-only Card must keep its own runtime warning across registry release and rejoin.
+    await card(2).evaluate(element => element.setConfig({
+      entity: 'sensor.power',
+      target: { when_above: { at: 'sensor.power' }, when_below: { at: 50 } },
+    }));
+    await expect(messages(2)).toContainText('Lower Target exceeds upper Target');
+    await card(2).evaluate(element => {
+      const parent = element.parentNode;
+      element.remove();
+      parent.append(element);
+    });
+    await expect(messages(2)).toContainText('Lower Target exceeds upper Target');
+    await card(2).evaluate(element => {
+      element.hass = { ...element._hass, states: { 'sensor.power': window.__sbcpCreateState(70) } };
+    });
+    await expect(messages(2).locator('.sbcp-message')).toHaveCount(0);
   });
 }
 
@@ -292,7 +335,7 @@ for (const value of ['unknown', 'unavailable', 'on', 'missing']) {
     await mount(page, { config: { bar: { needle: true }, peak: { enabled: true } } });
     const result = await feature(page).evaluate(async (element, value) => {
       const track = element.shadowRoot.querySelector('.bar-track');
-      element.hass = { states: value === 'missing' ? {} : { 'sensor.power': { state: value, attributes: {} } } };
+      element.hass = { states: value === 'missing' ? {} : { 'sensor.power': { state: value, attributes: { unit_of_measurement: 'W' } } } };
       await element.updateComplete;
       const invalid = {
         hidden: element.shadowRoot.querySelector('#bar').hidden,
@@ -309,7 +352,7 @@ for (const value of ['unknown', 'unavailable', 'on', 'missing']) {
       };
     }, value);
     expect(result.invalid.hidden).toBe(true);
-    expect(result.invalid.status).toBe(value === 'unknown' ? 'Unknown' : value === 'unavailable' ? 'Unavailable' : value === 'missing' ? 'Entity not found' : 'on');
+    expect(result.invalid.status).toBe(value === 'missing' ? 'Entity not found' : value === 'on' ? 'on' : '? W');
     expect(result.invalid.label).toContain(entity);
     expect(result.invalid.label).toContain(result.invalid.status);
     expect(result.numeric).toBe(25);
@@ -327,7 +370,7 @@ test('Baseline, Target overlay, Needle suppression and source recovery use share
   const result = await feature(page).evaluate(async element => {
     const root = element.shadowRoot;
     const before = {
-      clip: root.querySelector('.bar-fill-reveal').style.clipPath,
+      clip: getComputedStyle(root.querySelector('.bar-fill-reveal')).clipPath,
       baseline: getComputedStyle(root.querySelector('.baseline-indicator')).left,
       needle: root.querySelector('.needle-marker') !== null,
       overlay: root.querySelector('[data-layer="above-target"]').style.clipPath,
@@ -337,7 +380,7 @@ test('Baseline, Target overlay, Needle suppression and source recovery use share
     const unresolvedNeedle = getComputedStyle(root.querySelector('.needle-marker')).display;
     element.hass = { states: { 'sensor.power': { state: '-10', attributes: {} }, 'sensor.baseline': { state: '0', attributes: {} } } };
     await element.updateComplete;
-    return { before, unresolvedNeedle, after: root.querySelector('.bar-fill-reveal').style.clipPath, needleSuppressed: !root.querySelector('.needle-marker') };
+    return { before, unresolvedNeedle, after: getComputedStyle(root.querySelector('.bar-fill-reveal')).clipPath, needleSuppressed: !root.querySelector('.needle-marker') };
   });
   expect(result.before.clip).toContain('25% 0px 50%');
   expect(result.before.baseline).toBe('320px');
@@ -389,7 +432,7 @@ test('config and inherited entity replacements reconcile scale, glyph structure 
     return {
       replaced: oldTrack !== element.shadowRoot.querySelector('.bar-track'),
       label: element.shadowRoot.querySelector('#surface').getAttribute('aria-label'),
-      clip: element.shadowRoot.querySelector('.bar-fill-reveal').style.clipPath,
+      clip: getComputedStyle(element.shadowRoot.querySelector('.bar-fill-reveal')).clipPath,
       needle: element.shadowRoot.querySelector('.needle-marker'),
       peak: getComputedStyle(element.shadowRoot.querySelector('.peak-marker')).display,
       historyBadge: Boolean(element.shadowRoot.querySelector('.history-status-badge')),
@@ -444,6 +487,13 @@ test('theme changes remain inherited and passive glyphs leave parent interaction
     element.parentElement.style.setProperty('--secondary-background-color', '#ffffff');
     element.parentElement.style.setProperty('--primary-text-color', '#000000');
     element.parentElement.style.setProperty('--feature-border-radius', '4px');
+    const reveal = track.querySelector('.bar-fill-reveal');
+    const clips = ['0px', '3px', ''].map(radius => {
+      element.parentElement.style.setProperty('--sbcp-bar-radius', radius);
+      track.getAnimations({ subtree: true }).forEach(animation => animation.finish());
+      const clip = getComputedStyle(reveal).clipPath;
+      return [getComputedStyle(track).borderRadius, clip.split(' round ')[1] ?? clip];
+    });
     const after = getComputedStyle(track).backgroundColor;
     element.color = '#00ff00';
     await element.updateComplete;
@@ -455,13 +505,15 @@ test('theme changes remain inherited and passive glyphs leave parent interaction
     root.querySelector('.target-marker').dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
     return {
       changed: before !== after, baseline: getComputedStyle(baseline).backgroundColor,
-      radius: getComputedStyle(track).borderRadius,
+      radius: getComputedStyle(track).borderRadius, clips,
       assignedColor, inheritedColor: getComputedStyle(element).getPropertyValue('--feature-color'),
       pointerEvents: getComputedStyle(root.querySelector('.target-marker .marker-shape-svg path[data-shape="diamond"]')).pointerEvents,
       clicks, controls: root.querySelectorAll('#labels button, #labels input, #labels [tabindex]').length,
     };
   });
-  expect(result).toEqual({ changed: true, baseline: 'rgb(0, 0, 0)', radius: '4px', assignedColor: '#00ff00', inheritedColor: '#ff0000', pointerEvents: 'none', clicks: 1, controls: 0 });
+  expect(result).toEqual({ changed: true, baseline: 'rgba(255, 255, 255, 0.96)', radius: '4px',
+    clips: [['0px', expect.stringMatching(/^inset\(/)], ['3px', '0px 3px 3px 0px)'], ['4px', '0px 6px 6px 0px)']],
+    assignedColor: '#00ff00', inheritedColor: '#ff0000', pointerEvents: 'none', clicks: 1, controls: 0 });
 });
 
 test('reloading the resource in the browser preserves elements and discovery entries', async ({ page }) => {

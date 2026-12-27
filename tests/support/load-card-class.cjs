@@ -15,7 +15,7 @@ function parseAttributes(rawAttrs = '') {
   return attrs;
 }
 
-function createShadowRoot() {
+function createShadowRoot(host) {
   const listeners = new Map();
   const state = {
     _innerHTML: '',
@@ -39,6 +39,10 @@ function createShadowRoot() {
       dataset,
       id: attrs.id ?? '',
       type: attrs.type ?? '',
+      min: attrs.min ?? '',
+      max: attrs.max ?? '',
+      step: attrs.step ?? '',
+      placeholder: attrs.placeholder ?? '',
       value: attrs.value ?? '',
       checked: Object.prototype.hasOwnProperty.call(attrs, 'checked'),
       disabled: Object.prototype.hasOwnProperty.call(attrs, 'disabled'),
@@ -52,10 +56,12 @@ function createShadowRoot() {
       querySelectorAll(selector) {
         return shadowRoot.querySelectorAll(selector).filter(node => node !== this && this.contains(node));
       },
+      getRootNode() { return shadowRoot; },
+      get options() { return this.querySelectorAll('option'); },
       _listeners: new Map(),
       addEventListener(type, listener) {
         const bucket = this._listeners.get(type) ?? [];
-        bucket.push(listener);
+        if (!bucket.includes(listener)) bucket.push(listener);
         this._listeners.set(type, bucket);
       },
       getAttribute(name) {
@@ -95,6 +101,8 @@ function createShadowRoot() {
   }
 
   const shadowRoot = {
+    host,
+    get firstElementChild() { return state._elements[0] ?? null; },
     addEventListener(type, listener) {
       const bucket = listeners.get(type) ?? [];
       bucket.push(listener);
@@ -125,6 +133,11 @@ function createShadowRoot() {
       if (field) return state._elements.filter(element => element.dataset.field === field[1]);
       if (selector.includes(',')) {
         return [...new Set(selector.split(',').flatMap(part => shadowRoot.querySelectorAll(part.trim())))];
+      }
+      const kind = selector.match(/^\[data-kind="([^"]+)"\]$/);
+      if (kind) return state._elements.filter(element => element.dataset.kind === kind[1]);
+      if (selector === 'ha-selector' || selector === 'option') {
+        return state._elements.filter(element => element.tagName === selector.toUpperCase());
       }
       if (selector === 'ha-entity-picker') {
         return state._elements.filter(element => element.tagName === 'HA-ENTITY-PICKER');
@@ -227,7 +240,7 @@ function loadCardClass(options = {}) {
     },
     HTMLElement: class {
       attachShadow() {
-        this.shadowRoot = createShadowRoot();
+        this.shadowRoot = createShadowRoot(this);
         return this.shadowRoot;
       }
       dispatchEvent() {
@@ -273,6 +286,9 @@ function loadCardClass(options = {}) {
     ? sandbox.__seasonalCompanion
     : sandbox.__editorCompanion;
   vm.runInNewContext(bundles.core, sandbox, { filename: filePath });
+  // Use the real core-owned compatibility and dependency handoff before a
+  // lightweight test constructs editor classes directly from the companion.
+  const editorReady = sandbox.customElements.get('sensor-bar-card-plus').getConfigElement();
   if (options.withEntityPicker) {
     registry.set('ha-entity-picker', class extends sandbox.HTMLElement {});
   }
@@ -284,6 +300,7 @@ function loadCardClass(options = {}) {
     editor: sandbox.__editorCompanion.SensorBarCardPlusEditor,
     feature: sandbox.customElements.get('sensor-bar-card-plus-feature'),
     featureEditor: sandbox.__editorCompanion.SensorBarCardPlusFeatureEditor,
+    editorReady,
     customCards: sandbox.window.customCards,
     customCardFeatures: sandbox.window.customCardFeatures,
     reload: () => vm.runInNewContext(bundles.core, sandbox, { filename: filePath }),
@@ -302,8 +319,15 @@ function createCard() {
   return card;
 }
 
-function createEditor(options = {}) {
-  const { editor: EditorClass } = loadCardClass(options);
+// Render a single fixture row through the same present/missing dispatch as the Card.
+function renderEntityRow(card, config, state = card._hass.states[config.entity]) {
+  return card._buildBarHtml({ kind: 'entity', key: 'entity:0', config }, 0, state);
+}
+
+async function createEditor(options = {}) {
+  const classes = loadCardClass(options);
+  await classes.editorReady;
+  const EditorClass = classes.editor;
   return new EditorClass();
 }
 
@@ -312,5 +336,6 @@ module.exports = {
   loadCardClass,
   loadElementClass,
   createCard,
+  renderEntityRow,
   createEditor,
 };

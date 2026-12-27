@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { getSegmentsForRendering } from '../../src/view-model/bar-render-model.js';
 import { createCard } from '../support/load-card-class.cjs';
 import { validateNormalizedConfig } from '../../src/config/validate.js';
 
@@ -175,7 +176,7 @@ describe('validateNormalizedConfig', () => {
     expect(diagnostics.errors).toEqual([]);
     expect(diagnostics.warnings).toContainEqual(expect.objectContaining({
       code: 'scale.orphan_fixed_fallback', path: 'card.scale', entity: null,
-      message: expect.stringContaining('will not be used'),
+      message: 'Set both fixed limits. If either live limit is unavailable, the Scale falls back to 0–100.',
     }));
     expect(diagnostics.warnings).toContainEqual(expect.objectContaining({
       code: 'scale.orphan_fixed_fallback', path: 'entities[0].scale', entity: 'sensor.one',
@@ -280,6 +281,10 @@ describe('validateNormalizedConfig', () => {
 
       expect(normalized.peak_marker.window_invalid).toBe(true);
       expect(normalized.peak_marker.window_spec).toBeNull();
+      if (reset === null) {
+        expect(normalized.entities[0].peak_marker.window).toBe('today');
+        expect(diagnostics.errors.map(issue => issue.window)).toEqual(['unspecified']);
+      }
       expect(diagnostics.errors).toContainEqual(expect.objectContaining({
         code: 'peak_marker.invalid_window',
       }));
@@ -710,7 +715,7 @@ describe('validateNormalizedConfig', () => {
       code: 'segments.invalid_percentage',
       path: 'card.bar.segments[0]',
     }));
-    expect(card._getSegmentsForRendering(normalized.entities[0], 0, 100)).toEqual([]);
+    expect(getSegmentsForRendering(normalized.entities[0], 0, 100)).toEqual([]);
   });
 
   it('warns and ignores unsupported entity-backed segment boundaries', () => {
@@ -732,7 +737,7 @@ describe('validateNormalizedConfig', () => {
       code: 'segments.unsupported_entity_boundary',
       path: 'card.bar.segments[1]',
     }));
-    expect(card._getSegmentsForRendering(normalized.entities[0], 0, 100)).toEqual([]);
+    expect(getSegmentsForRendering(normalized.entities[0], 0, 100)).toEqual([]);
   });
 
   it('warns when multiple gradient stops share the same position', () => {

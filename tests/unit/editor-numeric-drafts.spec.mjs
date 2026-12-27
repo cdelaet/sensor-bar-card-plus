@@ -3,8 +3,8 @@ import { NumericInputDrafts } from '../../src/editor/shared/editor-numeric-draft
 
 it('keeps incomplete native entry local and reconciles the next complete value', () => {
   const drafts = new NumericInputDrafts();
-  const input = { id: 'scale-min', type: 'number', dataset: { field: 'scale-min' } };
-  for (const value of ['', '-', '.', '-.', '1e', 'NaN', 'Infinity']) {
+  const input = { id: 'scale-min', type: 'number', dataset: { field: 'scale-min', liveClear: 'true' } };
+  for (const value of ['-', '.', '-.', '1e', 'NaN', 'Infinity']) {
     input.value = value;
     expect(drafts.handle({ type: 'input', target: input })).toBe(true);
     expect(drafts.values.get(input.id)).toBe(value);
@@ -15,10 +15,10 @@ it('keeps incomplete native entry local and reconciles the next complete value',
 
 it('distinguishes deliberate native blank resets from incomplete drafts and bad input', () => {
   const drafts = new NumericInputDrafts();
-  const input = { id: 'scale-min', type: 'number', value: '', dataset: { field: 'scale-min' } };
-  expect(drafts.handle({ type: 'input', target: input })).toBe(true);
+  const input = { id: 'scale-min', type: 'number', value: '', dataset: { field: 'scale-min', liveClear: 'true' } };
+  expect(drafts.handle({ type: 'input', target: input })).toBe(false);
   expect(drafts.handle({ type: 'change', target: input }, true)).toBe(true);
-  expect(drafts.values.get(input.id)).toBe('');
+  expect(drafts.values.has(input.id)).toBe(false);
   expect(drafts.handle({ type: 'change', target: input })).toBe(false);
   input.validity = { badInput: true };
   expect(drafts.handle({ type: 'change', target: input })).toBe(true);
@@ -26,7 +26,7 @@ it('distinguishes deliberate native blank resets from incomplete drafts and bad 
 
 it('keeps incomplete Value text local while accepting numeric and percent-suffixed entries', () => {
   const drafts = new NumericInputDrafts();
-  const input = { id: 'marker-value', type: 'text', dataset: { kind: 'generic-marker-fixed' } };
+  const input = { id: 'marker-value', type: 'text', dataset: { liveClear: 'true', resolvableSourceValue: 'true' } };
   for (const value of ['-', '.', '25x', '-1%', '101%']) {
     input.value = value;
     expect(drafts.handle({ type: 'input', target: input })).toBe(true);
@@ -38,13 +38,13 @@ it('keeps incomplete Value text local while accepting numeric and percent-suffix
     expect(drafts.values.has(input.id)).toBe(false);
   }
   input.value = '';
-  expect(drafts.handle({ type: 'input', target: input })).toBe(true);
+  expect(drafts.handle({ type: 'input', target: input })).toBe(false);
   expect(drafts.handle({ type: 'change', target: input })).toBe(false);
 });
 
 it.each(['entity-target-value', 'entity-baseline-value'])('keeps incomplete %s drafts through config echoes', (kind) => {
   const drafts = new NumericInputDrafts();
-  const input = { id: `${kind}-0`, type: 'text', dataset: { kind }, value: '-' };
+  const input = { id: `${kind}-0`, type: 'text', dataset: { kind, liveClear: 'true', resolvableSourceValue: 'true' }, value: '-' };
   expect(drafts.handle({ type: 'input', target: input })).toBe(true);
   const root = { activeElement: input, getElementById: () => input };
   const focusId = drafts.captureFocus(root);
@@ -63,7 +63,7 @@ it.each(['entity-target-value', 'entity-baseline-value'])('keeps incomplete %s d
 
 it('ignores Reference Value change events caused by rendering a focused incomplete draft', () => {
   const drafts = new NumericInputDrafts();
-  const input = { id: 'marker-value', type: 'text', value: '', dataset: { kind: 'generic-marker-fixed' } };
+  const input = { id: 'marker-value', type: 'text', value: '', dataset: { liveClear: 'true', resolvableSourceValue: 'true' } };
   drafts.values.set(input.id, '');
   expect(drafts.handle({ type: 'change', target: input }, true)).toBe(true);
   expect(drafts.values.get(input.id)).toBe('');
@@ -71,10 +71,10 @@ it('ignores Reference Value change events caused by rendering a focused incomple
 
 it('uses existing precision/height validation and leaves section-owned drafts alone', () => {
   const drafts = new NumericInputDrafts();
-  const input = { id: 'precision', type: 'number', dataset: { field: 'target-label-precision' } };
-  for (const value of ['', '-1', '1.5']) { input.value = value; expect(drafts.handle({ type: 'input', target: input })).toBe(true); }
+  const input = { id: 'precision', type: 'number', min: '0', step: '1', dataset: { liveClear: 'true' } };
+  for (const value of ['-1', '1.5']) { input.value = value; expect(drafts.handle({ type: 'input', target: input })).toBe(true); }
   input.value = '0'; expect(drafts.handle({ type: 'input', target: input })).toBe(false);
-  input.dataset.field = 'layout-height'; input.value = '20'; expect(drafts.handle({ type: 'input', target: input })).toBe(true);
+  input.min = '24'; input.step = 'any'; input.value = '20'; expect(drafts.handle({ type: 'input', target: input })).toBe(true);
   input.value = '24'; expect(drafts.handle({ type: 'input', target: input })).toBe(false);
   for (const field of ['target-percent', 'baseline-percent', 'gradient-pos', 'entity-gradient-draft-pos']) {
     input.dataset = { field }; input.value = ''; expect(drafts.handle({ type: 'input', target: input })).toBe(false);
@@ -84,7 +84,7 @@ it('uses existing precision/height validation and leaves section-owned drafts al
 it('restores owned drafts through DOM replacement, preserves native buffers and resets foreign state', () => {
   const drafts = new NumericInputDrafts();
   let focused;
-  const old = { id: 'scale-min', type: 'number', dataset: { field: 'scale-min' }, value: '' };
+  const old = { validity: { badInput: true }, id: 'scale-min', type: 'number', dataset: { field: 'scale-min', liveClear: 'true' }, value: '' };
   const root = { activeElement: old, getElementById: () => old };
   drafts.handle({ type: 'input', target: old }); const focusId = drafts.captureFocus(root);
   old.value = 'native bad-input buffer'; drafts.apply(root); expect(old.value).toBe('native bad-input buffer');
@@ -95,8 +95,23 @@ it('restores owned drafts through DOM replacement, preserves native buffers and 
   old.isConnected = false; expect(drafts.handle({ type: 'change', target: old })).toBe(true);
 });
 
-it('discards drafts for controls removed from the editor', () => {
+it('retains drafts for temporarily unmounted controls until they are pruned explicitly', () => {
   const drafts = new NumericInputDrafts();
-  drafts.values.set('removed', '-'); drafts.apply({ getElementById: () => null, querySelector: () => null });
+  drafts.values.set('entity-1::entity-0-height', '-');
+  drafts.apply({ getElementById: () => null, querySelector: () => null });
+  expect(drafts.values.size).toBe(1);
+  drafts.pruneMatching(key => key.startsWith('entity-1::'));
   expect(drafts.values.size).toBe(0);
+});
+
+it('keys drafts by their owning item so a moved row keeps its incomplete entry', () => {
+  const drafts = new NumericInputDrafts();
+  const row = { dataset: { itemKey: 'entity-7' } };
+  const input = { id: 'entity-2-height', type: 'number', value: '-', dataset: { kind: 'entity-override-height', liveClear: 'true' },
+    closest: selector => selector === '[data-item-key]' ? row : null };
+  expect(drafts.handle({ type: 'input', target: input })).toBe(true);
+  expect([...drafts.values.keys()]).toEqual(['entity-7::height']);
+  const moved = { ...input, id: 'entity-0-height', value: '44', closest: input.closest };
+  drafts.apply({ activeElement: null, querySelectorAll: () => [moved] });
+  expect(moved.value).toBe('-');
 });

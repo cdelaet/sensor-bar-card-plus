@@ -9,6 +9,7 @@ const raw = () => ({ type, markers: [marker(), marker()], ...meta(),
   baseline: { at: '50%', ...meta() }, target: { at: '75%', ...meta() }, peak: { enabled: true, window: { unsupported: true }, ...meta() }, floor: { enabled: true, ...meta() }, formatting: { unit: 'W', decimal: 1 } });
 async function setup(source, config = raw(), withEntityPicker = false) {
   const classes = loadCardClass({ source, withEntityPicker }), editor = new classes.featureEditor(), events = [];
+  await classes.editorReady;
   editor.dispatchEvent = event => { events.push(event.detail.config); editor.setConfig(event.detail.config); return true; };
   editor.setConfig(config); editor.context = { entity_id: 'sensor.parent' }; editor.hass = { states: {} }; await editor.updateComplete;
   return { editor, events, section: editor._referenceMarkersSection, classes };
@@ -73,10 +74,14 @@ for (const source of ['src', 'dist']) describe(`Feature Reference markers (${sou
   });
   it('edits scalar numeric/entity sources in place and promotes minimally for entity fallback', async () => {
     const config = raw(); config.markers[0].at = 25;
-    const { editor } = await setup(source,config); expect(editor._referenceMarkersSection._getGenericMarkerSource(editor._config.markers[0])).toEqual({ mode:'fixed',fixed:25 });
+    const { editor, section } = await setup(source,config);
+    const value = () => editor.shadowRoot.querySelectorAll('input[data-kind="generic-marker-fixed"]')[0].value;
+    expect(value()).toBe('25');
+    expect(section.render()).toContain('Above · Pin · 25');
     await field(editor,'fixed','30'); expect(editor._config.markers[0].at).toBe(30);
     await field(editor,'entity','sensor.changed'); expect(editor._config.markers[0].at).toEqual({ fixed:30,entity:'sensor.changed' });
-    expect(editor._referenceMarkersSection._getGenericMarkerSource(editor._config.markers[0],root,0).mode).toBe('entity-fallback');
+    expect(value()).toBe('30');
+    expect(section.render()).toContain('Above · Pin · sensor.changed');
     const replacement = raw(); replacement.markers[0].at = 'sensor.reference'; editor.setConfig(replacement); await editor.updateComplete;
     await field(editor,'entity','sensor.changed'); expect(editor._config.markers[0].at).toBe('sensor.changed');
   });
@@ -100,6 +105,10 @@ for (const source of ['src', 'dist']) describe(`Feature Reference markers (${sou
     expect(editor._config).toEqual(expected);
     await field(editor,'label-precision',''); for (const key of ['precision','decimal']) delete expected.markers[0].label[key];
     expect(editor._config).toEqual(expected); expect(editor._config.markers[0].show_marker).toBe(false);
+    editor.setConfig({ type, markers: [{ at: 50, label: { text: 'Only' } }] });
+    await editor.updateComplete;
+    await field(editor, 'label-text', '');
+    expect(editor._config.markers[0]).toEqual({ at: 50 });
   });
   it('add/remove/reorder preserve complete raw rows, identities, expansion and independence; no maximum', async () => {
     const config = raw(), { editor,section,events } = await setup(source,config), ids = section._getGenericMarkerUiIds(root,2).slice();

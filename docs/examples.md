@@ -1,10 +1,33 @@
 # Examples Guide
 
+**[Try the online playground](https://sbcp-demo.apexone.be/)** without installing Home Assistant. Choose one of four household scenarios or [explore 17 interactive feature destinations](https://sbcp-demo.apexone.be/#explore). The real SBCP Card renders simulated readings and history. Move a slider, then copy the YAML for any of **33 distinct Card configurations**.
+
+Try [Automatic Sorting](https://sbcp-demo.apexone.be/#sorting) and raise the oven above the heat pump. In [Peak & Floor](https://sbcp-demo.apexone.be/#windows), choose **New high**, then lower the temperature and watch the Peak stay put.
+
+Choose **View YAML** for the configuration and its required simulation packages. For the dropdown controls in [Attributes & units](https://sbcp-demo.apexone.be/#dynamic/attributes) and Peak & Floor, download the extra dropdown package linked there. Your slider positions and simulated history stay in the browser.
+
+## Using the examples in Home Assistant
+
 These practical examples show useful Sensor Bar Card Plus combinations rather than every option. Replace the example entity IDs with your own entities and adjust the Scale to match their values. Both the standalone card and Card Feature use the sensor's unit by default; neither converts values between units. The [Configuration Reference](configuration.md) covers all options, defaults, and advanced behavior.
 
-The standalone comparisons below follow the **Visual Examples** view in the [example dashboard](../examples/dashboards/sensor-bar-card-plus-screenshots.yaml). To try its live controls, load the [playground package](../examples/packages/sensor_bar_card_plus_playground_package.yaml) as well. The comparison sensor is `sensor.sbcp_examples_primary`, initially **7200 W** on a **0–10000 W** Scale. The fixed-Scale cards below also work with your own power sensor without those helpers.
+The [native Playground dashboard](../examples/dashboards/sensor-bar-card-plus-playground.yaml) and the **Visual Examples** view in the [layout comparison dashboard](../examples/dashboards/sensor-bar-card-plus-screenshots.yaml) use the [Home Assistant Playground package](../examples/packages/sensor_bar_card_plus_playground_package.yaml) for their live controls. The comparisons below start with `sensor.sbcp_examples_primary` at **7200 W** on a **0–10000 W** Scale. The fixed-Scale cards also work with your own power sensor without those helpers.
 
 Each YAML block is a complete card unless introduced as a replacement or an addition to an existing card. New Bar Paint uses grouped `bar.paint`; examples using flat Bar Paint fields preserve supported compatibility syntax.
+
+## A Day at Home
+
+Download the [complete eight-view dashboard](../examples/dashboards/sensor-bar-card-plus-at-home.yaml) and its [household package](../examples/packages/sensor_bar_card_plus_v112_showcase_package.yaml) from the playground’s **Dashboard YAML** menu or follow the [Home Assistant setup guide](a-day-at-home.md#set-up-the-demo). Install the household package once for all eight views. These examples use the standalone Card.
+
+| Question | Copy a Card | Try it |
+|---|---|---|
+| Which appliances are running? | [Actual](../examples/recipes/at-home/actual.yaml) · [Proportional](../examples/recipes/at-home/proportional.yaml) · [Bipolar](../examples/recipes/at-home/grid.yaml) | [Compare load, mix and net power](a-day-at-home.md#energy) |
+| Is the room inside both comfort bands? | [Full Needle](../examples/recipes/at-home/overlap.yaml) · [Tracking Needle](../examples/recipes/at-home/tracking.yaml) | [Change two live endpoints](a-day-at-home.md#climate) |
+| How much power is left at the desk? | [Studio](../examples/recipes/at-home/studio.yaml) | [Watch the total and the split change](a-day-at-home.md#studio) |
+| What if you moved the backups? | [Home server](../examples/recipes/at-home/storage.yaml) | [Hide, exclude, reload and restore](a-day-at-home.md#storage) |
+| What needs attention first? | [Kitchen and grid power](../examples/recipes/at-home/kitchen-and-grid.yaml) | [Edit all three sorting contexts together](a-day-at-home.md#try-all-three-sorts-in-the-visual-editor) |
+| How far did the grid swing? | [Signed and absolute power](../examples/recipes/energy/component-order.yaml) · [Reference Extrema](../examples/recipes/energy/grid-reference-extrema.yaml) | [Compare phase order and net history](a-day-at-home.md#grid) |
+
+[Try the six-day forecast online](https://sbcp-demo.apexone.be/#forecast) or follow the separate [Home Assistant recipe](six-day-forecast.md). One template sensor supplies all six Ranges and today's Needle. Use the [simulated weather package](../examples/packages/sbcp_studio_forecast.yaml) and [forecast Card](../examples/recipes/at-home/forecast.yaml) together.
 
 ## Card Feature
 
@@ -291,7 +314,7 @@ entities:
 - **Band Gradient** turns the Segment color sequence into a continuous gradient.
 - **Band Gradient + Solid Fill** samples that gradient at the current value and paints the entire Needle rail with the sampled color. The color changes as the value moves; `solid_fill` is a modifier, not a sixth `fill_style` value.
 
-At 7200 W the Needle sits at 72%. Remove `bar.needle` to use reveal fill from the selected Bar edge to the reading instead. See [Fill Styles Reference](configuration.md#fill-styles-reference) for exact color placement and modifiers.
+At 7200 W the Needle sits at 72%. Add `fill_extent: value` to the Needle object to reveal Paint from the selected Bar edge to the Needle. Remove `bar.needle` to use that fill alone. See [Fill Styles Reference](configuration.md#fill-styles-reference) for exact color placement and modifiers.
 
 ## Scale and Segment coordinates
 
@@ -614,6 +637,209 @@ The revealed portion above Target becomes vivid blue **#00B2FF**, distinct from 
 
 Use just `target`, `peak`, or `floor` when only one reference is needed. See [Target](configuration.md#target-marker), [Peak](configuration.md#peak-marker), [Floor](configuration.md#floor-marker), and [history windows](configuration.md#peak-and-floor-history-windows).
 
+## Tracking Needle
+
+Use the same Bar settings on an Entity or a Tile Feature. The gold Needle follows the grey fill without any Ranges.
+
+```yaml
+type: custom:sensor-bar-card-plus
+entity: sensor.living_room_temperature
+scale: {min: 14, max: 30}
+bar:
+  needle: {show: true, fill_extent: value, color: '#ffce36'}
+  paint: {fill_style: solid, color: '#65717e'}
+```
+
+## Square or rounded corners
+
+With card-mod installed, set one CSS length on the standalone Card. Zero squares both the track and the exposed fill corners.
+
+```yaml
+type: custom:sensor-bar-card-plus
+entity: sensor.battery_charge
+card_mod:
+  style: |
+    ha-card {
+      --sbcp-bar-radius: 0px;
+    }
+```
+
+For a native Tile, put `card_mod` on the parent Tile alongside `features`. This example gives the Feature 3px corners.
+
+```yaml
+type: tile
+entity: sensor.battery_charge
+features:
+  - type: custom:sensor-bar-card-plus-feature
+card_mod:
+  style: |
+    ha-card {
+      --sbcp-bar-radius: 3px;
+    }
+```
+
+Remove the CSS property to restore the usual Card or Tile appearance. Malformed CSS can disable clipping. See the [supported values and defaults](configuration.md#corner-radius).
+
+## Live energy unit
+
+Read the unit text from a meter while displaying today's energy reading. If the meter stops supplying usable text, the label returns to kWh. This assumes the values already use the displayed unit. For a live source without a fixed fallback, omit `fixed` to return to the primary sensor's unit instead.
+
+```yaml
+type: custom:sensor-bar-card-plus
+entity: sensor.energy_today
+scale: {min: 0, max: 40}
+formatting:
+  unit:
+    entity: {id: sensor.meter, attribute: energy_unit}
+    fixed: kWh
+```
+
+The [daily energy window recipe](../examples/recipes/energy/daily-window.yaml) combines the same label with two live limits.
+
+## Comfort band
+
+The living room follows a helper and the thermostat's upper setpoint. If the helper fails, 25% of the 14–30 Scale gives a lower limit of 18. If the thermostat fails, the upper limit falls back to 24. The bedroom replaces the shared band with a fixed outline. Change the IDs to match your installation.
+
+```yaml
+type: custom:sensor-bar-card-plus
+scale: {min: 14, max: 30}
+ranges:
+  - name: Heating limits
+    start: {entity: input_number.heating_low, percent: 25}
+    end: {entity: {id: climate.living_room, attribute: target_temp_high}, fixed: 24}
+    paint: {color: '#14b8a6', opacity: 40}
+entities:
+  - sensor.living_room_temperature
+  - entity: sensor.bedroom_temperature
+    ranges:
+      - name: Night comfort
+        start: 16
+        end: 20
+        paint: {color: '#b28cff', opacity: 0}
+```
+
+To build this example visually, set the Card Scale to 14–30 and add the two temperature Entities. Open **Ranges** on the Card and choose **Add Range**. The outline starts at 0% Range opacity. Name it **Heating limits**. Select the lower helper as **Start entity** and the thermostat as **End entity**, then choose `target_temp_high` for **End attribute**. Keep **Start value or %** at 25% and change **End value or %** from 75% to 24. In the Range’s **Paint**, enter `#14b8a6` and 40% opacity.
+
+Open the bedroom’s **Overrides → Ranges → Override**. Edit the copied Range, rename it **Night comfort**, clear both Entity pickers with **×**, enter 16 and 20, and change its Paint to `#b28cff` at 0% opacity. The living room still follows the Card.
+
+The Legend shows the live heating limits and a hollow Night comfort swatch. Compare the same limits on a filled bar and a Needle in the [Home Energy & Storage dashboard](../examples/dashboards/sensor-bar-card-plus-v1.12-showcase.md#evaluate-card-ranges).
+
+## Live loads with sliders
+
+The [live loads recipe](../examples/recipes/energy/live-loads.yaml) compares four sensors in watts. Follow the [household setup](a-day-at-home.md#set-up-the-demo) to load the [simulated sensors](../examples/packages/sensor_bar_card_plus_v112_showcase_package.yaml), then paste the recipe into a manual Card. Add this standard Entities card beside it to change the readings.
+
+```yaml
+type: entities
+title: Simulated loads
+entities:
+  - input_number.sbcp_v112_heat_pump
+  - input_number.sbcp_v112_oven
+  - input_number.sbcp_v112_water_heater
+  - input_number.sbcp_v112_always_on
+```
+
+| Heat pump leads | Oven leads |
+|---|---|
+| ![Heat pump draws 1,600 W, above the oven at 1,350 W. The subtotal is 3,750 W.](../images/at-home/power-before.png) | ![Oven now draws 2,200 W. The subtotal is 4,600 W and Always on stays last.](../images/at-home/power-after.png) |
+
+To reproduce the pictures, raise Oven alone to 2,200 W, then return it to 1,350 W. [Watch the change](a-day-at-home.md#ranking) or try a tie and a fixed position below.
+
+1. Set Heat pump to 1,600 W, Oven to 1,350 W, Water heater to 800 W and Always on to 250 W. The first three bars appear in that order. The Appliance subtotal Stack reads 3,750 W in row four.
+2. Raise Oven to 1,600 W. Oven wins the tie because it precedes Heat pump in the manual list.
+3. Raise Water heater to 2,400 W. It moves to the top. Set Always on to 600 W and Heat pump to zero. Always on stays in the last Entity slot because it has `position: last`. The subtotal stays in row four and excludes Always on.
+
+Restore the four starting readings before trying a different recipe. Choose **Sorting → Sort Entities by → Manual** to see the manual order again. Choose **Value** to reactivate the saved reservation. See [Automatic Entity and Stack sorting](configuration.md#automatic-entity-and-stack-sorting) for name and magnitude sorting.
+
+## Rank Stacks by utilization
+
+Paste the [Stack utilization recipe](../examples/recipes/energy/stack-utilization.yaml) into a manual Card after loading the [showcase package](../examples/packages/sensor_bar_card_plus_v112_showcase_package.yaml). All three Stacks use watts. The most heavily loaded direction determines the order, even when a row displays a different quantity. For this single Card, add the controls below. If you are using the full dashboard, follow [Ranking](a-day-at-home.md#ranking) for a sequence that also keeps the adjacent Appliances Stack within its Scale.
+
+```yaml
+type: entities
+title: Simulated loads
+entities:
+  - input_number.sbcp_v112_heat_pump
+  - input_number.sbcp_v112_oven
+  - input_number.sbcp_v112_grid_l3
+```
+
+1. At the package defaults, Grid exchange leads at 72.5% because Phase L3 uses 1,450 of the 2,000 W negative capacity. Phases L1 and L2 together use 2,000 of the 4,000 W positive capacity. The signed reading is 550 W. Heating follows at 60% and Kitchen at 50%.
+2. Raise Heat pump to 2,800 W. Heating moves first at 90%. Raise Oven to 2,500 W. Kitchen moves above Grid exchange at about 86%.
+3. Set Heat pump to zero. Kitchen leads and Heating falls to 20%. Raise Phase L3 to +1,500 W. Grid exchange takes the lead at 87.5%. Its Peak follows the separately recorded net grid meter.
+
+Return Oven to 1,350 W, Heat pump to 1,600 W and Phase L3 to −1,450 W. Choose **Sorting → Sort Stacks by → Manual** or remove `sort.stacks` to restore Kitchen, Heating, Grid exchange. See [automatic sorting](configuration.md#automatic-entity-and-stack-sorting) for exact keys and slot reservations.
+
+## Sort Components on each side of zero
+
+Load the [showcase package](../examples/packages/sensor_bar_card_plus_v112_showcase_package.yaml), paste the [Component order recipe](../examples/recipes/energy/component-order.yaml) into a manual Card and add this Entities card beside it.
+
+```yaml
+type: entities
+title: Phase controls
+entities:
+  - input_number.sbcp_v112_grid_l1
+  - input_number.sbcp_v112_grid_l2
+  - input_number.sbcp_v112_grid_l3
+```
+
+1. At the defaults, L1 (+1,100 W) sits closer to zero than L2 (+900 W) in both bars. L3 exports 1,450 W. Both totals read +550 W.
+2. Raise L2 to +1,500 W. Its green segment moves next to zero in both bars.
+3. Move L2 to −750 W. Follow the negative side from zero to the left. Signed power puts L2 first because −750 is greater than −1,450. Absolute power puts L3 first because 1,450 is larger than 750. Both totals read −1,100 W.
+4. Set L2 to zero. Its interval disappears and its Legend entry remains. The grey Available intervals show spare export and import capacity at the outer ends. Peak on the first bar follows the recorded net grid meter.
+
+Return L2 to +900 W before comparing history. See [Component sorting](configuration.md#component-sorting) for reservations and direction choices.
+
+## Recorded grid extrema on an Actual Stack
+
+The [grid exchange recipe](../examples/recipes/energy/grid-reference-extrema.yaml) uses the [showcase package](../examples/packages/sensor_bar_card_plus_v112_showcase_package.yaml). The three phases show the live composition. Both triangles follow the separately recorded net power over the last 15 minutes.
+
+```yaml
+peak:
+  enabled: true
+  entity: sensor.sbcp_v112_grid_net
+  window: 15m
+  label: {show: true}
+floor:
+  enabled: true
+  entity: sensor.sbcp_v112_grid_net
+  window: 15m
+  label: {show: true}
+```
+
+Place these fields inside the Stack. With the initial phases at 1,100 W, 900 W and −1,450 W, net power is 550 W. Move L1 to −1,500 W, then L3 to 1,500 W. Net power drops to −2,050 W and rises to 900 W. If the window contains only these readings, Floor stays at −2,050 W and Peak reaches 900 W. Reload after Recorder has saved the readings to check the same history.
+
+See [the two recorded markers](a-day-at-home.md#recorded-net-power). Restore L3 first, then L1.
+
+To use a recorded Attribute, put `attribute: load_a` alongside `entity: sensor.sbcp_v112_animation_load` on one marker. The other marker keeps its original source. See [history windows and unit compatibility](configuration.md#peak-and-floor-history-windows).
+
+## Stack actions for solar arrays
+
+The [solar panel recipe](../examples/recipes/energy/stack-actions.yaml) uses the East and West sensors from the [Home Assistant Playground package](../examples/packages/sensor_bar_card_plus_playground_package.yaml). Tap either painted segment for its reading. Hold either segment or the Stack name to open the forecast. Double-tap West to inspect the separate production meter. Holding Available does nothing.
+
+To try inheritance in the Visual Editor, expand **Available → Actions** and change **Hold action** from **None** to **Default**. Holding Available now opens the same forecast. Tap still does nothing there. You can also tab between East and West and press Enter to inspect either sensor with the Legend off. [How actions resolve](configuration.md#stack-and-component-actions)
+
+## Marker-only Legend
+
+Turn on the Legend for a battery gauge without adding a Stack or Range. The charge goal and reserve are fixed on the 0–100 Scale. Peak and Floor use today's Recorder history.
+
+```yaml
+type: custom:sensor-bar-card-plus
+entities:
+  - entity: sensor.battery_charge
+    name: Battery charge
+    legend: true
+    target: {at: 80, label: {text: Charge goal}}
+    markers:
+      - at: 20
+        shape: pin
+        lane: above
+        label: {text: Reserve}
+    peak: {enabled: true, window: today}
+    floor: {enabled: true, window: today}
+```
+
+Choose **Details** to see the history windows. Select **Reserve** to highlight the pin. Press **Visible** to hide it, fold the Legend and reload. Reopen the Legend in Details. Reserve stays hidden and the selection clears. Press **Hidden** to show the pin again. To start in Details, set `legend: {mode: expanded}` at Card level. You can then omit the Entity's `legend: true`. [Playground recipe](../examples/recipes/markers/battery-charge-guides.yaml) · [All Legend settings](configuration.md#stack-legend-and-in-segment-labels)
+
 ## Generic references
 
 Add this `markers` block to a power card or entity row. It separates a live inward Pin above the rail, a 75% outward Chevron below, and a label-only endpoint:
@@ -759,7 +985,7 @@ bar:
 
 The historical extrema come directly from Home Assistant Recorder; no helper package is required. Recorder retention and compatible statistics must cover the requested window. See [Recorder, statistics, and coverage](configuration.md#recorder-statistics-and-coverage) for requirements and limitations. The fixed Scale keeps all six rooms comparable; optional dynamic minimum or maximum sources can be configured separately if the desired range varies.
 
-The example uses `at: 100%` for label-only humidity markers: the label reads the humidity entity, while the marker glyph is hidden. For reusable Home Assistant extrema entities, automation inputs, or a historical max-minus-min delta, see the [optional advanced helper-sensor guide](../examples/sbcp_historical_extrema_HOWTO.md).
+The example uses `at: 100%` for label-only humidity markers. The label reads the humidity entity while the marker glyph stays hidden. For reusable Home Assistant extrema entities, automation inputs or a historical max-minus-min delta, see the [optional advanced helper-sensor guide](../examples/sbcp_historical_extrema_HOWTO.md). Its [example Entity rows](../examples/recipes/markers/sbcp_historical_extrema_rows.yaml) show how to use those sensors as Min and Max markers.
 
 **Temperature color scale**
 

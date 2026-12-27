@@ -1,23 +1,26 @@
-import { getNormalizedResolvableNumericValue, getResolvedScale, resolveEntitySource, resolveEntityState } from '../config/resolve.js';
+import { getNormalizedResolvableNumericValue, getResolvedScale, resolveEntityState, resolveFormattingUnit } from '../config/resolve.js';
 import { getFiniteNumber } from '../config/normalize.js';
-import { projectScalePercent } from './scale-projection.js';
-import { historyDiagnostics, historyReason } from '../history/history-status.js';
+import { projectScalePercent, toScalePct } from './scale-projection.js';
+import { historyDiagnostics } from '../history/history-status.js';
 import {
   createNumericPresentation,
-  createMarkerLabelPresentation,
   createTextPresentation,
 } from '../utils/format.js';
 import {
-  buildMarkerModels,
-  createMarkerModel,
-  hasMarkerLabelContent,
+  buildExtremumMarker,
+  buildGenericMarkerModels,
+  buildTargetMarkerModels,
   getMarkerLabelLaneOccupancy,
   getMarkerLaneOccupancy,
 } from './marker-view-model.js';
 import { resolveDirectionalTargets } from './directional-targets.js';
 import { getNeedleBorderColor } from './bar-render-model.js';
 
-function getDefaultEntityIcon(stateObj, entityId = '') {
+export function resolveEntityIcon(entityConfig, stateObj) {
+  return entityConfig?.icon ?? stateObj?.attributes?.icon ?? getDefaultEntityIcon(stateObj, entityConfig?.entity);
+}
+
+export function getDefaultEntityIcon(stateObj, entityId = '') {
   const deviceClass = String(stateObj?.attributes?.device_class ?? '').trim();
   if (deviceClass) {
     const deviceClassIcons = {
@@ -52,17 +55,9 @@ function getDefaultEntityIcon(stateObj, entityId = '') {
   return domainIcons[domain] ?? null;
 }
 
-function toScalePct(value, minValue, maxValue) {
-  if (!Number.isFinite(value)) return null;
-  const safeMin = Number.isFinite(minValue) ? minValue : 0;
-  const safeMax = Number.isFinite(maxValue) ? maxValue : 100;
-  const range = safeMax - safeMin || 1;
-  return Math.min(100, Math.max(0, ((value - safeMin) / range) * 100));
-}
-
-function getNeedleState(entityConfig, numericValue, minValue, maxValue, baselinePercent, scaleDirection) {
+function getNeedleState(entityConfig, scalePercent, positionPercent, baselinePercent) {
   const needle = entityConfig?.bar?.needle;
-  if (!needle?.show || Number.isFinite(baselinePercent) || !Number.isFinite(numericValue)) {
+  if (!needle?.show || Number.isFinite(baselinePercent) || !Number.isFinite(scalePercent)) {
     const color = needle?.color ?? '#ffffff';
     return {
       show: false,
@@ -75,8 +70,6 @@ function getNeedleState(entityConfig, numericValue, minValue, maxValue, baseline
   }
 
   const color = needle.color ?? '#ffffff';
-  const scalePercent = toScalePct(numericValue, minValue, maxValue);
-  const positionPercent = projectScalePercent(scalePercent, scaleDirection);
   return {
     show: true,
     percent: scalePercent,
@@ -88,32 +81,34 @@ function getNeedleState(entityConfig, numericValue, minValue, maxValue, baseline
   };
 }
 
-function getExtremumState(minValue, maxValue, result, enabled, window) {
-  const value = enabled && ['available', 'partial', 'stale'].includes(result?.status)
-    ? getFiniteNumber(result?.value) : null;
-  return {
-    value, percent: Number.isFinite(value) ? toScalePct(value, minValue, maxValue) : null,
-    visible: Number.isFinite(value), status: result?.status ?? 'pending', enabled,
-    window: result?.configuredWindow ?? window,
-    windowHelperIssue: result?.windowHelperIssue ?? null,
-    reason: enabled ? historyReason(result ?? { status: 'pending' }) : null,
-  };
+// Transitions need the previous snapshot's geometry, without its presentation or history.
+export function resolveRowGeometry(hass, entityConfig, entityState, previousScale) {
+  const primarySource = resolveEntityState(entityState, entityConfig?.attribute);
+  const numericValue = primarySource.available && primarySource.attributeFound
+    ? getFiniteNumber(primarySource.value)
+    : null;
+  const { min: safeMin, max: safeMax } = getResolvedScale(hass, entityConfig?.scale, previousScale);
+  const valuePercent = toScalePct(numericValue, safeMin, safeMax);
+  const baselineValue = entityConfig?.baseline?.enabled === false
+    ? null
+    : getNormalizedResolvableNumericValue(hass, entityConfig?.baseline?.at, safeMin, safeMax);
+  const baselinePercent = Number.isFinite(baselineValue) ? toScalePct(baselineValue, safeMin, safeMax) : null;
+  return { primarySource, numericValue, min: safeMin, max: safeMax, valuePercent, baselineValue, baselinePercent };
 }
 
 export function buildRowViewModel(options) {
   const {
     hass,
-    cardConfig,
     entityConfig,
     entityState,
     historicalExtrema,
     previousScale,
   } = options;
 
-  void cardConfig;
-
   const entityId = entityConfig?.entity ?? null;
-  const primarySource = resolveEntityState(entityState, entityConfig?.attribute);
+  const {
+    primarySource, numericValue, min: safeMin, max: safeMax, valuePercent, baselineValue, baselinePercent,
+  } = resolveRowGeometry(hass, entityConfig, entityState, previousScale);
   const unavailableText = primarySource.found && !primarySource.available
     ? primarySource.stateObj?.state
     : null;
@@ -123,42 +118,23 @@ export function buildRowViewModel(options) {
   const rawState = typeof selectedValue === 'string' || typeof selectedValue === 'number' || typeof selectedValue === 'boolean'
     ? selectedValue
     : '';
-  const numericValue = primarySource.available && primarySource.attributeFound
-    ? getFiniteNumber(primarySource.value)
-    : null;
   const rawUnit = entityState?.attributes?.unit_of_measurement ?? '';
-  const configuredUnit = entityConfig?.formatting?.unit;
+  const configuredUnit = resolveFormattingUnit(hass, entityConfig?.formatting?.unit);
   const targetUnit = configuredUnit ?? rawUnit ?? '';
-  const displayUnit = numericValue !== null
-    ? targetUnit
-    : '';
-  const { min: safeMin, max: safeMax } = getResolvedScale(hass, entityConfig?.scale, previousScale);
   const scaleDirection = entityConfig?.scale?.direction ?? 'normal';
-  const percent = numericValue !== null ? toScalePct(numericValue, safeMin, safeMax) : 0;
-  const positionPercent = numericValue !== null ? projectScalePercent(percent, scaleDirection) : null;
+  const positionPercent = projectScalePercent(valuePercent, scaleDirection);
   const decimal = entityConfig?.formatting?.decimal ?? null;
   const numberLocale = hass?.locale ?? null;
-  const primaryPresentation = numericValue === null
+  const primaryPresentation = numericValue === null && unavailableText === null
     ? createTextPresentation(rawState)
-    : createNumericPresentation(numericValue, displayUnit, decimal, numberLocale);
+    : createNumericPresentation(numericValue, targetUnit, decimal, numberLocale);
 
   const targets = resolveDirectionalTargets(entityConfig, hass, safeMin, safeMax);
-  const targetMarkers = targets.markerSides.map(side => {
-    const { marker, value } = targets[side];
-    const enabled = marker?.enabled !== false;
-    const label = Number.isFinite(value) ? createMarkerLabelPresentation(value, targetUnit,
-      marker?.label_precision ?? marker?.label_decimal ?? decimal, {
-        text: marker?.label_text, showValue: marker?.label_show_value, showUnit: marker?.label_show_unit,
-      }, numberLocale) : null;
-    return createMarkerModel({ id: side === 'above' ? 'target' : 'target-below', type: 'target',
-      value, position: Number.isFinite(value) ? projectScalePercent(toScalePct(value, safeMin, safeMax), scaleDirection) : null,
-      lane: 'below', visible: enabled && Number.isFinite(value), color: marker?.color,
-      shape: marker?.shape ?? 'diamond', direction: marker?.direction,
-      label, labelVisible: enabled && marker?.show_label === true && hasMarkerLabelContent({
-        text: marker.label_text, showValue: marker.label_show_value, showUnit: marker.label_show_unit,
-      }),
-    });
-  });
+  const markerPresentation = {
+    min: safeMin, max: safeMax, direction: scaleDirection, unit: targetUnit, decimal, locale: numberLocale,
+    legendEntries: options.legendEntries,
+  };
+  const targetMarkers = buildTargetMarkerModels(targets, markerPresentation);
   const firstTarget = targetMarkers[0];
   const targetValue = firstTarget?.visible ? firstTarget.value : null;
   const targetPercent = targetValue !== null ? toScalePct(targetValue, safeMin, safeMax) : null;
@@ -173,119 +149,32 @@ export function buildRowViewModel(options) {
     ? createNumericPresentation(targetValue, targetUnit, targets[targets.markerSides[0]].marker?.label_decimal ?? decimal, numberLocale) : null;
   const targetLabelPresentation = firstTarget?.label;
 
-  const baselineValue = entityConfig?.baseline?.enabled === false
-    ? null
-    : getNormalizedResolvableNumericValue(hass, entityConfig?.baseline?.at, safeMin, safeMax);
-  const baselinePercent = Number.isFinite(baselineValue) ? toScalePct(baselineValue, safeMin, safeMax) : null;
   const baselinePositionPercent = projectScalePercent(baselinePercent, scaleDirection);
   const baselineVisible = Number.isFinite(baselineValue);
 
-  const peakState = getExtremumState(safeMin, safeMax, historicalExtrema?.peak,
-    entityConfig?.peak_marker?.show === true, entityConfig?.peak_marker?.window);
-  const floorState = getExtremumState(safeMin, safeMax, historicalExtrema?.floor,
-    entityConfig?.floor_marker?.show === true, entityConfig?.floor_marker?.window);
-  const peakDecimal = entityConfig?.peak_marker?.label_decimal ?? decimal;
-  const floorDecimal = entityConfig?.floor_marker?.label_decimal ?? decimal;
-  const peakLabelPrecision = entityConfig?.peak_marker?.label_precision ?? peakDecimal;
-  const floorLabelPrecision = entityConfig?.floor_marker?.label_precision ?? floorDecimal;
-  const peakPresentation = peakState.visible
-    ? createNumericPresentation(peakState.value, targetUnit, peakDecimal, numberLocale)
-    : null;
-  const floorPresentation = floorState.visible
-    ? createNumericPresentation(floorState.value, targetUnit, floorDecimal, numberLocale)
-    : null;
-  const peakLabelPresentation = peakState.visible
-    ? createMarkerLabelPresentation(peakState.value, targetUnit, peakLabelPrecision, {
-      text: entityConfig?.peak_marker?.label_text,
-      showValue: entityConfig?.peak_marker?.label_show_value,
-      showUnit: entityConfig?.peak_marker?.label_show_unit,
-    }, numberLocale)
-    : null;
-  const floorLabelPresentation = floorState.visible
-    ? createMarkerLabelPresentation(floorState.value, targetUnit, floorLabelPrecision, {
-      text: entityConfig?.floor_marker?.label_text,
-      showValue: entityConfig?.floor_marker?.label_show_value,
-      showUnit: entityConfig?.floor_marker?.label_show_unit,
-    }, numberLocale)
-    : null;
-  const genericMarkers = (entityConfig?.generic_markers ?? [])
-    .filter((marker) => marker.accepted)
-    .map((marker) => {
-      const value = getNormalizedResolvableNumericValue(hass, marker.source, safeMin, safeMax);
-      const visible = Number.isFinite(value);
-      const markerPrecision = marker.label.precision ?? decimal;
-      const labelSource = marker.label.entity
-        ? resolveEntitySource(hass, marker.label.entity, marker.label.attribute)
-        : null;
-      const rawLabelValue = labelSource?.value;
-      const cleanLabelValue = typeof rawLabelValue === 'string' ? rawLabelValue.trim() : rawLabelValue;
-      const usableLabelValue = labelSource?.found && labelSource.available && labelSource.attributeFound
-        && cleanLabelValue !== null && cleanLabelValue !== undefined && cleanLabelValue !== ''
-        && !(['unknown', 'unavailable'].includes(String(cleanLabelValue).trim().toLowerCase()));
-      const labelValue = marker.label.entity
-        ? usableLabelValue ? getFiniteNumber(cleanLabelValue) ?? String(cleanLabelValue) : null
-        : value;
-      const labelUnit = marker.label.entity
-        ? (usableLabelValue ? labelSource.stateObj?.attributes?.unit_of_measurement ?? '' : '')
-        : targetUnit;
-      const label = marker.label.show
-        ? createMarkerLabelPresentation(labelValue, labelUnit, markerPrecision, {
-          text: marker.label.text,
-          showValue: marker.label.showValue,
-          showUnit: marker.label.showUnit,
-        }, numberLocale)
-        : null;
-      return {
-        id: marker.id,
-        value,
-        scalePercent: visible ? toScalePct(value, safeMin, safeMax) : null,
-        position: visible ? projectScalePercent(toScalePct(value, safeMin, safeMax), scaleDirection) : null,
-        lane: marker.lane,
-        visible,
-        color: marker.color,
-        shape: marker.shape,
-        direction: marker.direction,
-        showMarker: marker.showMarker,
-        label,
-        labelVisible: marker.label.show,
-      };
-    });
-  const markers = [...targetMarkers, ...buildMarkerModels({
-    entityConfig,
-    targetValue,
-    targetPosition: targetPositionPercent,
-    targetPresentation,
-    targetLabelPresentation,
-    targetVisible,
-    peakValue: peakState.value,
-    peakPosition: projectScalePercent(peakState.percent, scaleDirection),
-    peakPresentation,
-    peakLabelPresentation,
-    peakVisible: peakState.visible,
-    peakStatus: peakState.status,
-    peakReason: peakState.reason,
-    floorValue: floorState.value,
-    floorPosition: projectScalePercent(floorState.percent, scaleDirection),
-    floorPresentation,
-    floorLabelPresentation,
-    floorVisible: floorState.visible,
-    floorStatus: floorState.status,
-    floorReason: floorState.reason,
-    genericMarkers,
-  }).filter(marker => marker.type !== 'target')];
+  const peakState = buildExtremumMarker('peak', entityConfig?.peak_marker, historicalExtrema?.peak, markerPresentation);
+  const floorState = buildExtremumMarker('floor', entityConfig?.floor_marker, historicalExtrema?.floor, markerPresentation);
+  const { reading: peakPresentation, label: peakLabelPresentation } = peakState;
+  const { reading: floorPresentation, label: floorLabelPresentation } = floorState;
+  const markers = [
+    ...targetMarkers,
+    floorState.marker, peakState.marker,
+    ...buildGenericMarkerModels(entityConfig?.generic_markers, hass, markerPresentation),
+  ];
 
+  const name = entityConfig?.name ?? entityState?.attributes?.friendly_name;
   return {
     entityId,
-    name: entityConfig?.name ?? entityState?.attributes?.friendly_name ?? entityId,
-    icon: entityConfig?.icon === false
-      ? false
-      : (entityConfig?.icon ?? entityState?.attributes?.icon ?? getDefaultEntityIcon(entityState, entityId)),
+    name: name ?? entityId,
+    actionLabel: String(name ?? '').trim() || (entityConfig?.attribute ? `${entityId} (${entityConfig.attribute})` : entityId),
+    icon: resolveEntityIcon(entityConfig, entityState),
     state: rawState,
     numericValue,
     rawUnit,
+    effectiveUnit: configuredUnit || rawUnit,
     min: safeMin,
     max: safeMax,
-    percent,
+    percent: valuePercent ?? 0,
     positionPercent,
     displayValue: primaryPresentation.number,
     displayUnit: primaryPresentation.unit,
@@ -328,7 +217,7 @@ export function buildRowViewModel(options) {
     markerLabelLaneOccupancy: getMarkerLabelLaneOccupancy(entityConfig),
     segments: entityConfig?.bar?.segments ?? null,
     gradientStops: entityConfig?.bar?.gradient_stops ?? null,
-    needle: getNeedleState(entityConfig, numericValue, safeMin, safeMax, baselinePercent, scaleDirection),
+    needle: getNeedleState(entityConfig, valuePercent, positionPercent, baselinePercent),
     classes: {
       labelPosition: entityConfig?.layout?.label?.position ?? 'left',
       animated: entityConfig?.bar?.animated !== false,

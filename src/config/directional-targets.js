@@ -1,3 +1,6 @@
+import { getNumericValue } from './resolve.js';
+import { looksLikeEntityId } from './values.js';
+
 // The shared marker remains a compatibility input for callers of the row model.
 export function getTargetDirections(config) {
   return config?.target_directions ?? Object.fromEntries(['above', 'below'].map(side =>
@@ -5,7 +8,8 @@ export function getTargetDirections(config) {
 }
 
 export function hasTargetSource(source) {
-  return !!source && (source.entity || source.fixed !== null && source.fixed !== undefined && source.fixed !== ''
+  return !!source && (looksLikeEntityId(source.entity)
+    || getNumericValue(null, source.fixed ?? source.value) !== null
     || Number.isFinite(source.percent));
 }
 

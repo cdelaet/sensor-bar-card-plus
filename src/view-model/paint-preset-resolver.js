@@ -1,7 +1,8 @@
 import {
   BAR_PAINT_DIAGNOSTICS, INVALID_PAINT_OPACITY, PAINT_PROPERTY_SOURCES, normalizeBarConfig, normalizePaintOpacity,
 } from '../config/normalize.js';
-import { DEFAULT_PAINT_COLOR, getDefaultPaintSegments } from '../config/paint-defaults.js';
+import { DEFAULT_PAINT_COLOR, getDefaultPaintSegments, PAINT_PROPERTIES } from '../config/paint-defaults.js';
+import { hasAbsolutePaintAnchors } from './paint-compiler.js';
 
 const PRESET_PROPERTIES = new Set(['fill_style', 'color', 'solid_fill', 'segments', 'gradient_stops', 'opacity']);
 const PRESET_PATH = 'paint.preset';
@@ -89,6 +90,51 @@ function defaultPaint(themeAccent) {
   return normalizeDefinition({ fill_style: 'bands', color, solid_fill: false, segments: getDefaultPaintSegments() }).paint;
 }
 
+/**
+ * Runtime compatibility check for Paint presets in a given anchor space.
+ * Proportional destinations (`anchorSpace === 'composition'`) accept only
+ * presets whose normalized Paint has no absolute Scale anchors (D22).
+ */
+export function isPaintPresetCompatible(definition, anchorSpace = 'scale') {
+  if (anchorSpace !== 'composition') return true;
+  const parsed = normalizeDefinition(definition, { preset: true });
+  if (!parsed.paint) return true;
+  return !hasAbsolutePaintAnchors(parsed.paint);
+}
+
+/**
+ * D22: proportional destinations accept percentage anchors only. A Paint
+ * containing an absolute anchor falls back as a whole to the established
+ * default Paint; composition geometry and all other Paint consumers are
+ * untouched.
+ */
+function useDefaultProportionalPaint(record) {
+  if (!hasAbsolutePaintAnchors(record.paint)) return record;
+  const paint = defaultPaint();
+  const provenance = Object.fromEntries(PAINT_PROPERTIES.map(property => [property, 'Default']));
+  // The manual layer is resolved independently. A compatible manual Paint
+  // remains available to descendants that explicitly opt out of the preset.
+  const manual = record.manualPaint;
+  const manualCompatible = manual != null && !hasAbsolutePaintAnchors(manual);
+  const diagnostic = {
+    code: 'paint_anchors_absolute_proportional',
+    severity: 'warning',
+    path: 'paint.segments',
+    fallback: 'default',
+    message: 'Use percentages for color band limits on proportional Stacks.',
+  };
+  return {
+    ...record,
+    paint,
+    manualPaint: manualCompatible ? manual : paint,
+    presetApplied: false,
+    ownDiagnostics: [...record.ownDiagnostics, diagnostic],
+    diagnostics: [...record.diagnostics, diagnostic],
+    provenance,
+    manualProvenance: manualCompatible ? record.manualProvenance : { ...provenance },
+  };
+}
+
 function getPresetMap(registry) {
   return isRecord(registry?.presets) ? registry.presets : null;
 }
@@ -150,7 +196,7 @@ export function resolvePaintPreset({ paint, registry, inheritedPaint = null, the
 
   let base = fallbackPaint;
   let source = inherited.paint ? 'inherited' : 'default';
-  let presetOpacity = null;
+  let presetProperties;
   if (hasReference) {
     if (reference === null) {
       // Null is an explicit opt-out. Scoped resolution supplies a parent paint
@@ -171,15 +217,16 @@ export function resolvePaintPreset({ paint, registry, inheritedPaint = null, the
       } else if (!presets || !Object.prototype.hasOwnProperty.call(presets, reference)) {
         diagnostics.push(makeDiagnostic('paint_preset_missing', reference, inherited.paint ? 'inherited' : 'default'));
       } else {
-        const normalizedPreset = normalizeDefinition(presets[reference], { preset: true });
+        const definition = presets[reference];
+        const normalizedPreset = normalizeDefinition(definition, { preset: true });
         if (normalizedPreset.issue) {
           diagnostics.push(makeDiagnostic('paint_preset_invalid', reference, inherited.paint ? 'inherited' : 'default',
             normalizedPreset.issue.reason));
         } else {
           base = normalizedPreset.paint;
           source = 'preset';
-          presetOpacity = normalizedPreset.presetOpacity;
-          if (presetOpacity?.invalid) {
+          presetProperties = definition;
+          if (normalizedPreset.presetOpacity?.invalid) {
             diagnostics.push({
               code: 'paint_opacity_invalid', severity: 'warning', path: 'paint.opacity',
               reference, fallback: 'default_opacity',
@@ -232,11 +279,12 @@ export function resolvePaintPreset({ paint, registry, inheritedPaint = null, the
     paint: resultPaint,
     diagnostics,
     source,
+    ...(source === 'preset' ? { presetProperties } : {}),
   };
 }
 
 /** Resolve normalized card and entity paint layers using their authored-source metadata. */
-export function authoredPaintProperties(normalizedPaint) {
+function authoredPaintProperties(normalizedPaint) {
   return Object.fromEntries(
     Object.keys(normalizedPaint?.[PAINT_PROPERTY_SOURCES] ?? {})
       .filter(property => Object.prototype.hasOwnProperty.call(normalizedPaint, property))
@@ -244,33 +292,63 @@ export function authoredPaintProperties(normalizedPaint) {
   );
 }
 
-export function resolveScopedPaintPreset({ inheritedPaint, paint, registry, themeAccent } = {}) {
-  const inheritedProperties = authoredPaintProperties(inheritedPaint);
-  const inheritedFallback = { ...inheritedPaint };
-  delete inheritedFallback.preset;
-  const inherited = resolvePaintPreset({
-    paint: inheritedProperties, registry, inheritedPaint: inheritedFallback, themeAccent, canonicalPaint: true,
-  });
-  // The normalized parent paint also carries the destination's ordinary
-  // standard defaults. Keep those when an Entity explicitly opts out of its
-  // preset, while still excluding every preset-derived property (the parent
-  // definition is resolved only after this input layer is read).
-  const inheritedManualProperties = { ...(inheritedPaint ?? {}) };
-  delete inheritedManualProperties.preset;
-  const inheritedManual = resolvePaintPreset({
-    paint: inheritedManualProperties, registry, inheritedPaint: defaultPaint(themeAccent), themeAccent, canonicalPaint: true,
-  });
-  const localProperties = authoredPaintProperties(paint);
-  const suppressInheritedPreset = Object.prototype.hasOwnProperty.call(localProperties, 'preset')
-    && localProperties.preset === null;
-  const local = resolvePaintPreset({
-    paint: localProperties, registry,
-    inheritedPaint: suppressInheritedPreset ? inheritedManual.paint : inherited.paint,
-    themeAccent, canonicalPaint: true,
-  });
-  return {
-    paint: local.paint,
-    diagnostics: [...(suppressInheritedPreset ? [] : inherited.diagnostics), ...local.diagnostics],
-    source: local.source,
+const owns = (object, property) => Object.prototype.hasOwnProperty.call(object ?? {}, property);
+
+/** Resolve one canonical scope over the already resolved matching parent.
+ * The manual layer always starts from the destination's canonical defaults. */
+export function resolvePaintScope({ normalized, parent, registry, anchorSpace = 'scale' }) {
+  // An omitted overlay can share its parent's canonical object.
+  const authored = normalized === parent?.normalized ? undefined : normalized?.[PAINT_PROPERTY_SOURCES];
+  const ownPreset = owns(authored, 'preset') ? normalized.preset : undefined;
+  const presetReference = ownPreset !== undefined ? ownPreset : parent?.presetReference;
+  const suppressParent = ownPreset === null;
+  const active = normalized != null;
+  const local = active && presetReference !== undefined ? authoredPaintProperties(authored ? normalized : null) : null;
+  const hasOverrides = local && Object.keys(local).some(key => key !== 'preset');
+  let manual;
+  const manualPaint = () => {
+    if (!active) return normalized;
+    if (!local) return normalized;
+    if (manual) return manual;
+    if (parent?.paint == null) return manual = mergeBase(normalized, {}, normalized.opacity);
+    const base = parent.manualPaint;
+    return manual = hasOverrides ? mergeBase(base, local, local.opacity ?? base.opacity) : base;
   };
+
+  const base = suppressParent ? parent?.manualPaint : parent?.paint;
+  const resolution = local && ownPreset !== undefined && !suppressParent
+    ? resolvePaintPreset({ paint: local, inheritedPaint: base ?? manualPaint(), registry, canonicalPaint: true })
+    : null;
+  const paint = resolution?.paint ?? (local && base != null && !suppressParent
+    ? hasOverrides ? mergeBase(base, local, local.opacity ?? base.opacity) : base
+    : manualPaint());
+  const ownDiagnostics = resolution?.diagnostics ?? [];
+  const diagnostics = active && !suppressParent && parent
+    ? [...parent.diagnostics, ...ownDiagnostics] : ownDiagnostics;
+  const preset = resolution?.presetProperties;
+
+  const propertySources = manualOnly => {
+    const selected = !manualOnly && preset;
+    const inherited = selected ? null : manualOnly || suppressParent ? parent?.manualProvenance : parent?.provenance;
+    return Object.fromEntries(PAINT_PROPERTIES.map(property => {
+      if (!active) return [property, 'Default'];
+      const localProperty = owns(authored, property);
+      const invalid = property === 'opacity' && localProperty && owns(normalized, INVALID_PAINT_OPACITY);
+      const fromPreset = owns(selected, property) && selected[property] !== undefined
+        && !(property === 'opacity' && resolution.diagnostics.some(issue => issue.code === 'paint_opacity_invalid'));
+      const fromParent = inherited?.[property] !== undefined && inherited[property] !== 'Default';
+      return [property, invalid ? 'Default' : localProperty ? (fromPreset || fromParent ? 'Override' : 'Local')
+        : fromPreset ? 'Preset' : fromParent ? 'Inherited' : 'Default'];
+    }));
+  };
+  let provenance;
+  let manualProvenance;
+  const record = {
+    normalized, paint, diagnostics, ownDiagnostics, presetReference,
+    presetApplied: !!preset || (active && !suppressParent && parent?.presetApplied === true),
+    get manualPaint() { return manualPaint(); },
+    get provenance() { return provenance ??= propertySources(false); },
+    get manualProvenance() { return manualProvenance ??= propertySources(true); },
+  };
+  return anchorSpace === 'composition' ? useDefaultProportionalPaint(record) : record;
 }

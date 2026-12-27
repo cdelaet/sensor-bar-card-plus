@@ -131,21 +131,37 @@ async function commit(page,editor,operation) {
  const before=await count(page);await operation();await expect.poll(()=>count(page)).toBeGreaterThan(before);await echo(page,editor);
  return saved(page);
 }
-async function replaceNumericDraft(page,editor,input,value,policy='native') {
- await input.focus();const before=await saved(page),events=await count(page);
- if(await input.getAttribute('data-kind')==='generic-marker-fixed') {
+async function replaceNumericDraft(page,editor,input,value,policy='native',clearPath) {
+ await input.focus();
+ const expected = await saved(page);
+ let events = await count(page);
+ if (clearPath) {
+  // Deleting an authored number emits once. Sibling settings survive, and
+  // subsequent incomplete input must not emit or restore the deleted value.
+  const key=clearPath.split('.').at(-1);
+  if (/(?:^|\.)markers\.\d+$/.test(clearPath)) read(expected,clearPath).at = null;
+  else delete read(expected,clearPath.slice(0,-key.length-1))[key];
+  events += 1;
   await input.evaluate(el=>{el.focus();el.select();});await input.press('Backspace');
  }
  else await input.fill('');
  await expect(input).toHaveValue('');await expect(input).toBeFocused();await echo(page,editor);
- expect(await saved(page)).toEqual(before);expect(await count(page)).toBe(events);await expect(input).toHaveValue('');
+ expect(await saved(page)).toEqual(expected);expect(await count(page)).toBe(events);await expect(input).toHaveValue('');
+ if (clearPath) {
+  const local = clearPath.replace(/^entities\.0\./, '');
+  const hints = { 'scale.min': '0', 'scale.max': '100',
+   'layout.height': local === clearPath ? '38' : '32',
+   'layout.label.width': local === clearPath ? '100' : '150' };
+  if (local in hints) await expect(input).toHaveAttribute('placeholder', hints[local]);
+ }
  if(policy==='native'||policy==='percentage') {
   for(const draft of ['-','.','-.']) {
-   for(const key of draft)await input.press(key);expect(await saved(page)).toEqual(before);expect(await count(page)).toBe(events);
+   for(const key of draft)await input.press(key);expect(await saved(page)).toEqual(expected);expect(await count(page)).toBe(events);
    await input.fill('');
   }
  }
  await commit(page,editor,async()=>{await input.fill(value);if(policy==='palette')await input.press('Tab');});
+ if (clearPath) expect(await count(page)).toBe(events + 1);
  await expect(input).toHaveValue(value);
 }
 function read(config,path) { return path?.split('.').reduce((value,key)=>value?.[key],config); }
@@ -164,7 +180,8 @@ function expectedValue(entry,value,config) {
  return [actual,value];
 }
 async function fieldJourney(page,host,entry,options={}) {
- const editor=await mount(page,host,seed(host),options);await openSection(editor,entry);const before=await saved(page);
+ const initialConfig=seed(host);
+ const editor=await mount(page,host,initialConfig,options);await openSection(editor,entry);const before=await saved(page);
  if(entry.journey==='sources'&&['target-value','baseline-value'].includes(entry.name)) {
   const key=entry.name==='target-value'?'target':'baseline',input=control(editor,entry);
   if(host==='feature') {
@@ -250,7 +267,19 @@ async function fieldJourney(page,host,entry,options={}) {
  }
  const input=control(editor,entry);
  let value=entry.value;
- if(entry.type==='number') await replaceNumericDraft(page,editor,input,value,entry.drafts);
+ if(entry.path?.endsWith('layout.hero.value_size')) {
+  await commit(page,editor,()=>input.fill(''));
+  await expect(input).toHaveValue('');await expect(input).toBeFocused();
+  await expect(input).toHaveAttribute('placeholder',entry.scope==='entity'?'80 px':'use Hero size preset');
+  expect(read(await saved(page),entry.path)).toBeUndefined();
+  await commit(page,editor,()=>input.fill(value));
+ } else if(entry.type==='number') {
+  // A Scale edge in seed() contains only its fixed fallback, so clearing
+  // that member prunes the edge as well. A blank Paint input has no override.
+  const path = entry.path?.replace(/(scale\.(?:min|max))\.fixed$/, '$1');
+  const authored = read(initialConfig,entry.path) !== undefined;
+  await replaceNumericDraft(page,editor,input,value,entry.drafts,authored ? path : undefined);
+ }
  else if(entry.type==='checkbox') {
   const initial=await input.isChecked();
   for(const checked of [!initial,initial]) {
@@ -298,10 +327,11 @@ async function fieldJourney(page,host,entry,options={}) {
  }
  return entry.id;
 }
-async function discover(editor) {
- return editor.evaluate(el=>[...el.shadowRoot.querySelectorAll('input,select,button,ha-entity-picker,ha-icon-picker')].map(n=>{
+async function discover(editor, controls='input,select,button,ha-entity-picker,ha-icon-picker,ha-selector') {
+ return editor.evaluate((el,controls)=>[...el.shadowRoot.querySelectorAll(controls)].map(n=>{
   const route=n.dataset.field?'field':n.dataset.kind?'kind':n.dataset.action?'action':null;
-  return route?`${route}:${n.dataset[route]}`:`UNROUTED:${n.tagName}:${n.id}`;
- }));
+  const slot=n.matches('ha-selector')?`:${n.dataset.slot}`:'';
+  return route?`${route}:${n.dataset[route]}${slot}`:`UNROUTED:${n.tagName}:${n.id}`;
+ }),controls);
 }
 module.exports={seed,mount,saved,count,echo,reopen,foreign,openDisclosure,closeDisclosure,openSection,control,replaceText,colorPicker,commit,replaceNumericDraft,read,fieldJourney,discover};

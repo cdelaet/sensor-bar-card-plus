@@ -33,6 +33,17 @@ for (const source of ['src', 'dist']) test(`public discovery and inherited/expli
   await expect(editor.locator('#feature-entity-status')).toHaveText('Using parent card entity: sensor.parent');
   expect(await page.evaluate(() => window.__featureEditorEvents)).toHaveLength(0);
   await editor.locator('#formatting-unit').fill('W');
+  await editor.locator('#formatting-unit-entity').fill('sensor.meter');
+  await editor.locator('#formatting-unit-attribute').fill('symbol');
+  await editor.locator('#formatting-unit-attribute').press('Enter');
+  const saved = await configOf(editor);
+  expect(saved).toEqual({ type, formatting: { unit: { entity: { id: 'sensor.meter', attribute: 'symbol' }, fixed: 'W' } } });
+  await mountEditor(page, { source, config: saved });
+  await expect(editor.locator('#formatting-unit-entity')).toHaveValue('sensor.meter');
+  await expect(editor.locator('#formatting-unit-attribute')).toHaveValue('symbol');
+  await editor.locator('#formatting-unit-entity').fill('');
+  await expect(editor.locator('#formatting-unit-attribute')).toHaveCount(0);
+  expect(await configOf(editor)).toEqual({ type, formatting: { unit: 'W' } });
   expect((await configOf(editor)).entity).toBeUndefined();
   await editor.getByLabel('Use explicit entity').check();
   await editor.getByLabel('Entity override', { exact: true }).fill('input_number.override');
@@ -71,7 +82,8 @@ test('shared fields preserve raw advanced config, focused nodes and config echoe
   await editor.locator('#bar-solid-fill').check();
   const saved = await configOf(editor);
   expect(saved.scale.min).toEqual({ fixed: 12, entity: 'sensor.new_minimum', extra: true });
-  expect(saved.bar).toEqual({ ...config.bar, fill_style: 'bands', color: 'var(--accent-color)', solid_fill: true });
+  expect(saved.bar).toEqual({ animated: false, extra: true, segments: config.bar.segments,
+    paint: { fill_style: 'bands', color: 'var(--accent-color)', solid_fill: true } });
   expect(saved.formatting).toEqual({ unit: 'kW', decimal: 0 });
   expect(saved.unit).toBeUndefined();
   expect(saved.color_mode).toBeUndefined();
@@ -106,6 +118,7 @@ test('Area/no-parent entity requirement and narrow layout stay usable', async ({
 test('HA picker value-changed shape supports explicit and Scale sources', async ({ page }) => {
   await page.addInitScript(() => {
     customElements.define('ha-entity-picker', class extends HTMLElement {});
+    customElements.define('ha-entity-attribute-picker', class extends HTMLElement {});
   });
   const editor = await mountEditor(page, { context: {} });
   await editor.locator('ha-entity-picker[data-kind="feature-entity-source"]').evaluate(picker => {
@@ -116,6 +129,24 @@ test('HA picker value-changed shape supports explicit and Scale sources', async 
     picker.dispatchEvent(new CustomEvent('value-changed', { bubbles: true, composed: true, detail: { value: 'sensor.maximum' } }));
   });
   expect((await configOf(editor)).scale.max).toEqual({ entity: 'sensor.maximum' });
+  const choose = (picker, value) => {
+    picker.value = value;
+    picker.dispatchEvent(new CustomEvent('value-changed', {
+      bubbles: picker.localName !== 'ha-entity-picker', detail: { value },
+    }));
+  };
+  await editor.locator('#formatting-unit').fill('sensor.literal');
+  const unit = editor.locator('ha-entity-picker#formatting-unit-entity');
+  await unit.evaluate(choose, 'sensor.meter');
+  const attribute = editor.locator('ha-entity-attribute-picker#formatting-unit-attribute');
+  expect(await attribute.evaluate(el => [el.entityId, !!el.hass])).toEqual(['sensor.meter', true]);
+  await attribute.evaluate(choose, 'symbol');
+  expect((await configOf(editor)).formatting.unit).toEqual({
+    entity: { id: 'sensor.meter', attribute: 'symbol' }, fixed: 'sensor.literal',
+  });
+  await unit.evaluate(choose, undefined);
+  expect((await configOf(editor)).formatting.unit).toBe('sensor.literal');
+  await expect(attribute).toHaveCount(0);
   expect(await editor.locator('ha-entity-picker[data-kind="scale-max-entity-source"]').evaluate(picker => picker.allowCustomEntity && picker.hass.states != null)).toBe(true);
   await editor.locator('ha-entity-picker[data-kind="feature-entity-source"]').evaluate(picker => {
     picker.dispatchEvent(new CustomEvent('value-changed', { bubbles: true, composed: true, detail: { value: '' } }));
@@ -135,12 +166,26 @@ test('late HA picker loading and CSS-to-hex typing preserve focus', async ({ pag
   await page.evaluate(() => { customElements.define('ha-entity-picker', class extends HTMLElement {}); });
   await expect(editor.locator('ha-entity-picker[data-kind="scale-min-entity-source"]')).toHaveCount(1);
   await expect(editor.locator('#formatting-unit')).toBeFocused();
-  expect((await configOf(editor)).bar.color).toBe('#ff0000');
+  expect((await configOf(editor)).bar.paint.color).toBe('#ff0000');
   const eventCount = await page.evaluate(() => window.__featureEditorEvents.length);
   await editor.evaluate(element => element.setConfig({ ...element._config, formatting: { unit: 'kW' }, future: true }));
   await expect(editor.locator('#formatting-unit')).toHaveValue('kW');
   await expect(editor.locator('#formatting-unit')).toBeFocused();
   expect(await page.evaluate(() => window.__featureEditorEvents.length)).toBe(eventCount);
+
+  const attribute = editor.locator('input#feature-attribute');
+  await attribute.fill('weather_');
+  await attribute.evaluate(input => {
+    input.setSelectionRange(8, 8);
+    customElements.define('ha-entity-attribute-picker', class extends HTMLElement {});
+  });
+  await expect(attribute).toBeFocused();
+  await page.keyboard.type('code');
+  await attribute.press('Tab');
+  const nativeAttribute = editor.locator('ha-entity-attribute-picker#feature-attribute');
+  await expect(nativeAttribute).toHaveJSProperty('value', 'weather_code');
+  await expect(nativeAttribute).toHaveJSProperty('entityId', 'sensor.parent');
+  expect((await configOf(editor)).attribute).toBe('weather_code');
 });
 
 test('Feature editor inherited composition has a focused visual baseline', async ({ page, browserName }) => {

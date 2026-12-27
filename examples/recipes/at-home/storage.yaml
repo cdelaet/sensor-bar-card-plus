@@ -1,0 +1,32 @@
+type: custom:sensor-bar-card-plus
+easter_eggs: never
+layout:
+  height: 42
+  label: {position: hero}
+  hero: {value_size: 48}
+legend: {mode: expanded}
+stacks:
+  - name: Home server
+    icon: mdi:nas
+    mode: actual
+    scale:
+      min: 0
+      max: {entity: sensor.sbcp_v112_nas_capacity}
+    formatting: {unit: GB, decimal: 0}
+    components:
+      - name: Photos
+        value: {entity: sensor.sbcp_v112_nas_photos}
+        paint: {color: '#A18AFB'}
+      - name: Backups
+        value: {entity: sensor.sbcp_v112_nas_backups}
+        paint: {color: '#629BFF'}
+      - name: Media
+        value: {entity: sensor.sbcp_v112_nas_media}
+        paint: {color: '#37D5AB'}
+      - name: Free
+        available: true
+        paint: {color: '#94A4BF', opacity: 38}
+    capacity:
+      positive: {entity: sensor.sbcp_v112_nas_capacity}
+    display: {quantity: value_capacity}
+    segment_labels: {show_name: true, show_value: true, show_unit: true}

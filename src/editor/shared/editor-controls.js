@@ -2,23 +2,66 @@ import { normalizeTextValue, normalizeNumberValue } from './editor-config.js';
 import { isSafeCssColorValue } from '../../utils/css-values.js';
 import { canonicalizeHistoricalWindow, isEligibleHistoricalWindow } from '../../history/time-window.js';
 
-// Templates preserve the existing IDs/data routing. The host supplies resolved
-// values and owns picker synchronization, event handling and persistence.
-export function renderEntityInput(entry, index) {
-  if (globalThis.customElements?.get?.('ha-entity-picker')) {
-    return `<ha-entity-picker data-kind="entity-picker" data-index="${index}"></ha-entity-picker>`;
-  }
-  return `<input type="text" data-kind="entity-input" data-index="${index}" value="${escapeAttribute(entry.entity)}" placeholder="sensor.example" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false">`;
+// Templates preserve the existing IDs/data routing. Sections supply values,
+// shared source controls synchronize pickers and hosts apply edits.
+export function inputValueAttributes(value, hint) {
+  return `value="${escapeAttribute(value ?? '')}" placeholder="${escapeAttribute(hint)}"`;
 }
 
-export function renderEntitySourceInput(kind, index, value, placeholder = 'sensor.example', extraDataset = {}) {
-  const extraAttrs = Object.entries(extraDataset)
-    .map(([key, entry]) => `data-${key}="${escapeAttribute(entry)}"`)
+export function authoredInput(value, hint) {
+  return `${inputValueAttributes(value, hint)} data-live-clear="true"`;
+}
+
+export function inheritedOption(value, fallback, token = 'inherit', label = 'Inherit') {
+  return `<option value="${escapeAttribute(token)}"${value === token ? ' selected' : ''}>${escapeAttribute(label)} (${escapeAttribute(fallback)})</option>`;
+}
+
+export function syncInheritedChoice(control, value, fallback, token = 'inherit', label = 'Inherit') {
+  if (!control) return;
+  const option = control.options?.[0];
+  const caption = `${label} (${fallback})`;
+  if (option?.value === token && option.textContent !== caption) option.textContent = caption;
+  if (control.value !== value) control.value = value;
+}
+
+// A custom element can delegate its visible UI to a child or an overlay.
+export function canAuthorControl(control, root) {
+  if (!control || control.hidden || control.disabled || control.isConnected === false || control.getRootNode && control.getRootNode() !== root) return false;
+  const custom = control.tagName?.includes('-');
+  const style = custom && control.ownerDocument?.defaultView?.getComputedStyle(control);
+  if (style && (style.display === 'none' || style.visibility === 'hidden')) return false;
+  const surface = custom ? control.parentElement : control;
+  return surface?.checkVisibility?.({ visibilityProperty: true }) !== false && !control.closest?.('[inert]')?.hasAttribute?.('inert');
+}
+
+function extraAttributes(dataset = {}) {
+  return Object.entries(dataset)
+    .map(([key, value]) => `data-${key}="${escapeAttribute(value)}"`)
     .join(' ');
-  if (globalThis.customElements?.get?.('ha-entity-picker')) {
-    return `<ha-entity-picker data-kind="${kind}" data-index="${index}"${extraAttrs ? ` ${extraAttrs}` : ''}></ha-entity-picker>`;
+}
+
+export function bindingAttributes(binding = {}) {
+  const route = binding.field ? `data-field="${escapeAttribute(binding.field)}"`
+    : `data-kind="${escapeAttribute(binding.kind ?? '')}"`;
+  const index = binding.index === undefined || binding.index === null ? '' : ` data-index="${escapeAttribute(binding.index)}"`;
+  const extra = extraAttributes(binding.extraDataset);
+  return `${route}${index}${extra ? ` ${extra}` : ''}`;
+}
+
+// Only the primary Entity row has distinct text and native event routes.
+export function nativeEntityKind(kind) {
+  return kind === 'entity-input' ? 'entity-picker' : kind;
+}
+
+export function renderEntitySourceInput(kind, index, value, placeholder = 'sensor.example', extraDataset = {}, id = '') {
+  const idAttr = id ? ` id="${escapeAttribute(id)}"` : '';
+  const native = globalThis.customElements?.get?.('ha-entity-picker');
+  const route = bindingAttributes({ kind: native ? nativeEntityKind(kind) : kind, index, extraDataset });
+  if (native) {
+    const hint = kind === 'entity-input' ? '' : ` placeholder="${escapeAttribute(placeholder)}"`;
+    return `<ha-entity-picker${idAttr}${hint} ${route}></ha-entity-picker>`;
   }
-  return `<input type="text" data-kind="${kind}" data-index="${index}"${extraAttrs ? ` ${extraAttrs}` : ''} value="${escapeAttribute(value)}" placeholder="${escapeAttribute(placeholder)}" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false">`;
+  return `<input${idAttr} type="text" data-picker-fallback="ha-entity-picker" ${route} ${inputValueAttributes(value, placeholder)} autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false">`;
 }
 
 export function getEntityAttributeSuggestions(hass, entityId) {
@@ -29,35 +72,32 @@ export function getEntityAttributeSuggestions(hass, entityId) {
     .map(([key]) => key);
 }
 
-export function renderEntityAttributeInput(kind, index, value, entityId, hass, extraDataset = {}) {
-  const extraAttrs = Object.entries(extraDataset)
-    .map(([key, entry]) => `data-${key}="${escapeAttribute(entry)}"`)
-    .join(' ');
-  const indexAttr = index === null || index === undefined ? '' : ` data-index="${escapeAttribute(index)}"`;
-  const dataset = `data-kind="${escapeAttribute(kind)}"${indexAttr}${extraAttrs ? ` ${extraAttrs}` : ''}`;
+export function renderEntityAttributeInput(kind, index, value, entityId, hass, extraDataset = {}, placeholder = 'attribute key', id = '') {
+  const idAttr = id ? `id="${escapeAttribute(id)}" ` : '';
+  const dataset = idAttr + bindingAttributes({ kind, index, extraDataset });
   if (globalThis.customElements?.get?.('ha-entity-attribute-picker')) {
-    return `<ha-entity-attribute-picker ${dataset}></ha-entity-attribute-picker>`;
+    return `<ha-entity-attribute-picker ${dataset} placeholder="${escapeAttribute(placeholder || 'attribute key')}"></ha-entity-attribute-picker>`;
   }
-  const listId = `attribute-suggestions-${kind}-${index ?? 'card'}-${extraDataset['scope-type'] ?? ''}-${extraDataset['marker-index'] ?? ''}`
+  const listId = id ? `${escapeAttribute(id)}-suggestions` : `attribute-suggestions-${kind}-${index ?? 'card'}-${extraDataset['scope-type'] ?? ''}-${extraDataset['marker-index'] ?? ''}`
     .replace(/[^a-zA-Z0-9_-]/g, '-');
   const options = getEntityAttributeSuggestions(hass, entityId)
     .map(attribute => `<option value="${escapeAttribute(attribute)}"></option>`)
     .join('');
-  return `<input type="text" ${dataset} list="${listId}" value="${escapeAttribute(value ?? '')}" placeholder="attribute key" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false"><datalist id="${listId}">${options}</datalist>`;
+  return `<input type="text" data-picker-fallback="ha-entity-attribute-picker" ${dataset} list="${listId}" ${inputValueAttributes(value, placeholder || 'attribute key')} autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false"><datalist id="${listId}">${options}</datalist>`;
 }
 
 export function renderBuiltinMarkerLabelControls(scope, key, title, options) {
-  const isEntity = scope?.type === 'entity';
-  const prefix = isEntity ? `entity-${scope.index}-${key}` : key;
-  const attr = isEntity ? `data-kind="entity-${key}-label-` : `data-field="${key}-label-`;
-  const suffix = isEntity ? `" data-index="${scope.index}"` : '"';
+  const isBar = scope?.type === 'entity' || scope?.type === 'stack';
+  const prefix = scope?.type === 'stack' ? `stack-${scope.key}-${key}` : isBar ? `entity-${scope.index}-${key}` : key;
+  const attr = isBar ? `data-kind="entity-${key}-label-` : `data-field="${key}-label-`;
+  const suffix = isBar ? `" data-index="${scope.index}"` : '"';
   return `
       <div class="field-row"><div class="toggle">
         <input id="${prefix}-label-show" type="checkbox" ${attr}show${suffix}${options.show ? ' checked' : ''}>
         <label for="${prefix}-label-show">Show ${title} label</label>
       </div></div>
       <div class="field-row"><label for="${prefix}-label-text">${title} label text</label>
-        <input id="${prefix}-label-text" type="text" ${attr}text${suffix} value="${escapeAttribute(options.text ?? '')}" placeholder="optional semantic text">
+        <input id="${prefix}-label-text" type="text" ${attr}text${suffix} ${authoredInput(options.text, options.textHint)}>
       </div>
       <div class="field-row"><div class="toggle">
         <input id="${prefix}-label-show-value" type="checkbox" ${attr}show-value${suffix}${options.showValue ? ' checked' : ''}>
@@ -68,11 +108,11 @@ export function renderBuiltinMarkerLabelControls(scope, key, title, options) {
         <label for="${prefix}-label-show-unit">Show unit</label>
       </div></div>
       <div class="field-row"><label for="${prefix}-label-precision">${title} label precision</label>
-        <input id="${prefix}-label-precision" type="number" min="0" step="1" ${attr}precision${suffix} value="${escapeAttribute(options.precision)}" placeholder="inherit primary precision">
+        <input id="${prefix}-label-precision" type="number" min="0" step="1" ${attr}precision${suffix} ${authoredInput(options.precision, options.precisionHint)}>
       </div>`;
 }
 
-export function renderWindowOptions(value) {
+export function renderWindowOptions(value, fallback) {
   const normalized = normalizeTextValue(value).trim().toLowerCase() || 'today';
   const selected = canonicalizeHistoricalWindow(normalized);
   const options = [
@@ -84,14 +124,14 @@ export function renderWindowOptions(value) {
     ['12h', 'Last 12 hours'], ['24h', 'Last 24 hours'], ['48h', 'Last 48 hours'],
     ['7d', 'Last 7 days'], ['14d', 'Last 14 days'], ['30d', 'Last 30 days'],
   ];
-  if (!options.some(([option]) => option === selected)) {
+  if (value !== 'inherit' && !options.some(([option]) => option === selected)) {
     const valid = isEligibleHistoricalWindow(selected);
     options.push([selected, valid ? selected : `Invalid window: ${selected}`, !valid]);
   }
-  return options.map(([option, label, disabled]) => `<option value="${escapeAttribute(option)}"${selected === option ? ' selected' : ''}${disabled ? ' disabled' : ''}>${escapeAttribute(label)}</option>`).join('');
+  return (fallback === undefined ? '' : inheritedOption(value, fallback)) + options.map(([option, label, disabled]) => `<option value="${escapeAttribute(option)}"${selected === option ? ' selected' : ''}${disabled ? ' disabled' : ''}>${escapeAttribute(label)}</option>`).join('');
 }
 
-export function renderWindowHelperOptions(hass, value) {
+export function renderWindowHelperOptions(hass, value, fallback) {
   const selected = typeof value === 'string' ? value.trim() : '';
   const helpers = Object.entries(hass?.states ?? {})
     .filter(([entity]) => /^input_select\.[a-z0-9_]+$/i.test(entity))
@@ -99,10 +139,10 @@ export function renderWindowHelperOptions(hass, value) {
   const options = [['', 'Static window'], ...helpers.map(([entity, state]) => [
     entity, state?.attributes?.friendly_name || entity,
   ])];
-  if (selected && !options.some(([entity]) => entity === selected)) {
+  if (selected && selected !== 'inherit' && !options.some(([entity]) => entity === selected)) {
     options.push([selected, `Unavailable helper: ${selected}`]);
   }
-  return options.map(([entity, label]) => `<option value="${escapeAttribute(entity)}"${selected === entity ? ' selected' : ''}>${escapeAttribute(label)}</option>`).join('');
+  return (fallback === undefined ? '' : inheritedOption(value, fallback)) + options.map(([entity, label]) => `<option value="${escapeAttribute(entity)}"${selected === entity ? ' selected' : ''}>${escapeAttribute(label)}</option>`).join('');
 }
 
 export function escapeAttribute(value) {
@@ -158,9 +198,17 @@ function getColorTextInput(picker) {
 }
 
 // Returns false when an invalid color edit should stay local to the text input.
+export function cssColorDraftKeyFor(input) {
+  const id = String(input?.id ?? '');
+  const itemKey = input?.closest?.('[data-item-key]')?.dataset?.itemKey ?? '';
+  const stable = id.replace(/^(?:entity|stack)-\d+-/, '');
+  return itemKey ? `${itemKey}::${stable}` : id;
+}
+
 export function handleCssColorInput(target, drafts, value, draftKey = target?.id) {
   if (target?.type === 'color') {
     drafts.delete(`${target.id}-text-fallback`);
+    if (draftKey !== target.id) drafts.delete(`${draftKey}-text-fallback`);
     const text = getColorTextInput(target);
     if (text) {
       if (text.value !== target.value) text.value = target.value;
@@ -193,26 +241,40 @@ function resolvePickerColor(picker, value, fallbackHex) {
   return fallback;
 }
 
-export function syncColorInput(root, id, value, fallbackHex = '#000000', { cssColorDrafts, replaced } = {}) {
+const displayedPickerColors = new WeakMap();
+
+export function isUnchangedColorControl(control, value, color, fallbackHex) {
+  const raw = normalizeTextValue(color);
+  if (control?.type === 'color') {
+    const displayed = displayedPickerColors.get(control);
+    return value === (displayed?.raw === raw ? displayed.value : getColorPickerFallback(raw, fallbackHex));
+  }
+  const text = normalizeTextValue(value).trim();
+  return (expandHexColor(text) ?? text) === (expandHexColor(raw) ?? raw.trim());
+}
+
+export function syncColorInput(root, id, value, fallbackHex = '#000000', { cssColorDrafts, replaced, authored = value } = {}) {
   const picker = root?.getElementById?.(id) ?? root?.querySelector?.(`#${id}`);
   if (!picker || picker.type !== 'color') return;
   const rawValue = normalizeTextValue(value);
   const pickerValue = resolvePickerColor(picker, rawValue, fallbackHex);
   if (picker.value !== pickerValue) picker.value = pickerValue;
+  displayedPickerColors.set(picker, { raw: rawValue, value: picker.value });
 
   const text = getColorTextInput(picker);
   if (!text) return;
-  const draft = cssColorDrafts?.get(text.id);
+  const draft = cssColorDrafts?.get(cssColorDraftKeyFor(text));
+  text.placeholder = rawValue || fallbackHex;
   const activeElement = picker.getRootNode?.().activeElement;
   if (draft !== undefined || replaced || text !== activeElement) {
-    const next = draft ?? rawValue;
+    const next = draft ?? normalizeTextValue(authored);
     if (text.value !== next) text.value = next;
   }
 }
 
 export function syncCssColorDrafts(root, cssColorDrafts) {
   for (const control of root?.querySelectorAll?.('input[data-css-color="true"]') ?? []) {
-    const draft = cssColorDrafts?.get(control.id);
+    const draft = cssColorDrafts?.get(cssColorDraftKeyFor(control));
     if (draft !== undefined && control.value !== draft) control.value = draft;
     control.setAttribute('aria-invalid', draft === undefined ? 'false' : 'true');
     control.setCustomValidity?.(draft === undefined ? '' : 'Enter a valid CSS color.');
@@ -237,45 +299,17 @@ export function parseScaleValueInput(value) {
 }
 
 export function formatScaleValueInput(source) {
-  if (source?.fixed !== '' && source?.fixed !== undefined && source?.fixed !== null) return String(source.fixed);
-  const percent = source?.percent !== '' && source?.percent !== undefined && source?.percent !== null
+  if (typeof source?.fixed === 'number' || typeof source?.fixed === 'string' && source.fixed !== '') return String(source.fixed);
+  const percent = typeof source?.percent === 'number' || typeof source?.percent === 'string'
     ? normalizeNumberValue(source.percent) : null;
   if (Number.isFinite(percent)) return `${percent}%`;
   return '';
 }
 
-// Same compact percentage input used by Reference, Target and Baseline.
-export function renderScalePercentageInput(id, routing, value) {
-  return `<input id="${id}" type="number" min="0" max="100" step="any" ${routing} value="${escapeAttribute(value)}">%`;
-}
-
-export function getMarkerSourceMode(source) {
-  if (Number.isFinite(source.percent)) return 'percent';
-  if (source.entity) return source.fixed !== '' && source.fixed !== undefined ? 'entity-fallback' : 'entity';
-  return 'fixed';
-}
-
-export function renderMarkerPercentageControls(key, mode, percent) {
-  return `<div class="field-row">
-      <label for="${key}-source-mode">Source</label>
-      <select id="${key}-source-mode" data-field="${key}-source-mode">
-        ${[['fixed','Fixed'],['entity','Entity'],['entity-fallback','Entity with fixed fallback'],['percent','Percentage']].map(([value,title]) => `<option value="${value}"${mode === value ? ' selected' : ''}>${title}</option>`).join('')}
-      </select>
-    </div>
-    <div class="field-row">
-      <label for="${key}-percent">Scale percentage</label>
-      ${renderScalePercentageInput(`${key}-percent`, `data-field="${key}-percent"`, percent)}
-      <button type="button" data-action="${key}-clear-percent">Clear percentage</button>
-      <div class="section-note">Percentage uses the current scale. Entity and fixed values take precedence when present.</div>
-    </div>`;
-}
-
-export function renderColorInput({ id, field = null, kind = null, index = null, value = '', fallbackHex = '#000000', placeholder = '', extraDataset = {}, label = 'Color', palette = false }) {
+export function renderColorInput({ id, field = null, kind = null, index = null, value = '', authored = value, fallbackHex = '#000000', placeholder = '', extraDataset = {}, label = 'Color', palette = false }) {
   const controlValue = normalizeTextValue(value);
   const pickerValue = getColorPickerFallback(controlValue, fallbackHex);
-  const extraAttrs = Object.entries(extraDataset)
-    .map(([key, entry]) => `data-${key}="${escapeAttribute(entry)}"`)
-    .join(' ');
+  const extraAttrs = extraAttributes(extraDataset);
   const baseAttrs = field
     ? `data-field="${field}"${extraAttrs ? ` ${extraAttrs}` : ''}`
     : `data-kind="${kind}" data-index="${index}"${extraAttrs ? ` ${extraAttrs}` : ''}`;
@@ -286,7 +320,7 @@ export function renderColorInput({ id, field = null, kind = null, index = null, 
   return `
       <div class="color-controls${palette ? ' palette-color-controls' : ''}">
         <input id="${id}" type="color" ${baseAttrs} aria-label="${escapeAttribute(label)}" value="${escapeAttribute(pickerValue)}">
-        <input id="${id}-text-fallback" data-css-color="true" aria-label="${escapeAttribute(label)} (CSS value)" type="text" ${fallbackAttrs} value="${escapeAttribute(controlValue)}" placeholder="${escapeAttribute(placeholder || 'CSS color value')}">
+        <input id="${id}-text-fallback" data-css-color="true" aria-label="${escapeAttribute(label)} (CSS value)" type="text" ${fallbackAttrs} value="${escapeAttribute(authored)}" placeholder="${escapeAttribute(controlValue || placeholder || fallbackHex)}">
       </div>
     `;
 }

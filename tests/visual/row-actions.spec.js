@@ -364,3 +364,149 @@ test('reconfiguration cancels an unresolved single tap from the previous row DOM
   await page.waitForTimeout(500);
   expect(await lastAction(page)).toBeNull();
 });
+
+test('pending Component gestures keep the original layer and stop on departure or replacement', async ({ page }) => {
+  const local = { action: 'perform-action', perform_action: 'light.turn_on', target: { entity_id: 'light.desk' }, data: { brightness: 70 } };
+  const config = {
+    legend: { mode: 'off' }, bar: { animated: false },
+    hold_action: { action: 'navigate', navigation_path: '/held' },
+    double_tap_action: { action: 'url', url_path: '/card' },
+    stacks: [{ mode: 'actual', scale: { min: -100, max: 100 },
+      double_tap_action: { action: 'navigate', navigation_path: '/stack' },
+      components: [{ value: 'sensor.room', hold_action: local }, { value: 'sensor.outside' }] }],
+  };
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await render(page, config);
+  await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
+  const card = page.locator('sensor-bar-card-plus');
+  await card.evaluate(element => {
+    window.__events = [];
+    element.addEventListener('hass-action', ({ detail: { config, action } }) =>
+      window.__events.push([action, config.entity, config[`${action}_action`]]));
+  });
+  const take = () => page.evaluate(() => window.__events.splice(0));
+  const box = await card.locator('.bar-track').boundingBox();
+  const point = fraction => [box.x + fraction * box.width, box.y + box.height / 2];
+  const click = fraction => page.mouse.click(...point(fraction));
+  const change = value => card.evaluate((element, value) => {
+    element.hass = { states: { ...element._hass.states, 'sensor.room': { state: String(value), attributes: {} } } };
+  }, value);
+  const single = entity => ['tap', entity, { action: 'more-info' }];
+  const room = single('sensor.room');
+  const outside = single('sensor.outside');
+  await click(.6);
+  await change(-42);
+  await page.clock.runFor(260);
+  expect(await take()).toEqual([room]);
+  await click(.4);
+  await change(42);
+  await click(.6);
+  await page.clock.runFor(260);
+  expect(await take()).toEqual([['double_tap', 'sensor.room', config.stacks[0].double_tap_action]]);
+  await click(.6);
+  await click(.82);
+  await page.clock.runFor(260);
+  expect(await take()).toEqual([room, outside]);
+  await click(.6);
+  await change('unavailable');
+  await change(42);
+  await page.clock.runFor(260);
+  expect(await take()).toEqual([]);
+  await page.mouse.move(...point(.6));
+  await page.mouse.down();
+  await page.mouse.move(...point(.82));
+  await page.mouse.move(...point(.6));
+  await page.clock.runFor(520);
+  await page.mouse.up();
+  expect(await take()).toEqual([]);
+  await page.mouse.down();
+  await page.clock.runFor(510);
+  await page.mouse.up();
+  expect(await take()).toEqual([['hold', 'sensor.room', local]]);
+  await page.mouse.move(...point(.82));
+  await page.mouse.down();
+  await page.clock.runFor(510);
+  await page.mouse.up();
+  expect(await take()).toEqual([['hold', 'sensor.outside', config.hold_action]]);
+  await page.mouse.down();
+  await page.mouse.move(1, 1);
+  await page.mouse.up();
+  await page.clock.runFor(510);
+  expect(await take()).toEqual([]);
+
+  await click(.6);
+  await page.evaluate(() => history.pushState({}, '', '?new-view'));
+  await click(.6);
+  await page.clock.runFor(260);
+  expect.soft(await take(), 'a new view cannot complete the previous double tap').toEqual([room]);
+  await page.mouse.down();
+  await page.evaluate(() => history.pushState({}, '', '?another-view'));
+  await page.clock.runFor(510);
+  await page.mouse.up();
+  expect(await take()).toEqual([]);
+  await click(.6);
+  await page.mouse.down();
+  await card.evaluate(element => { const parent = element.parentElement; element.remove(); parent.append(element); });
+  await page.clock.runFor(510);
+  await page.mouse.up();
+  expect(await take()).toEqual([]);
+  await click(.6);
+  config.stacks[0].components.reverse();
+  await card.evaluate((element, cfg) => element.setConfig(cfg), config);
+  await page.clock.runFor(260);
+  expect(await take()).toEqual([]);
+  await click(.6);
+  await page.clock.runFor(260);
+  expect(await take()).toEqual([outside]);
+
+  const held = card.getByRole('button', { name: 'Hold · Stack / sensor.room', exact: true });
+  await held.focus();
+  for (const shift of ['none', 'before', 'after']) {
+    await page.keyboard.down('Space');
+    if (shift === 'before') await page.keyboard.press('Shift');
+    await page.evaluate(view => history.pushState({}, '', '?keyboard-view=' + view), shift);
+    if (shift === 'after') await page.keyboard.press('Shift');
+    await expect(held).toBeFocused();
+    await page.keyboard.up('Space');
+    expect.soft(await take(), `stale Space release (Shift: ${shift})`).toEqual([]);
+    await page.keyboard.press('Space');
+    expect(await take()).toEqual([['hold', 'sensor.room', local]]);
+  }
+
+  // Tab abandons Space without a native click. The next virtual click is independent.
+  await page.keyboard.down('Space');
+  await page.keyboard.press('Tab');
+  await expect(held).not.toBeFocused();
+  await page.evaluate(() => history.pushState({}, '', '?after-tab'));
+  await page.keyboard.up('Space');
+  expect(await take()).toEqual([]);
+  await held.evaluate(button => button.click());
+  expect(await take()).toEqual([['hold', 'sensor.room', local]]);
+});
+
+test('captured touch on a Component cancels on movement or interruption and holds once', async ({ page }) => {
+  await render(page, {
+    legend: { mode: 'off' },
+    stacks: [{ mode: 'proportional', hold_action: { action: 'more-info' },
+      components: [{ value: 'sensor.room' }, { value: 'sensor.outside' }] }],
+  });
+  const card = page.locator('sensor-bar-card-plus');
+  await card.evaluate(element => {
+    window.__events = [];
+    element.addEventListener('hass-action', ({ detail }) => window.__events.push([detail.action, detail.config.entity]));
+  });
+  const box = await card.locator('.bar-track').boundingBox();
+  const client = await page.context().newCDPSession(page);
+  const touch = (type, fraction) => client.send('Input.dispatchTouchEvent', {
+    type, touchPoints: fraction ? [{ x: box.x + box.width * fraction, y: box.y + box.height / 2 }] : [],
+  });
+  await touch('touchStart', .25);
+  await touch('touchCancel');
+  await touch('touchStart', .25);
+  await touch('touchMove', .75);
+  await touch('touchEnd');
+  await touch('touchStart', .75);
+  await page.waitForTimeout(550);
+  await touch('touchEnd');
+  expect(await page.evaluate(() => window.__events)).toEqual([['hold', 'sensor.outside']]);
+});

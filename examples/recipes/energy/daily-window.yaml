@@ -1,0 +1,17 @@
+# Replace these IDs with sources that report compatible energy values.
+# An unavailable limit falls back to 10 kWh (25% of the Scale) or 30 kWh.
+# The meter supplies text only. Changing that text never converts a reading.
+type: custom:sensor-bar-card-plus
+title: Daily energy
+entity: sensor.energy_today
+scale: {min: 0, max: 40}
+formatting:
+  decimal: 1
+  unit:
+    entity: {id: sensor.meter, attribute: energy_unit}
+    fixed: kWh
+ranges:
+  - name: Daily window
+    start: {entity: input_number.energy_low, percent: 25}
+    end: {entity: input_number.energy_high, fixed: 30}
+    paint: {color: '#14b8a6', opacity: 35}

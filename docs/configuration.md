@@ -10,6 +10,11 @@ For focused, copyable configurations and visual comparisons, see the [Examples G
 - [Scope, inheritance, and replacement](#scope-inheritance-and-replacement)
 - [Configuration hierarchy](#configuration-tree)
 - [Property overview](#configuration-overview)
+- [Stacks and Components](#stacks-and-components)
+- [Automatic Entity and Stack sorting](#automatic-entity-and-stack-sorting)
+- [Component sorting](#component-sorting)
+- [Universal Legend and Stack labels](#stack-legend-and-in-segment-labels)
+- [Card Ranges](#card-ranges)
 - [Universal Paint](#universal-paint)
 - [Paint presets and shared libraries](#paint-presets-and-shared-libraries)
 - [Card-level options](#top-level-card-options)
@@ -36,7 +41,7 @@ For focused, copyable configurations and visual comparisons, see the [Examples G
 
 The standalone card uses `type: custom:sensor-bar-card-plus`. To put a compact Bar in a Home Assistant Tile, add `type: custom:sensor-bar-card-plus-feature` under the Tile's `features` list. Both use the same installed `sensor-bar-card-plus.js` Module resource and have a Visual Editor. Keep its matching `sensor-bar-card-plus-editor.js` and `sensor-bar-card-plus-seasonal.js` companions in the same directory; the Visual Editor loads when opened, and the third companion loads only when needed.
 
-Omit the Feature's `entity` to inherit the parent Tile entity, or set a singular `entity` inside the Feature to override it. Inheritance is transient: the parent entity is not saved into Feature YAML. The Feature rejects `entities`; it displays one entity.
+Omit the Feature's `entity` to inherit the parent Tile entity, or set a singular `entity` inside the Feature to override it. Inheritance is transient: the parent entity is not saved into Feature YAML. The Feature accepts a single Entity. Stacks, Ranges, the Legend and automatic sorting belong to the standalone Card. A Tile Feature reports unsupported `ranges` in **Messages**.
 
 Use the existing `scale`, `bar`, `baseline`, `target`, `peak`, `floor`, `markers` and `formatting` syntax below. The Feature renders the Bar and compact marker labels. Card title, entity-row name/icon content, Layout modes, Hero and standalone primary-value placement do not become Feature content. Home Assistant controls feature size and Bottom/Inline placement.
 
@@ -44,11 +49,11 @@ The **Card Feature** column declares applicability: **Yes** means supported, **�
 
 ## Scope, inheritance, and replacement
 
-Standalone card configuration supplies defaults for the supported per-row settings: `layout`, `scale`, `bar`, `baseline`, `target`, `peak`, `floor`, `markers`, and `formatting`. Entity rows can override these groups for their own row. `title` is a card-level control; `name` and `icon` are row-specific values. The `entities` list accepts entity ID strings or entity objects.
+Standalone card configuration supplies defaults for the supported per-row settings: `layout`, `scale`, `bar`, `baseline`, `target`, `peak`, `floor`, `markers`, `ranges`, and `formatting`. Entity rows can override these groups for their own row. `title` is a card-level control; `name` and `icon` are row-specific values. The `entities` list accepts entity ID strings or entity objects.
 
-An omitted entity-level setting generally inherits the corresponding card-level setting, but inheritance is field-specific. Lists replace rather than merge: this applies to `markers`, `bar.segments`, and `bar.gradient_stops`. Generic markers are inherited from the card by default; an entity-level `markers` list replaces that list, and `markers: []` explicitly clears it. A supplied source object can replace the inherited source as a whole rather than merge its members. If a dynamic source needs a fallback, include both values explicitly, for example `{ entity: sensor.example, fixed: 10 }`. Legacy flat aliases listed in the entity options table are also accepted at entity scope where listed.
+An omitted entity-level setting generally inherits the corresponding card-level setting, but inheritance is field-specific. Lists replace rather than merge: this applies to `markers`, `ranges`, `bar.segments`, and `bar.gradient_stops`. Generic markers are inherited from the card by default; an entity-level `markers` list replaces that list, and `markers: []` explicitly clears it. A supplied source object can replace the inherited source as a whole rather than merge its members. Where a dynamic source supports a fallback, include both values explicitly, for example `{ entity: sensor.example, fixed: 10 }`. Legacy flat aliases listed in the entity options table are also accepted at entity scope where listed.
 
-Standalone row actions follow the same card-default and entity-override pattern: rows inherit card-level actions unless an entity specifies its own action for that gesture. An explicit `action: none` disables that action.
+Standalone Entities and Stacks inherit each gesture separately from the Card. [Component actions](#stack-and-component-actions) inherit from the Stack first. An explicit `action: none` disables that gesture.
 
 ## Configuration Tree
 
@@ -57,6 +62,22 @@ Settings are grouped by purpose. Applicable root settings also configure the Car
 ```text
 title
 entity (standalone single-row shorthand / Card Feature parent override)
+legend.mode (standalone Card)
+sort.entities.by / direction (standalone Card)
+sort.stacks.by / direction (standalone Card)
+stacks[].name / icon / mode / order (standalone Card)
+stacks[].scale / layout / formatting / segment_labels
+stacks[].capacity.positive / negative
+stacks[].display.quantity
+stacks[].paint / components[].paint
+stacks[].components[].name / value / available / side
+stacks[].target / peak / floor / markers / ranges (Actual)
+stacks[].position (within Stack slots)
+stacks[].sort.by / direction (within each side)
+stacks[].components[].position (within the current side)
+stacks[].legend (optional boolean)
+stacks[].tap_action / hold_action / double_tap_action
+stacks[].components[].tap_action / hold_action / double_tap_action
 layout
 ├── height
 ├── label
@@ -118,6 +139,8 @@ preset_library
 
 entities[]
 ├── entity, attribute, name, icon
+├── order, position
+├── legend (optional boolean)
 ├── layout, scale, bar
 ├── baseline
 │   ├── at
@@ -179,6 +202,7 @@ baseline
     └── paint
 
 peak
+├── entity, attribute (Actual Stack only)
 ├── enabled
 ├── color
 ├── direction
@@ -194,6 +218,7 @@ peak
     └── decimal (compatibility alias)
 
 floor
+├── entity, attribute (Actual Stack only)
 ├── enabled
 ├── color
 ├── direction
@@ -207,6 +232,12 @@ floor
     ├── show_unit
     ├── precision
     └── decimal (compatibility alias)
+
+ranges[] (standalone Entity bars and actual Stacks)
+├── name
+├── start
+├── end
+└── paint
 
 markers[]
 ├── at (number, percentage string, or source object)
@@ -263,7 +294,7 @@ The Scale must have a minimum below its maximum. Two dynamic bounds are resolved
 
 | Path | Default | Values | Description | Card Feature |
 |---|---:|---|---|---|
-| `bar.direction` | `normal` | `normal`, `reverse` | Chooses whether reveal fill starts at the left or right physical edge. It does not move Scale values or Paint. An active Baseline supplies the fill origin; Needle mode has no reveal origin. | Yes |
+| `bar.direction` | `normal` | `normal`, `reverse` | Chooses whether reveal fill starts at the left or right physical edge. It does not move Scale values or Paint. An active Baseline supplies the fill origin. A full-extent Needle has no reveal origin. | Yes |
 | `bar.paint.fill_style` | `bands` | `solid`, `gradient`, `bands`, `soft_bands`, `band_gradient` | Canonical Paint style. | Yes |
 | `bar.paint.color` | `#4a9eff` | CSS color | Base or fallback Paint color. | Yes |
 | `bar.paint.solid_fill` | `false` | boolean | Samples the current-value color uniformly across the revealed fill. | Yes |
@@ -276,8 +307,9 @@ The Scale must have a minimum below its maximum. Two dynamic bounds are resolved
 | `bar.color` | `#4a9eff` | CSS color | Solid or fallback fill color. A color configured alone selects a solid bar unless an explicit fill style or palette is inherited. | Yes |
 | `bar.solid_fill` | `false` | boolean | Samples the active color and renders the revealed fill as one solid color. | Yes |
 | `bar.animated` | `true` | boolean | Enables or disables value-change animations for the revealed fill and related visual elements. | Yes |
-| `bar.needle` | `false` | boolean or object | Enables needle mode using `true`, or accepts the expanded `{ show, color }` configuration. | Yes |
+| `bar.needle` | `false` | boolean or object | Use `true` for a white Needle with full Paint or configure `{ show, color, fill_extent }`. | Yes |
 | `bar.needle.show` | `false` | boolean | Explicitly enables or disables needle mode in expanded configuration. | Yes |
+| `bar.needle.fill_extent` | `full` | `full`, `value` | Paints the entire Scale or tracks the current value while the Needle is visible. | Yes |
 | `bar.needle.color` | `#ffffff` | CSS color | Needle body and glow color; a light or dark edge is added based on that color. | Yes |
 | `bar.segments` | default bands | list | Segment definitions for `bands`, `soft_bands`, and `band_gradient`. Each item has `from`, optional `to`, and `color`; boundaries use value or percentage coordinates independently. | Yes |
 | `bar.segments[].from` / `bar.segments[].to` | — | number or percentage string | Start/end boundary. A number is an active-scale value; a `%` string is a semantic percentage from Scale minimum (`0%`) to maximum (`100%`). Scale Direction determines the physical placement of both forms. `to` may be omitted to end at the next segment start or the end of the scale. | Yes |
@@ -286,11 +318,243 @@ The Scale must have a minimum below its maximum. Two dynamic bounds are resolved
 | `bar.gradient_stops[].pos` | required | number or percentage string | Semantic percentage from Scale minimum (`0`) to maximum (`100`): `50` and `50%` both mean the midpoint. Unlike Segment boundaries, bare numbers are not Scale values. Scale Direction determines physical placement. | Yes |
 | `bar.gradient_stops[].color` | — | hex color | Color at the gradient stop; interpolation requires supported hex colors. | Yes |
 
+### Stacks and Components
+
+Use `stacks` for one or more bars made up of Components. A Card can have only Stacks or mix them with Entities. A Stack needs a `mode` and a list of `components`. Try this complete Card without any helpers.
+
+```yaml
+type: custom:sensor-bar-card-plus
+legend: {mode: expanded}
+stacks:
+  - name: Studio power
+    mode: actual
+    scale: {min: 0, max: 1000}
+    capacity: {positive: 1000}
+    formatting: {unit: W, decimal: 0}
+    components:
+      - {name: Computer, value: 360, paint: {color: '#629BFF'}}
+      - {name: Lights, value: 240, paint: {color: '#37D5AB'}}
+      - {name: Spare, available: true, paint: {color: '#94A4BF', opacity: 38}}
+```
+
+This shows **600 / 1,000 W** with 400 W spare. [The live version](../examples/recipes/at-home/studio.yaml) takes both readings from Attributes on one sensor.
+
+| Field inside a Stack | Meaning |
+|---|---|
+| `name`, `icon`, `order` | Row title, icon and positive whole-number manual order. Use `position` for a reservation during sorting. |
+| `mode: actual` | Draw each contribution in Scale units from zero outwards. A Scale such as `{min: -2000, max: 4000}` puts negative and positive loads on opposite sides. |
+| `mode: proportional` | Divide the width by the sum of participating positive sizes, including participating positive Available space. Hidden Components keep their share. A negative contribution is invalid. Use Actual for signed data. |
+| `components[].value` | Choose one source. Use a fixed number, an Entity ID, `{entity: {id: sensor.desk, attribute: watts}}` or a percentage such as `'25%'` of the capacity on that side. A negative percentage uses the negative side. |
+| `components[].available` | Set to `true` instead of supplying a value. The Card computes unused capacity on `side: positive` (default) or `side: negative`. One per side, always outermost. Proportional draws only the positive side. Available adds no consumption. |
+| `paint`, `components[].paint` | Set the Stack Paint or override an individual Component. See [Universal Paint](#universal-paint). |
+| `capacity.positive`, `capacity.negative` | Nonnegative limits. Each defaults to the distance from zero to the Scale limit on that side, or zero when that side is absent. Use a fixed number, an Entity or Attribute, or a percentage of that default. An unavailable live limit leaves that capacity unknown. |
+| `display.quantity` | Choose the primary reading independently of segment widths and ordering. Omit for Automatic. |
+
+Keep values in one unit. A Stack requires a complete numeric reading, so `12 kWh` in a sensor's state is invalid. Supply `12` and use the unit metadata. Conflicting inferred units prevent a reliable composition. Setting `formatting.unit` declares a shared unit without converting the data. Use **Messages** to identify missing readings or invalid sources.
+
+For a live capacity, the Card compares the source Entity's unit with the inferred Stack unit, even if the reading comes from an Attribute. If both units are known and differ, that side's capacity stays unknown until the mismatch clears. The other side remains independent. An explicit Stack unit tells the Card you have already made the numbers compatible.
+
+Choose a single source per Component or capacity. If several appear together, `entity` takes precedence over `fixed`, then `percent`. They do not form a fallback chain. An invalid fixed capacity, such as a negative limit, warns and uses the Scale default. A valid live source that becomes unavailable stays unresolved. For example, on a 4,000 W positive Scale, `capacity: {positive: '75%'}` sets a 3,000 W limit. A Component with `value: '50%'` then contributes 1,500 W.
+
+#### Displayed quantities
+
+| `display.quantity` | Reading |
+|---|---|
+| `value`, `abs_value`, `magnitude` | Signed total, absolute value of that total, or sum of the absolute contributions. |
+| `capacity`, `available` | Sum of both capacities, or sum of the remaining amounts. Remaining capacity on each side stops at zero. |
+| `utilization` | Higher of the two percentages used. A nonzero load against zero capacity has no defined percentage. The combined Legend percentage uses total magnitude and combined capacity. |
+| `capacity.positive`, `available.positive`, `utilization.positive` | Reading for the positive side only. Replace `.positive` with `.negative` for the other side. |
+| `value_capacity` | Signed total and capacity together. Uses positive capacity for Proportional, the applicable side for a one-sided Actual Scale, or combined capacity for a bipolar Scale. |
+
+For a one-sided Actual Stack or a Proportional Stack, Automatic uses `value_capacity` when you configure a valid capacity override on the applicable side. Otherwise it uses `value`. For examples, compare [energy mix, load and grid exchange](a-day-at-home.md#energy).
+
+Actual Stacks support [Ranges](#card-ranges), Targets and Reference Markers. For [Peak and Floor](#peak-and-floor-history-windows), supply the recorded source locally on each marker. A Stack has no single primary Entity to use for history. Proportional Stacks show Components without those overlays. See [Reference Extrema on a net meter](a-day-at-home.md#grid).
+
+#### Editing and motion
+
+In the Visual Editor’s **Bars** section, choose **+ Add entity bar** or **+ Add stacked bar**. The new bar opens with focus on its Entity or Stack name. For Stack **Displayed quantity**, the Automatic option shows the reading the Stack would choose with no override, such as **Automatic (Value / capacity)**. The caption follows changes to the Scale, mode and capacity settings.
+
+With `bar.animated: true`, actual and proportional Stacks animate compatible compositions from rest. If a Component appears, disappears, changes side or moves in the composition, or a new update interrupts a transition, the Stack applies the complete new composition immediately. Changes to Paint or cues tied to the composition can also make an update immediate.
+
+Stack runtime warnings in Messages identify the Stack by name. When an actual Stack exceeds capacity and the same limit clips its Components, one warning describes both effects. Independent capacity and Scale conditions have separate messages. Capacity compares readings with the configured capacity, while the Scale controls the visible intervals.
+
+When the Scale lies entirely above zero, the default negative capacity is zero. When it lies entirely below zero, the default positive capacity is zero. You can override either side independently. If a chosen color is transparent or unreadable, automatic Component colors use the next available palette source.
+
+### Automatic Entity and Stack sorting
+
+The standalone Card starts in manual order. In the Visual Editor, open **Sorting** below **Bars**. Set **Sort Entities by** and **Sort Stacks by** independently. The preview and dashboard show live order while **Bars** keeps the manual order used for ties. Changes in rank never write to your configuration.
+
+Choose **Default (Ascending)** or **Default (Descending)** to let the key determine the direction. An explicit **Ascending** or **Descending** stays selected when you change keys. Returning to **Default** removes only `direction`. Choosing **Manual** removes only the selected collection’s sorting definition. Any positions you set remain saved and become active again when you re-enable sorting.
+
+```yaml
+sort:
+  entities: {by: name}
+  stacks: {by: utilization, direction: desc}
+```
+
+| Key | Entity | Whole Stack | Default direction |
+|---|---|---|---|
+| `name` | Configured name, then Home Assistant friendly name, then Entity ID | Configured name, otherwise Stack | `asc` |
+| `value` | State or selected Attribute | Signed total | `desc` |
+| `abs_value` | Absolute reading | Absolute value of the signed total | `desc` |
+| `magnitude` | — | Sum of the absolute contributions | `desc` |
+| `utilization` | — | Higher of the positive and negative capacity percentages | `desc` |
+
+For example, +20 W and −60 W give a signed total of −40 W, an absolute total of 40 W and a magnitude of 80 W. With 100 W of capacity on each side, the sorting utilization is 60%. The Legend shows 40% overall because it combines both capacities. Changing `display.quantity` leaves sorting unchanged. Hidden Components still count. Excluded Components and Available do not contribute to consumption.
+
+Both directions (`asc` and `desc`) work with every supported key. Names follow the Home Assistant language, ignore case and sort Room 2 before Room 10 in ascending order. Compare like units. Numbers are unrounded and there is no unit conversion. Unknown numeric results, including incompatible aggregates and undefined utilization under load at zero capacity, come last among unpinned bars in both directions. Equal keys keep manual order even after earlier updates put them in a different order.
+
+Expand a bar to set **Entity position** or **Stack position**. Choose **First**, **Last** or **Specific position**. A specific position starts at 1 and accepts positive whole numbers. Clear the number or choose **Unreserved** to remove the reservation.
+
+Manual `order` determines where Entity and Stack slots appear. Each collection reserves its own positions. In **Entity, Stack, Entity, Stack**, `position: 2` reserves row three for an Entity or row four for a Stack. Use `first`, `last` or a positive whole number starting at 1. Only rendered Stacks count. Reservations apply before sorting, even if a pinned reading is unavailable. The remaining bars fill the free slots of their own kind. With sorting off for a collection, its positions have no effect.
+
+An invalid mapping, missing or unsupported `by`, or invalid `direction` warns and keeps manual order in the affected collection. Invalid and out-of-range positions warn and leave that bar unpinned. When multiple bars claim one slot in the same collection, all claimants receive a warning and sort normally. For example, `first` and `1` conflict. See [live loads with sliders](examples.md#live-loads-with-sliders) and [rank Stacks by utilization](examples.md#rank-stacks-by-utilization).
+
+#### Keyboard navigation and position editing
+
+- On a page with smooth scrolling, a live rank change during Tab navigation can stop scrolling before the focused item is visible. In WebKit this can also affect End while focus is in the Card. Scroll to the focused control or navigate again before activating it.
+- If you clear a **Specific position**, enter an invalid number such as zero and leave the field, the position becomes **Unreserved**. Selecting **Specific position** again can temporarily show the discarded zero or an empty field while the preview uses position 1. Focus the field and Tab out, or reopen the Editor to check the saved value.
+
+### Component sorting
+
+[Compare the two orders on the same live phases](a-day-at-home.md#two-ways-to-rank-exports) or [try all three sorting controls in the Visual Editor](a-day-at-home.md#try-all-three-sorts-in-the-visual-editor).
+
+Expand a Stack in **Bars** and choose **Sort Components by** under **Components**, or put `sort` inside the Stack in YAML. Each side fills independently from zero outward. This works independently of Entity and whole-Stack sorting. Reversing the Scale mirrors the result. Proportional Stacks rank their positive contributions.
+
+Expand a Component to set **Component position on current side**. **First** keeps it nearest zero on whichever side it occupies. **Last** keeps it after the other contributing Components. Computed Available always stays outermost and has no position control. **Manual** on this Stack leaves other Stacks and both Card sorting choices unchanged.
+
+```yaml
+stacks:
+  - mode: actual
+    scale: {min: -20, max: 20}
+    sort: {by: abs_value}
+    components:
+      - {name: Workshop, value: 2, position: first}
+      - {name: Heating, value: 10}
+      - {name: Solar, value: -10}
+      - {name: Battery, value: -2}
+      - {available: true, side: negative}
+```
+
+| Key | Default | Positive order from zero before reservations | Negative order from zero |
+|---|---|---|---|
+| `name` | `asc` | Heating, Workshop | Battery, Solar |
+| `value` | `desc` | +10, +2 | −2, −10 |
+| `abs_value` | `desc` | +10, +2 | −10, −2 |
+
+Use `direction: asc` or `direction: desc` to choose either direction. Name sorting uses the Legend label, falling back to the Entity ID or the numbered Component. Natural ordering, stable ties and unknown numeric keys last apply here too. Invalid settings warn and leave that Stack in declaration order.
+
+In this example Workshop stays first on the positive side. A Component reserves `first`, `last` or a one-based number on its **current side**. Hidden intervals count. Excluded, zero, unavailable and invalid contributions occupy no interval. If the side gets shorter or two claims coincide, the affected Components sort normally and a warning identifies the conflict. A reservation can become valid again on the next reading. Without `sort`, positions have no effect.
+
+Computed Available stays beyond the final consumption interval. The Legend keeps declaration order and each Component retains its color and actions. A rank or side exchange takes effect immediately, while compatible changes in size can animate. Try [signed and absolute power with sliders](examples.md#sort-components-on-each-side-of-zero).
+
+### Stack Legend and in-segment labels
+
+The standalone Card shares one Legend across all participating bars. Choose **Layout → Legend** for the Card and **Bars → [bar] → Legend** for an Entity or Stack. Automatic removes the corresponding setting from YAML. The caption shows the choice that would then apply, such as **Automatic (Compact)** or **Automatic (Off)**. An individual bar’s Automatic caption reflects whether it would participate with the other settings unchanged.
+
+| Card `legend.mode` | Starting presentation |
+|---|---|
+| Omitted (Automatic) | Open Compact for a participating Stack, a participating bar with Ranges, or any bar set to On. Marker-only Cards keep their previous appearance by default. |
+| `'off'` | Suppress the Legend, even if a bar is set to On. |
+| `collapsed` | Show a single line of complete symbols and names, a `+N` count for those that do not fit, and the disclosure arrow. |
+| `compact` | Show symbols, names, live values and units, including any selection or visibility changes. |
+| `expanded` | Open with interaction controls, Marker details and Stack quantity summaries. |
+
+| `entities[].legend` or `stacks[].legend` | Effect |
+|---|---|
+| Omitted (Automatic) | Join the Legend whenever it opens. |
+| `true` (On) | Join and request activation, including for a bar with only Markers. |
+| `false` (Off) | Leave this bar out of the Legend. Its readings, Paint, labels, Ranges and Markers stay in place. |
+
+The three explicit display modes work on marker-only Cards. With no eligible entries, the disclosure disappears. A bar never acquires an entry just because it is set to On. Use the `entities` list to set participation for a single Entity. The root `legend` mapping always belongs to the Card.
+
+Groups follow bar order. Identical bars remain independent and a single group needs no heading. Each group lists Components, Ranges, then the applicable Target, Peak, Floor and Reference Markers. Inherited definitions use each bar's Scale, units and Marker slots. Equal directional Targets share one entry. A Reference Marker shows its anchor value, with independent label content in Details. Peak and Floor include their history window in Details. Actual Stacks can include Peak and Floor when each has its own recorded source. Hiding a marker keeps its history active. Proportional Stacks list Components only.
+
+**Using the Legend.** Open **Details** to interact with entries. Hover or focus to highlight a painted item. Select its name to keep the highlight, then select it again to clear it. A highlighted Range brings its outline forward without reordering fills. Selection leaves the calculations intact. Use the status button beside the entry to change its visibility.
+
+| Entry | Status cycle |
+|---|---|
+| Component | **Visible → Hidden → Excluded → Visible**. Hidden leaves a gap and keeps the contribution in the calculation. Excluded closes the gap and removes the contribution. |
+| Range or Marker | **Visible → Hidden → Visible**. A hidden Marker still tracks its source. Hiding a Target leaves its Paint active. |
+
+The Expanded Legend shows capacity, remaining capacity (**Available**) and utilization. On a bipolar Stack, **Overall** utilization divides the sum of the positive and negative load magnitudes by the combined capacity. Loads in opposite directions both count. With 4,500 W of capacity on each side and 1,850 W of positive load, Overall shows 21%, Positive 41% and Negative 0%. The configurable `display.quantity: utilization` reading uses the higher side percentage, 41% in this example.
+
+Each side still shows its own utilization and can exceed capacity even when Overall is below 100%. Percentages are uncapped. An unresolved reading shows `?`. Zero capacity with no load gives 0%, and zero capacity with a load gives `overflow`.
+
+Excluding an Available Component changes its representation and any proportional share allocation. It leaves consumption, capacity, calculated availability and utilization unchanged. Negative-side Available stays calculable on a proportional Stack and is marked **Not applicable** to its geometry.
+
+Use **Compact** to return to the short list. Press **Enter** or **Space** on a focused button to activate it and **Escape** inside the open Legend to collapse it. Readings keep updating in every presentation. On mouse or trackpad desktops a single-line Details entry uses about 28 px. Touchscreens, including laptops with touch, retain 44 px controls. Longer labels and values can wrap. [Marker-only example](examples.md#marker-only-legend)
+
+#### Legend preferences
+
+The browser remembers whether each Legend is open or folded and which view to show when you reopen it. It also remembers Hidden and Excluded entries across navigation, reloads and later sessions. **An excluded Component still changes the Stack when you return.** To include it again, open **Details** and press **Excluded**. To show a hidden Component, press **Hidden**, then **Excluded**. A hidden Range or Marker needs just one press.
+
+Preferences stay in this browser for this Home Assistant site, dashboard view, Card position and user when available. They do not change YAML or sync between browsers. Selections, highlights and Editor preview interactions stay temporary. A different configured `legend.mode` sets the starting presentation. Card Off and per-bar Off still take precedence.
+
+Moving a Card, reordering entries or changing their sources can reset the choices. Identical Cards are distinguished by position. If the saved definitions no longer match, the Card starts with its configured presentation and all entries Visible. If browser storage is blocked, the controls still work for the current Card.
+
+#### Stack labels
+
+Configure `segment_labels` at Card scope in **Layout → Stack presentation**, or per Stack in **In-segment labels**. Each field inherits independently. Defaults are `show_value: true`, `show_name: false` and `show_unit: false`.
+
+```yaml
+legend:
+  mode: collapsed
+segment_labels:
+  show_name: true
+  show_unit: true
+```
+
+A segment displays the first fitting label in this order, using only enabled fields. Try name + value + unit, then value + unit, then value. A name can also appear on its own. If the label cannot fit, the Legend still carries the reading. Labels stay centred in their Component. Markers draw over them and can move without hiding them. Labels yield to an Inside primary label and hide during Stack clip animation. The Legend remains current while the clips move.
+
+### Card Ranges
+
+Use `ranges` on the standalone Card, on an `entities[]` row or on an actual `stacks[]` entry. Omit the list to inherit the Card list. A local list replaces it completely, including its Paints. Use `ranges: []` to clear it. A malformed local list produces a warning and leaves that bar without Ranges. Proportional Stacks and Tile Features do not support Ranges.
+
+**Visual Editor.** Open **Ranges** on the Card, under an Entity’s **Overrides**, or in an actual Stack. **Add Range** starts at 25% and ends at 75% of the Scale. Each new Range has an explicit `paint.opacity: 0` so only its outline shows. Raise Opacity to fill it. An omitted opacity in YAML still defaults to 100% without a preset. Enter a number or a percentage including the `%` sign for each limit. Choosing or changing an Entity or Attribute keeps that field as the fallback. Use **×** to remove the Entity and its Attribute while keeping the fallback. Editing or clearing the fallback leaves the live source in place. Opening a live-only Range adds no fallback. Open **Paint** inside the Range to choose a preset, adjust opacity or edit colours, Segments and Gradient Stops independently of Bar Paint. Use the arrows to change the drawing order.
+
+On an Entity or actual Stack, **Override** copies the Card list for local editing. **Add Range** while inheriting also copies that list before appending the new interval. **Clear** or removing the last local Range leaves an empty list. **Inherit** discards the local list and follows the Card again.
+
+When you add a Range to an Entity with no local or inherited Needle setting, the editor enables the default white Needle with **Fill extent → To value**. The fill tracks the reading and keeps its existing Bar Paint. The same applies to Card-level Add when the Card contains only one Entity and that Entity inherits its Ranges. An explicit `bar.needle: false` or any existing Needle object takes precedence.
+
+Removing a Range keeps the Needle setting. Loading YAML, copying a list with **Override**, adding a Range to a Stack or adding a shared Range to a multi-bar Card leaves Needle settings alone.
+
+Each item has an optional `name`, required `start` and `end`, and optional `paint`. Each endpoint accepts one number or Scale percentage, one live source, or a live source with one of those fallbacks. Start and End resolve independently.
+
+| Source | Examples |
+| --- | --- |
+| Fixed Scale value | `18`, `{fixed: 18}`, `{value: 18}` |
+| Percentage of the entire resolved Scale, 0 to 100 inclusive | `'25%'`, `{percent: 25}` |
+| Entity state | `input_number.lower`, `{entity: input_number.lower}` |
+| Attribute | `{entity: {id: climate.hall, attribute: target_temp_high}}` |
+| State with fixed fallback | `{entity: input_number.lower, fixed: 0}` |
+| Attribute with Scale fallback | `{entity: {id: climate.hall, attribute: target_temp_high}, percent: 75}` |
+
+A finite reading, including zero or a negative number, takes priority even outside the Scale. If the Entity is missing, unknown or unavailable, the Attribute is missing, the value is nonnumeric or a known unit conflicts with the bar, the endpoint uses its fallback. A percentage follows the entire current Scale. A source that recovers takes priority again. Existing live-only limits have no implicit fallback.
+
+Entity and Attribute readings use their source's `unit_of_measurement`. Known units must match the bar's effective unit after trimming, including case. Missing metadata is allowed. When the bar has no known unit and the two live readings disagree, the Card reports incompatible units. The Card performs no conversion. A missing or invalid endpoint, incompatible pair or resolved Start greater than or equal to End hides just that Range and produces a warning. The Card never swaps the endpoints.
+
+Each interval follows Scale Direction, clips at the Scale edges and crosses zero continuously. Bar Direction and the primary reading do not move it. An unavailable reading keeps its track, while an absent primary entity still uses the missing-entity placeholder. Intervals entirely outside the Scale draw nothing.
+
+Range Paint defaults to the solid accent colour at 100% opacity. Gradients use the whole Scale. Range fills paint over the Bar, including Target Paint, or the actual Stack. All opaque Range outlines draw above the fills. Labels, the Needle and Reference Markers stay in front. At runtime, the Needle follows the Bar settings. Use translucent Range Paint to keep the underlying reading visible. Set `paint.opacity` to `0` for an outline alone. Later entries draw over earlier entries, including coincident outlines. Ranges consume no marker slots and have no actions.
+
+The Legend lists each Range separately, including coincident intervals. It shows the resolved start and end in the bar’s number format, even when part or all of the interval falls outside the Scale. An outline-only Range has a hollow swatch. If resolution fails, the entry shows a status such as **Unavailable**, **Invalid order** or **Incompatible units** until the source recovers. [Example](examples.md#comfort-band)
+
+### Corner radius
+
+The inherited CSS property `--sbcp-bar-radius` sets the track and rounded fill corners together. Use **one nonnegative CSS length**, such as `3px`, `0` or `0px`. The Baseline-facing ends and internal Stack joins stay square. Smaller fills can clamp the radius to fit.
+
+With the property unset, the standalone track and rounded fills use 6px. The Tile track follows `--feature-border-radius` with a 12px fallback. Its fill keeps the 6px default. Remove the declaration to restore these defaults.
+
+Set the property with card-mod on the standalone Card's `ha-card` or `:host`. For a Feature, apply it on the **parent Tile**, alongside `features`, on the Tile's `ha-card` or `:host`. The Feature inherits the property. See [both examples](examples.md#square-or-rounded-corners). SBCP has no YAML field or Visual Editor control for this property.
+
+**Invalid CSS is unsupported.** Negative lengths, percentages, multiple radii, slash syntax and malformed values are outside this contract. A malformed override can invalidate clipping, allowing a fill or a Component to paint outside its interval. Remove the override if this happens.
+
 ### Universal Paint
 
 Paint describes fill appearance independently of the region that uses it. The canonical six-property contract is `fill_style`, `color`, `solid_fill`, `segments`, `gradient_stops`, and `opacity`. A Paint object can also contain the `preset` reference described below; `preset` selects a definition and is not a seventh fill property.
 
-The five destinations are `bar.paint`, `baseline.above.paint`, `baseline.below.paint`, `target.when_above.paint`, and `target.when_below.paint`. Card Feature supports the applicable destinations with the same syntax. Each destination inherits only from the same destination at card scope. Baseline and Target Paint do not inherit from ordinary Bar Paint or from the opposite direction.
+The standalone Card also supports `ranges[].paint` independently of Bar Paint. The five destinations shared with the Tile Feature are `bar.paint`, `baseline.above.paint`, `baseline.below.paint`, `target.when_above.paint`, and `target.when_below.paint`. Card Feature supports the applicable destinations with the same syntax. Each destination inherits only from the same destination at card scope. Baseline and Target Paint do not inherit from ordinary Bar Paint or from the opposite direction.
 
 ```yaml
 bar:
@@ -323,6 +587,8 @@ For a valid named preset, each omitted property uses that property's normal pres
 Supported `fill_style` values are `solid`, `gradient`, `bands`, `soft_bands`, and `band_gradient`. `solid_fill` samples the active color at the current value and paints the revealed Fill uniformly. `segments` and `gradient_stops` retain the documented [fill-style](#fill-styles-reference) formats. Paint coordinates remain anchored to the full Scale; clipping a layer does not rescale its palette. Paint layers are ordered Bar, Baseline, then Target, with markers, Needle, and labels above them. Each layer clips independently to its visible region. Opacity applies only to that Paint layer; it does not fade labels, separators, markers, or Needle.
 
 ### Opacity
+
+An empty Opacity input shows the effective value as a hint. The spinner and arrow keys start there. A first decrement from 100 gives 99, or from an inherited 50 gives 49. Clearing the number restores the preset, inherited value or default.
 
 `opacity` is a finite number from `0` to `100`, defaulting to `100`. Zero is valid and makes only that Paint layer fully transparent. Invalid opacity falls back to `100` without discarding other valid Paint properties. A selected preset's opacity follows the same rule as every other property: its value is used when defined, otherwise opacity defaults to `100`; it never inherits opacity from the parent Card. An explicitly authored local opacity overrides it.
 
@@ -365,7 +631,13 @@ At Entity scope an omitted `preset` keeps ordinary Card-to-Entity inheritance, i
 
 ## Paint controls in the Visual Editor
 
-The shared editor exposes **Enable Paint**, **Paint preset**, **Fill style**, **Base color**, **Solid fill**, **Segments**, **Gradient Stops**, and **Opacity**, as applicable to the selected destination. Enable Paint is distinct from enabling its marker or threshold. Inherited values remain distinguishable from local overrides. The Reset action affects only the current Paint destination. Home Assistant Save applies the configuration; Cancel discards the editor draft.
+The CSS text field contains the locally authored color. The adjacent swatch shows the resolved color, including theme variables. An empty opacity field shows the inherited, preset or default percentage as its hint. Typing the same percentage creates a local override. A valid edit to an existing Segment boundary or Gradient Stop position updates the preview while the field is focused. Required positions can retain an unfinished draft. An optional Segment end supports **Auto**.
+
+The shared editor exposes **Enable Paint**, **Paint preset**, **Fill style**, **Base color**, **Solid fill**, **Segments**, **Gradient Stops**, and **Opacity**, as applicable to the selected destination. Enable Paint is distinct from enabling its marker or threshold. The first **Fill style** option shows the style that applies after clearing a local choice. **Default (Bands)** means built-in Bands, **Inherit (Gradient)** follows the parent, and **Preset (Gradient)** follows the directly selected preset. A plain **Gradient** selection is explicit. The Reset action affects only the current Paint destination. Home Assistant Save applies the configuration; Cancel discards the editor draft.
+
+If a dashboard preset refreshes during a Segment boundary or Gradient Stop position edit, the editor keeps the palette rows you were editing. Committing the edit creates a local palette override from those rows.
+
+If a preset refresh removes the gap before the first Segment while you’re editing **From**, the field can lose focus and its validation message can disappear. Your unfinished text stays in place. Select the field again to finish the edit and check the preview.
 
 ### Baseline options
 
@@ -406,9 +678,11 @@ The shared editor exposes **Enable Paint**, **Paint preset**, **Fill style**, **
 
 | Path | Default | Values | Description | Card Feature |
 |---|---:|---|---|---|
+| `stacks[].peak.entity` | absent | Entity ID | Required historical source for Peak on an Actual Stack. | No |
+| `stacks[].peak.attribute` | absent | Attribute name | Uses this numeric Attribute of the reference Entity in raw Recorder history. | No |
 | `peak.enabled` | `false` | boolean | Shows the Peak marker when a historical result is available. Omitted means hidden. | Yes |
 | `peak.color` | `#888888` | CSS color | Peak marker color. | Yes |
-| `peak.window` | `today` | calendar preset or rolling duration | Selects the Home Assistant history window used to calculate Peak. Legacy `peak.reset` is migrated by the editor; see [Peak and Floor history windows](#peak-and-floor-history-windows). | Yes |
+| `peak.window` | `today` | calendar preset or rolling duration | Selects the Home Assistant history window used to calculate Peak. Legacy `peak.reset` remains supported. See [legacy windows](#legacy-reset-migration). | Yes |
 | `peak.window_entity` | absent | `input_select` entity ID | Uses the selected Dropdown Helper option as Peak's window. `peak.window` remains the static fallback. | Yes |
 | `peak.direction` | `inward` | `inward`, `outward` | Direction of the fixed triangle marker. Entity-level Peak direction inherits the card-level value unless overridden. | Yes |
 | `peak.label.show` | `false` | boolean | Shows the formatted Peak value label. | Yes — compact |
@@ -421,9 +695,11 @@ The shared editor exposes **Enable Paint**, **Paint preset**, **Fill style**, **
 
 | Path | Default | Values | Description | Card Feature |
 |---|---:|---|---|---|
+| `stacks[].floor.entity` | absent | Entity ID | Required historical source for Floor on an Actual Stack. | No |
+| `stacks[].floor.attribute` | absent | Attribute name | Uses this numeric Attribute of the reference Entity in raw Recorder history. | No |
 | `floor.enabled` | `false` | boolean | Shows the Floor marker when a historical result is available. Omitted means hidden. | Yes |
 | `floor.color` | `#888888` | CSS color | Floor marker color. | Yes |
-| `floor.window` | `today` | calendar preset or rolling duration | Selects the Home Assistant history window used to calculate Floor. Legacy `floor.reset` is migrated by the editor; see [Peak and Floor history windows](#peak-and-floor-history-windows). | Yes |
+| `floor.window` | `today` | calendar preset or rolling duration | Selects the Home Assistant history window used to calculate Floor. Legacy `floor.reset` remains supported. See [legacy windows](#legacy-reset-migration). | Yes |
 | `floor.window_entity` | absent | `input_select` entity ID | Uses the selected Dropdown Helper option as Floor's window. `floor.window` remains the static fallback. | Yes |
 | `floor.direction` | `inward` | `inward`, `outward` | Direction of the fixed triangle marker. Entity-level Floor direction inherits the card-level value unless overridden. | Yes |
 | `floor.label.show` | `false` | boolean | Shows the formatted Floor value label. | Yes — compact |
@@ -459,7 +735,9 @@ The shared editor exposes **Enable Paint**, **Paint preset**, **Fill style**, **
 | Path | Default | Values | Description | Card Feature |
 |---|---:|---|---|---|
 | `formatting.decimal` | locale-aware numeric display | number | Sets an explicit number of decimal places, including trailing zeroes. | Yes |
-| `formatting.unit` | entity unit | string | Display unit text override; does not convert the numeric value. | Yes |
+| `formatting.unit` | automatic | string or Entity source object | [Unit text](#unit-override) from a literal, state or Attribute. No numerical conversion. | Yes |
+| `formatting.unit.entity` | absent | Entity ID or `{id, attribute}` | Reads nonempty text from the chosen state or Attribute. | Yes |
+| `formatting.unit.fixed` | absent | string | Optional fallback when the source has no usable text. | Yes |
 
 Legacy flat options are listed separately in the Legacy Compatibility and Migration section. They remain supported, but new dashboards should prefer the structured paths above.
 
@@ -469,7 +747,12 @@ Legacy flat options are listed separately in the Legacy Compatibility and Migrat
 |---|---|---|---|---|
 | `title` | string | `—` | Optional Lovelace card title | — |
 | `entity` | string | `—` | Creates one row without an `entities` list | Yes — optional override |
-| `entities` | list | required unless using `entity` shorthand | Rows to render; items may be entity ID strings or entity objects | — |
+| `entities` | list | optional with `entity` or `stacks` | Entity IDs or Entity objects, one per row | — |
+| `stacks` | list | optional with `entity` or `entities` | [Stacks and Components](#stacks-and-components), one Stack per row | — |
+| `sort.entities.by` | string | required when sorting Entities | [Sort](#automatic-entity-and-stack-sorting) by `name`, `value` or `abs_value` | — |
+| `sort.entities.direction` | string | `asc` for names, `desc` for numbers | Use `asc` or `desc` | — |
+| `sort.stacks.by` | string | required when sorting Stacks | [Sort](#automatic-entity-and-stack-sorting) by `name`, `value`, `abs_value`, `magnitude` or `utilization` | — |
+| `sort.stacks.direction` | string | `asc` for names, `desc` for numbers | Use `asc` or `desc` | — |
 | `preset_library.paint` | name-to-Paint map | absent | Optional Paint Presets library shared by this standalone Card with its current dashboard. Multiple Cards may contribute libraries; unique names merge and duplicate names conflict. | — |
 | `layout` | object | see below | Default layout for all rows | — |
 | `scale` | object | `min: 0`, `max: 100`, `direction: normal` | Default Scale for all rows | Yes |
@@ -478,11 +761,18 @@ Legacy flat options are listed separately in the Legacy Compatibility and Migrat
 | `target` | number/object | disabled | Default Target marker; percentages go under `target.at` | Yes |
 | `peak` | object | disabled | Default structured Peak marker config | Yes |
 | `floor` | object | disabled | Default structured Floor marker config | Yes |
+| `ranges` | list | `[]` | [Default intervals](#card-ranges) on Entity bars and actual Stacks | — |
+| `legend.mode` | string | Automatic (omit) | [Universal Legend](#stack-legend-and-in-segment-labels) starting mode, one of `'off'`, `collapsed`, `compact`, `expanded` | — |
+| `stacks[].position` | string or positive integer | unpinned | Reserve `first`, `last` or a one-based Stack slot during [sorting](#automatic-entity-and-stack-sorting) | — |
+| `stacks[].sort.by` | string | required when sorting Components | [Sort each side](#component-sorting) by `name`, `value` or `abs_value` | — |
+| `stacks[].sort.direction` | string | `asc` for names, `desc` for numbers | Use `asc` or `desc` | — |
+| `stacks[].components[].position` | string or positive integer | unpinned | Reserve `first`, `last` or a one-based consumption slot on the current side | — |
+| `stacks[].legend` | boolean | Automatic (omit) | Request or suppress this Stack's [Legend group](#stack-legend-and-in-segment-labels) | — |
 | `markers` | list | `[]` | Generic reference markers inherited by entity rows unless replaced | Yes |
 | `formatting` | object | locale-aware numbers; entity unit | Default decimal precision and displayed unit text | Yes |
-| `tap_action` | object | `action: more-info` | Home Assistant action for tapping a standalone entity row. Entity rows inherit it unless overridden. | — |
-| `hold_action` | object | `action: none` | Home Assistant action for holding a standalone entity row. Entity rows inherit it unless overridden. | — |
-| `double_tap_action` | object | `action: none` | Home Assistant action for double-tapping a standalone entity row. Entity rows inherit it unless overridden. | — |
+| `tap_action` | object | More Info for sources with an Entity, otherwise None | Default Tap for standalone Entities, Stacks and Components. | — |
+| `hold_action` | object | `action: none` | Default Hold for standalone Entities, Stacks and Components. | — |
+| `double_tap_action` | object | `action: none` | Default Double Tap for standalone Entities, Stacks and Components. | — |
 | `label_position` | string | `left` | Legacy alias for `layout.label.position` | — |
 | `label_width` | number | `100` | Legacy alias for `layout.label.width` | — |
 | `height` | number | `38` | Legacy alias for `layout.height`; minimum rail height is `24` | — |
@@ -513,6 +803,9 @@ Entity-level configuration supports the per-row groups and legacy aliases listed
 | Option | Type | Default | Description | Card Feature |
 |---|---|---|---|---|
 | `entities[].entity` | string | required | Home Assistant entity ID for the row | — |
+| `entities[].order` | positive integer | 100, 200, … in declaration order | Manual order among Entities and Stacks, also used to break ties | — |
+| `entities[].position` | string or positive integer | unpinned | Reserve `first`, `last` or a one-based Entity slot during [sorting](#automatic-entity-and-stack-sorting) | — |
+| `entities[].legend` | boolean | Automatic (omit) | Request or suppress this Entity's [Legend group](#stack-legend-and-in-segment-labels) | — |
 | `entities[].attribute` | string | absent | Uses one top-level scalar entity attribute as the row's value; omitted keeps using entity state. No domain-specific unit inference is applied. | — |
 | `entities[].tap_action` | object | inherits card action, otherwise `action: more-info` | Overrides the card-level tap action for this row; `action: none` disables it. | — |
 | `entities[].hold_action` | object | inherits card action, otherwise `action: none` | Overrides the card-level hold action for this row; `action: none` disables it. | — |
@@ -527,6 +820,7 @@ Entity-level configuration supports the per-row groups and legacy aliases listed
 | `entities[].target` | object/number | inherits card Target | Per-row Target override; percentages go under `at` | — |
 | `entities[].peak` | object | inherits card Peak | Per-row Peak override | — |
 | `entities[].floor` | object | inherits card Floor | Per-row Floor override | — |
+| `entities[].ranges` | list | inherits Card Ranges | Replaces the full list. `[]` clears it. | — |
 | `entities[].markers` | list | inherits card marker list | Replaces the inherited list; `[]` clears it | — |
 | `entities[].baseline` | object/number/null | inherits card Baseline | Per-row Baseline override; percentages go under `at`; `null` disables it | — |
 | `entities[].formatting` | object | inherits card formatting, otherwise entity unit and locale-aware numbers | Per-row decimal precision and unit text override | — |
@@ -549,6 +843,8 @@ Entity-level configuration supports the per-row groups and legacy aliases listed
 These Layout options apply only to the standalone card. Card Feature height and placement are controlled by Home Assistant; `layout` does not change its content or rail height.
 
 Choose the layout with `layout.label.position`. All layouts adapt to the available width and try to preserve the best achievable complete reading (value + unit), while keeping the numeric value ahead of competing name/icon content. They use different spaces, so their fallback behavior differs too. Very narrow cards can still lose units or useful numeric text.
+
+The Visual Editor shows the effective position next to **Inherit** when a row has no local position. A null or unrecognized position with no valid alias is shown as **configured** with its effective position. In an Entity or Stack, choosing **Inherit** removes the local position fields.
 
 | Position | Arrangement | Useful for | Card Feature |
 |---|---|---|---|
@@ -631,7 +927,11 @@ layout:
     value_size: 72
 ```
 
-Both settings apply only to Hero. The legacy `layout.label.hero_size` alias remains accepted; `layout.hero.size` takes precedence when both are supplied.
+Both settings apply only to Hero. The Visual Editor keeps them when you change the label position, so they take effect again when you return to Hero. The legacy `layout.label.hero_size` alias remains accepted, with `layout.hero.size` taking precedence when both are supplied.
+
+Maximum font size shows the value entered at this scope. An empty field shows the inherited maximum in its placeholder, or “use Hero size preset” when the preset controls the size. Entering a number updates the preview as you type. Clearing it restores the inherited or preset size immediately. Entering the same number as the Card creates a local override. The preset menu identifies its default or inherited choice separately from an explicit Small, Medium or Large.
+
+For a Stack, the Visual Editor offers Hero size controls when Hero is selected in that Stack's Layout. A Stack that inherits its position can render in Hero using the effective sizing from its authored settings and the Card.
 
 ### Rail height
 
@@ -680,6 +980,10 @@ entities:
 ```
 
 ### Icons
+
+For a standalone Card with a single `entity`, set `icon` beside `entity`. This setting belongs only to that row. An explicit `entities` list takes precedence, and Stacks keep their own icons. Adding another Entity in the Visual Editor keeps the icon on the original row.
+
+**Compatibility change.** Earlier versions ignored an explicit shorthand `icon`. A custom icon or `icon: false` now takes effect immediately. Omit the field to keep automatic selection.
 
 Each row resolves its icon in this order:
 
@@ -730,7 +1034,7 @@ bar:
 
 `normal` Scale Direction places the minimum on the left and maximum on the right. `reverse` places the maximum on the left and minimum on the right. The numeric meanings of `min` and `max` stay the same. Current values, Baseline, Target, Peak, Floor, Reference Markers, Needle and Paint coordinates follow Scale Direction. Baseline `above`/`below` colors and Target-above Paint describe semantic value regions, so an above region can appear physically to the left on a reversed Scale.
 
-With `bar.direction: normal`, reveal fill starts at the physical left edge and runs toward the current value. With `reverse`, it starts at the physical right edge and runs toward the current value. Bar Direction does not move values, markers, the Scale or Paint definitions. A resolved Baseline supplies the reveal origin instead, so Bar Direction does not change Baseline reveal geometry. In Needle mode the full Paint rail is visible and Bar Direction has no reveal effect.
+With `bar.direction: normal`, reveal fill starts at the physical left edge and runs toward the current value. With `reverse`, it starts at the physical right edge and runs toward the current value. Bar Direction does not move values, markers, the Scale or Paint definitions. A resolved Baseline supplies the reveal origin instead, so Bar Direction does not change Baseline reveal geometry. Bar Direction also applies to a tracking Needle. It has no effect on a full-extent Needle.
 
 For a Scale from 0 to 100 and a value of 30:
 
@@ -926,7 +1230,7 @@ All five fill styles apply to both presentations. Segment coordinates and automa
 
 ### Fill style details
 
-Paint is laid out across the full semantic Scale and follows Scale Direction. Reveal fill runs from its configured origin to the current value: Bar Direction chooses the physical left or right edge when no resolved Baseline is active, while Baseline supplies a semantic origin when active. Needle shows the full colored rail instead. Legacy `color_mode` aliases are listed under [compatibility](#legacy-compatibility-and-migration).
+Paint is laid out across the full semantic Scale and follows Scale Direction. Reveal fill runs from its configured origin to the current value: Bar Direction chooses the physical left or right edge when no resolved Baseline is active, while Baseline supplies a semantic origin when active. A Needle shows the full colored rail by default. Choose `bar.needle.fill_extent: value` to keep the reveal. Legacy `color_mode` aliases are listed under [compatibility](#legacy-compatibility-and-migration).
 
 #### `gradient`
 
@@ -1194,7 +1498,7 @@ The Visual Editor shows configured Segment coverage separately from undefined ra
 - `segment_space: scale` keeps bare numbers as values on the active scale.
 - An explicit `%` suffix always means a percentage, with either legacy setting.
 
-New YAML should omit `segment_space` and add `%` wherever a percentage boundary is intended. The Visual Editor no longer emits `segment_space`. Legacy `severity` values remain percentage-based.
+New YAML should omit `segment_space` and add `%` wherever a percentage boundary is intended. The Visual Editor preserves an authored `segment_space` hint through unrelated edits, but does not add or remove that legacy hint when editing Segments. Legacy `severity` values remain percentage-based.
 
 For example, this older form retains percentage semantics for its bare numbers:
 
@@ -1241,26 +1545,22 @@ bar:
   needle: true
 ```
 
-Expanded form:
+For a tracking fill, enable **Needle** and choose **Fill extent → To value** in the Card, Entity or Tile Feature editor.
 
 ```yaml
 bar:
   needle:
     show: true
+    fill_extent: value
     color: '#ffffff'
 ```
 
-Notes:
-
-- `bar.needle: true` is the preferred simple syntax
-- `bar.needle.show` explicitly enables or disables the needle in structured form
-- `bar.needle.color` sets the body and glow color; the card adds a light or dark edge chosen from that color to help distinguish it from the fill, without guaranteeing perfect contrast against every fill
-- the bar switches to full-scale paint mode when the needle is shown
-- the current value is represented by the needle position
-- Scale Direction changes the Needle position along with other Scale-bound values; Bar Direction has no reveal effect in Needle mode.
-- the needle works with `solid`, `gradient`, `bands`, `soft_bands`, `band_gradient`, and `solid_fill`
-- the needle is suppressed while a Baseline successfully resolves
-- an unresolved dynamic Baseline without a usable fixed fallback does not suppress the Needle
+- **Full** (`full`, default) paints the entire Scale. Only the Needle moves. This preserves existing gauges.
+- **To value** (`value`) uses the ordinary fill edge and Target Paint rules. The Needle follows the edge through updates. Bar Direction selects the physical origin. Scale Direction determines the reading’s position in both modes.
+- `needle: true` selects white and Full. `needle: false` keeps ordinary fill without a Needle. Expanded Entity settings inherit omitted fields from the Card independently. **Inherit** on Fill extent clears just that override. **Inherit card settings** clears the local Needle group.
+- `color` sets the Needle body and glow. The card adds a light or dark edge. Check contrast against the chosen Paint.
+- Both modes support `solid`, `gradient`, `bands`, `soft_bands`, `band_gradient` and `solid_fill`. Bar opacity does not fade the Needle.
+- A resolved Baseline suppresses the Needle. An unresolved dynamic Baseline without a usable fallback allows it to appear.
 
 ## Baseline
 
@@ -1419,7 +1719,7 @@ entities:
 
 ### Target and baseline interaction
 
-Target uses the same Scale and does not move the fill origin. Canonical Target Paint activates only when the reading strictly violates the corresponding directional threshold. In Fill mode, an activated Above layer paints the revealed intersection above its threshold; Below does the same below its threshold. Target Paint appears above ordinary Bar and Baseline layers. Legacy `target.when_exceeded.fill_color` retains its established Fill-mode behavior without the violation gate: if a Baseline-to-value interval includes positions above Target, that portion receives the legacy upper color even when the reading remains below Target. Needle mode uses strict gating for canonical and legacy Target Paint alike, with color clipped to the threshold-to-reading interval. See [Directional Paint behavior](#directional-paint-behavior).
+Target uses the same Scale and does not move the fill origin. Canonical Target Paint activates only when the reading strictly violates the corresponding directional threshold. In Fill mode, an activated Above layer paints the revealed intersection above its threshold; Below does the same below its threshold. Target Paint appears above ordinary Bar and Baseline layers. Legacy `target.when_exceeded.fill_color` retains its established Fill-mode behavior without the violation gate: if a Baseline-to-value interval includes positions above Target, that portion receives the legacy upper color even when the reading remains below Target. A full-extent Needle uses strict gating for canonical and legacy Target Paint alike, with color clipped to the threshold-to-reading interval. See [Directional Paint behavior](#directional-paint-behavior).
 
 ```yaml
 type: custom:sensor-bar-card-plus
@@ -1490,14 +1790,14 @@ The directional `marker` objects configure each marker independently using the e
 
 ### Directional Paint behavior
 
-Canonical Above and Below Paint uses a strict threshold violation. In Fill mode, the activated paint is clipped to the intersection of occupied/revealed fill and the corresponding permanent Scale region. In Needle mode, it is clipped to the threshold-to-current-reading interval. Equality activates neither direction. Invalid lower/upper ordering suppresses both directional Target layers.
+The Fill rules below also apply to a tracking Needle. Canonical Above and Below Paint uses a strict threshold violation. In Fill mode, the activated paint is clipped to the intersection of occupied/revealed fill and the corresponding permanent Scale region. With a full-extent Needle, it is clipped to the threshold-to-current-reading interval. Equality activates neither direction. Invalid lower/upper ordering suppresses both directional Target layers.
 
 | Input and mode | When Paint activates | Painted region |
 |---|---|---|
 | Canonical Above/Below Paint, Fill | Above only when current value is strictly above the upper threshold; Below only when strictly below the lower threshold. | Intersection of revealed fill with threshold-to-Scale-edge region. |
-| Canonical Above/Below Paint, Needle | Above only strictly above; Below only strictly below. | Only the interval between threshold and current value. |
+| Canonical Above/Below Paint, full-extent Needle | Above only strictly above; Below only strictly below. | Only the interval between threshold and current value. |
 | Legacy upper Target overlay, Fill | Retains the released behavior without a current-value violation gate. | Revealed portion above Target, including where a Baseline-origin reveal extends above Target while the reading is below it. |
-| Legacy upper Target overlay, Needle | Strict violation gate, same as canonical Above Paint; equality does not activate it. | Only the interval from Target to current reading while above Target. |
+| Legacy upper Target overlay, full-extent Needle | Strict violation gate, same as canonical Above Paint; equality does not activate it. | Only the interval from Target to current reading while above Target. |
 
 Legacy Fill-mode compatibility applies to released `target.when_exceeded.fill_color` and `above_target_color` forms. Existing YAML does not need migration to retain that behavior. New configuration should use `target.when_above.paint` / `target.when_below.paint`. `target.color` remains marker color.
 
@@ -1550,7 +1850,7 @@ Supported Target configuration includes:
 - A shared `target.at` threshold, or independent `target.when_above.at` and `target.when_below.at` sources. Sources can be fixed, percentage, or entity-backed with configured fallbacks.
 - Independent `target.when_above.marker` and `target.when_below.marker` appearance and visibility settings. Shared or coincident thresholds can show one marker; distinct thresholds can show two. Target markers support Diamond (default) and Triangle shapes.
 - Canonical `target.when_above.paint` and `target.when_below.paint`. Each side activates only on a strict threshold violation; equality activates neither. Invalid lower/upper ordering is diagnosed, suppresses both Target Paint layers, and retains normally visible markers.
-- Legacy `target.when_exceeded.fill_color` / `above_target_color` compatibility. Fill mode retains its released upper-overlay behavior; Needle mode applies strict violation gating to legacy and canonical Target Paint.
+- Legacy `target.when_exceeded.fill_color` / `above_target_color` compatibility. Fill mode retains its released upper-overlay behavior; a full-extent Needle applies strict violation gating to legacy and canonical Target Paint.
 - Optional Target labels using text, value, and unit components.
 
 The Visual Editors organize these controls as **Shared Target**, **Above Target**, and **Below Target**. Shared settings supply threshold and marker defaults, while directional sections expose their optional threshold, independent marker settings, and Paint. At Entity scope, omitted settings inherit from the Card until edited.
@@ -1573,7 +1873,7 @@ target:
     precision: 1
 ~~~
 
-`target.when_exceeded.fill_color` is a legacy upper-Target color input. Its Fill-mode reveal behavior remains compatible, including Baseline-origin fills; Needle mode follows strict violation gating. New configuration should use `target.when_above.paint`. See [Directional Paint behavior](#directional-paint-behavior).
+`target.when_exceeded.fill_color` is a legacy upper-Target color input. Its Fill-mode reveal behavior remains compatible, including Baseline-origin fills; a full-extent Needle follows strict violation gating. New configuration should use `target.when_above.paint`. See [Directional Paint behavior](#directional-paint-behavior).
 
 ~~~yaml
 target:
@@ -1642,9 +1942,13 @@ Generic markers support `circle`, `diamond`, `triangle`, `chevron`, `arrow` and 
 
 Each lane holds **four markers total**, including participating built-ins: Peak uses one above slot; Floor and configured/enabled Target each use one below slot. Without built-ins, up to four generic markers fit in each lane. There is no separate global generic-marker limit.
 
+An enabled Target reserves a slot for a usable fixed value, a valid percentage source, or a configured entity or attribute source. A live source keeps its reservation while the reading is unavailable. An invalid fixed value without a usable source leaves the slot available. A `fixed` value supplied as a mapping or a list is ignored.
+
 Generic markers are considered in list order. A full lane skips excess markers without moving them to the other lane; later markers in the other lane are still considered. Skipped entries remain editable and produce a capacity warning. Malformed entries do not consume capacity. Accepted markers keep their slot while a source is temporarily unresolved or their glyph is hidden.
 
 At card scope, the list is inherited by each row. `entities[].markers` replaces that list rather than merging; `markers: []` clears it for that row.
+
+Actual Stacks also inherit the Card list. `stacks[].markers` replaces it, and an empty list clears it. Each actual Stack applies the four-marker limit to its own lanes. Enabled directional Targets and Floor reserve below slots. Peak reserves an above slot. Peak and Floor require a local reference to reserve space. A configured label on an admitted marker reserves space even when its glyph is hidden or its anchor is temporarily unavailable. Capacity warnings reflect the affected bar's effective settings, including when a Stack rejects an inherited marker. Proportional Stacks suppress all markers and request no Peak or Floor history. A locally configured, enabled Target on a proportional Stack produces an applicability warning even when the fixed value is unusable. Inherited Targets stay quiet on the dashboard.
 
 ### Example
 
@@ -1738,9 +2042,9 @@ The standalone card handles four related display concerns:
 - decimal precision
 - unit override
 - tight time units like `43s` or `4h`
-- textual states such as `unknown`, `unavailable`, and custom text pass-through
+- `?` with the effective unit for `unknown` and `unavailable` readings, plus custom text pass-through
 
-For a Card Feature, `formatting` applies to marker labels and the accessible value description; the parent Tile controls its own primary-value display. Independent Reference label entities retain their own unit.
+For a Card Feature, `formatting` applies to marker labels, the unknown-reading placeholder and the accessible value description; the parent Tile controls its own primary-value display. Independent Reference label entities retain their own unit.
 
 ### Decimal Precision
 
@@ -1779,7 +2083,24 @@ entities:
 
 ### Unit Override
 
-By default the card displays the entity's unit of measurement. Use `formatting.unit` to override the displayed unit text when you want a shorter or more readable label. This does not convert the numeric value: choose a sensor whose value is already expressed in the unit you want to display. For example, setting the unit to `kW` on a sensor reporting `1200` watts displays `1200 kW`, not `1.2 kW`. The example below only changes unit text; its source entities are assumed to already report values in their respective displayed units.
+Omit `formatting.unit` for Automatic at Card or Feature level. An Entity or Stack inherits the Card's complete Unit setting until you supply a local one. Supplying a local source replaces both the parent source and its fallback. Precision inherits independently. The flat `unit` alias still works.
+
+A plain string is always literal text, even `sensor.symbol`. To read that Entity's state, use `formatting: {unit: {entity: sensor.symbol}}`. To read an Attribute with a fixed fallback, use the following fragment.
+
+```yaml
+formatting:
+  unit:
+    entity: {id: sensor.meter, attribute: energy_unit}
+    fixed: kWh
+```
+
+The Card trims the live text. Missing or unavailable sources, blank strings, `unknown`, `unavailable` and non-string values fall back to the fixed text, then to Automatic. Changes take effect independently of the numeric reading. In the editor, enter text under **Unit**, choose **Unit entity** and optionally **Unit attribute**. Removing the Entity keeps your fixed text. Clear both fields to restore inheritance or Automatic.
+
+- Ordinary bars automatically use the primary Entity's unit. The effective unit also applies to Ranges and applicable Marker labels. An independent Reference Marker label retains its own source unit. The Tile Feature uses its own formatting for its accessible description and applicable labels. The parent Tile controls its primary display.
+- Stacks infer a common unit from participating Components. A usable explicit unit, including a fixed fallback, asserts compatibility for the existing Stack and capacity calculations. Only choose it if the numbers are already comparable. When an override disappears, normal compatibility checks resume. Conflicting known Component units can suppress the aggregate and composition. Component readings retain their own source metadata. Utilization remains a percentage.
+- Changing Unit never rescales a number. A reading of 1200 with Unit `kW` displays as `1200 kW`. Use a source already expressed in the intended unit.
+
+The following example uses fixed text for two separate Entities.
 
 ```yaml
 type: custom:sensor-bar-card-plus
@@ -1818,7 +2139,7 @@ entities:
 
 ### Text States
 
-In the standalone card, non-numeric states, including `unknown`, `unavailable` and custom text, are displayed as text without a leftover numeric unit. A Card Feature instead shows a status and hides its visualization when its primary entity is missing, unknown, unavailable or nonnumeric. Independent Reference label entities can still supply textual content while the primary entity is numeric.
+The standalone card and Card Feature display `?` for `unknown` and `unavailable` readings, with the configured or entity unit when known (for example, `? kW`). Custom text states display without a unit. The Card Feature hides its bar for missing, unknown, unavailable or nonnumeric readings. Independent Reference label entities can still supply textual content while the primary entity is numeric.
 
 ```yaml
 type: custom:sensor-bar-card-plus
@@ -1844,6 +2165,10 @@ entities:
 
 ## Interaction and error behavior
 
+Use **Tab** to focus an Entity row with a Tap action and **Enter** or **Space** to activate it. The button uses the row's `name` or Home Assistant friendly name, even when the layout hides the label. With neither name available, it uses the Entity ID and includes the Attribute if configured. The reading stays out of the button name. Give rows that show different Attributes of the same Entity distinct names.
+
+Keep pressing **Tab** to reach the row's enabled **Hold** and **Double Tap** buttons. Each appears on keyboard focus with its target name. Press **Enter** or **Space** once to run that action. You can reach these buttons even if Tap is set to **None**. **Shift+Tab** moves back through the same controls.
+
 Standalone entity rows use Home Assistant's native action configuration through `tap_action`, `hold_action`, and `double_tap_action`. SBCP does not define a separate action schema. By default, tapping opens Home Assistant's more-info dialog; hold and double-tap actions default to `action: none`. Card-level actions apply to rows, and an entity can override an action for its row. Setting an action to `none` explicitly disables it. For example:
 
 ```yaml
@@ -1861,15 +2186,50 @@ entities:
 
 The Card Feature does not accept these row-action options: the parent Home Assistant Tile owns its interactions.
 
-If the row's entity cannot be found, the card shows an error in that row; other rows continue to render. An existing entity whose state is `unknown` or `unavailable` is displayed as text, as described under [Formatting](#formatting).
+If the row's entity cannot be found, the card shows an error in that row; other rows continue to render. An existing entity whose state is `unknown` or `unavailable` displays the [formatting placeholder](#text-states).
+
+### Stack and Component actions
+
+Both actual and proportional Stacks accept Home Assistant action objects. Configure `tap_action`, `double_tap_action` and `hold_action` on a Stack or on each entry in its `components` list. Each gesture uses the first definition in its row below.
+
+| Where you press | Lookup order | Tap when omitted everywhere |
+|---|---|---|
+| An Entity or Attribute Component | Component → Stack → Card | More Info for the source Entity |
+| A fixed number, percentage or Available Component | Component → Stack → Card | None |
+| The Stack name, icon or empty track | Stack → Card | None |
+
+Hold and Double Tap default to None everywhere. A Component press triggers at most one action. A local `tap_action: {action: none}` blocks an inherited Tap and leaves the other gestures unchanged. To restore inheritance, remove the field or choose **Default** under **Actions** in the Visual Editor. The default shown in a selector updates when a parent action changes.
+
+For More Info, an explicit `entity` inside the action wins. Without one, a Component uses its source Entity, including when it reads an Attribute. Specify a target for More Info on a Stack, fixed value or Available segment. The Card’s single-row `entity` never supplies that target. See the [solar array example](examples.md#stack-actions-for-solar-arrays).
+
+Hold starts at 500 ms. When Double Tap is enabled, the Card waits up to 250 ms for another tap on the same Component or Stack surface. Use **Tab** to focus a Tap action and **Enter** or **Space** to invoke it. Give Components distinct names so they are easy to identify. These controls work with the Legend off.
+
+Within a Stack, **Tab** visits the enabled Tap targets first, then the Stack's secondary buttons and those of each painted Component. For example, **Hold · Power / Grid** runs the Grid Component's effective Hold action with one **Enter** or **Space**. Hidden, Excluded, zero-width and fully clipped Components have no action buttons.
+
+The hit area follows the segment during animation. Keyboard focus temporarily shows the Component at full opacity above Range fills so its focus indicator stays visible. Moving focus restores the configured Paint. Hidden and Excluded Components have no active segment. A gap left by Hidden belongs to the Stack. After exclusion, a segment that moves into the space receives the press. Legend controls only change selection or visibility.
 
 ## Universal Messages
 
-The standalone Card and Tile Feature show active configuration and runtime diagnostics in a shared **Messages** area at the bottom of their content. It is absent when there are no messages and collapsed by default. Its disclosure header shows severity icons and counts for Information, Warning, and Error messages. Each message identifies the affected entity and configuration, explains the problem, and describes the fallback or consequence. Messages update as runtime state changes and clear when the issue recovers; ordinary sensor unavailability remains inline and does not create a message by itself. Recorder status meanings are listed once in the table below.
+The standalone Card and Tile Feature show active configuration and runtime diagnostics in a shared **Messages** area at the bottom of their content. It is absent when there are no messages and collapsed by default. Its disclosure header shows an icon and count only for severities with active messages. The Needle controls explain why a resolved Baseline takes precedence. This expected behaviour creates no dashboard warning. Each message identifies the affected entity and configuration, explains the problem, and describes the fallback or consequence. Messages update as runtime state changes and clear when the issue recovers; ordinary sensor unavailability remains inline and does not create a message by itself. The [Recorder status table](#recorder-statistics-and-coverage) explains the history states.
+
+| Severity | What it means |
+|---|---|
+| Information | Context that needs no action. |
+| Warning | A result may be incomplete or misleading, a fallback is in use, or a reading is temporarily unavailable. |
+| Error | A configuration or structural problem prevents a feature from working correctly. Examples include an invalid Stack mode, a malformed Component list or an unsupported effective history window. |
+
+The dashboard omits harmless substitutions, ordering ties, decorative settings and expected precedence. A Card-wide setting can apply to ordinary bars and be ignored on Stacks. An explicit unsupported Stack setting still generates a warning, such as a local Range on a proportional Stack. The Visual Editor and configuration validation retain authoring guidance. For YAML, use a positive integer for `order` and choose `first`, `last` or a positive whole number for `position`.
 
 ## Peak and Floor history windows
 
-`peak.window` and `floor.window` select the history period used to calculate the maximum or minimum for the row's primary entity or configured scalar attribute. Both default to `today`. Calendar windows use Home Assistant's configured IANA timezone, including its daylight-saving transitions. Week boundaries use Home Assistant's explicit first-weekday preference when set, otherwise the first weekday associated with its locale. The current calendar window runs from its local boundary through now; a previous calendar window covers the complete prior period.
+`peak.window` and `floor.window` select the history period used to calculate the maximum or minimum for the row's primary entity or configured scalar attribute. Actual Stacks use the recorded reference described below. Both windows default to `today`. Calendar windows use Home Assistant's configured IANA timezone, including its daylight-saving transitions. Week boundaries use Home Assistant's explicit first-weekday preference when set, otherwise the first weekday associated with its locale. The current calendar window runs from its local boundary through now; a previous calendar window covers the complete prior period.
+
+**Recorded references on an Actual Stack.** Open **Bars**, expand the Stack and choose **Peak** or **Floor** under **Overrides**. Select the reference Entity and optionally a numeric Attribute. Enable **Show marker** locally or inherit an enabled Card setting. Choose a time window or a Dropdown Helper. The two markers can use the same history or different sources and periods. A [three-phase example](examples.md#recorded-grid-extrema-on-an-actual-stack) shows both markers on a signed Scale.
+
+- `entity` and `attribute` belong to the individual Stack marker. **Inherit card settings** keeps those fields and restores the Card’s presentation and window defaults. Clearing the reference Entity clears its Attribute. A Card setting alone creates no Stack history.
+- `window_entity` selects the period independently. It never supplies the reading. Component readings and their individual extrema are never combined to reconstruct historical totals.
+- The reference Entity’s unit also applies to its Attributes. The card compares it with the effective Stack unit, including an explicit `formatting.unit`. Two known, different units hide that marker and produce a warning in **Messages**. Matching or missing units permit a valid result to display. The card checks again when metadata changes and performs no conversion.
+- Attribute history needs raw Recorder samples. Long-term statistics cannot supply it. Entity bars and Tile Features continue to use their own sources. Proportional Stacks have no Peak or Floor controls.
 
 The Visual Editor offers these 24 presets:
 
@@ -1897,11 +2257,11 @@ floor:
   window_entity: input_select.floor_history_window
 ```
 
-The helper's current option must be one of the supported calendar aliases or an eligible rolling duration, such as `today`, `previous_week`, `15m`, or `7d`. Peak and Floor can use separate helpers or the same helper. If its state is missing, unavailable, or unsupported, that marker uses its own static `window` and reports the fallback in Messages. The Visual Editor lists existing `input_select` helpers separately for Peak and Floor; it does not create helpers. At entity scope, the helper inherits with the rest of the marker settings and can be overridden independently.
+The helper's current option must be one of the supported calendar aliases or an eligible rolling duration, such as `today`, `previous_week`, `15m`, or `7d`. Peak and Floor can use separate helpers or the same helper. If its state is missing, unavailable, or unsupported, that marker tries its own static `window` and reports the helper problem in Messages. A disabled marker or a working helper keeps an invalid static window out of dashboard Messages. The Visual Editor lists existing `input_select` helpers separately for Peak and Floor; it does not create helpers. At Entity and Actual Stack scope, the helper inherits with the rest of the marker settings and can be overridden independently.
 
 ### Recorder, statistics, and coverage
 
-Windows up to and including 24 hours use Home Assistant Recorder state history. Longer windows use Recorder long-term statistics for completed hours and raw state history for the current hour. The statistics source must provide compatible min/max metadata, and its unit must match the entity's unit. Entity attributes use raw state history only; Home Assistant does not provide long-term statistics for attributes, so attribute-based windows requiring the longer statistics path are unavailable.
+Windows up to and including 24 hours use Home Assistant Recorder state history. Longer windows use Recorder long-term statistics for completed hours and raw state history for the current hour. The statistics source must provide compatible min/max metadata, and its unit must match the entity's unit. Entity Attributes have no long-term statistics. In a longer window, usable raw samples can still give a partial result. **Messages** warns that the true Peak or Floor may lie outside those samples. Without a usable reading the marker is unavailable.
 
 Live observations held while a dashboard is open are bounded per source. The default limit is 50,000 live samples plus compaction slack of up to 5,000 (the cap plus 10%, capped at 5,000). If a long session exceeds the limit, the oldest live transitions are compacted and active cache records share the compacted source history. Equal-timestamp live groups are collapsed to the effective or ambiguous representation used by Peak and Floor calculations; Recorder rows are preserved. `retentionFloor` is the first whole minute after discarded live transitions. Any Peak or Floor window that starts before that boundary is reported `partial`; windows starting at or after it retain exact calculations. Recorder revalidation can restore full coverage only when it provides complete contiguous statistics (or an explicitly complete raw response); a boundary observation alone is not treated as proof of completeness. Normal Recorder-backed windows and shorter sessions are unaffected.
 
@@ -1916,9 +2276,11 @@ The history states retain these meanings:
 | `pending` | Acquisition or resolution is underway. |
 | `available` | A usable result was resolved without known incomplete coverage. |
 | `partial` | SBCP detected incomplete, ambiguous, or uncovered history relevant to the result. |
-| `stale` | A prior result is retained after refresh failed. |
+| `stale` | History has not been refreshed. A previous value may still be available. |
 | `unavailable` | No usable historical value can be produced. |
 | `invalid` | The configured window or source is invalid. |
+
+A temporary Recorder outage or missing intervals produce a warning. A missing result caused by an unsupported statistics source, absent statistics metadata, incompatible units, unsupported window boundaries or an invalid effective window produces an error. For example, an Attribute that needs long-term statistics can use a shorter window or a separate recorded entity.
 
 A returned Recorder response does not attest to complete retention or coverage. Unknown or unreported retention gaps may not be detectable, so `available` means no known incompleteness, not proof that every historical transition exists. A missing historical result is never replaced with the current reading. Status descriptions are delivered through Messages; removed marker indicators and their accessibility descriptions are not retained.
 
@@ -1928,9 +2290,11 @@ Native Peak and Floor resolve their values inside SBCP and do not create Home As
 
 ### Legacy `reset` migration
 
-`reset` is a legacy Peak/Floor key. Runtime normalization still accepts `peak.reset` and `floor.reset`; when the Visual Editor edits that configuration, it emits canonical `peak.window` and `floor.window` at card and entity scope, removes the old key, preserves unknown sibling properties, and does not mutate the input object. If both `window` and `reset` are present, `window` takes precedence, including when its value is invalid. Calendar aliases are canonicalized (`daily` → `today`, `weekly` → `this_week`, `monthly` → `this_month`, `yearly` → `this_year`; `last_week`, `last_month`, and `last_year` → their `previous_*` forms). Other valid aliases such as `this week` are emitted with underscores.
+The Card and Tile Feature Visual Editors preserve authored `reset` and `window` values when you open the editor, change another field or save. This includes changes to marker visibility, appearance and the Dropdown Helper. Choosing a new **time window** writes the canonical `window` and removes `reset` only for that marker at that scope. Choosing **Inherit** for an Entity window removes both local keys. **Inherit card settings** clears the marker's managed overrides. Unknown sibling properties survive.
 
-`reset: never` migrates to `window: today`. This is an intentional behavior change: the former setting retained an in-memory lifetime/session extremum, while v1.10 resolves a Recorder-backed calendar window and does not query an unbounded lifetime. Old duration resets started on the first finite sample and expired lazily; rolling windows now move relative to the current time and can recover history after reload. Invalid legacy reset values stay invalid and are diagnosed; they do not fall back to `never` or another valid window.
+At runtime, `window` takes precedence over `reset` even when `window` is invalid. The editor displays the resolved static choice. Calendar aliases include `daily` → `today`, `weekly` → `this_week`, `monthly` → `this_month`, `yearly` → `this_year`, and `last_week`, `last_month` and `last_year` → their `previous_*` forms. Spaced aliases such as `this week` resolve to the form with underscores.
+
+`reset: never` resolves to `today`. The former setting retained an in-memory lifetime/session extremum. Recorder uses a bounded calendar window. Old duration resets started on the first finite sample and expired lazily; rolling windows now move relative to the current time and can recover history after reload. Invalid legacy reset values stay invalid and are diagnosed; they do not fall back to `never` or another valid window.
 
 ### Visibility defaults and compatibility
 
@@ -1938,11 +2302,15 @@ Peak and Floor are both hidden when `enabled` is omitted (`false` by default). S
 
 ## Invalid and unsupported configuration
 
-Invalid configuration is reported through non-fatal diagnostics where applicable. A generic marker with an unusable source, lane, or structure is skipped. Recoverable invalid fields, such as shape, direction, visibility, or label options, fall back to supported defaults or inherited values, with a warning where applicable. Valid excess markers remain in configuration but do not render and produce a capacity warning. Invalid Peak/Floor windows remain invalid and their historical markers cannot resolve; legacy invalid `reset` values are not converted to `never`. Generic marker `at.percent` values must be finite and from 0 through 100, matching percentage strings such as `35%`. Entity-backed segment boundaries are unsupported and ignored with a configuration warning. The Card Feature rejects `entities`; standalone presentation options such as `title` and `layout` do not add content. See the relevant sections for details.
+Invalid configuration is reported through non-fatal diagnostics where applicable. A generic marker with an unusable source, lane, or structure is skipped. Recoverable invalid fields, such as shape, direction, visibility, or label options, fall back to supported defaults or inherited values, with a warning where applicable. Valid excess markers remain in configuration but do not render and produce a capacity warning. An invalid effective Peak or Floor window prevents that marker from resolving. A valid helper selection takes precedence over the static window. Legacy invalid `reset` values are not converted to `never`. Generic marker `at.percent` values must be finite and from 0 through 100, matching percentage strings such as `35%`. Entity-backed segment boundaries are unsupported and ignored with a configuration warning. The Card Feature rejects `entities`; standalone presentation options such as `title` and `layout` do not add content. See the relevant sections for details.
 
 ## Legacy Compatibility and Migration
 
 The listed legacy aliases and compatibility forms remain accepted. Unlisted or accidental parser behavior is not part of the public configuration contract. The converter preserves recognized flat Bar fields in its minimal structured output for compatibility; new Paint authoring uses `bar.paint` with the six Paint properties.
+
+The Visual Editor reads legacy Paint as authored. A changed Paint control writes the edited property at its canonical destination and removes the aliases for that property. Other Paint properties and destinations retain their authored forms. Opening the editor, refreshing presets, and editing fields outside Paint preserve the legacy forms. Use the property's **Clear** control or the destination's **Reset** control to return to inherited Paint or defaults. Editing a palette to match its inherited colors retains the explicit palette.
+
+The Visual Editor makes malformed legacy palettes read-only. Edit the palette in the YAML editor or use **Reset** in its Paint section to restore inheritance or defaults. Other edits preserve the authored palette and its released runtime behavior. The Entity Bar's **Inherit card settings** control is disabled until you correct or reset a malformed local palette.
 
 | Legacy | Recognized compatibility path | Card Feature |
 |---|---|---|

@@ -40,8 +40,7 @@ test('invalid configured windows produce one error message with their configured
     await expect(messages.locator('.sbcp-message')).toHaveCount(1);
     await expect(messages.locator('.sbcp-message[data-severity="error"]')).toHaveCount(1);
     await expect(messages).toContainText('sensor.power · Peak marker · Configured window: 1441m');
-    await expect(messages).toContainText('invalid or unsupported');
-    await expect(messages).toContainText('Peak marker is unavailable');
+    await expect(messages).toContainText('Cannot show Peak. Check the history window “1441m”.');
   }
 });
 
@@ -68,7 +67,7 @@ for (const fillStyle of ['solid', 'bands', 'soft_bands', 'gradient', 'band_gradi
         entityConfig: config,
         entityState: { state: String(value), attributes: {} },
         hass: { states: { 'sensor.baseline': { state: baselineState, attributes: {} } } },
-        extrema: { peak: { value: 15 }, floor: { value: -15 } },
+        historicalExtrema: { peak: { value: 15, status: 'available' }, floor: { value: -15, status: 'available' } },
       }), config, { height: 'var(--sbcp-row-height)' });
       const hosts = [true, false].map((baseline, index) => {
         const host = document.createElement('div');
@@ -125,7 +124,7 @@ for (const fillStyle of ['solid', 'bands', 'soft_bands', 'gradient', 'band_gradi
         recovered: read('.baseline-indicator').display,
         movedNeedle,
         updatedTrackSize: { width: updatedTrack.width, height: updatedTrack.height },
-        clip: root.querySelector('.bar-fill-reveal').style.clipPath,
+        clip: getComputedStyle(root.querySelector('.bar-fill-reveal')).clipPath,
         duration: root.querySelector('.bar-fill-reveal').style.getPropertyValue('--sbcp-reveal-duration'),
         stable: nodes.every((node, index) => node === container.querySelectorAll('*')[index]),
         needleStable: needleNodes.every((node, index) => node === needleHost.container.querySelectorAll('*')[index]),

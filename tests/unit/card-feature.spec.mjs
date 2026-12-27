@@ -39,11 +39,16 @@ it('Feature reconciliation reports a conflicting preset with its normal default 
   element.hass = hass(42);
   await element.updateComplete;
 
-  expect(element._paintPresetDiagnostics).toContainEqual(expect.objectContaining({
-    code: 'paint_preset_conflict', reference: 'Thermal', fallback: 'inherited', entity,
-  }));
+  expect.soft(element._paintPresetDiagnostics).toEqual([expect.objectContaining({
+    code: 'paint_preset_conflict', reference: 'Thermal', fallback: 'bar', path: 'bar.paint.preset', entity,
+  })]);
   expect(element._diagnostics.warnings.some(warning => warning.code === 'paint_preset_duplicate_definition')).toBe(false);
   expect(element._resolvedAppearance.bar.paint.opacity).toBe(45);
+
+  element._paintPresetRegistry = { status: 'ready', presets: {} };
+  await update(element, 43);
+  expect.soft(element._diagnostics.warnings.filter(issue => issue.code === 'paint_preset_missing'))
+    .toEqual([expect.objectContaining({ reference: 'Thermal', path: 'bar.paint.preset', entity })]);
 });
 
 it.each(['Card', 'Tile Feature'])('%s applies preset opacity once to the base layer and refreshes registry values', async host => {
@@ -195,7 +200,7 @@ describe('Card preset authoring diagnostics', () => {
     expect(cards[0]._paintPresetDiagnostics.map(issue => issue.code)).toEqual(['paint_preset_duplicate_definition']);
     expect(cards[3]._paintPresetDiagnostics.map(issue => issue.code)).toContain('paint_preset_conflict');
     expect(cards[4]._paintPresetDiagnostics).toEqual([]);
-    expect(cards[4]._paintPresetEntityPaints.get(cards[4]._config.entities[0]).color).toBe('green');
+    expect(cards[4]._paintState.scopes.get(cards[4]._config.entities[0]).records.get('bar').paint.color).toBe('green');
   });
 
   it('reports separate duplicate names and counts even for identical library definitions', () => {
@@ -400,7 +405,7 @@ describe('independent input reconciliation', () => {
     } };
     await explicit.updateComplete;
     expect(explicit._row.entityId).toBe('sensor.explicit');
-    expect(explicit._status).toBe('Unavailable');
+    expect(explicit._status).toBe('?');
     explicit.hass = { states: {
       'sensor.parent': sensor(90),
       'sensor.explicit': { state: 'not numeric', attributes: { watts: '51' } },
@@ -423,6 +428,24 @@ describe('independent input reconciliation', () => {
     for (const config of [null, false, [], { entity: 3 }, { entity: 'bad' }, { entities: [entity] }]) {
       expect(() => element.setConfig(config)).toThrow();
     }
+  });
+  it('diagnoses unsupported stack, legend and range capabilities instead of ignoring them', async () => {
+    const element = feature({
+      entity,
+      stacks: [{ mode: 'actual' }],
+      legend: { mode: 'compact' },
+      ranges: [{ start: 10, end: 20 }],
+    });
+    await update(element, 42);
+    const codes = element._diagnostics.warnings.map((warning) => warning.code);
+    expect(codes).toEqual(expect.arrayContaining([
+      'feature.unsupported.stacks',
+      'feature.unsupported.legend',
+      'feature.unsupported.ranges',
+    ]));
+    // Unsupported capability keys are not normalised into the Feature's card model.
+    expect(element._normalized.stacks).toHaveLength(0);
+    expect(element._normalized.ranges).toBeNull();
   });
   it('reuses normalized canonical and legacy config without mutating the input', async () => {
     const raw = {
@@ -478,9 +501,9 @@ describe('textual Feature primary presentation', () => {
 
       element.hass = { states: { 'weather.forecast_home': { state: 'unavailable', attributes: { temperature: 20 } } } };
       await element.updateComplete;
-      expect(element._status).toBe('Unavailable');
+      expect(element._status).toBe('?');
       expect(element._textValue).toBeNull();
-      expect(element._statusEl.textContent).toBe('Unavailable');
+      expect(element._statusEl.textContent).toBe('?');
       expect(element._surface.dataset.state).toBe('unavailable');
     });
   }
@@ -534,6 +557,20 @@ describe('unavailable states and recovery', () => {
     element.hass = hass(42, { 'sensor.other': sensor(70) });
     await element.updateComplete;
     expect(element._row).toMatchObject({ entityId: 'sensor.other', percent: 70 });
+
+    const reconcile = vi.spyOn(element, '_reconcile');
+    const retained = element.hass.states['sensor.other'];
+    element.hass = hass(43, { 'sensor.other': retained });
+    await element.updateComplete;
+    expect(reconcile).not.toHaveBeenCalled();
+
+    element.hass = hass(43, { 'sensor.other': sensor(71) });
+    const latest = hass(43, { 'sensor.other': sensor(72) });
+    element.hass = latest;
+    await element.updateComplete;
+    expect(reconcile).toHaveBeenCalledTimes(1);
+    expect(element.hass).toBe(latest);
+    expect(element._row).toMatchObject({ entityId: 'sensor.other', percent: 72 });
   });
 });
 

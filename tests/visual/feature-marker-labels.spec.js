@@ -345,7 +345,7 @@ for (const [height, position] of [[42, 'bottom'], [36, 'inline']]) {
         return { rail: root.querySelector('.bar-track').getBoundingClientRect().height,
           paint: getComputedStyle(root.querySelector('[data-layer="base"]')).backgroundImage,
           needle: !!root.querySelector('.needle-marker'), baseline: root.querySelector('.baseline-indicator').style.left,
-          clip: root.querySelector('.bar-fill-reveal').style.clipPath,
+          clip: getComputedStyle(root.querySelector('.bar-fill-reveal')).clipPath,
           persistent: labels.every((node, index) => node === root.querySelectorAll('.compact-marker-label')[index]),
           labelsVisible: labels.every(node => !node.hidden) };
       });

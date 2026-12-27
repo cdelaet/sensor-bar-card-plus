@@ -1,8 +1,11 @@
 import { SensorBarCard } from './card/SensorBarCard.js';
 import { SensorBarCardPlusFeature, supportsSensorBarFeature } from './feature/SensorBarCardPlusFeature.js';
 import { setEditorRuntimeOwners } from './editor-loader.js';
+import { validateNormalizedConfig } from './config/validate.js';
+import { releasePaintPresetConsumer, syncPaintPresetConsumer } from './dashboard/paint-preset-consumer.js';
 
-setEditorRuntimeOwners(SensorBarCard, SensorBarCardPlusFeature);
+setEditorRuntimeOwners(SensorBarCard, SensorBarCardPlusFeature, validateNormalizedConfig,
+  syncPaintPresetConsumer, releasePaintPresetConsumer);
 
 for (const [name, element] of [
   ['sensor-bar-card-plus', SensorBarCard],

@@ -78,14 +78,16 @@ describe('historical runtime host integration', () => {
     const makeHass = (shared, row = '1h') => ({ ...connectionFixture().hass, states: {
       'input_select.shared_window': state(shared), 'input_select.row_window': state(row),
     } });
-    expect(cardHost._shouldUpdate({ states: { 'input_select.shared_window': state('15m') } }, {
-      states: { 'input_select.shared_window': state('48h') },
-    })).toBe(true);
+    const update = vi.spyOn(cardHost, '_update');
     cardHost.hass = makeHass('15m');
     const cardWindows = [...cardHost._historicalRuntime.entries.values()].map(entry => entry.spec.window);
     expect(cardWindows).toEqual([parseHistoricalWindow('15m'), parseHistoricalWindow('15m'),
       parseHistoricalWindow('1h'), parseHistoricalWindow('15m')]);
-    cardHost.hass = makeHass('48h');
+    update.mockClear();
+    cardHost.hass = { ...cardHost._hass, states: {
+      ...cardHost._hass.states, 'input_select.shared_window': state('48h'),
+    } };
+    expect(update).toHaveBeenCalledTimes(1);
     expect([...cardHost._historicalRuntime.entries.values()].map(entry => entry.spec.window))
       .toEqual([parseHistoricalWindow('48h'), parseHistoricalWindow('48h'),
         parseHistoricalWindow('1h'), parseHistoricalWindow('48h')]);
@@ -267,9 +269,20 @@ describe('historical runtime host integration', () => {
     expect(a._historicalRuntime.hub).toBe(b._historicalRuntime.hub);
     expect(connection.subscribeMessage).toHaveBeenCalledTimes(1);
     expect(callWS).toHaveBeenCalledTimes(1);
-    const service = a._historicalRuntime.hub.service;
+    const hub = a._historicalRuntime.hub;
+    const service = hub.service;
     expect(service.families.size).toBe(1);
+    const rebuild = vi.spyOn(hub, 'updateSources');
+    const update = vi.spyOn(hub, 'update');
+    const snapshot = { ...hass, states: { 'sensor.unrelated': state(10) } };
+    a.hass = snapshot;
+    b.hass = snapshot;
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(a._historicalRuntime.entries.get('peak').context.hass).toBe(snapshot);
+    expect(b._historicalRuntime.entries.get('floor').context.hass).toBe(snapshot);
+    expect(rebuild).not.toHaveBeenCalled();
     a.disconnectedCallback();
+    expect(rebuild).toHaveBeenCalledTimes(1);
     expect(connection.subscriptions[0].active).toBe(true);
     expect(service.consumers.size).toBe(1);
     b.disconnectedCallback();

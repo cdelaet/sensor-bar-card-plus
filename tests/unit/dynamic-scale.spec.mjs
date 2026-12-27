@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { TRACK_CORNER_RADIUS as radius, getNormalizedPercent, getSeverityInterpolationStops } from '../../src/view-model/bar-render-model.js';
 import { createCard } from '../support/load-card-class.cjs';
 import { historicalMarkerId } from '../../src/history/marker-consumers.js';
 import { createPaintLayerContainer } from '../support/paint-layer-dom.mjs';
@@ -38,7 +39,7 @@ function setup(config = {}, initial = snapshot(50, 0, 100)) {
     elements['.bar-fill-reveal'] = createPaintLayerContainer();
     const generic = element({ markerId: 'generic-0' });
     return {
-      dataset: { rowIndex: String(index) },
+      dataset: { rowIndex: String(index), barKey: `entity:${index}`, barKind: 'entity' },
       elements,
       generic,
       querySelector: (selector) => elements[selector] ?? elements[selector.split('[')[0]] ?? null,
@@ -89,7 +90,7 @@ describe('dynamic scale through the card update path', () => {
         ],
       } }],
     }, snapshot(-19, -20, 20));
-    const anchors = () => card._getSeverityInterpolationStops(card._config.entities[0], model().min, model().max)
+    const anchors = () => getSeverityInterpolationStops(card._config.entities[0], model().min, model().max)
       .map(stop => stop.p);
     expect(model()).toMatchObject({ min: -20, max: 20, needle: { pct: 2.5 } });
     expect(anchors()).toEqual([0, 50, 100]);
@@ -120,9 +121,9 @@ describe('dynamic scale through the card update path', () => {
     card.hass = snapshot(140, 100, 300, 220);
     expect(model()).toMatchObject({ min: 100, max: 300, numericValue: 140, percent: 20,
       baseline: 220, baselinePercent: 60 });
-    expect(rows[0].elements['.baseline-indicator'].style.left).toBe('60%');
+    expect(rows[0].elements['.baseline-indicator'].style.cssText).toContain('left:60%');
     expect(rows[0].elements['.bar-fill-reveal'].style.cssText)
-      .toContain('inset(0 40% 0 20% round 6px 0 0 6px)');
+      .toContain(`inset(0 40% 0 20% round ${radius} 0 0 ${radius})`);
     expectGeometry(model(), rows[0]);
   });
 
@@ -150,13 +151,13 @@ describe('dynamic scale through the card update path', () => {
   it('crosses Baseline in both directions while the scale moves', () => {
     const { card, model, rows } = setup({ baseline: { at: { entity: 'sensor.baseline' } } });
     card.hass = snapshot(140, 100, 300, 220);
-    expect(card._getNormalizedPercent(model().percent, model().baselinePercent))
+    expect(getNormalizedPercent(model().percent, model().baselinePercent))
       .toMatchObject({ start: 20, end: 60, positive: false });
     expectGeometry(model(), rows[0]);
     card.hass = snapshot(100, -100, 300, 0);
     expect(model()).toMatchObject({ percent: 50, baselinePercent: 25 });
     expect(rows[0].elements['.bar-fill-reveal'].style.cssText)
-      .toContain('inset(0 50% 0 25% round 0 6px 6px 0)');
+      .toContain(`inset(0 50% 0 25% round 0 ${radius} ${radius} 0)`);
     expectGeometry(model(), rows[0]);
   });
 

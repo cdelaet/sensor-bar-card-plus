@@ -1,0 +1,4 @@
+interface:
+  display_name: "Verify SBCP"
+  short_description: "Verify SBCP in isolated native Home Assistant"
+  default_prompt: "Use $verify to exercise this assignment in isolated native Home Assistant and record evidence."

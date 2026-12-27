@@ -20,6 +20,59 @@ async function mount(page, source, host, config = {}) {
 }
 const saved = editor => editor.evaluate(el => structuredClone(el._draftConfig ?? el._config));
 
+for (const source of ['src', 'dist']) for (const host of ['feature', 'standalone']) test(`Opacity steps from the effective value ${host} ${source}`, async ({ page }) => {
+  const editor = await mount(page, source, host);
+  async function checkSteps(id, hint, read) {
+    const paint = editor.locator(id);
+    await ensureDisclosureOpen(paint);
+    const input = paint.locator('[data-paint-property="opacity"]');
+    const before = await saved(editor);
+    const events = await page.evaluate(() => window.__numericEvents.length);
+    await input.click();
+    await expect(input).toHaveValue('');
+    await expect(input).toHaveAttribute('placeholder', String(hint));
+    expect(await page.evaluate(() => window.__numericEvents.length)).toBe(events);
+    const { width, height } = await input.boundingBox();
+    // Hit the lower half of the native stepper inside the field's padding.
+    await input.click({ position: { x: width - 18, y: height / 2 + 4 } });
+    expect.soft(await input.inputValue(), 'native decrement').toBe(String(hint - 1));
+    expect.soft(read(await saved(editor))).toBe(hint - 1);
+    expect(await page.evaluate(() => window.__numericEvents.length)).toBe(events + 1);
+    await input.fill('');
+    await input.click({ position: { x: width - 18, y: height / 2 - 4 } });
+    expect(read(await saved(editor))).toBe(Math.min(100, hint + 1));
+    await input.fill('');
+    await expect(input).toHaveAttribute('placeholder', String(hint));
+    expect(read(await saved(editor))).toBeUndefined();
+    await input.press('ArrowDown');
+    expect.soft(await input.inputValue(), 'keyboard decrement').toBe(String(hint - 1));
+    expect.soft(read(await saved(editor))).toBe(hint - 1);
+    await input.press('ArrowDown');
+    expect.soft(read(await saved(editor))).toBe(hint - 2);
+    await input.fill('');
+    await input.press('ArrowUp');
+    expect.soft(read(await saved(editor))).toBe(Math.min(100, hint + 1));
+    await input.fill('');
+    await input.press('0');
+    expect(read(await saved(editor))).toBe(0);
+    await input.fill('');
+    await input.press('1');
+    expect(read(await saved(editor))).toBe(1);
+    await input.fill('');
+    await expect(input).toBeFocused();
+    // The first scoped edit expands the Entity shorthand.
+    expect(await saved(editor)).toEqual(id === '#entity-0-paint-editor'
+      ? { ...before, entities: [{ entity: 'sensor.a' }] } : before);
+  }
+  await checkSteps('#card-paint-editor', 100, config => config.bar?.paint?.opacity);
+  if (host === 'standalone') {
+    await editor.locator('#bar-opacity').fill('50');
+    await ensureDisclosureOpen(editor.locator('[data-action="toggle-entity-overrides"]'));
+    await ensureDisclosureOpen(editor.locator('#entity-0-group-bar'));
+    await checkSteps('#entity-0-paint-editor', 50, config => config.entities[0].bar?.paint?.opacity);
+  }
+});
+
 for (const source of ['src', 'dist']) for (const host of ['feature', 'standalone']) test(`Reference numeric draft ${host} ${source}: backspace 50 to empty, echo and replace with 75`, async ({ page }) => {
   const editor = await mount(page, source, host);
   await ensureDisclosureOpen(editor.locator('#card-group-generic-markers'));
@@ -33,7 +86,7 @@ for (const source of ['src', 'dist']) for (const host of ['feature', 'standalone
   await input.press('Backspace');
   await expect(input).toHaveValue(''); await expect(input).toBeFocused();
   await expect(row).toHaveAttribute('data-expanded', 'true');
-  expect(await saved(editor)).toEqual(before); expect(await page.evaluate(() => window.__numericEvents.length)).toBe(count);
+  expect((await saved(editor)).markers[0]).toEqual({ ...before.markers[0], at: null }); expect(await page.evaluate(() => window.__numericEvents.length)).toBe(count + 1);
   expect(await input.evaluate(node => node === window.__numericInput)).toBe(true);
   await editor.evaluate(async el => { el.setConfig(el._draftConfig ?? el._config); el.hass = { states: {} }; await el.updateComplete; });
   await expect(input).toHaveValue(''); await expect(input).toBeFocused();
@@ -59,7 +112,7 @@ for (const source of ['src', 'dist']) test(`Standalone Target/Baseline Value dra
   await ensureDisclosureOpen(editor.locator('#entity-0-group-target'));
   await ensureDisclosureOpen(editor.locator('#card-group-entity-0-target-shared'));
   const targetValue = editor.locator('#entity-0-target-value');
-  await expect(targetValue).toHaveValue('30');
+  await expect(targetValue).toHaveValue(''); await expect(targetValue).toHaveAttribute('placeholder', '30');
   const beforeTarget = await saved(editor), targetEventCount = await page.evaluate(() => window.__numericEvents.length);
   await targetValue.fill('-'); await expect(targetValue).toBeFocused();
   expect(await saved(editor)).toEqual(beforeTarget);
@@ -72,7 +125,7 @@ for (const source of ['src', 'dist']) test(`Standalone Target/Baseline Value dra
   await ensureDisclosureOpen(editor.locator('#entity-0-group-bar'));
   await ensureDisclosureOpen(editor.locator('#entity-0-group-baseline'));
   const baselineValue = editor.locator('#entity-0-baseline-value');
-  await expect(baselineValue).toHaveValue('20%');
+  await expect(baselineValue).toHaveValue(''); await expect(baselineValue).toHaveAttribute('placeholder', '20%');
   const beforeBaseline = await saved(editor), baselineEventCount = await page.evaluate(() => window.__numericEvents.length);
   await baselineValue.fill('.'); await expect(baselineValue).toBeFocused();
   expect(await saved(editor)).toEqual(beforeBaseline);
@@ -86,7 +139,7 @@ for (const source of ['src', 'dist']) test(`Standalone Target/Baseline Value dra
     el.setConfig({ entities: ['sensor.a'], target: { at: '65%' }, baseline: { at: 12 } });
     await el.updateComplete;
   });
-  await expect(targetValue).toHaveValue('65%');
+  await expect(targetValue).toHaveValue(''); await expect(targetValue).toHaveAttribute('placeholder', '65%');
   expect((await saved(editor)).entities[0]).toBe('sensor.a');
 });
 
@@ -116,10 +169,37 @@ async function replaceNumber(editor, page, selector, value, read) {
   await echoAndRender(editor);
   await expect(input).toHaveValue(''); await expect(input).toBeFocused();
   expect(await saved(editor)).toEqual(before); expect(await page.evaluate(() => window.__numericEvents.length)).toBe(count);
-  await input.fill(value); expect(await editor.evaluate(read)).toBe(Number(value));
+  await input.fill(value); expect(await editor.evaluate(read), selector).toBe(Number(value));
 }
 for (const source of ['src', 'dist']) for (const host of ['feature', 'standalone']) test(`Ordinary numeric drafts ${host} ${source}: fixed, Scale and precision survive echo/render and commit`, async ({ page }) => {
-  const editor = await mount(page, source, host, initial);
+  const malformed = { fixed: { toString: 'unsupported' } };
+  const editor = await mount(page, source, host, { ...initial, target: { at: malformed }, baseline: { at: malformed }, markers: [{ at: malformed }] });
+  for (const selector of ['#target-value', '#baseline-value', '[data-kind="generic-marker-fixed"]']) {
+    await expect(editor.locator(selector)).toHaveValue('');
+  }
+  expect((await saved(editor)).target.at).toEqual(malformed);
+  expect((await saved(editor)).baseline.at).toEqual(malformed);
+  expect((await saved(editor)).markers[0].at).toEqual(malformed);
+  // Legacy scalar Baseline entity IDs are accepted by the runtime. Editing
+  // a fallback must retain that primary source, including across a clear.
+  await editor.evaluate(async el => {
+    el.setConfig({ ...(el._draftConfig ?? el._config), baseline: 'sensor.origin' });
+    await el.updateComplete;
+  });
+  await ensureDisclosureOpen(editor.locator('#card-group-baseline'));
+  const baselineEntity = editor.locator('[data-kind="baseline-entity-source"]');
+  const baselineValue = editor.locator('#baseline-value');
+  await expect(baselineValue).toHaveValue('', { timeout: 1000 });
+  await expect(baselineEntity).toHaveValue('sensor.origin', { timeout: 1000 });
+  await baselineValue.fill('0');
+  expect((await page.evaluate(() => window.__numericEvents.at(-1))).baseline.at).toEqual({ fixed: 0, entity: 'sensor.origin' });
+  await baselineValue.fill('');
+  expect((await page.evaluate(() => window.__numericEvents.at(-1))).baseline.at).toEqual({ entity: 'sensor.origin' });
+  await expect(baselineEntity).toHaveValue('sensor.origin');
+  await editor.evaluate(async (el, config) => {
+    el.setConfig({ ...(el._draftConfig ?? el._config), ...config });
+    await el.updateComplete;
+  }, initial);
   for (const group of ['marker-target', 'marker-peak', 'marker-floor', 'baseline', 'generic-markers']) await ensureDisclosureOpen(editor.locator(`#card-group-${group}`));
   await editor.locator('.generic-marker-toggle').click();
   const cases = [
@@ -131,7 +211,7 @@ for (const source of ['src', 'dist']) for (const host of ['feature', 'standalone
     ['#target-label-precision', '3', el => (el._draftConfig ?? el._config).target.label.precision],
     ['#peak-label-precision', '3', el => (el._draftConfig ?? el._config).peak.label.precision],
     ['#floor-label-precision', '3', el => (el._draftConfig ?? el._config).floor.label.precision],
-    ['[data-kind="generic-marker-fixed"]', '75', el => (el._draftConfig ?? el._config).markers[0].at.fixed],
+    ['[data-kind="generic-marker-fixed"]', '75', el => (el._draftConfig ?? el._config).markers[0].at],
     ['[data-kind="generic-marker-label-precision"]', '3', el => (el._draftConfig ?? el._config).markers[0].label.precision],
   ];
   for (const [selector, value, read] of cases) {
@@ -153,6 +233,23 @@ for (const source of ['src', 'dist']) for (const host of ['feature', 'standalone
 
 for (const source of ['src', 'dist']) test(`Standalone numeric drafts ${source}: Layout and entity overrides use the same rule`, async ({ page }) => {
   const editor = await mount(page, source, 'standalone', { ...initial, layout: { height: 32, label: { position: 'hero', width: 160 }, hero: { value_size: 80 } } });
+  const config = await saved(editor);
+  const height = editor.locator('#layout-height');
+  const malformed = { ...config, layout: { ...config.layout, height: '0x25', hero: { value_size: 999 } } };
+  await editor.evaluate(async (el, next) => { el.setConfig(next); await el.updateComplete; }, malformed);
+  const hero = editor.locator('#layout-hero-value-size');
+  await expect(hero).toHaveValue('999');
+  await hero.dispatchEvent('change');
+  expect(await saved(editor)).toEqual(malformed);
+  expect(await height.evaluate(input => [input.defaultValue, input.value, input.validity.badInput])).toEqual(['0x25', '', false]);
+  await height.focus();
+  await height.blur();
+  await height.dispatchEvent('change');
+  expect(await saved(editor)).toEqual(malformed);
+  expect(await page.evaluate(() => window.__numericEvents)).toEqual([]);
+  await hero.fill('120');
+  expect((await saved(editor)).layout.hero.value_size).toBe(112);
+  await editor.evaluate(async (el, next) => { el.setConfig(next); await el.updateComplete; }, config);
   for (const [selector, value, read] of [
     ['#layout-height', '36', el => el._draftConfig.layout.height],
     ['#layout-label-width', '180', el => el._draftConfig.layout.label.width],
@@ -170,18 +267,40 @@ for (const source of ['src', 'dist']) test(`Standalone numeric drafts ${source}:
 
 for (const source of ['src', 'dist']) test(`Built-in direct Values ${source}: percentage drafts, explicit clear and foreign replacement`, async ({ page }) => {
   const editor = await mount(page, source, 'feature', initial);
+  const scaleEntity = editor.locator('[data-kind="scale-min-entity-source"]');
+  await scaleEntity.evaluate(node => { window.__tileScaleEntity = node; });
+  await scaleEntity.fill('sensor.first');
+  const scaleAttribute = editor.locator('[data-kind="scale-min-attribute"]');
+  await expect(scaleAttribute).toBeVisible();
+  expect(await scaleEntity.evaluate(node => node === window.__tileScaleEntity)).toBe(true);
+  await scaleAttribute.fill('low');
+  expect((await page.evaluate(() => window.__numericEvents.at(-1))).scale.min.entity).toEqual({ id: 'sensor.first', attribute: 'low' });
+  await scaleEntity.fill('');
+  await expect(scaleAttribute).toHaveCount(0);
+  await expect(scaleEntity).toBeFocused();
   for (const [key, group] of [['target', 'marker-target'], ['baseline', 'baseline']]) {
     await ensureDisclosureOpen(editor.locator(`#card-group-${group}`));
     if (key === 'target') await ensureDisclosureOpen(editor.locator('#card-group-target-shared'));
     const input = editor.locator(`#${key}-value`);
-    const before = await saved(editor); await input.fill(''); await echoAndRender(editor);
-    expect(await saved(editor)).toEqual(before); await expect(input).toHaveValue(''); await expect(input).toBeFocused();
-    await input.fill('75%'); expect((await saved(editor))[key].at.percent).toBe(75);
+    const cleared = await saved(editor);
+    delete cleared[key].at;
+    if (!Object.keys(cleared[key]).length) delete cleared[key];
+    const events = () => page.evaluate(() => window.__numericEvents);
+    const clear = async () => {
+      const count = (await events()).length;
+      await input.fill('');
+      expect(await saved(editor)).toEqual(cleared);
+      expect((await events()).slice(count)).toEqual([cleared]);
+    };
+    await clear(); await echoAndRender(editor);
+    expect(await saved(editor)).toEqual(cleared); await expect(input).toHaveValue(''); await expect(input).toBeFocused();
+    await input.fill('75%'); expect((await saved(editor))[key].at).toBe('75%');
     await input.fill('101%'); await echoAndRender(editor);
-    expect((await saved(editor))[key].at.percent).toBe(75); await expect(input).toHaveValue('101%');
-    await input.fill(''); await input.press('Tab');
-    expect((await saved(editor))[key]?.at?.fixed).toBeUndefined();
-    expect((await saved(editor))[key]?.at?.percent).toBeUndefined();
+    expect((await saved(editor))[key].at).toBe('75%'); await expect(input).toHaveValue('101%');
+    await clear();
+    const count = (await events()).length;
+    await input.press('Tab');
+    expect((await events()).length).toBe(count);
     await editor.evaluate(async (el, key) => { el.setConfig({ ...(el._draftConfig ?? el._config), [key]: { at: '0%' } }); await el.updateComplete; }, key);
     await expect(input).toHaveValue('0%');
   }
@@ -196,13 +315,16 @@ for (const source of ['src', 'dist']) for (const host of ['feature', 'standalone
     await from.fill(value); await from.press('Tab'); await echoAndRender(editor);
     expect(await saved(editor)).toEqual(before); expect(await page.evaluate(() => window.__numericEvents.length)).toBe(count); await expect(from).toHaveValue(value);
   }
-  await from.fill('-10'); await from.press('Tab'); expect((await saved(editor)).bar.segments[0].from).toBe(-10);
+  await from.fill('-10'); await from.press('Tab'); expect((await saved(editor)).bar.paint.segments[0].from).toBe(-10);
   const to = editor.locator('[data-kind="segment-to"]').last(), beforeEnd = await saved(editor);
-  await to.fill(''); expect(await saved(editor)).toEqual(beforeEnd); await to.press('Tab');
-  if (host === 'feature') expect((await saved(editor)).bar.segments[1].to).toBeUndefined();
+  await to.fill('');
+  if (host === 'feature') expect((await saved(editor)).bar.paint.segments[1].to).toBeUndefined();
+  else expect(await saved(editor)).toEqual(beforeEnd);
+  await to.press('Tab');
+  if (host === 'feature') expect((await saved(editor)).bar.paint.segments[1].to).toBeUndefined();
   else expect(await saved(editor)).toEqual(beforeEnd);
   await editor.locator('#bar-fill-style').selectOption('gradient'); await ensureDisclosureOpen(editor.locator('#card-group-gradient-stops'));
   const pos = editor.locator('[data-kind="gradient-pos"]').first(), beforePos = await saved(editor);
   await pos.fill(''); await pos.press('Tab'); await echoAndRender(editor); await expect(pos).toHaveValue(''); expect(await saved(editor)).toEqual(beforePos);
-  await pos.fill('25'); await pos.press('Tab'); expect((await saved(editor)).bar.gradient_stops[0].pos).toBe(25);
+  await pos.fill('25'); await pos.press('Tab'); expect((await saved(editor)).bar.paint.gradient_stops[0].pos).toBe(25);
 });

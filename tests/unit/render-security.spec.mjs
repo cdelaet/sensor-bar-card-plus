@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { JSDOM } from 'jsdom';
-import { createCard } from '../support/load-card-class.cjs';
+import { createCard, renderEntityRow } from '../support/load-card-class.cjs';
 import { renderMarker, renderBar } from '../../src/render/bar-renderer.js';
 import { getBandsGradientCss, getOverlayGradient } from '../../src/view-model/bar-render-model.js';
 import { normalizeCardConfig } from '../../src/config/normalize.js';
@@ -220,7 +220,7 @@ describe('card row label width', () => {
     const rowCfg = card.normalizeCardConfig({
       entities: [{ entity: 'sensor.one', layout: { label: { position: 'left', width } } }],
     }).entities[0];
-    return card._buildRow(rowCfg, '42', 'W', 42, '#4a9eff', null, null, null, null, '#888', '#888', 0, 100);
+    return renderEntityRow(card, rowCfg);
   }
 
   it('preserves numeric and numeric-string widths', () => {

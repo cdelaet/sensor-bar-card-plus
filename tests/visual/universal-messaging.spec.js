@@ -7,7 +7,7 @@ const invalidConfig = {
     below: { paint: { fill_style: 'not-a-style' } },
   },
   target: {
-    when_above: { at: 30, paint: { opacity: -1 } },
+    when_above: { at: 30, paint: { color: 'red', opacity: -1 } },
     when_below: { at: 40, paint: { fill_style: 'not-a-style' } },
   },
 };
@@ -36,13 +36,14 @@ test(`Card and Tile Feature share live diagnostics, keyboard disclosure, recover
     const area = host.locator('.sbcp-messages');
     await expect(area).toBeVisible();
     await expect(area).toContainText('Paint');
-    await expect(area.locator('.sbcp-message-count[data-severity="info"]')).toContainText('0');
+    await expect(area.locator('.sbcp-message-count[data-severity="info"]')).toHaveCount(0);
     await expect(area.locator('.sbcp-message-count[data-severity="warning"]')).not.toContainText('0');
-    await expect(area.locator('.sbcp-message-count[data-severity="error"]')).toContainText('0');
-    await expect(area).toContainText('Lower Target threshold is greater than upper Target threshold');
-    await expect(area).toContainText('both Target paints are suppressed');
-    await expect(area).toContainText('Bar Paint · color');
-    await expect(area).toContainText('Grouped paint overrides bar.color.');
+    await expect(area.locator('.sbcp-message-count[data-severity="error"]')).toHaveCount(0);
+    await expect(area).toContainText('Lower Target exceeds upper Target. Check both thresholds.');
+    await expect(area).toContainText('Target colors are disabled.');
+    await expect(area).not.toContainText('Bar Paint · color');
+    await expect(area).not.toContainText('Grouped paint overrides bar.color.');
+    await expect(area).toContainText('Invalid opacity. Using 100%. Enter a number from 0 to 100.');
     await expect(area).toContainText('Bar Paint · opacity');
     await expect(area).toContainText('Baseline above Paint · opacity');
     await expect(area).toContainText('Baseline below Paint · fill style');
@@ -278,13 +279,13 @@ test(`history status messages retain severity, deduplicate, recover, and match b
     await expect(area).toBeVisible();
     await expect(area.locator('.sbcp-message')).toHaveCount(2);
     await expect(area.locator('.sbcp-message-count[data-severity="warning"] span:last-child')).toHaveText('2');
-    await expect(area.locator('.sbcp-message-count[data-severity="info"] span:last-child')).toHaveText('0');
-    await expect(area.locator('.sbcp-message-count[data-severity="error"] span:last-child')).toHaveText('0');
+    await expect(area.locator('.sbcp-message-count[data-severity="info"]')).toHaveCount(0);
+    await expect(area.locator('.sbcp-message-count[data-severity="error"]')).toHaveCount(0);
     await expect(area).toContainText('sensor.history · Peak marker · Configured window: today');
     await expect(area).toContainText('Required history intervals are missing');
-    await expect(area).toContainText('may miss the true extremum');
+    await expect(area).toContainText('may miss the true high');
     await expect(area).toContainText('sensor.history · Floor marker · Configured window: 24h');
-    await expect(area).toContainText('cached value from the last successful refresh');
+    await expect(area).toContainText('The displayed Floor may be out of date');
     await expect(host.locator('.history-status-badge, .history-indicator')).toHaveCount(0);
     await expect(host.locator('.peak-marker')).not.toHaveAttribute('data-history-status', /.+/);
     await expect(host.locator('.floor-marker')).not.toHaveAttribute('data-sbcp-tooltip', /.+/);
@@ -305,11 +306,20 @@ test(`history status messages retain severity, deduplicate, recover, and match b
   for (const host of [card, feature]) {
     const area = host.locator('.sbcp-messages');
     await expect(area.locator('.sbcp-message')).toHaveCount(1);
-    await expect(area.locator('.sbcp-message-count[data-severity="info"] span:last-child')).toHaveText('0');
-    await expect(area.locator('.sbcp-message-count[data-severity="error"] span:last-child')).toHaveText('1');
+    await expect(area.locator('.sbcp-message-count[data-severity="info"]')).toHaveCount(0);
+    await expect(area.locator('.sbcp-disclosure-toggle')).toHaveAccessibleName('1 warning Hide messages');
+    await expect(area).toContainText('Cannot show Floor. Check Recorder');
     await expect(area).not.toContainText('Historical data is still loading');
     await expect(host.locator('.sbcp-disclosure-toggle')).toHaveAttribute('aria-expanded', 'true');
     await expect(area.locator('.sbcp-disclosure-panel')).toBeVisible();
+  }
+
+  await page.evaluate(async () => window.__updateHistory({
+    floor: { value: null, status: 'unavailable', provenance: { coverage: { reason: 'Statistics and entity units are incompatible' } } },
+  }));
+  for (const host of [card, feature]) {
+    await expect(host.locator('.sbcp-messages .sbcp-disclosure-toggle')).toHaveAccessibleName('1 error Hide messages');
+    await expect(host.locator('.sbcp-messages')).toContainText('Cannot show Floor. Check the entity and statistics units.');
   }
 
   await page.evaluate(async () => {
@@ -377,10 +387,10 @@ test(`preset messages retain invalid and missing causes and clear after registry
 
   const cardMessages = page.locator('sensor-bar-card-plus .sbcp-messages');
   const featureMessages = page.locator('sensor-bar-card-plus-feature .sbcp-messages');
-  await expect(cardMessages).toContainText('Paint preset “broken” is invalid');
-  await expect(cardMessages).toContainText('unsupported preset property');
+  await expect(cardMessages).toContainText('Cannot use Paint preset “broken”');
+  await expect(cardMessages).toContainText('Remove unsupported settings from the preset.');
   await expect(featureMessages).toContainText('Paint preset “missing” was not found');
-  await expect(featureMessages).toContainText('Using the inherited paint');
+  await expect(featureMessages).toContainText('Using this bar’s Paint settings.');
 
   await page.evaluate(() => window.__updateMessageRegistry({ views: [{ cards: [{
     type: 'custom:sensor-bar-card-plus', preset_library: { paint: {

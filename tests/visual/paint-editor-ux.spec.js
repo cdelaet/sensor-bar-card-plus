@@ -1,5 +1,6 @@
 const { test, expect } = require('./visual-test.cjs');
 const { ensureDisclosureOpen } = require('./disclosure-test-utils.cjs');
+const { expectInherited } = require('./editor-visual-assertions.cjs');
 
 const properties = ['gradient_stops', 'segments', 'fill_style', 'color', 'solid_fill', 'opacity'];
 const segments = Array.from({ length: 12 }, (_, i) => ({ from: `${i * 8}%`, to: `${(i + 1) * 8}%`, color: '#abcdef' }));
@@ -50,6 +51,7 @@ for (const source of ['src', 'dist']) for (const destination of ['Card', 'Entity
   test(`${destination} Clear preserves paint DOM, scroll and disclosures for every property (${source})`, async ({ page }) => {
     for (const width of [240, 360]) for (const property of properties) {
       const { root } = await mount(page, source, destination, false, width);
+      if (property === 'color') await root.evaluate(node => node.style.setProperty('--accent-color', '#09aabb'));
       const clear = root.locator(`[data-action="clear-paint-property"][data-property="${property}"]`);
       await clear.evaluate(button => button.scrollIntoView({ block: 'center' }));
       const keyboard = property === 'gradient_stops' && width === 360;
@@ -82,9 +84,15 @@ for (const source of ['src', 'dist']) for (const destination of ['Card', 'Entity
       if (property === 'gradient_stops') await expect(root.locator('input[data-kind$="gradient-pos"]')).toHaveCount(2);
       if (property === 'color') {
         const css = root.locator('input[data-paint-property="color"][type="text"]');
-        await expect(css).toHaveValue('var(--accent-color)');
+        await expectInherited(css, 'var(--accent-color)');
+        const picker = root.locator('input[type="color"][data-paint-property="color"]');
+        await expect(picker).toHaveValue('#09aabb');
+        const cleared = await page.evaluate(() => window.__uxEvents[0]);
+        expect((destination === 'Entity' ? cleared.entities[0] : cleared).bar.paint).not.toHaveProperty('color');
         await css.fill('#667788');
         await css.press('Tab');
+        await expect(picker).toHaveValue('#667788');
+        expect(await page.evaluate(() => window.__uxEvents.length)).toBe(2);
         expect(await page.evaluate(() => window.__uxEvents.at(-1))).toMatchObject(destination === 'Entity'
           ? { entities: [{ bar: { paint: { color: '#667788' } } }] } : { bar: { paint: { color: '#667788' } } });
       }

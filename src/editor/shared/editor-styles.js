@@ -13,7 +13,7 @@ export const editorStyles = `
           color: var(--secondary-text-color, #666); font-size: 0.82rem; }
         .paint-editor-body { display: grid; gap: 12px; padding: 0 10px 10px; min-width: 0; }
         .paint-editor-properties { display: grid; gap: 12px; min-width: 0; }
-        .paint-editor-properties[hidden] { display: none; }
+        .needle-extent[hidden], .paint-editor-properties[hidden] { display: none; }
         .paint-preset-row { display: grid; grid-template-columns: minmax(92px, 0.7fr) minmax(0, 1.3fr); gap: 8px; align-items: center; min-width: 0; }
         .paint-preset-row[hidden] { display: none; }
         .paint-preset-control { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; align-self: start; min-width: 0; }
@@ -53,6 +53,7 @@ export const editorStyles = `
         .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
         .paint-editor-grid { display: grid; gap: 12px; align-items: end;
           grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr)); min-width: 0; }
+        .target-directional-controls .section-note { overflow-wrap: anywhere; }
         .paint-editor .field-grid { grid-template-columns: minmax(0, 1fr); }
         .paint-color-opacity { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: end; gap: 12px; min-width: 0; }
         .paint-color-opacity > :first-child { flex: 3 1 170px; }
@@ -127,6 +128,13 @@ export const editorStyles = `
 	          font-size: 0.82rem;
 	          color: var(--secondary-text-color, #666);
 	        }
+        .sort-fields { display: grid; gap: 6px; min-width: 0; }
+        .sort-pair { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+        .sort-pair > .field-row { flex: 1 1 144px; }
+        .sort-pair > .field-row:has([data-kind="sort-direction"]) { flex-basis: 182px; }
+        .sort-issues:empty, .sort-slot:not(:has(:invalid)) .section-note,
+        .sort-fields:not(.specific) .sort-slot:not(:focus-within),
+        .sort-pair > .field-row:has([data-kind="sort-direction"]:disabled) { display: none; }
 	        .field-grid {
 	          display: grid;
 	          gap: 12px;
@@ -383,6 +391,56 @@ export const editorStyles = `
 	          background: color-mix(in srgb, var(--primary-text-color, #111) 72%, transparent);
 	          box-shadow: 0 0 0 1px color-mix(in srgb, var(--card-background-color, #fff) 52%, transparent);
 	        }
+	        .bar-row-list {
+	          display: grid;
+	          gap: 10px;
+	          min-width: 0;
+	        }
+	        .bar-shell {
+	          min-width: 0;
+	        }
+	        .bar-shell.is-reordering {
+	          opacity: 0.72;
+	        }
+	        .drag-handle {
+	          cursor: grab;
+	          touch-action: none;
+	          user-select: none;
+	        }
+	        .drag-handle:active {
+	          cursor: grabbing;
+	        }
+	        .bar-drop-indicator {
+	          height: 3px;
+	          margin: -2px 0;
+	          border-radius: 999px;
+	          background: var(--primary-color, #03a9f4);
+	        }
+	        .bar-reorder-status:not(.is-warning) {
+	          position: absolute;
+	          width: 1px;
+	          height: 1px;
+	          padding: 0;
+	          margin: -1px;
+	          overflow: hidden;
+	          clip: rect(0, 0, 0, 0);
+	          white-space: nowrap;
+	          border: 0;
+	        }
+	        .bar-reorder-status.is-warning {
+	          position: fixed;
+	          inset: auto 16px 16px;
+	          z-index: 2;
+	          max-width: 32rem;
+	          margin-inline: auto;
+	          padding: 8px 12px;
+	          border: 1px solid var(--warning-color, #9a6700);
+	          border-radius: 8px;
+	          background: var(--card-background-color, var(--primary-background-color, #fff));
+	          color: var(--primary-text-color, #212121);
+	          box-shadow: 0 2px 6px #0004;
+	          pointer-events: none;
+	        }
 	        .entity-shell {
 	          display: grid;
 	          gap: 10px;
@@ -390,6 +448,14 @@ export const editorStyles = `
 	          min-width: 0;
 	          background: color-mix(in srgb, var(--secondary-background-color, var(--card-background-color, #fff)) 68%, transparent);
 	          border: 1px solid color-mix(in srgb, var(--divider-color, #888) 30%, transparent);
+	          border-radius: 14px;
+	        }
+	        .stack-shell {
+	          display: grid;
+	          gap: 10px;
+	          padding: 12px;
+	          background: color-mix(in srgb, var(--secondary-background-color, var(--card-background-color, #fff)) 52%, transparent);
+	          border: 1px dashed color-mix(in srgb, var(--divider-color, #888) 42%, transparent);
 	          border-radius: 14px;
 	        }
 	        .entity-main {
@@ -494,10 +560,14 @@ export const editorStyles = `
 	          border-color: color-mix(in srgb, var(--accent-color, var(--primary-color, #03a9f4)) 40%, transparent);
 	          box-shadow: inset 3px 0 0 color-mix(in srgb, var(--accent-color, var(--primary-color, #03a9f4)) 70%, transparent);
 	        }
+	        /* Nested override padding shares the available width. Leave room
+	           for focus outlines and retain the normal insets on wide forms. */
+	        .override-panel .paint-editor-body { padding-inline: clamp(4px, 3%, 10px); }
+	        .override-panel .override-group-body { padding-inline: clamp(4px, 3%, 12px); }
 	        .override-panel {
 	          display: grid;
 	          gap: 12px;
-	          padding: 12px 14px;
+	          padding: 12px clamp(4px, 3%, 14px);
 	          min-width: 0;
 	          border-radius: 12px;
 	          border: 1px solid color-mix(in srgb, var(--divider-color, #888) 28%, transparent);
@@ -648,6 +718,161 @@ export const editorStyles = `
 	          min-width: 0;
 	          width: 100%;
 	        }
+	        .bar-disclosure-btn {
+	          display: flex;
+	          align-items: center;
+	          gap: 8px;
+	          min-height: 36px;
+	          padding: 4px 8px;
+	          text-align: left;
+	          background: transparent;
+	          border: 1px solid transparent;
+	          border-radius: 8px;
+	          min-width: 0;
+	          flex: 1 1 auto;
+	        }
+	        .bar-disclosure-btn:hover,
+	        .bar-disclosure-btn:focus {
+	          background: color-mix(in srgb, var(--secondary-background-color, var(--card-background-color, #fff)) 72%, transparent);
+	          border-color: color-mix(in srgb, var(--divider-color, #888) 28%, transparent);
+	        }
+	        .bar-disclosure-chevron {
+	          flex: 0 0 auto;
+	          font-size: 0.9rem;
+	          color: var(--secondary-text-color, #666);
+	        }
+	        .bar-kind-badge,
+	        .component-kind-badge {
+	          flex: 0 0 auto;
+	          font-size: 0.72rem;
+	          font-weight: 700;
+	          letter-spacing: 0.02em;
+	          text-transform: uppercase;
+	          padding: 2px 6px;
+	          border-radius: 999px;
+	          border: 1px solid color-mix(in srgb, var(--divider-color, #888) 32%, transparent);
+	          color: var(--secondary-text-color, #555);
+	          background: color-mix(in srgb, var(--secondary-background-color, var(--card-background-color, #fff)) 82%, transparent);
+	        }
+	        .bar-kind-badge.is-stack {
+	          color: var(--primary-color, #03a9f4);
+	          border-color: color-mix(in srgb, var(--primary-color, #03a9f4) 45%, transparent);
+	          background: color-mix(in srgb, var(--primary-color, #03a9f4) 12%, transparent);
+	        }
+	        .component-kind-badge.is-available {
+	          color: var(--accent-color, #ff9800);
+	          border-color: color-mix(in srgb, var(--accent-color, #ff9800) 45%, transparent);
+	          background: color-mix(in srgb, var(--accent-color, #ff9800) 12%, transparent);
+	        }
+	        .stack-shell {
+	          border-left: 3px solid color-mix(in srgb, var(--primary-color, #03a9f4) 65%, transparent);
+	        }
+	        .bar-body {
+	          display: grid;
+	          gap: 12px;
+	          min-width: 0;
+	        }
+	        .add-bar-actions {
+	          display: flex;
+	          flex-wrap: wrap;
+	          gap: 8px;
+	        }
+	        .add-bar-actions button {
+	          padding-inline: 8px;
+	        }
+	        .stack-editor-body {
+	          display: grid;
+	          gap: 14px;
+	          min-width: 0;
+	        }
+	        .stack-subsection {
+	          display: grid;
+	          gap: 10px;
+	          padding: 10px 12px;
+	          border-radius: 10px;
+	          border: 1px solid color-mix(in srgb, var(--divider-color, #888) 24%, transparent);
+	          background: color-mix(in srgb, var(--secondary-background-color, var(--card-background-color, #fff)) 60%, transparent);
+	          min-width: 0;
+	        }
+	        .stack-subsection-head {
+	          display: flex;
+	          align-items: center;
+	          justify-content: space-between;
+	          gap: 8px;
+	          flex-wrap: wrap;
+	        }
+	        .stack-subsection-head h4 {
+	          margin: 0;
+	          font-size: 0.92rem;
+	          font-weight: 700;
+	        }
+	        .stack-capacity-grid {
+	          display: grid;
+	          gap: 12px;
+	          grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+	          min-width: 0;
+	        }
+	        .stack-capacity-side {
+	          display: grid;
+	          gap: 8px;
+	          align-content: start;
+	          min-width: 0;
+	        }
+            .stack-actual-only { display: contents; }
+            .stack-presentation-fields { display: none; min-width: 0; border: 0; margin: 12px 0 0; padding: 0; }
+            .editor:has(.bar-shell[data-bar-kind="stack"]) .stack-presentation-fields { display: block; }
+            .stack-presentation-fields legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
+            [data-stack-inapplicable][hidden] { display: none; }
+	        .stack-component-toolbar {
+	          display: flex;
+	          gap: 6px;
+	          flex-wrap: wrap;
+	        }
+	        .stack-component-shell {
+	          display: grid;
+	          gap: 8px;
+	          padding: 8px 10px;
+	          border-radius: 10px;
+	          border: 1px solid color-mix(in srgb, var(--divider-color, #888) 26%, transparent);
+	          background: var(--card-background-color, #fff);
+	          min-width: 0;
+	        }
+	        .stack-component-header {
+	          display: flex;
+	          align-items: center;
+	          justify-content: space-between;
+	          gap: 8px;
+	          flex-wrap: wrap;
+	          min-width: 0;
+	        }
+	        .stack-component-title {
+	          font-weight: 600;
+	          min-width: 0;
+	          overflow: hidden;
+	          text-overflow: ellipsis;
+	          white-space: nowrap;
+	        }
+	        .stack-component-body {
+	          display: grid;
+	          gap: 10px;
+	          padding-top: 6px;
+	          border-top: 1px solid color-mix(in srgb, var(--divider-color, #888) 20%, transparent);
+	          min-width: 0;
+	        }
+	        .stack-diagnostic {
+	          padding: 6px 10px;
+	          border-radius: 8px;
+	          border-left: 3px solid var(--warning-color, #f59e0b);
+	          background: color-mix(in srgb, var(--warning-color, #f59e0b) 10%, transparent);
+	          color: var(--primary-text-color, #111);
+	        }
+	        .stack-diagnostic[data-severity="error"] {
+	          border-left-color: var(--error-color, #ef4444);
+	          background: color-mix(in srgb, var(--error-color, #ef4444) 10%, transparent);
+	        }
+	        .stack-applicability-note {
+	          font-style: italic;
+	        }
 	        @media (max-width: 720px) {
 	          .section {
 	            gap: 12px;
@@ -676,11 +901,11 @@ export const editorStyles = `
 	            grid-template-columns: minmax(0, 1fr);
 	          }
 	          .entity-shell,
-	          .entity-main,
-	          .override-panel {
+	          .entity-main {
 	            padding-left: 10px;
 	            padding-right: 10px;
 	          }
+	          .override-panel { padding-inline: clamp(4px, 3%, 10px); }
 	          .entity-header {
 	            grid-template-columns: minmax(0, 1fr);
 	          }

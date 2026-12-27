@@ -24,6 +24,7 @@ const raw = () => ({
 
 async function setup(source, config = { type }, context = { entity_id: 'sensor.parent' }, withEntityPicker = false) {
   const classes = loadCardClass({ source, withEntityPicker });
+  await classes.editorReady;
   const editor = new classes.featureEditor();
   const events = [];
   editor.dispatchEvent = event => { events.push(event); return true; };
@@ -197,20 +198,22 @@ for (const source of ['src', 'dist']) describe(`Feature editor foundation (${sou
     const config = raw();
     const { editor } = await setup(source, config);
     await edit(editor, '#bar-color', '#abcdef');
-    expect(editor._config.bar).toEqual({ ...config.bar, color: '#abcdef' });
+    const { color, fill_style, solid_fill, ...otherBarFields } = config.bar;
+    expect(editor._config.bar).toEqual({ ...otherBarFields, ...(fill_style !== undefined ? { fill_style } : {}),
+      ...(solid_fill !== undefined ? { solid_fill } : {}), paint: { color: '#abcdef' } });
     expect(editor._config.color).toBeUndefined();
     expect(editor._config.color_mode).toBe('gradient');
     await edit(editor, '#bar-fill-style', 'solid', 'change');
     expect(editor._config.color_mode).toBeUndefined();
     await edit(editor, '#bar-solid-fill', true, 'change');
-    expect(editor._config.bar).toEqual({ ...config.bar, color: '#abcdef', fill_style: 'solid', solid_fill: true });
+    expect(editor._config.bar).toEqual({ ...otherBarFields, paint: { color: '#abcdef', fill_style: 'solid', solid_fill: true } });
     expect(editor._config.scale).toEqual(config.scale);
     expect(editor._config.formatting).toEqual(config.formatting);
     expect(editor._config.markers).toEqual(config.markers);
     await edit(editor, '#bar-color', '#4a9eff');
-    expect(editor._config.bar.color).toBe('#4a9eff');
+    expect(editor._config.bar.paint.color).toBe('#4a9eff');
     await edit(editor, '#bar-solid-fill', false, 'change');
-    expect(editor._config.bar.solid_fill).toBe(false);
+    expect(editor._config.bar.paint.solid_fill).toBe(false);
   });
 
   it('patches Scale parts without dropping bound metadata, other parts or inactive aliases', async () => {
@@ -249,7 +252,7 @@ for (const source of ['src', 'dist']) describe(`Feature editor foundation (${sou
   it('uses identical shared root templates and omits standalone/advanced controls and embedded runtime', async () => {
     const config = { type, scale: { min: 0, max: 100 }, formatting: { unit: 'W', decimal: 2 }, bar: { fill_style: 'gradient' } };
     const { editor } = await setup(source, config);
-    const standalone = createEditor({ source });
+    const standalone = await createEditor({ source });
     standalone.setConfig({ ...config, entity: 'sensor.parent' });
     vi.stubGlobal('customElements', { get: () => undefined });
     try {
@@ -259,7 +262,7 @@ for (const source of ['src', 'dist']) describe(`Feature editor foundation (${sou
       expect(editor.shadowRoot.innerHTML).toContain(renderFormattingSection(editor._createSectionContext(), { type: 'card' }, { includeUnit: false }));
       expect(editor.shadowRoot.innerHTML).toContain(renderBarAppearanceSection(editor._createSectionContext(), { type: 'card' }, () => `${editor._baselineSection.render({ type: 'card' }, options => editor._renderCardGroup(options))}${editor._needleSection.render({ type: 'card' })}`, { animation: true, cssText: true,
         root: editor.shadowRoot, paintPresetRegistry: editor._paintPresetRegistry,
-        paletteValues: { segments: editor._segmentsSection._getScopedSegmentsValue({ type: 'card' }), gradient_stops: editor._gradientStopsSection._getScopedGradientStopsValue({ type: 'card' }) },
+        paletteValues: { segments: editor._segmentsSection.readRows({ type: 'card' }), gradient_stops: editor._gradientStopsSection.readRows({ type: 'card' }) },
         paintChildren: () => ({
           segments: editor._segmentsSection.render({ type: 'card' }, options => editor._renderCardGroup(options), { section: false }),
           gradient_stops: editor._gradientStopsSection.render({ type: 'card' }, options => editor._renderCardGroup(options), { section: false }),
@@ -292,7 +295,9 @@ for (const source of ['src', 'dist']) describe(`Feature editor foundation (${sou
 
   it('accepts all hass/context/config arrival orders without emitting or writing inherited state', async () => {
     for (const order of [['config', 'hass', 'context'], ['config', 'context', 'hass'], ['hass', 'config', 'context'], ['hass', 'context', 'config'], ['context', 'config', 'hass'], ['context', 'hass', 'config']]) {
-      const { featureEditor: Editor } = loadCardClass({ source });
+      const classes = loadCardClass({ source });
+      await classes.editorReady;
+      const Editor = classes.featureEditor;
       const editor = new Editor();
       const emit = vi.fn();
       editor.dispatchEvent = emit;

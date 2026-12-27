@@ -34,7 +34,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Entity', 'Fea
       } : { target };
       const { editor, runtime } = await mount(page, source, host, config, 20, 360);
       const prefix = host === 'Entity' ? 'entity-0-' : '';
-      await openTarget(editor, host, [side, `${side}-threshold`]);
+      await openTarget(editor, host, [side]);
       const value = editor.locator(`#${prefix}target-${side}-value`);
       const entity = editor.locator(`#${prefix}target-${side}-entity`);
       const clearValue = value.locator('..').getByRole('button', { name: 'Clear', exact: true });
@@ -67,6 +67,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Entity', 'Fea
           localAtAfterBoth: sourceAt(afterBoth),
           value: await value.inputValue(),
           entity: await entity.inputValue(),
+          hints: [await value.getAttribute('placeholder'), await entity.getAttribute('placeholder')],
           source: await editor.locator(`.target-directional-controls[data-target-side="${side}"] .resolvable-source-value [data-target-source="source"]`).first().textContent(),
           markerPosition: await position(runtime, side),
           siblingAt: (host === 'Entity' ? afterBoth.entities[0] : afterBoth).target[`when_${side === 'above' ? 'below' : 'above'}`].at,
@@ -75,7 +76,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Entity', 'Fea
         }).toEqual({
           firstState: { at: { entity: 'sensor.sbcp_playground_target' }, value: '', entity: 'sensor.sbcp_playground_target', clearValueHidden: true },
           localAtAfterBoth: undefined,
-          value: '1', entity: 'sensor.shared_target', source: 'Inherited', markerPosition: '1%',
+          value: '', entity: '', hints: ['1', 'sensor.shared_target'], source: 'Inherited', markerPosition: '1%',
           siblingAt: { fixed: 50, entity: 'sensor.sbcp_playground_target' },
           marker: target[`when_${side}`].marker, paint: target[`when_${side}`].paint,
         });
@@ -97,6 +98,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Entity', 'Fea
           localAtAfterBoth: sourceAt(afterBoth),
           value: await value.inputValue(),
           entity: await entity.inputValue(),
+          hints: [await value.getAttribute('placeholder'), await entity.getAttribute('placeholder')],
           source: await editor.locator(`.target-directional-controls[data-target-side="${side}"] .resolvable-source-value [data-target-source="source"]`).first().textContent(),
           markerPosition: await position(runtime, side),
           siblingAt: (host === 'Entity' ? afterBoth.entities[0] : afterBoth).target[`when_${side === 'above' ? 'below' : 'above'}`].at,
@@ -105,7 +107,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Entity', 'Fea
         }).toEqual({
           firstState: { at: { fixed: 50 }, value: '50', entity: '', clearValueHidden: false },
           localAtAfterBoth: undefined,
-          value: '1', entity: 'sensor.shared_target', source: 'Inherited', markerPosition: '1%',
+          value: '', entity: '', hints: ['1', 'sensor.shared_target'], source: 'Inherited', markerPosition: '1%',
           siblingAt: { fixed: 50, entity: 'sensor.sbcp_playground_target' },
           marker: target[`when_${side}`].marker, paint: target[`when_${side}`].paint,
         });
@@ -193,7 +195,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Entity', 'Fea
     const prefix = host === 'Entity' ? 'entity-0-' : '';
     await openTarget(editor, host, ['above']);
     await expect(editor.locator(`#${prefix}target-above-value`)).toBeVisible();
-    await openTarget(editor, host, ['above', 'above-threshold', 'above-marker', 'above-labels']);
+    await openTarget(editor, host, ['above', 'above-labels']);
     const input = editor.locator(`#${prefix}target-above-value`), label = editor.locator(`#${prefix}target-above-label-text`);
     await input.evaluate(node => { window.__directionalInput = node; });
     await input.focus(); await input.press('ControlOrMeta+A'); await input.press('Backspace');
@@ -281,6 +283,39 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Entity', 'Fea
     expect(await position(runtime, 'below')).toBe('20%');
     await expect(labels(runtime, host)).toHaveText(['Lower 20']);
     await expect(labels(runtime, host)).toBeVisible();
+
+    await page.evaluate(() => {
+      const next = structuredClone(window.__targetConfig);
+      next.target = { at: 'not-a-number', label: { show: true } };
+      next.markers = [10, 20, 30, 40].map(at => ({ at }));
+      window.__replaceTarget(next);
+    });
+    const expectFourVisibleGenerics = async () => {
+      await expect(runtime.locator('.generic-marker .marker-shape-svg')).toHaveCount(4);
+      await expect(runtime.locator('.generic-marker .marker-shape-svg').last()).toBeVisible();
+      await expect(marker(runtime, 'above').locator('.marker-shape-svg')).toBeHidden();
+      await expect(labels(runtime, host)).toBeHidden();
+    };
+    await expectFourVisibleGenerics();
+
+    await runtime.evaluate((card, isEntityOverride) => {
+      const next = structuredClone(window.__targetConfig);
+      const target = { at: { fixed: { toString: 'example' } }, label: { show: true } };
+      if (isEntityOverride) next.entities[0].target = target;
+      else next.target = target;
+      card.setConfig(next);
+    }, host === 'Entity');
+    await expectFourVisibleGenerics();
+
+    await page.evaluate(() => {
+      const next = structuredClone(window.__targetConfig);
+      next.target = { at: 0 };
+      window.__replaceTarget(next);
+    });
+    await expect(runtime.locator('.generic-marker .marker-shape-svg')).toHaveCount(3);
+    await expect(marker(runtime, 'above').locator('.marker-shape-svg')).toBeVisible();
+    expect(await position(runtime, 'above')).toBe('0%');
+    await expect(runtime.locator('.sbcp-message').filter({ hasText: 'lane already has four markers' })).toHaveCount(1);
   });
 
   test(`${host}/${source}: percentage thresholds re-evaluate ordering after Scale-only changes`, async ({ page }) => {
@@ -300,7 +335,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Entity', 'Fea
     const target = directionalTarget(); target.when_below.at = 20;
     const { editor, runtime } = await mount(page, source, host, { target, formatting: { unit: 'W' } }, 90, 360);
     const prefix = host === 'Entity' ? 'entity-0-' : '';
-    await openTarget(editor, host, ['above', 'above-marker', 'above-appearance', 'above-labels']);
+    await openTarget(editor, host, ['above', 'above-appearance', 'above-labels']);
     const before = await saved(page);
     const text = editor.locator(`#${prefix}target-above-label-text`);
     await text.fill('Upper');
@@ -308,6 +343,16 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Entity', 'Fea
     await expect(labels(runtime, host).first()).toHaveText('Upper');
     await editor.locator(`#${prefix}target-above-color`).fill('#00ff00');
     await expect(marker(runtime, 'above')).toHaveCSS('--marker-color', '#00ff00');
+    const shape = editor.locator(`#${prefix}target-above-shape`);
+    await expect(shape).toHaveValue('inherit');
+    await expect(shape.locator('option:checked')).toContainText('diamond');
+    await shape.selectOption('diamond');
+    const explicit = await saved(page);
+    expect((host === 'Entity' ? explicit.entities[0] : explicit).target.when_above.marker.shape).toBe('diamond');
+    await shape.selectOption('inherit');
+    const cleared = await saved(page);
+    expect((host === 'Entity' ? cleared.entities[0] : cleared).target.when_above.marker.shape).toBeUndefined();
+    await expect(marker(runtime, 'above')).toHaveAttribute('data-shape', 'diamond');
     await editor.locator(`#${prefix}target-above-shape`).selectOption('triangle');
     await expect(marker(runtime, 'above')).toHaveAttribute('data-shape', 'triangle');
     await editor.locator(`#${prefix}target-above-show`).uncheck();
@@ -327,18 +372,37 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Entity', 'Fea
     });
     const { editor } = await mount(page, source, host);
     const prefix = host === 'Entity' ? 'entity-0-' : '';
-    await openTarget(editor, host, ['below', 'below-threshold']);
+    await openTarget(editor, host, ['below']);
     const picker = editor.locator(`#${prefix}target-below-entity`);
+    const before = await page.evaluate(() => window.__targetEvents.length);
+    await picker.evaluate(node => {
+      const inner = document.createElement('span');
+      node.attachShadow({ mode: 'open' }).append(inner);
+      inner.addEventListener('value-changed', event => event.stopPropagation());
+      inner.dispatchEvent(new CustomEvent('value-changed', {
+        bubbles: true, composed: true, detail: { value: 'sensor.internal' },
+      }));
+    });
+    expect(await page.evaluate(() => window.__targetEvents.length)).toBe(before);
     await picker.evaluate(node => {
       window.__directionPicker = node;
-      node.dispatchEvent(new CustomEvent('value-changed', { bubbles: true, composed: true, detail: { value: 'sensor.goal' } }));
+      node.dispatchEvent(new CustomEvent('value-changed', { bubbles: false, composed: false, detail: { value: 'sensor.goal' } }));
     });
+    expect(await page.evaluate(() => window.__targetEvents.length)).toBe(before + 1);
     const attr = editor.locator(`#${prefix}target-below-attribute`);
     await attr.evaluate(node => node.dispatchEvent(new CustomEvent('value-changed', { bubbles: true, composed: true, detail: { value: 'limit' } })));
     const next = await saved(page), scope = host === 'Entity' ? next.entities[0] : next;
     expect(scope.target.when_below.at.entity).toEqual({ id: 'sensor.goal', attribute: 'limit' });
     expect(await picker.evaluate(node => node === window.__directionPicker && node.allowCustomEntity && !!node.hass)).toBe(true);
     expect(await attr.evaluate(node => node.entityId)).toBe('sensor.goal');
+    const count = await page.evaluate(() => window.__targetEvents.length);
+    await editor.evaluate(el => {
+      const hass = { states: { 'sensor.goal': { state: '60', attributes: { limit: 33, nested: { unsupported: true } } } } };
+      el.hass = hass;
+    });
+    expect(await attr.evaluate(node => node.hideAttributes)).toEqual(['nested']);
+    expect(await attr.evaluate(node => node.value)).toBe('limit');
+    expect(await page.evaluate(() => window.__targetEvents.length)).toBe(count);
     await picker.evaluate(node => node.dispatchEvent(new CustomEvent('value-changed', { bubbles: true, composed: true, detail: { value: '' } })));
     await expect(attr).toBeHidden();
     await picker.evaluate(node => node.dispatchEvent(new CustomEvent('value-changed', { bubbles: true, composed: true, detail: { value: 'sensor.goal' } })));
@@ -373,9 +437,9 @@ for (const source of ['src', 'dist']) for (const needle of [false, true]) for (c
 for (const source of ['src', 'dist']) {
   test(`Entity shared and directional controls display whole-source replacement (${source})`, async ({ page }) => {
     const { editor, runtime } = await mount(page, source, 'Entity', { entities: [{ entity: 'sensor.power', target: { at: 25, label: { show: true, text: 'Local', precision: 1, show_value: false, show_unit: false } } }] });
-    await openTarget(editor, 'Entity', ['shared', 'above', 'above-threshold']);
+    await openTarget(editor, 'Entity', ['shared', 'above']);
     const shared = editor.locator('#entity-0-target-value'), above = editor.locator('#entity-0-target-above-value');
-    await expect(shared).toHaveValue('25'); await expect(above).toHaveValue('25');
+    await expect(shared).toHaveValue('25'); await expect(above).toHaveValue(''); await expect(above).toHaveAttribute('placeholder', '25');
     await expect(editor.locator('#entity-0-target-entity')).toHaveValue('');
     await expect(editor.locator('#entity-0-target-above-entity')).toHaveValue('');
     expect(await position(runtime, 'above')).toBe('25%');
@@ -383,14 +447,29 @@ for (const source of ['src', 'dist']) {
       const next = structuredClone(window.__targetConfig); next.entities[0].target.at = 'sensor.local'; window.__replaceTarget(next);
     });
     await expect(shared).toHaveValue(''); await expect(above).toHaveValue('');
-    await expect(editor.locator('#entity-0-target-above-entity')).toHaveValue('sensor.local');
+    await expect(editor.locator('#entity-0-target-above-entity')).toHaveValue('');
+    await expect(editor.locator('#entity-0-target-above-entity')).toHaveAttribute('placeholder', 'sensor.local');
     await expect(marker(runtime, 'above')).toHaveCSS('display', 'none');
     await setStates(page, { 'sensor.local': { state: '35', attributes: {} } });
     await expect(marker(runtime, 'above')).toHaveCSS('display', 'block');
     expect(await position(runtime, 'above')).toBe('35%');
     await editor.locator('#entity-0-target-inherit').check();
     expect((await saved(page)).entities[0].target).toBeUndefined();
-    await expect(shared).toHaveValue('60');
-    await expect(above).toHaveValue('60');
+    await expect(shared).toHaveValue(''); await expect(shared).toHaveAttribute('placeholder', '60');
+    await expect(above).toHaveValue(''); await expect(above).toHaveAttribute('placeholder', '60');
+    await setStates(page, { 'sensor.goal': { state: '60', attributes: { limit: 33 } } });
+    await openTarget(editor, 'Card', ['shared']);
+    const count = await page.evaluate(() => window.__targetEvents.length);
+    await editor.locator('[data-kind="target-attribute"]').fill('limit');
+    for (const kind of ['entity-target-attribute', 'entity-target-above-attribute']) {
+      const control = editor.locator(`[data-kind="${kind}"]`);
+      expect.soft(await control.getAttribute('placeholder')).toBe('limit');
+      await expect(control).toHaveValue('');
+    }
+    const writes = await page.evaluate(count => window.__targetEvents.slice(count), count);
+    expect(writes).toHaveLength(1);
+    expect(writes[0].target.at.entity).toEqual({ id: 'sensor.goal', attribute: 'limit' });
+    expect(writes[0].entities[0].target).toBeUndefined();
+    expect(await position(runtime, 'above')).toBe('33%');
   });
 }

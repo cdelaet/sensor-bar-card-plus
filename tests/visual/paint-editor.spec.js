@@ -1,13 +1,20 @@
-const { expectEditorLayout } = require('./editor-visual-assertions.cjs');
+const { expectEditorLayout, expectInherited, expectFillHint } = require('./editor-visual-assertions.cjs');
 const { test, expect } = require('./visual-test.cjs');
 const { snapshotName } = require('./snapshot-name.cjs');
 const { PNG } = require('playwright-core/lib/utilsBundle');
 const { ensureDisclosureOpen } = require('./disclosure-test-utils.cjs');
 
 async function expandEntityBar(editor, index = 0) {
-  const bar = editor.locator(`#entity-${index}-group-bar`);
-  if (await bar.count() && await bar.getAttribute('aria-expanded') === 'false') await bar.click();
-  return bar;
+  const shell = editor.locator(`[data-entity-shell-index="${index}"]`);
+  await ensureDisclosureOpen(shell.locator('[data-action="toggle-bar"]'));
+  await ensureDisclosureOpen(shell.locator('[data-action="toggle-entity-overrides"]'));
+  await ensureDisclosureOpen(shell.locator(`#entity-${index}-group-bar`));
+}
+
+async function openEntityPalette(editor, index, group) {
+  await expandEntityBar(editor, index);
+  await ensureDisclosureOpen(editor.locator(`#entity-${index}-paint-editor`));
+  await ensureDisclosureOpen(editor.locator(`#entity-${index}-group-${group}`));
 }
 
 async function mount(page, host, source, width = 360) {
@@ -66,6 +73,43 @@ async function mountWithPaintPresets(page, host, source, presets, config = { bar
   return page.locator(host === 'Card' ? 'sensor-bar-card-plus-editor' : 'sensor-bar-card-plus-feature-editor');
 }
 const saved = editor => editor.evaluate(el => structuredClone(el._draftConfig ?? el._config));
+const paintEvents = page => page.evaluate(() => window.__paintEvents);
+const withPalette = (config, property, rows) => ({
+  ...config, bar: { ...config.bar, paint: { ...config.bar.paint, [property]: rows } },
+});
+// Preset edits copy resolved rows. Only the edited coordinate is new input.
+const percent = value => ({ fixed: null, entity: null, percent: value });
+const presetSegment = (from, to, color) => ({ from, to, color, label: null });
+const gradientStops = middle => [
+  { pos: 0, color: '#aa0000' }, { pos: middle, color: '#00aa00' }, { pos: 100, color: '#0000aa' },
+];
+
+async function replaceAuthoredPalette(editor, config, property, rows) {
+  const replacement = withPalette(config, property, rows);
+  await editor.evaluate(async (el, next) => {
+    el.setConfig(next);
+    await el.updateComplete;
+  }, replacement);
+  return replacement;
+}
+
+async function expectStaleEventsIgnored(editor, node, replacement, events) {
+  const check = async () => {
+    expect(await saved(editor)).toEqual(replacement);
+    expect(await paintEvents(editor.page())).toEqual(events);
+  };
+  await check();
+  for (const type of ['keydown', 'change', 'blur']) {
+    await editor.evaluate((el, { input, type }) => {
+      const event = { type, target: input, key: 'Enter', preventDefault() {}, stopPropagation() {} };
+      if (type === 'blur') input.blur();
+      else if (type === 'keydown' && el._handleKeydown) el._handleKeydown(event);
+      else if (type === 'change' && el._handleChange) el._handleChange(event);
+      else el._handleField(event);
+    }, { input: node, type });
+    await check();
+  }
+}
 
 for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
   test(`${host} preserves legacy color-only Solid inference after toggling Solid fill off (${source})`, async ({ page }) => {
@@ -80,7 +124,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
     await solidFill.uncheck();
 
     const savedConfig = await saved(editor);
-    expect(savedConfig.bar).toEqual({ color: '#7799aa', animated: false });
+    expect(savedConfig.bar).toEqual({ color: '#7799aa', animated: false, paint: { fill_style: 'solid', solid_fill: false } });
     expect(savedConfig.extra).toEqual({ keep: true });
     await editor.evaluate((el, next) => el.setConfig(next), savedConfig);
     await expect(editor.locator('#bar-fill-style')).toHaveValue('solid');
@@ -99,7 +143,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
     await solidFill.check();
     await solidFill.uncheck();
 
-    expect((await saved(editor)).bar).toEqual({ color: '#7799aa', solid_fill: false });
+    expect((await saved(editor)).bar).toEqual({ color: '#7799aa', paint: { solid_fill: false } });
   });
 }
 
@@ -108,8 +152,10 @@ for (const source of ['src', 'dist']) test(`Feature controls synchronize from ef
     vivid: { fill_style: 'gradient', color: 'red', solid_fill: true },
   }, { bar: { paint: { preset: 'vivid' } }, type: 'custom:sensor-bar-card-plus-feature' });
   await editor.locator('#card-paint-editor summary').click();
-  await expect(editor.locator('#bar-fill-style')).toHaveValue('gradient');
-  await expect(editor.locator('#bar-color-text-fallback')).toHaveValue('red');
+  await expect(editor.locator('#bar-fill-style')).toHaveValue('inherit');
+  await expect(editor.locator('#bar-fill-style option:checked')).toHaveText('Preset (Gradient)');
+  await expect(editor.locator('#bar-color-text-fallback')).toHaveValue('');
+  await expect(editor.locator('#bar-color-text-fallback')).toHaveAttribute('placeholder', 'red');
   await expect(editor.locator('#bar-solid-fill')).toBeChecked();
 });
 
@@ -127,13 +173,16 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
     const segmentRows = editor.locator('input[data-kind="segment-from"]');
     const gradientRows = editor.locator('input[data-kind="gradient-pos"]');
     await expect(segmentRows).toHaveCount(1);
-    await expect(segmentRows.first()).toHaveValue('10%');
+    await expectInherited(segmentRows.first(), '10%');
     await expect(gradientRows).toHaveCount(2);
+    await expectInherited(gradientRows.first(), '0');
+    await expectInherited(gradientRows.last(), '100');
     await editor.evaluate(el => {
       window.__stableSegmentControl = el.shadowRoot.querySelector('input[data-kind="segment-from"]');
       window.__stablePaintControl = el.shadowRoot.querySelector('#bar-opacity');
     });
     const eventCount = await page.evaluate(() => window.__paintEvents.length);
+    expect(eventCount).toBe(0);
 
     await page.evaluate(() => window.__updatePaintRegistry({ night: {
       fill_style: 'bands',
@@ -141,8 +190,8 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
       gradient_stops: [{ pos: 0, color: '#000000' }],
     } }));
     await expect(segmentRows).toHaveCount(2);
-    await expect(segmentRows.nth(0)).toHaveValue('10%');
-    await expect(segmentRows.nth(1)).toHaveValue('55%');
+    await expectInherited(segmentRows.nth(0), '10%');
+    await expectInherited(segmentRows.nth(1), '55%');
     await expect(gradientRows).toHaveCount(1);
     expect(await editor.evaluate(el => el.shadowRoot.querySelector('input[data-kind="segment-from"]') !== window.__stableSegmentControl)).toBe(true);
     expect(await editor.evaluate(el => el.shadowRoot.querySelector('#bar-opacity') === window.__stablePaintControl)).toBe(true);
@@ -152,7 +201,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
       fill_style: 'bands', segments: [{ from: '20%', to: '100%', color: '#0000aa' }], gradient_stops: [],
     } }));
     await expect(segmentRows).toHaveCount(1);
-    await expect(segmentRows.first()).toHaveValue('20%');
+    await expectInherited(segmentRows.first(), '20%');
     await expect(gradientRows).toHaveCount(0);
     await page.evaluate(() => window.__updatePaintRegistry({ night: { fill_style: 'bands', segments: [], gradient_stops: [] } }));
     await expect(segmentRows).toHaveCount(0);
@@ -181,17 +230,20 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
       node.setSelectionRange(1, 1);
       node.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    await page.evaluate(segments => window.__updatePaintRegistry({ night: { fill_style: 'bands', segments } }), [duplicate, duplicate, unique]);
+    const replacement = await replaceAuthoredPalette(editor, config, 'segments', [duplicate, duplicate, unique]);
     await expect(end).not.toBeFocused();
     await expect(end).toHaveValue('100%');
-    expect(await saved(editor)).toEqual(config);
+    expect(await saved(editor)).toEqual(replacement);
     expect(await page.evaluate(() => window.__paintEvents.length)).toBe(0);
 
     await end.fill('95%');
     await expect(end).toHaveValue('95%');
-    expect(await page.evaluate(() => window.__paintEvents.length)).toBe(0);
+    const updated = withPalette(config, 'segments', [duplicate, duplicate, { ...unique, to: '95%' }]);
+    expect(await paintEvents(page)).toEqual([updated]);
+    expect(await saved(editor)).toEqual(updated);
     await end.press('Enter');
     await expect.poll(() => page.evaluate(() => window.__paintEvents.length)).toBe(1);
+    expect(await saved(editor)).toEqual(updated);
     expect((await saved(editor)).bar.paint.segments.find(segment => segment.color === '#0000aa').to).toBe('95%');
   });
 
@@ -246,7 +298,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
           return window.__paletteDomMethods.remove.call(this);
         };
       });
-      await page.evaluate(segments => window.__updatePaintRegistry({ night: { fill_style: 'bands', segments } }), nextSegments);
+      const replacement = await replaceAuthoredPalette(editor, config, 'segments', nextSegments);
       await editor.evaluate(() => {
         Node.prototype.insertBefore = window.__paletteDomMethods.insertBefore;
         Element.prototype.remove = window.__paletteDomMethods.remove;
@@ -258,7 +310,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
       await expect(end).toHaveValue('100%');
       expect(await end.evaluate(node => node !== window.__unaffectedEnd)).toBe(true);
       expect(await editor.evaluate(el => window.__unaffectedEnd.isConnected)).toBe(false);
-      expect(await saved(editor)).toEqual(config);
+      expect(await saved(editor)).toEqual(replacement);
       expect(await page.evaluate(() => window.__paintEvents.length)).toBe(eventsBefore);
 
       await end.fill('95%');
@@ -266,7 +318,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
       else await end.evaluate(node => { node.dispatchEvent(new Event('change', { bubbles: true })); node.blur(); });
       await expect.poll(() => page.evaluate(() => window.__paintEvents.length)).toBe(eventsBefore + 1);
       const committed = await saved(editor);
-      expect(committed).not.toEqual(config);
+      expect(committed).not.toEqual(replacement);
       expect(committed.bar.paint.segments.find(segment => segment.color === '#0000aa').to).toBe('95%');
     });
   }
@@ -285,10 +337,11 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
 
     const positions = editor.locator('input[data-kind="gradient-pos"]');
     await positions.nth(1).fill('45');
+    const edited = { ...config, bar: { fill_style: 'gradient', paint: { gradient_stops: gradientStops(45) } } };
+    expect(await paintEvents(page)).toEqual([edited]);
     await positions.nth(1).press('Enter');
-    await expect.poll(() => saved(editor)).toMatchObject({ bar: { gradient_stops: [
-      { pos: 0, color: '#aa0000' }, { pos: 45, color: '#00aa00' }, { pos: 100, color: '#0000aa' },
-    ] } });
+    await expect.poll(() => saved(editor)).toEqual(edited);
+    expect(await paintEvents(page)).toEqual([edited]);
     await editor.locator('#gradient-draft-pos').fill('40');
     await editor.locator('#gradient-draft-color').fill('#00aa00');
     await editor.locator('button[data-action="add-gradient-stop"]').click();
@@ -307,6 +360,8 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
     }));
     const epochsBeforeRefresh = await getPaletteEpochs();
     expect(new Set(epochsBeforeRefresh).size).toBe(1);
+    expect(await editor.evaluate(() => !!window.__insertedGreenStop && !!window.__editedGreenStop
+      && window.__insertedGreenStop !== window.__editedGreenStop)).toBe(true);
     await editor.evaluate(() => {
       window.__insertedGreenStop.focus();
       window.__insertedGreenStop.value = '42';
@@ -314,6 +369,11 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
     });
     const eventsBeforeRefresh = await page.evaluate(() => window.__paintEvents.length);
     const configBeforeRefresh = await saved(editor);
+    expect(eventsBeforeRefresh).toBe(3);
+    expect(configBeforeRefresh.bar.paint.gradient_stops).toHaveLength(4);
+    expect(configBeforeRefresh.bar.paint.gradient_stops).toEqual(expect.arrayContaining([
+      ...gradientStops(45), { pos: 42, color: '#00aa00' },
+    ]));
     await editor.evaluate(el => { el.hass = { states: { 'sensor.power': { state: '1', attributes: {} } } }; });
 
     expect(await editor.evaluate(() => window.__insertedGreenStop.value)).toBe('42');
@@ -356,18 +416,27 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
       { from: '10%', to: '60%', color: '#00aa00' },
       { from: '10%', to: '30%', color: '#aa0000' },
     ] } }));
-    await expect(getRows()).toHaveCount(4);
-    expect(await editor.evaluate(() => window.__sameStartDraftControl.isConnected)).toBe(false);
-    await expect.poll(() => getRows().locator('input[data-kind="segment-to"]').evaluateAll(nodes => nodes.map(node => node.value)))
-      .toEqual(['90%', '75%', '60%', '30%']);
+    await expect.poll(() => editor.evaluate(el => el._paintPresetRegistry.presets.night.segments.length)).toBe(4);
+    await expect(getRows()).toHaveCount(3);
+    expect(await editor.evaluate(() => window.__sameStartDraftControl.isConnected)).toBe(true);
 
     await page.evaluate(() => window.__updatePaintRegistry({ night: { fill_style: 'bands', segments: [
       { from: '10%', to: '60%', color: '#00aa00' },
       { from: '10%', to: '90%', color: '#0000aa' },
       { from: '10%', to: '75%', color: '#ffff00' },
     ] } }));
+    await expect.poll(() => editor.evaluate(el => el._paintPresetRegistry.presets.night.segments.length)).toBe(3);
     await expect(getRows()).toHaveCount(3);
-    expect(await editor.evaluate(() => window.__sameStartDraftControl.isConnected)).toBe(false);
+    expect(await editor.evaluate(() => window.__sameStartDraftControl.isConnected)).toBe(true);
+    const ends = getRows().locator('input[data-kind="segment-to"]');
+    expect(await getRows().locator('input[data-kind="segment-color"]').evaluateAll(nodes => nodes.map(n => n.value)))
+      .toEqual(['#aa0000', '#00aa00', '#0000aa']);
+    await expectInherited(ends.first(), '30%');
+    await expect(ends.nth(1)).toHaveValue('65%');
+    await expect(ends.nth(1)).toBeFocused();
+    expect(await ends.nth(1).evaluate(node => [node === window.__sameStartDraftControl, node.selectionStart, node.selectionEnd]))
+      .toEqual([true, 2, 3]);
+    await expectInherited(ends.last(), '90%');
     expect(await saved(editor)).toEqual(config);
     expect(await page.evaluate(() => window.__paintEvents.length)).toBe(0);
   });
@@ -387,31 +456,29 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
       const unrelated = ends.nth(3);
       const unrelatedInput = await unrelated.elementHandle();
       await unrelated.evaluate(node => { node.value = '95%'; node.dispatchEvent(new Event('input', { bubbles: true })); });
+      const repeated = presetSegment(percent(10), percent(30), '#aa0000');
+      const edited = withPalette(config, 'segments', [
+        repeated, repeated, repeated, presetSegment(percent(70), '95%', '#0000aa'),
+      ]);
+      expect(await paintEvents(page)).toEqual([edited]);
       const staleInput = await ends.nth(focusedIndex).elementHandle();
       await staleInput.evaluate(node => {
         node.focus();
         node.value = '25%';
         node.dispatchEvent(new Event('input', { bubbles: true }));
       });
-      await page.evaluate(duplicateRow => window.__updatePaintRegistry({ night: {
-        fill_style: 'bands', segments: [duplicateRow, duplicateRow,
-          { from: '70%', to: '100%', color: '#0000aa' }],
-      } }), duplicate);
+      expect(await staleInput.evaluate(node => node.validationMessage)).toBe('Duplicate segment start.');
+      expect(await saved(editor)).toEqual(edited);
+      expect(await paintEvents(page)).toEqual([edited]);
+      const replacement = await replaceAuthoredPalette(editor, config, 'segments', [
+        duplicate, duplicate, { from: '70%', to: '100%', color: '#0000aa' },
+      ]);
       await expect(ends).toHaveCount(3);
       expect(await staleInput.evaluate(node => node.isConnected)).toBe(false);
       expect(await ends.evaluateAll(nodes => nodes.map(node => node.value))).toEqual(['30%', '30%', '100%']);
       expect(await unrelatedInput.evaluate(node => node.isConnected)).toBe(false);
 
-      await editor.evaluate((el, node) => {
-        const staleEvent = { target: node, key: 'Enter', preventDefault() {}, stopPropagation() {} };
-        if (el._handleKeydown) el._handleKeydown(staleEvent);
-        else el._handleField({ ...staleEvent, type: 'keydown' });
-        if (el._handleChange) el._handleChange({ target: node });
-        else el._handleField({ type: 'change', target: node });
-        node.blur();
-      }, staleInput);
-      expect(await saved(editor)).toEqual(config);
-      expect(await page.evaluate(() => window.__paintEvents.length)).toBe(0);
+      await expectStaleEventsIgnored(editor, staleInput, replacement, [edited]);
     });
   }
 
@@ -430,34 +497,34 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
       const unrelated = positions.nth(3);
       const unrelatedInput = await unrelated.elementHandle();
       await unrelated.evaluate(node => { node.value = '95'; node.dispatchEvent(new Event('input', { bubbles: true })); });
+      const stops = [duplicate, duplicate, duplicate, { pos: 95, color: '#0000aa' }];
+      const firstEdit = withPalette(config, 'gradient_stops', stops);
+      expect(await paintEvents(page)).toEqual([firstEdit]);
       const staleInput = await positions.nth(focusedIndex).elementHandle();
       await staleInput.evaluate(node => {
         node.focus();
         node.value = '42';
         node.dispatchEvent(new Event('input', { bubbles: true }));
       });
-      await page.evaluate(duplicateRow => window.__updatePaintRegistry({ night: {
-        fill_style: 'gradient', gradient_stops: [duplicateRow, duplicateRow, { pos: 100, color: '#0000aa' }],
-      } }), duplicate);
+      // The Card serializes by position. The Feature patches in raw order.
+      const next = stops.slice();
+      next[host === 'Card' ? 2 : focusedIndex] = { ...duplicate, pos: 42 };
+      const secondEdit = withPalette(config, 'gradient_stops', next);
+      expect(await saved(editor)).toEqual(secondEdit);
+      expect(await paintEvents(page)).toEqual([firstEdit, secondEdit]);
+      const replacement = await replaceAuthoredPalette(editor, config, 'gradient_stops', [
+        duplicate, duplicate, { pos: 100, color: '#0000aa' },
+      ]);
       await expect(positions).toHaveCount(3);
       expect(await staleInput.evaluate(node => node.isConnected)).toBe(false);
       expect(await positions.evaluateAll(nodes => nodes.map(node => node.value))).toEqual(['40', '40', '100']);
       expect(await unrelatedInput.evaluate(node => node.isConnected)).toBe(false);
 
-      await editor.evaluate((el, node) => {
-        const staleEvent = { target: node, key: 'Enter', preventDefault() {}, stopPropagation() {} };
-        if (el._handleKeydown) el._handleKeydown(staleEvent);
-        else el._handleField({ ...staleEvent, type: 'keydown' });
-        if (el._handleChange) el._handleChange({ target: node });
-        else el._handleField({ type: 'change', target: node });
-        node.blur();
-      }, staleInput);
-      expect(await saved(editor)).toEqual(config);
-      expect(await page.evaluate(() => window.__paintEvents.length)).toBe(0);
+      await expectStaleEventsIgnored(editor, staleInput, replacement, [firstEdit, secondEdit]);
     });
   }
 
-  test(`${host} cancels a focused segment draft when effective preset rows change (${source})`, async ({ page }) => {
+  test(`${host} preserves a focused segment draft when effective preset rows change (${source})`, async ({ page }) => {
     const config = { bar: { paint: { preset: 'night' } } };
     if (host === 'Feature') config.type = 'custom:sensor-bar-card-plus-feature';
     const editor = await mountWithPaintPresets(page, host, source, {
@@ -465,26 +532,53 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
     }, config);
     await editor.locator('#card-paint-editor summary').click();
     await ensureDisclosureOpen(editor.locator('#card-group-segments'));
-    const start = editor.locator('input[data-kind="segment-from"]').first();
+    const starts = editor.locator('input[data-kind="segment-from"]');
+    const start = starts.first();
     await start.focus();
-    await start.evaluate(node => { node.value = '37%'; node.setSelectionRange(2, 3); node.dispatchEvent(new Event('input', { bubbles: true })); });
+    // From equal to To is invalid without changing the leading gap. The
+    // mounted row must stay pinned while the registry replaces its source.
+    await start.fill('100%');
+    expect(await start.evaluate(node => node.validity.customError)).toBe(true);
+    await expect(start).toBeFocused();
+    await start.evaluate(node => node.setSelectionRange(0, 1));
     await editor.evaluate(el => { window.__focusedSegmentStart = el.shadowRoot.querySelector('input[data-kind="segment-from"]'); });
     await page.evaluate(() => window.__updatePaintRegistry({ night: { fill_style: 'bands', segments: [
       { from: '10%', to: '55%', color: '#aa0000' }, { from: '55%', to: '100%', color: '#00aa00' },
     ] } }));
-    await expect(editor.locator('input[data-kind="segment-from"]')).toHaveCount(2);
-    expect(await editor.evaluate(() => window.__focusedSegmentStart.isConnected)).toBe(false);
-    await expect.poll(() => editor.locator('input[data-kind="segment-from"]').evaluateAll(nodes => nodes.map(node => node.value)))
-      .toEqual(['10%', '55%']);
+    await expect.poll(() => editor.evaluate(el => el._paintPresetRegistry.presets.night.segments.length)).toBe(2);
+    await expect(starts).toHaveCount(1);
+    expect(await start.evaluate(node => node === window.__focusedSegmentStart)).toBe(true);
+    await expect(start).toBeFocused();
+    await expect(start).toHaveValue('100%');
+    expect(await start.evaluate(node => [node.selectionStart, node.selectionEnd])).toEqual([0, 1]);
     expect(await saved(editor)).toEqual(config);
     expect(await page.evaluate(() => window.__paintEvents.length)).toBe(0);
-    expect(await saved(editor)).toEqual(config);
-    expect(await page.evaluate(() => window.__paintEvents.length)).toBe(0);
+
+    await start.fill('37%');
+    const edited = withPalette(config, 'segments', [presetSegment('37%', percent(100), '#aa0000')]);
+    expect(await paintEvents(page)).toEqual([edited]);
+    await start.evaluate(node => node.setSelectionRange(2, 3));
+    await page.evaluate(() => window.__updatePaintRegistry({ night: { fill_style: 'bands', segments: [
+      { from: '0%', to: '100%', color: '#0000aa' },
+    ] } }));
+    await expect.poll(() => editor.evaluate(el => el._paintPresetRegistry.presets.night.segments.length)).toBe(1);
+    expect(await start.evaluate(node => node === window.__focusedSegmentStart)).toBe(true);
+    await expect(start).toBeFocused();
+    await expect(start).toHaveValue('37%');
+    expect(await start.evaluate(node => [node.selectionStart, node.selectionEnd])).toEqual([2, 3]);
+    expect(await paintEvents(page)).toEqual([edited]);
+    await start.press('Enter');
+    expect(await saved(editor)).toEqual(edited);
+    const segments = (await saved(editor)).bar.paint.segments;
+    expect(segments).toHaveLength(1);
+    expect(segments[0]).toMatchObject({ from: '37%', color: '#aa0000' });
+    await expect(editor.locator('input[data-kind="segment-to"]')).toHaveValue('100%');
+    expect(await page.evaluate(() => window.__paintEvents.length)).toBe(1);
   });
 }
 
 for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
-  test(`${host} cancels duplicate-start segment drafts when preset rows reorder (${source})`, async ({ page }) => {
+  test(`${host} preserves duplicate-start segment drafts when preset rows reorder (${source})`, async ({ page }) => {
     const config = { bar: { paint: { preset: 'night' } } };
     if (host === 'Feature') config.type = 'custom:sensor-bar-card-plus-feature';
     const editor = await mountWithPaintPresets(page, host, source, {
@@ -504,8 +598,11 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
       { from: '10%', to: '60%', color: '#00aa00' },
       { from: '10%', to: '30%', color: '#aa0000' },
     ] } }));
-    expect(await editor.evaluate(() => window.__duplicateDraftEnd.isConnected)).toBe(false);
+    await expect.poll(() => editor.evaluate(el => el._paintPresetRegistry.presets.night.segments[0].from)).toBe('70%');
+    expect(await ends.first().evaluate(node => node === window.__duplicateDraftEnd)).toBe(true);
     await expect(ends).toHaveCount(3);
+    await expect(ends.first()).toHaveValue('25%');
+    await expect(editor.locator('input[data-kind="segment-color"]').first()).toHaveValue('#aa0000');
     expect(await saved(editor)).toEqual(config);
     expect(await page.evaluate(() => window.__paintEvents.length)).toBe(0);
   });
@@ -514,23 +611,40 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
     const config = { bar: { paint: { preset: 'night' } } };
     if (host === 'Feature') config.type = 'custom:sensor-bar-card-plus-feature';
     const editor = await mountWithPaintPresets(page, host, source, {
-      night: { fill_style: 'gradient', gradient_stops: [
-        { pos: 0, color: '#aa0000' }, { pos: 60, color: '#00aa00' }, { pos: 100, color: '#0000aa' },
-      ] },
+      night: { fill_style: 'gradient', gradient_stops: gradientStops(60) },
     }, config);
     await editor.locator('#card-paint-editor summary').click();
     await ensureDisclosureOpen(editor.locator('#card-group-gradient-stops'));
     const position = editor.locator('input[data-kind="gradient-pos"]').nth(1);
-    await position.evaluate(node => { node.focus(); node.value = '45'; node.dispatchEvent(new Event('input', { bubbles: true })); });
-    const oldControl = await position.elementHandle();
     const preset = editor.locator('#bar-paint-preset');
+    // An unfinished edit still belongs to the old preset. A late, now valid
+    // value from the retired control must not create an override on None.
+    await position.fill('101');
+    const retired = await position.elementHandle();
+    expect(await saved(editor)).toEqual(config);
+    expect(await paintEvents(page)).toEqual([]);
     await preset.selectOption('');
-    const eventCount = await page.evaluate(() => window.__paintEvents.length);
-    expect(await saved(editor)).not.toHaveProperty('bar.paint.gradient_stops');
+    const none = { ...config, bar: { paint: { preset: null } } };
+    expect(await retired.evaluate(node => node.isConnected)).toBe(false);
+    await retired.evaluate(node => { node.value = '45'; });
+    await expectStaleEventsIgnored(editor, retired, none, [none]);
+    await expectInherited(position, '50');
+
+    // A valid edit already owns its list. None must retain it even on replay.
+    await preset.selectOption('night');
+    await expectInherited(position, '60');
+    expect(await paintEvents(page)).toEqual([none, config]);
+    await position.fill('45');
+    const edited = withPalette(config, 'gradient_stops', gradientStops(45));
+    expect(await paintEvents(page)).toEqual([none, config, edited]);
+    const oldControl = await position.elementHandle();
+    await preset.selectOption('');
+    const retained = withPalette(none, 'gradient_stops', gradientStops(45));
+    expect(await saved(editor)).toEqual(retained);
     await editor.evaluate((el, node) => el._handleChange
       ? el._handleChange({ target: node }) : el._handleField({ type: 'change', target: node }), oldControl);
-    expect(await saved(editor)).not.toHaveProperty('bar.paint.gradient_stops');
-    expect(await page.evaluate(() => window.__paintEvents.length)).toBe(eventCount);
+    expect(await saved(editor)).toEqual(retained);
+    expect(await paintEvents(page)).toEqual([none, config, edited, retained]);
   });
 
   test(`${host} rejects a pending palette event after external config replacement (${source})`, async ({ page }) => {
@@ -555,7 +669,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
     expect(await page.evaluate(() => window.__paintEvents.length)).toBe(eventsBefore);
   });
 
-  test(`${host} rejects commits from a removed focused preset gradient stop (${source})`, async ({ page }) => {
+  test(`${host} commits a focused gradient draft against its source after preset removal (${source})`, async ({ page }) => {
     const config = { bar: { paint: { preset: 'night' } } };
     if (host === 'Feature') config.type = 'custom:sensor-bar-card-plus-feature';
     const editor = await mountWithPaintPresets(page, host, source, {
@@ -569,21 +683,27 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
     await expect(positions).toHaveCount(3);
     const removed = positions.nth(1);
     await removed.fill('55');
+    const edited = withPalette(config, 'gradient_stops', gradientStops(55));
+    expect(await paintEvents(page)).toEqual([edited]);
     const removedHandle = await removed.elementHandle();
     const eventCount = await page.evaluate(() => window.__paintEvents.length);
     await page.evaluate(() => window.__updatePaintRegistry({ night: { fill_style: 'gradient', gradient_stops: [
       { pos: 0, color: '#aa0000' }, { pos: 100, color: '#0000aa' },
     ] } }));
     await expect.poll(() => editor.evaluate(el => el._paintPresetRegistry.presets.night.gradient_stops.length)).toBe(2);
-    await expect(positions).toHaveCount(2);
-    expect(await removedHandle.evaluate(node => node.isConnected)).toBe(false);
+    await expect(positions).toHaveCount(3);
+    expect(await removedHandle.evaluate(node => node.isConnected)).toBe(true);
+    await expect(removed).toHaveValue('55');
+    await expect(removed).toBeFocused();
+    expect(await saved(editor)).toEqual(edited);
+    expect(await page.evaluate(() => window.__paintEvents.length)).toBe(eventCount);
     await editor.evaluate((el, node) => el._handleChange
       ? el._handleChange({ target: node }) : el._handleField({ type: 'change', target: node }), removedHandle);
-    expect(await saved(editor)).toEqual(config);
-    expect(await page.evaluate(() => window.__paintEvents.length)).toBe(eventCount);
+    expect(await saved(editor)).toEqual(edited);
+    expect(await paintEvents(page)).toEqual([edited]);
   });
 
-  test(`${host} cancels a gradient draft when preset rows are replaced (${source})`, async ({ page }) => {
+  test(`${host} retains a gradient draft when preset rows are replaced (${source})`, async ({ page }) => {
     const config = { bar: { paint: { preset: 'night' } } };
     if (host === 'Feature') config.type = 'custom:sensor-bar-card-plus-feature';
     const editor = await mountWithPaintPresets(page, host, source, {
@@ -600,21 +720,34 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
       window.__originPosition = el.shadowRoot.querySelectorAll('input[data-kind="gradient-pos"]')[1];
       window.__originColor = el.shadowRoot.querySelectorAll('input[data-kind="gradient-color"]')[1];
     });
-    await originalPosition.evaluate(node => { node.focus(); node.value = '45'; node.dispatchEvent(new Event('input', { bubbles: true })); });
+    // Leave an invalid position pending while the registry changes. Completing
+    // the edit must use the captured rows, including the original neighbors.
+    await originalPosition.fill('101');
+    expect(await originalPosition.evaluate(node => node.validity.customError)).toBe(true);
     await page.evaluate(() => window.__updatePaintRegistry({ night: { fill_style: 'gradient', gradient_stops: [
       { pos: 100, color: '#0000aa' }, { pos: 30, color: '#ffff00' },
       { pos: 60, color: '#00aa00' },
     ] } }));
     await expect.poll(() => editor.evaluate(el => el._paintPresetRegistry.presets.night.gradient_stops[0].pos)).toBe(100);
     await expect(positions).toHaveCount(3);
-    expect(await editor.evaluate(() => window.__originPosition.isConnected)).toBe(false);
-    expect(await editor.evaluate(() => window.__originColor.isConnected)).toBe(false);
-    await expect(positions).toHaveCount(3);
+    expect(await originalPosition.evaluate(node => node === window.__originPosition)).toBe(true);
+    expect(await originalColor.evaluate(node => node === window.__originColor)).toBe(true);
+    await expect(originalPosition).toBeFocused();
+    await expect(originalPosition).toHaveValue('101');
+    await expect(originalColor).toHaveValue('#00aa00');
     expect(await saved(editor)).toEqual(config);
     expect(await page.evaluate(() => window.__paintEvents.length)).toBe(0);
+    await originalPosition.fill('45');
+    const edited = withPalette(config, 'gradient_stops', gradientStops(45));
+    expect(await paintEvents(page)).toEqual([edited]);
+    await originalPosition.press('Enter');
+    await expect(originalPosition).toHaveValue('45');
+    await expect(originalColor).toHaveValue('#00aa00');
+    expect(await saved(editor)).toEqual(edited);
+    expect(await paintEvents(page)).toEqual([edited]);
   });
 
-  test(`${host} cancels typing when preset gradient rows change (${source})`, async ({ page }) => {
+  test(`${host} preserves typing when preset gradient rows change (${source})`, async ({ page }) => {
     const config = { bar: { paint: { preset: 'night' } } };
     if (host === 'Feature') config.type = 'custom:sensor-bar-card-plus-feature';
     const editor = await mountWithPaintPresets(page, host, source, {
@@ -626,20 +759,29 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
     await ensureDisclosureOpen(editor.locator('#card-group-gradient-stops'));
     const position = editor.locator('input[data-kind="gradient-pos"]').nth(1);
     await position.fill('4');
+    const firstDigit = withPalette(config, 'gradient_stops', gradientStops(4));
+    expect(await paintEvents(page)).toEqual([firstDigit]);
     await editor.evaluate(el => { window.__typingPosition = el.shadowRoot.querySelectorAll('input[data-kind="gradient-pos"]')[1]; });
     await page.evaluate(() => window.__updatePaintRegistry({ night: { fill_style: 'gradient', gradient_stops: [
       { pos: 0, color: '#aa0000' }, { pos: 60, color: '#00aa00' },
       { pos: 80, color: '#ffff00' }, { pos: 100, color: '#0000aa' },
     ] } }));
     await expect.poll(() => editor.evaluate(el => el._paintPresetRegistry.presets.night.gradient_stops.length)).toBe(4);
-    expect(await position.evaluate(node => node === window.__typingPosition)).toBe(false);
+    expect(await position.evaluate(node => node === window.__typingPosition)).toBe(true);
     await expect.poll(() => editor.locator('input[data-kind="gradient-pos"]').evaluateAll(nodes => nodes.map(node => node.value)))
-      .toEqual(['0', '60', '80', '100']);
-    expect(await page.evaluate(() => window.__paintEvents.length)).toBe(0);
-    expect(await saved(editor)).toEqual(config);
+      .toEqual(['0', '4', '100']);
+    await expect(position).toBeFocused();
+    expect(await saved(editor)).toEqual(firstDigit);
+    expect(await paintEvents(page)).toEqual([firstDigit]);
+    await position.press('5');
+    const completed = withPalette(config, 'gradient_stops', gradientStops(45));
+    expect(await paintEvents(page)).toEqual([firstDigit, completed]);
+    await position.press('Tab');
+    expect(await saved(editor)).toEqual(completed);
+    expect(await paintEvents(page)).toEqual([firstDigit, completed]);
   });
 
-  test(`${host} rejects commits from a removed preset segment row (${source})`, async ({ page }) => {
+  test(`${host} commits a segment draft against its source after preset removal (${source})`, async ({ page }) => {
     const config = { bar: { paint: { preset: 'night' } } };
     if (host === 'Feature') config.type = 'custom:sensor-bar-card-plus-feature';
     const editor = await mountWithPaintPresets(page, host, source, {
@@ -655,20 +797,32 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
     await expect(starts).toHaveCount(3);
     const removedStart = starts.nth(2);
     await removedStart.focus();
-    await removedStart.evaluate(node => { window.__removedStart = node; node.value = '72%'; node.dispatchEvent(new Event('input', { bubbles: true })); });
+    await removedStart.fill('72%');
+    const edited = withPalette(config, 'segments', [
+      presetSegment(percent(0), percent(30), '#aa0000'),
+      presetSegment(percent(30), percent(65), '#00aa00'),
+      presetSegment('72%', percent(100), '#0000aa'),
+    ]);
+    expect(await paintEvents(page)).toEqual([edited]);
+    const original = await removedStart.elementHandle();
     const eventCount = await page.evaluate(() => window.__paintEvents.length);
     await page.evaluate(() => window.__updatePaintRegistry({ night: { fill_style: 'bands', segments: [
       { from: '0%', to: '50%', color: '#aa0000' },
       { from: '50%', to: '100%', color: '#00aa00' },
     ] } }));
     await expect.poll(() => editor.evaluate(el => el._paintPresetRegistry.presets.night.segments.length)).toBe(2);
-    await expect(starts).toHaveCount(2);
-    expect(await editor.evaluate(() => window.__removedStart.isConnected)).toBe(false);
-    await editor.evaluate(() => {
-      for (const type of ['keydown', 'change', 'blur']) window.__removedStart.dispatchEvent(new Event(type, { bubbles: true }));
-    });
-    expect(await saved(editor)).toEqual(config);
+    await expect(starts).toHaveCount(3);
+    await expect(removedStart).toHaveValue('72%');
+    await expect(removedStart).toBeFocused();
+    expect(await removedStart.evaluate((node, previous) => node === previous, original)).toBe(true);
+    expect(await saved(editor)).toEqual(edited);
     expect(await page.evaluate(() => window.__paintEvents.length)).toBe(eventCount);
+    await removedStart.press('Enter');
+    const segments = (await saved(editor)).bar.paint.segments;
+    expect(segments.map(row => row.color)).toEqual(['#aa0000', '#00aa00', '#0000aa']);
+    expect(segments[2].from).toBe('72%');
+    expect(await saved(editor)).toEqual(edited);
+    expect(await paintEvents(page)).toEqual([edited]);
   });
 }
 
@@ -708,28 +862,27 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
     await editor.locator('#card-paint-editor summary').click();
     await ensureDisclosureOpen(editor.locator('#card-group-segments'));
     const start = editor.locator('input[data-kind="segment-from"]').first();
-    const staleStart = await start.elementHandle();
-    const staleAction = await editor.locator('.segment-undefined-row button[data-action$="from-undefined"]').first().elementHandle();
-    await start.focus();
-    await start.evaluate(node => { node.value = '11%'; node.dispatchEvent(new Event('input', { bubbles: true })); });
+    const gapAction = editor.locator('.segment-undefined-row button[data-action$="from-undefined"]').first();
+    await gapAction.hover();
+    const staleAction = await gapAction.elementHandle();
     const eventCount = await page.evaluate(() => window.__paintEvents.length);
+    await page.mouse.down();
     await page.evaluate(() => window.__updatePaintRegistry({ night: { fill_style: 'bands', segments: [
       { from: '0%', to: '100%', color: '#aa0000' },
     ] } }));
     await expect.poll(() => editor.evaluate(el => el._paintPresetRegistry.presets.night.segments[0].to)).toBe('100%');
-    await staleAction.evaluate(button => button.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-    expect(await saved(editor)).toEqual(config);
-    expect(await page.evaluate(() => window.__paintEvents.length)).toBe(eventCount);
-    expect(await staleStart.evaluate(node => node.isConnected)).toBe(false);
-    await staleStart.evaluate(node => { node.dispatchEvent(new Event('change', { bubbles: true })); node.blur(); });
+    expect(await staleAction.evaluate(button => button.isConnected)).toBe(true);
+    await page.mouse.up();
     await expect(editor.locator('.segment-undefined-row')).toHaveCount(0);
+    await expectInherited(start, '0%');
+    await expect(editor.locator('#segment-draft-from')).toHaveValue('');
     expect(await saved(editor)).toEqual(config);
     expect(await page.evaluate(() => window.__paintEvents.length)).toBe(eventCount);
   });
 }
 
 for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
-  test(`${host} cancels focused boundary drafts during preset reorder (${source})`, async ({ page }) => {
+  test(`${host} retains focused boundary drafts during preset reorder (${source})`, async ({ page }) => {
     const config = { bar: { paint: { preset: 'night' } } };
     if (host === 'Feature') config.type = 'custom:sensor-bar-card-plus-feature';
     const editor = await mountWithPaintPresets(page, host, source, {
@@ -747,6 +900,12 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
       window.__firstSegmentEnd = el.shadowRoot.querySelectorAll('input[data-kind="segment-to"]')[0];
     });
     await ends.nth(0).fill('25%');
+    const edited = withPalette(config, 'segments', [
+      presetSegment(percent(0), '25%', '#aa0000'),
+      presetSegment({ fixed: 40, entity: null }, { fixed: 60, entity: null }, '#00aa00'),
+      presetSegment(percent(70), percent(100), '#0000aa'),
+    ]);
+    expect(await paintEvents(page)).toEqual([edited]);
     await editor.evaluate(() => {
       window.__firstSegmentSelection = [window.__firstSegmentEnd.selectionStart, window.__firstSegmentEnd.selectionEnd, window.__firstSegmentEnd.selectionDirection];
     });
@@ -757,14 +916,19 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
       { from: '0%', to: '30%', color: '#aa0000' },
     ] } }));
     await expect.poll(() => editor.evaluate(el => el._paintPresetRegistry.presets.night.segments[0].from)).toBe('70%');
-    expect(await editor.evaluate(el => window.__firstSegmentEnd.isConnected)).toBe(false);
-    await expect.poll(() => ends.evaluateAll(nodes => nodes.map(node => node.value))).toEqual(['100%', '60', '30%']);
+    expect(await ends.first().evaluate(node => node === window.__firstSegmentEnd)).toBe(true);
+    await expect.poll(() => ends.evaluateAll(nodes => nodes.map(node => node.value))).toEqual(['25%', '60', '100%']);
+    expect(await ends.first().evaluate(node => [node.selectionStart, node.selectionEnd, node.selectionDirection]))
+      .toEqual(await page.evaluate(() => window.__firstSegmentSelection));
     expect(await page.evaluate(() => window.__paintEvents.length)).toBe(eventCount);
-    expect(await saved(editor)).toEqual(config);
+    await expect(ends.first()).toBeFocused();
+    expect(await saved(editor)).toEqual(edited);
+    await ends.first().press('Enter');
+    expect(await paintEvents(page)).toEqual([edited]);
   });
 }
 
-for (const source of ['src', 'dist']) for (const commit of ['blur', 'enter']) test(`Feature rejects a focused boundary event after palette rows are removed by ${commit} (${source})`, async ({ page }) => {
+for (const source of ['src', 'dist']) for (const commit of ['blur', 'enter']) test(`Feature rejects a focused boundary ${commit} after authoritative palette replacement (${source})`, async ({ page }) => {
   const config = { type: 'custom:sensor-bar-card-plus-feature', bar: { paint: { preset: 'night' } } };
   const editor = await mountWithPaintPresets(page, 'Feature', source, {
     night: { fill_style: 'bands', segments: [
@@ -779,12 +943,11 @@ for (const source of ['src', 'dist']) for (const commit of ['blur', 'enter']) te
   await firstEnd.fill('2');
   await editor.evaluate(el => { window.__focusedEnd = el.shadowRoot.querySelector('input[data-kind="segment-to"]'); });
   const eventCount = await page.evaluate(() => window.__paintEvents.length);
-  await page.evaluate(() => window.__updatePaintRegistry({ night: { fill_style: 'bands', segments: [
+  const replacement = await replaceAuthoredPalette(editor, config, 'segments', [
     { from: '0%', to: '30%', color: '#aa0000' },
     { from: '40%', to: '60%', color: '#00aa00' },
-  ] } }));
-  await expect.poll(() => editor.evaluate(el => el._paintPresetRegistry.presets.night.segments.length)).toBe(2);
-  await expect(firstEnd).toHaveCount(1);
+  ]);
+  await expect(editor.locator('input[data-kind="segment-to"]')).toHaveCount(2);
   await expect(firstEnd).toHaveValue('30%');
   expect(await firstEnd.evaluate(node => node !== window.__focusedEnd)).toBe(true);
   expect(await page.evaluate(() => window.__paintEvents.length)).toBe(eventCount);
@@ -795,7 +958,7 @@ for (const source of ['src', 'dist']) for (const commit of ['blur', 'enter']) te
     window.__focusedEnd.blur();
   }, commit);
   expect(await page.evaluate(() => window.__paintEvents.length)).toBe(eventCount);
-  expect(await saved(editor)).toEqual(config);
+  expect(await saved(editor)).toEqual(replacement);
 });
 
 for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
@@ -809,9 +972,10 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
     }, config);
     await editor.locator('#card-paint-editor summary').click();
     await ensureDisclosureOpen(editor.locator('#card-group-segments'));
-    await expect(editor.locator('.segment-editor-row input[data-kind="segment-from"]')).toHaveValue('25');
-    await expect(editor.locator('.segment-editor-row input[data-kind="segment-to"]')).toHaveValue('75');
+    await expectInherited(editor.locator('.segment-editor-row input[data-kind="segment-from"]'), '25');
+    await expectInherited(editor.locator('.segment-editor-row input[data-kind="segment-to"]'), '75');
     expect(await saved(editor)).toEqual(config);
+    expect(await paintEvents(page)).toEqual([]);
   });
 }
 
@@ -848,10 +1012,11 @@ for (const source of ['src', 'dist']) {
     const editor = await mountWithPaintPresets(page, 'Card', source, {
       night: { fill_style: 'bands', segments: [{ from: '0%', to: '100%', color: '#aa0000' }] },
     }, config);
-    await editor.locator('button[data-action="toggle-entity-overrides"][data-index="1"]').click();
     await expandEntityBar(editor, 1);
     await editor.locator('#entity-1-paint-editor summary').click();
-    await expect(editor.locator('#entity-1-bar-fill-style')).toHaveValue('solid');
+    await expectFillHint(editor.locator('#entity-1-bar-fill-style'), 'Default (Solid)');
+    await expect(editor.locator('#entity-1-paint-editor .paint-editor-swatch')).toHaveCSS('background-image',
+      'linear-gradient(to right, rgb(18, 52, 86) 0%, rgb(18, 52, 86) 100%)');
     expect(await saved(editor)).toEqual(config);
     expect(await page.evaluate(() => window.__paintEvents.length)).toBe(0);
   });
@@ -860,7 +1025,9 @@ for (const source of ['src', 'dist']) {
     const config = { type: 'custom:sensor-bar-card-plus-feature', color: '#123456' };
     const editor = await mountWithPaintPresets(page, 'Feature', source, {}, config);
     await editor.locator('#card-paint-editor summary').click();
-    await expect(editor.locator('#bar-fill-style')).toHaveValue('solid');
+    await expectFillHint(editor.locator('#bar-fill-style'), 'Default (Solid)');
+    await expect(editor.locator('#card-paint-editor .paint-editor-swatch')).toHaveCSS('background-image',
+      'linear-gradient(to right, rgb(18, 52, 86) 0%, rgb(18, 52, 86) 100%)');
     expect(await saved(editor)).toEqual(config);
     expect(await page.evaluate(() => window.__paintEvents.length)).toBe(0);
   });
@@ -893,9 +1060,10 @@ for (const source of ['src', 'dist']) test(`Feature setConfig replaces the effec
   }, initial);
   await editor.locator('#card-paint-editor summary').click();
   await editor.evaluate(el => el.setConfig({ type: 'custom:sensor-bar-card-plus-feature', bar: { paint: { preset: 'day' } } }));
-  await expect(editor.locator('#bar-fill-style')).toHaveValue('gradient');
-  await expect(editor.locator('input[data-kind="gradient-pos"]')).toHaveCount(3);
-  await expect(editor.locator('input[data-kind="gradient-pos"]').nth(1)).toHaveValue('50');
+  await expectFillHint(editor.locator('#bar-fill-style'), 'Preset (Gradient)');
+  const positions = editor.locator('input[data-kind="gradient-pos"]');
+  await expect(positions).toHaveCount(3);
+  for (const [index, hint] of ['0', '50', '100'].entries()) await expectInherited(positions.nth(index), hint);
   expect(await saved(editor)).toEqual({ type: 'custom:sensor-bar-card-plus-feature', bar: { paint: { preset: 'day' } } });
   expect(await page.evaluate(() => window.__paintEvents.length)).toBe(0);
 });
@@ -904,7 +1072,6 @@ for (const source of ['src', 'dist']) test(`Card registry updates reconcile inhe
   const editor = await mountWithPaintPresets(page, 'Card', source, {
     night: { fill_style: 'bands', segments: [{ from: '10%', to: '100%', color: '#aa0000' }] },
   }, { bar: { paint: { preset: 'night' } }, entities: ['sensor.power'] });
-  await editor.locator('button[data-action="toggle-entity-overrides"]').click();
   await expandEntityBar(editor);
   const childPaint = editor.locator('#entity-0-paint-editor');
   await childPaint.locator('summary').click();
@@ -929,24 +1096,19 @@ for (const source of ['src', 'dist']) test(`Card external entity palette replace
     { entity: 'sensor.b', bar: { segments: [{ from: 0, to: 100, color: '#0000aa' }] } },
   ] };
   await editor.evaluate((el, value) => el.setConfig(value), config);
-  await editor.locator('button[data-action="toggle-entity-overrides"]').first().click();
-  await editor.locator('button[data-action="toggle-entity-overrides"]').nth(1).click();
-  await expandEntityBar(editor, 0);
-  await expandEntityBar(editor, 1);
-  await editor.locator('#entity-0-paint-editor summary').click();
-  await editor.locator('#entity-1-paint-editor summary').click();
   await editor.locator('#card-paint-editor summary').click();
-  await ensureDisclosureOpen(editor.locator('#entity-0-group-segments'));
-  await ensureDisclosureOpen(editor.locator('#entity-1-group-segments'));
   await ensureDisclosureOpen(editor.locator('#card-group-segments'));
+  for (const index of [0, 1]) {
+    await openEntityPalette(editor, index, 'segments');
+    await editor.locator(`#entity-${index}-segment-draft-from`).fill(`draft-${index}`);
+  }
   await editor.evaluate(el => { window.__cardPaletteControls = {
     root: el.shadowRoot.querySelector('input[data-kind="segment-from"]'),
     changed: el.shadowRoot.querySelector('input[data-kind="entity-segment-from"][data-index="0"]'),
     stable: el.shadowRoot.querySelector('input[data-kind="entity-segment-from"][data-index="1"]'),
   }; });
-  await editor.locator('#entity-0-segment-draft-from').fill('draft-0');
-  await editor.locator('#entity-1-segment-draft-from').fill('draft-1');
   const events = await page.evaluate(() => window.__paintEvents.length);
+  expect(events).toBe(0);
 
   await editor.evaluate(el => el.setConfig({ ...el._config, entities: [
     { entity: 'sensor.a', bar: { segments: [{ from: 0, to: 40, color: '#aa0000' }, { from: 40, to: 100, color: '#00aa00' }] } },
@@ -956,8 +1118,11 @@ for (const source of ['src', 'dist']) test(`Card external entity palette replace
   expect(await editor.evaluate(el => el.shadowRoot.querySelector('input[data-kind="segment-from"]') === window.__cardPaletteControls.root)).toBe(true);
   expect(await editor.evaluate(el => el.shadowRoot.querySelector('input[data-kind="entity-segment-from"][data-index="0"]') === window.__cardPaletteControls.changed)).toBe(false);
   expect(await editor.evaluate(el => el.shadowRoot.querySelector('input[data-kind="entity-segment-from"][data-index="1"]') === window.__cardPaletteControls.stable)).toBe(true);
+  await openEntityPalette(editor, 0, 'segments');
   await expect(editor.locator('#entity-0-segment-draft-from')).toHaveValue('');
+  await openEntityPalette(editor, 1, 'segments');
   await expect(editor.locator('#entity-1-segment-draft-from')).toHaveValue('draft-1');
+  expect(await editor.evaluate(el => el.shadowRoot.querySelector('input[data-kind="entity-segment-from"][data-index="1"]') === window.__cardPaletteControls.stable)).toBe(true);
   expect(await saved(editor)).toEqual({ ...config, entities: [
     { entity: 'sensor.a', bar: { segments: [{ from: 0, to: 40, color: '#aa0000' }, { from: 40, to: 100, color: '#00aa00' }] } },
     config.entities[1],
@@ -982,20 +1147,15 @@ for (const source of ['src', 'dist']) for (const palette of ['segments', 'gradie
         : [{ pos: 0, color: '#0000dd' }, { pos: 100, color: '#0000dd' }] } },
     ] };
     await editor.evaluate((el, value) => el.setConfig(value), config);
-    await editor.locator('button[data-action="toggle-entity-overrides"]').nth(0).click();
-    await editor.locator('button[data-action="toggle-entity-overrides"]').nth(1).click();
-    await expandEntityBar(editor, 0);
-    await expandEntityBar(editor, 1);
-    for (const index of [0, 1]) {
-      await ensureDisclosureOpen(editor.locator(`#entity-${index}-paint-editor`));
-      await ensureDisclosureOpen(editor.locator(`#entity-${index}-group-${segment ? 'segments' : 'gradient-stops'}`));
-    }
+    const group = segment ? 'segments' : 'gradient-stops';
     await ensureDisclosureOpen(editor.locator('#card-paint-editor'));
     await ensureDisclosureOpen(editor.locator(`#card-group-${segment ? 'segments' : 'gradient-stops'}`));
     const colorSelector = index => segment ? `input[data-kind="entity-segment-draft-color"][data-index="${index}"]`
       : `#entity-${index}-gradient-draft-color`;
-    await expect(editor.locator(colorSelector(0))).toHaveValue('#dd0000');
-    await expect(editor.locator(colorSelector(1))).toHaveValue('#0000dd');
+    for (const [index, color] of ['#dd0000', '#0000dd'].entries()) {
+      await openEntityPalette(editor, index, group);
+      await expect(editor.locator(colorSelector(index))).toHaveValue(color);
+    }
     const rootColorKind = segment ? 'segment-draft-color' : 'gradient-draft-color';
     const rootColor = await editor.locator(`input[data-kind="${rootColorKind}"]`).first().inputValue();
     const events = await page.evaluate(() => window.__paintEvents.length);
@@ -1009,8 +1169,10 @@ for (const source of ['src', 'dist']) for (const palette of ['segments', 'gradie
       : [{ pos: 0, color: '#0000dd' }, { pos: 100, color: '#0000dd' }];
     await editor.evaluate((el, value) => el.setConfig(value), replacement);
 
-    await expect(editor.locator(colorSelector(0))).toHaveValue('#dd0000');
+    await openEntityPalette(editor, 1, group);
     await expect(editor.locator(colorSelector(1))).toHaveValue('#0000dd');
+    await openEntityPalette(editor, 0, group);
+    await expect(editor.locator(colorSelector(0))).toHaveValue('#dd0000');
     expect(await editor.locator(`input[data-kind="${rootColorKind}"]`).first().inputValue()).toBe(rootColor);
     expect(await page.evaluate(() => window.__paintEvents.length)).toBe(events);
 
@@ -1020,13 +1182,22 @@ for (const source of ['src', 'dist']) for (const palette of ['segments', 'gradie
       await editor.locator('#entity-0-segment-draft-from').fill('60%');
       await editor.locator('#entity-0-segment-draft-to').fill('100%');
       await editor.locator('button[data-action="add-entity-segment"][data-index="0"]').click();
-      expect((await saved(editor)).entities[0].bar.segments.at(-1).color).toBe('#00aa00');
+      expect((await saved(editor)).entities[0].bar.paint.segments.at(-1).color).toBe('#00aa00');
     } else {
       await editor.locator('#entity-0-gradient-draft-pos').fill('50');
       await editor.locator('button[data-action="add-entity-gradient-stop"][data-index="0"]').click();
-      expect((await saved(editor)).entities[0].bar.gradient_stops.find(stop => stop.pos === 50).color).toBe('#00aa00');
+      expect((await saved(editor)).entities[0].bar.paint.gradient_stops.find(stop => stop.pos === 50).color).toBe('#00aa00');
     }
     expect((await saved(editor)).entities[1].bar[palette].every(row => row.color !== '#00aa00')).toBe(true);
+    const expected = structuredClone(replacement);
+    const bar = expected.entities[0].bar;
+    const rows = bar[palette];
+    delete bar[palette];
+    rows.splice(1, 0, segment ? { from: '60%', to: '100%', color: '#00aa00' } : { pos: 50, color: '#00aa00' });
+    bar.paint = { [palette]: rows };
+    expect(await saved(editor)).toEqual(expected);
+    expect(await paintEvents(page)).toEqual([expected]);
+    await openEntityPalette(editor, 1, group);
     await expect(editor.locator(colorSelector(1))).toHaveValue('#0000dd');
   });
 }
@@ -1059,11 +1230,11 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) fo
       await editor.locator('#segment-draft-from').fill('60%');
       await editor.locator('#segment-draft-to').fill('100%');
       await editor.locator('button[data-action="add-segment"]').click();
-      expect((await saved(editor)).bar.segments.at(-1).color).toBe(afterSyncColor);
+      expect((await saved(editor)).bar.paint.segments.at(-1).color).toBe(afterSyncColor);
     } else {
       await editor.locator('#gradient-draft-pos').fill('50');
       await editor.locator('button[data-action="add-gradient-stop"]').click();
-      expect((await saved(editor)).bar.gradient_stops.find(stop => stop.pos === 50).color).toBe(afterSyncColor);
+      expect((await saved(editor)).bar.paint.gradient_stops.find(stop => stop.pos === 50).color).toBe(afterSyncColor);
     }
   });
 }
@@ -1085,15 +1256,21 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
     await expect(paint.locator('.paint-editor-description')).toContainText('Preset · night · Bands · 1 segment');
     await expect(paint.locator('[data-paint-source="opacity"]')).toHaveText('Default');
     await ensureDisclosureOpen(editor.locator('#card-group-segments'));
-    await expect(editor.locator('input[data-kind="segment-from"]').first()).toHaveValue('10%');
+    await expectInherited(editor.locator('input[data-kind="segment-from"]').first(), '10%');
+    await expectInherited(editor.locator('input[data-kind="segment-to"]').first(), '90%');
     await ensureDisclosureOpen(editor.locator('#card-group-gradient-stops'));
-    await expect(editor.locator('input[data-kind="gradient-pos"]').first()).toHaveValue('0');
+    await expectInherited(editor.locator('input[data-kind="gradient-pos"]').first(), '0');
+    await expectInherited(editor.locator('input[data-kind="gradient-pos"]').last(), '100');
     const opacity = paint.locator('#bar-opacity');
     await opacity.focus();
     await opacity.fill('37.0');
     const eventCount = await page.evaluate(() => window.__paintEvents.length);
+    expect(eventCount).toBe(2);
+    expect((await saved(editor)).bar.paint).toEqual({ preset: 'night', opacity: 37 });
     await page.evaluate(() => window.__updatePaintRegistry({ night: { fill_style: 'solid', color: '#00aa88' }, soft: { fill_style: 'soft_bands', color: '#abcdef' }, added: { fill_style: 'gradient' } }));
     await expect(preset.locator('option[value="added"]')).toHaveCount(1);
+    await expectFillHint(editor.locator('#bar-fill-style'), 'Preset (Solid)');
+    await expect(opacity).toBeFocused();
     await expect(opacity).toHaveValue('37.0');
     expect(await page.evaluate(() => window.__paintEvents.length)).toBe(eventCount);
     await opacity.fill('0'); await opacity.press('Tab');
@@ -1108,7 +1285,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
     const roundTrip = await saved(editor);
     await editor.evaluate((node, value) => node.setConfig(structuredClone(value)), roundTrip);
     expect(await saved(editor)).toEqual(roundTrip);
-    expect(await page.evaluate(() => window.__paintEvents.length)).toBeGreaterThan(eventCount);
+    expect(await page.evaluate(() => window.__paintEvents.length)).toBe(eventCount + 4);
   });
 }
 
@@ -1176,23 +1353,27 @@ for (const source of ['src', 'dist']) test(`Card entity inherits preset paint wh
   const editor = await mountWithPaintPresets(page, 'Card', source, {
     night: { fill_style: 'solid', color: '#123456' },
   }, { bar: { paint: { preset: 'night', opacity: 35 } }, entities: ['sensor.power'] });
-  await editor.locator('button[data-action="toggle-entity-overrides"]').click();
   await expandEntityBar(editor);
   const child = editor.locator('#entity-0-paint-editor');
   await expect(child.locator('.paint-editor-description')).toContainText('Inherited · Preset · night · Solid');
   await child.locator('summary').click();
   await editor.locator('#card-paint-editor summary').click();
+  await expect(editor.locator('#bar-fill-style option:checked')).toHaveText('Preset (Solid)');
+  await expect(child.locator('[data-paint-property="fill_style"] option:checked')).toHaveText('Inherit (Solid)');
   const opacity = child.locator('#entity-0-bar-opacity');
-  await expect(opacity).toHaveValue('35');
+  await expect(opacity).toHaveValue('');
+  await expect(opacity).toHaveAttribute('placeholder', '35');
   const rootOpacity = editor.locator('#bar-opacity');
   await rootOpacity.fill('60'); await rootOpacity.press('Tab');
-  await expect(opacity).toHaveValue('60');
+  await expect(opacity).toHaveValue('');
+  await expect(opacity).toHaveAttribute('placeholder', '60');
   await opacity.fill('0'); await opacity.press('Tab');
   expect((await saved(editor)).entities[0].bar.paint.opacity).toBe(0);
   await rootOpacity.fill('70'); await rootOpacity.press('Tab');
   await expect(opacity).toHaveValue('0');
   await child.locator('button[data-action="clear-paint-property"][data-property="opacity"]').click();
-  await expect(opacity).toHaveValue('70');
+  await expect(opacity).toHaveValue('');
+  await expect(opacity).toHaveAttribute('placeholder', '70');
   expect((await saved(editor)).entities[0].bar).toBeUndefined();
 });
 
@@ -1203,7 +1384,6 @@ for (const source of ['src', 'dist']) test(`Card entity selects and clears a pre
   const editor = await mountWithPaintPresets(page, 'Card', source, {
     night: { fill_style: 'solid', color: '#abcdef' },
   }, config);
-  await editor.locator('button[data-action="toggle-entity-overrides"][data-index="0"]').click();
   await expandEntityBar(editor);
   const paint = editor.locator('#entity-0-paint-editor');
   await paint.locator('summary').click();
@@ -1213,8 +1393,12 @@ for (const source of ['src', 'dist']) test(`Card entity selects and clears a pre
   expect((await saved(editor)).entities[0].bar.paint).toEqual({ preset: 'night' });
   await preset.selectOption('');
   expect((await saved(editor)).entities[0].bar.paint).toEqual({ preset: null });
-  await expect(editor.locator('#entity-0-bar-opacity')).toHaveValue('100');
+  await expectInherited(editor.locator('#entity-0-bar-opacity'), '100');
+  await expectInherited(editor.locator('#entity-0-bar-color-text-fallback'), '#123456');
+  await expect(paint.locator('.paint-editor-swatch')).toHaveCSS('opacity', '1');
   await expect(editor.locator('#entity-0-bar-color')).toHaveValue('#123456');
+  expect((await saved(editor)).bar).toEqual(config.bar);
+  expect(await paintEvents(page)).toHaveLength(2);
 });
 
 for (const source of ['src', 'dist']) test(`Card reset confirms and clears only card paint (${source})`, async ({ page }) => {
@@ -1249,9 +1433,11 @@ for (const source of ['src', 'dist']) test(`Card reset confirms and clears only 
     bar: { direction: 'reverse', animated: false, needle: { show: true } },
     entities: config.entities,
   });
-  await expect(editor.locator('#bar-fill-style')).toHaveValue('bands');
+  await expectFillHint(editor.locator('#bar-fill-style'), 'Default (Bands)');
   await expect(editor.locator('#bar-color')).toHaveValue('#4a9eff');
-  await expect(editor.locator('#bar-opacity')).toHaveValue('100');
+  await expectInherited(editor.locator('#bar-opacity'), '100');
+  await expect(paint.locator('.paint-editor-swatch')).toHaveCSS('opacity', '1');
+  expect(await paintEvents(page)).toHaveLength(1);
   await expect(reset).toBeDisabled();
 });
 
@@ -1264,7 +1450,6 @@ for (const source of ['src', 'dist']) test(`Entity reset returns to Card paint a
   const editor = await mountWithPaintPresets(page, 'Card', source, {
     card: { fill_style: 'solid', color: '#123456' }, row: { fill_style: 'gradient' },
   }, config);
-  await editor.locator('button[data-action="toggle-entity-overrides"][data-index="0"]').click();
   await expandEntityBar(editor);
   const paint = editor.locator('#entity-0-paint-editor');
   await paint.locator('summary').click();
@@ -1297,7 +1482,10 @@ for (const source of ['src', 'dist']) test(`Tile Feature reset clears legacy and
     type: config.type, extra: { keep: true },
     bar: { direction: 'reverse', animated: false, needle: { show: true } },
   });
-  await expect(editor.locator('#bar-fill-style')).toHaveValue('bands');
+  await expectFillHint(editor.locator('#bar-fill-style'), 'Default (Bands)');
+  await expectInherited(editor.locator('#bar-opacity'), '100');
+  await expect(paint.locator('.paint-editor-swatch')).toHaveCSS('opacity', '1');
+  expect(await paintEvents(page)).toHaveLength(1);
   await expect(reset).toBeDisabled();
 });
 
@@ -1345,23 +1533,24 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
       await expect(paint).toHaveAttribute('open');
       await expect(paint.locator('.paint-editor-description')).toContainText({ solid: 'Solid', gradient: 'Gradient', bands: 'Bands', soft_bands: 'Soft bands', band_gradient: 'Band gradient' }[style]);
       const config = await saved(editor), original = await page.evaluate(() => window.__paintOriginal);
-      expect(config.bar).toEqual({ ...original.bar, fill_style: style });
+      const { fill_style, ...unchangedBar } = original.bar;
+      expect(config.bar).toEqual({ ...unchangedBar, paint: { fill_style: style } });
       expect(config.extra).toEqual(original.extra);
     }
     await editor.locator('#bar-solid-fill').check();
-    expect((await saved(editor)).bar.solid_fill).toBe(true);
+    expect((await saved(editor)).bar.paint.solid_fill).toBe(true);
     await expect(paint.locator('.paint-editor-description')).toContainText('Sampled color');
     // Structural palette updates preserve the parent disclosure and manual data.
     await ensureDisclosureOpen(editor.locator('#card-group-gradient-stops'));
     await editor.locator('#gradient-draft-pos').fill('50');
     await editor.locator('button[data-action="add-gradient-stop"]').click();
     await expect(paint).toHaveAttribute('open');
-    expect((await saved(editor)).bar.gradient_stops).toHaveLength(3);
+    expect((await saved(editor)).bar.paint.gradient_stops).toHaveLength(3);
     await ensureDisclosureOpen(editor.locator('#card-group-segments'));
     await editor.locator('#segment-draft-from').fill('100%');
     await editor.locator('#segment-draft-to').fill('120%');
     await editor.locator('button[data-action="add-segment"]').click();
-    expect((await saved(editor)).bar.segments).toHaveLength(2);
+    expect((await saved(editor)).bar.paint.segments).toHaveLength(2);
     const roundTrip = await saved(editor);
     await editor.evaluate(el => { el.setConfig(structuredClone(el._draftConfig ?? el._config)); });
     expect(await saved(editor)).toEqual(roundTrip);
@@ -1381,7 +1570,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
     await expect(paint.locator('.paint-editor-description')).not.toContainText('opacity');
     await paint.locator('summary').focus(); await page.keyboard.press('Enter');
     await expect(opacity).toBeVisible();
-    await expect(opacity).toHaveValue('100');
+    await expectInherited(opacity, '100');
     await expect(opacity).toHaveAttribute('min', '0');
     await expect(opacity).toHaveAttribute('max', '100');
     await expect(opacity).toHaveAttribute('step', 'any');
@@ -1429,7 +1618,6 @@ for (const host of ['Card', 'Feature']) for (const width of [240, 360]) {
 
 test('Card row Paint inherits without promotion, promotes on edit and clears only its owned appearance', async ({ page }) => {
   const editor = await mount(page, 'Card', 'src');
-  await editor.locator('button[data-action="toggle-entity-overrides"]').click();
   await expandEntityBar(editor);
   const paint = editor.locator('#entity-0-paint-editor');
   await expect(paint.locator('.paint-editor-description')).toHaveText('Inherited · Bands · 1 segment');
@@ -1438,10 +1626,15 @@ test('Card row Paint inherits without promotion, promotes on edit and clears onl
   await expect(editor.locator('#entity-0-bar-color')).toHaveValue('#123456');
   await editor.locator('#entity-0-bar-fill-style').selectOption('solid');
   await expect(paint.locator('.paint-editor-description')).toHaveText('Solid · #123456');
-  expect((await saved(editor)).entities).toEqual([{ entity: 'sensor.power', bar: { fill_style: 'solid' } }]);
+  const original = await page.evaluate(() => window.__paintOriginal);
+  const promoted = { ...original, entities: [{ entity: 'sensor.power', bar: { paint: { fill_style: 'solid' } } }] };
+  expect(await saved(editor)).toEqual(promoted);
+  expect(await paintEvents(page)).toEqual([promoted]);
   await editor.locator('#entity-0-bar-inherit').check();
   await expect(paint.locator('.paint-editor-description')).toHaveText('Inherited · Bands · 1 segment');
   expect((await saved(editor)).entities[0].bar).toBeUndefined();
+  await expectFillHint(editor.locator('#entity-0-bar-fill-style'), 'Inherit (Bands)');
+  expect(await paintEvents(page)).toHaveLength(2);
   expect((await saved(editor)).bar).toEqual((await page.evaluate(() => window.__paintOriginal)).bar);
   await expect(paint).toHaveAttribute('open');
 });
@@ -1608,7 +1801,7 @@ for (const source of ['src', 'dist']) for (const width of [240, 360]) {
       node.value = '#abcdef'; node.dispatchEvent(new Event('input', { bubbles: true }));
     });
     await paint.locator('#entity-0-bar-solid-fill').check();
-    expect((await saved(editor)).entities[0]).toEqual({ entity: 'sensor.power', bar: { direction: 'reverse', fill_style: 'gradient', color: '#abcdef', solid_fill: true } });
+    expect((await saved(editor)).entities[0]).toEqual({ entity: 'sensor.power', bar: { direction: 'reverse', paint: { fill_style: 'gradient', color: '#abcdef', solid_fill: true } } });
     expect((await saved(editor)).bar).toEqual(original.bar);
     const edited = await saved(editor);
     await editor.evaluate(el => el.setConfig(structuredClone(el._draftConfig)));

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { getNeedleBorderColor } from '../../src/view-model/bar-render-model.js';
 import { createCard } from '../support/load-card-class.cjs';
 import { buildRowViewModel } from '../../src/view-model/row-view-model.js';
 import { formatNumericDisplay } from '../../src/utils/format.js';
@@ -85,11 +86,17 @@ describe('buildRowViewModel', () => {
       cardConfig: null,
       entityConfig,
       entityState: hass.states['sensor.power'],
-      peaks: {},
     });
 
     expect(row.entityId).toBe('sensor.power');
     expect(row.name).toBe('Grid Power');
+    expect(row.actionLabel).toBe('Grid Power');
+    const unnamed = buildRowViewModel({
+      hass, entityConfig: { ...entityConfig, attribute: 'today' },
+      entityState: { state: '42.5', attributes: { today: 18 } },
+    });
+    expect(unnamed.name).toBe('sensor.power');
+    expect(unnamed.actionLabel).toBe('sensor.power (today)');
     expect(row.icon).toBe('mdi:transmission-tower');
     expect(row.state).toBe('42.5');
     expect(row.numericValue).toBe(42.5);
@@ -109,7 +116,7 @@ describe('buildRowViewModel', () => {
     expect(row.attributes.entity).toBe('sensor.power');
   });
 
-  it('preserves non-numeric states the same way the card does', () => {
+  it('presents unavailable readings with their known unit and no numeric value', () => {
     const hass = {
       states: {
         'sensor.status': sensor('unavailable', {
@@ -127,20 +134,19 @@ describe('buildRowViewModel', () => {
       cardConfig: null,
       entityConfig,
       entityState: hass.states['sensor.status'],
-      peaks: {},
     });
 
     expect(row.numericValue).toBeNull();
     expect(row.percent).toBe(0);
-    expect(row.displayValue).toBe('unavailable');
+    expect(row.displayValue).toBe('?');
     expect(row.rawUnit).toBe('W');
-    expect(row.displayUnit).toBe('');
-    expect(row.unit).toBe('');
+    expect(row.displayUnit).toBe('W');
+    expect(row.unit).toBe('W');
     expect(row.primaryPresentation).toEqual({
       value: null,
-      number: 'unavailable',
-      unit: '',
-      text: 'unavailable',
+      number: '?',
+      unit: 'W',
+      text: '? W',
     });
     expect(row.targetVisible).toBe(false);
     expect(row.baselineVisible).toBe(false);
@@ -174,14 +180,12 @@ describe('buildRowViewModel', () => {
       cardConfig: null,
       entityConfig: numericEntityConfig,
       entityState: hass.states['sensor.duration'],
-      peaks: {},
     });
     const textualRow = buildRowViewModel({
       hass,
       cardConfig: null,
       entityConfig: textualEntityConfig,
       entityState: hass.states['sensor.textual'],
-      peaks: {},
     });
 
     expect(numericRow.rawUnit).toBe('min');
@@ -190,6 +194,23 @@ describe('buildRowViewModel', () => {
     expect(textualRow.rawUnit).toBe('kWh');
     expect(textualRow.displayUnit).toBe('');
     expect(textualRow.unit).toBe('');
+
+    const entityState = sensor(35);
+    const reading = (unit, state, symbol) => buildRowViewModel({
+      entityConfig: createNormalizedEntity({ entities: ['sensor.power'], unit, target: { at: 40 } }),
+      entityState, hass: { states: { 'sensor.unit': { state, attributes: { symbol } } } },
+    });
+    const dynamic = { entity: { id: 'sensor.unit', attribute: 'symbol' } };
+    expect(reading('sensor.unit', 'kWh').displayUnit).toBe('sensor.unit');
+    expect(reading({ entity: 'sensor.unit' }, ' kWh ')).toMatchObject({
+      rawUnit: 'W', displayUnit: 'kWh', targetDisplay: '40 kWh',
+    });
+    for (const invalid of ['', '  ', 'Unknown', 'unavailable', 0, false, {}, ['W'], null, undefined]) {
+      expect(reading(dynamic, 'on', invalid).displayUnit).toBe('W');
+      expect(reading({ ...dynamic, fixed: 'Wh' }, 'on', invalid).displayUnit).toBe('Wh');
+    }
+    expect(reading(dynamic, 'unavailable', 'kWh').displayUnit).toBe('W');
+    expect(reading(dynamic, 'on', 'MWh').primaryPresentation.text).toBe('35 MWh');
   });
 
   it('keeps tracked Peak and Floor units through unavailable states and recovery', () => {
@@ -208,23 +229,31 @@ describe('buildRowViewModel', () => {
       last_updated: '2026-01-01T10:07:00.000Z',
       attributes: { unit_of_measurement: 'W' },
     };
-    const results = { peak: { value: 80, status: 'partial' }, floor: { value: 20, status: 'partial' } };
+    const results = { peak: { value: 80, status: 'partial', configuredWindow: '15m' },
+      floor: { value: 20, status: 'stale', configuredWindow: 'this_week' } };
 
     for (const unavailableState of ['unavailable', 'unknown']) {
       state.state = unavailableState;
       state.last_updated = unavailableState === 'unavailable'
         ? '2026-01-01T10:09:00.000Z'
         : '2026-01-01T10:10:00.000Z';
+      const legendEntries = [];
       const row = buildRowViewModel({
         hass: { states: { 'sensor.power': state } },
         cardConfig: config,
         entityConfig,
         entityState: state,
         historicalExtrema: results,
+        legendEntries,
       });
 
-      expect(row.primaryPresentation.text).toBe(unavailableState);
-      expect(row.primaryPresentation.unit).toBe('');
+      expect(legendEntries).toMatchObject([
+        { id: 'peak', name: 'Peak', value: '80 W', detail: expect.stringContaining('15m'), glyph: { shape: 'triangle', lane: 'above' } },
+        { id: 'floor', name: 'Floor', value: '20 W', detail: expect.stringContaining('this week'), glyph: { shape: 'triangle', lane: 'below' } },
+      ]);
+      expect(row.primaryPresentation.text).toBe('? W');
+      expect(row.primaryPresentation.unit).toBe('W');
+      expect(row.state).toBe(unavailableState);
       expect(row.peakPresentation.text).toBe('80 W');
       expect(row.floorPresentation.text).toBe('20 W');
     }
@@ -261,8 +290,8 @@ describe('buildRowViewModel', () => {
         entityState: primary,
       });
 
-      expect(row.primaryPresentation.text).toBe(primaryState);
-      expect(row.primaryPresentation.unit).toBe('');
+      expect(row.primaryPresentation.text).toBe('? W');
+      expect(row.state).toBe(primaryState);
       expect(row.markers.find((marker) => marker.id === 'generic-0')).toMatchObject({
         visible: true,
         value: 35,
@@ -290,7 +319,6 @@ describe('buildRowViewModel', () => {
       cardConfig: null,
       entityConfig,
       entityState: hass.states['sensor.power'],
-      peaks: {},
     });
 
     expect(row.target).toBe(55.25);
@@ -470,9 +498,15 @@ describe('buildRowViewModel', () => {
       ],
       entities: [{ entity: 'sensor.power' }],
     });
-    const row = buildRowViewModel({ hass, entityConfig, entityState: hass.states['sensor.power'] });
+    const legendEntries = [];
+    const row = buildRowViewModel({ hass, entityConfig, entityState: hass.states['sensor.power'], legendEntries });
     const markers = row.markers.filter((marker) => marker.type === 'generic');
-
+    expect(legendEntries).toMatchObject([
+      { id: 'generic-0', name: 'Today', value: '80,0 W', detail: '12,4 kWh' },
+      { id: 'generic-1', name: 'Reference 2', value: '40,00 W', detail: 'Charging' },
+      { id: 'generic-2', value: '20,00 W', detail: 'kWh' },
+      { id: 'generic-3', name: 'Last report', value: '60,00 W', detail: undefined },
+    ]);
     expect(markers.map((marker) => marker.label?.text)).toEqual([
       'Today 12,4 kWh',
       'Charging',
@@ -800,14 +834,12 @@ describe('buildRowViewModel', () => {
       cardConfig: null,
       entityConfig,
       entityState: unavailableHass.states['sensor.power'],
-      peaks: {},
     });
     const recoveredRow = buildRowViewModel({
       hass: recoveredHass,
       cardConfig: null,
       entityConfig,
       entityState: recoveredHass.states['sensor.power'],
-      peaks: {},
     });
 
     expect(unavailableRow.markers.find((marker) => marker.type === 'target').visible).toBe(false);
@@ -917,7 +949,6 @@ describe('buildRowViewModel', () => {
       cardConfig: null,
       entityConfig,
       entityState: hass.states['sensor.power'],
-      peaks: {},
     });
 
     expect(row.target).toBe(75.6);
@@ -946,7 +977,6 @@ describe('buildRowViewModel', () => {
       cardConfig: null,
       entityConfig,
       entityState: hass.states['sensor.power'],
-      peaks: {},
     });
 
     expect(row.target).toBe(55.25);
@@ -976,7 +1006,6 @@ describe('buildRowViewModel', () => {
       cardConfig: null,
       entityConfig,
       entityState: hass.states['sensor.power'],
-      peaks: {},
     });
 
     expect(row.target).toBe(target);
@@ -1001,7 +1030,6 @@ describe('buildRowViewModel', () => {
       cardConfig: null,
       entityConfig,
       entityState: hass.states['sensor.power'],
-      peaks: {},
     });
 
     expect(row.target).toBeNull();
@@ -1074,7 +1102,6 @@ describe('buildRowViewModel', () => {
       cardConfig: null,
       entityConfig,
       entityState: hass.states['sensor.power'],
-      peaks: {},
     });
 
     expect(row.target).toBe(55);
@@ -1102,7 +1129,6 @@ describe('buildRowViewModel', () => {
       cardConfig: null,
       entityConfig,
       entityState: hass.states['sensor.power'],
-      peaks: {},
     });
 
     expect(row.primaryPresentation).toEqual({
@@ -1138,14 +1164,12 @@ describe('buildRowViewModel', () => {
       cardConfig: null,
       entityConfig: fixedEntityConfig,
       entityState: hass.states['sensor.power'],
-      peaks: {},
     });
     const dynamicRow = buildRowViewModel({
       hass,
       cardConfig: null,
       entityConfig: dynamicEntityConfig,
       entityState: hass.states['sensor.power'],
-      peaks: {},
     });
 
     expect(fixedRow.baseline).toBe(25);
@@ -1262,7 +1286,6 @@ describe('buildRowViewModel', () => {
       cardConfig: null,
       entityConfig,
       entityState: hass.states['sensor.power'],
-      peaks: {},
     });
 
     expect(row.name).toBe('Grid Import');
@@ -1301,7 +1324,6 @@ describe('buildRowViewModel', () => {
       cardConfig: null,
       entityConfig,
       entityState: hass.states['sensor.power'],
-      peaks: {},
     });
 
     expect(row.fillStyle).toBe('bands');
@@ -1334,13 +1356,12 @@ describe('buildRowViewModel', () => {
       cardConfig: null,
       entityConfig,
       entityState: hass.states['sensor.power'],
-      peaks: {},
     });
 
     expect(row.needle.show).toBe(true);
     expect(row.needle.percent).toBe(25);
     expect(row.needle.pct).toBe(25);
-    expect(row.needle.borderColor).toBe(card._getNeedleBorderColor('#ffffff'));
+    expect(row.needle.borderColor).toBe(getNeedleBorderColor('#ffffff'));
     expect(row.needle.edge).toBe('middle');
   });
 
@@ -1387,14 +1408,12 @@ describe('buildRowViewModel', () => {
       cardConfig: null,
       entityConfig: leftEntityConfig,
       entityState: leftHass.states['sensor.left'],
-      peaks: {},
     });
     const rightRow = buildRowViewModel({
       hass: rightHass,
       cardConfig: null,
       entityConfig: rightEntityConfig,
       entityState: rightHass.states['sensor.right'],
-      peaks: {},
     });
 
     expect(leftRow.needle.show).toBe(true);
@@ -1443,24 +1462,22 @@ describe('buildRowViewModel', () => {
       cardConfig: null,
       entityConfig: baselineEntityConfig,
       entityState: hass.states['sensor.power'],
-      peaks: {},
     });
     const hiddenRow = buildRowViewModel({
       hass,
       cardConfig: null,
       entityConfig: hiddenEntityConfig,
       entityState: hass.states['sensor.power'],
-      peaks: {},
     });
 
     expect(baselineRow.needle.show).toBe(false);
     expect(baselineRow.needle.pct).toBeNull();
     expect(baselineRow.needle.edge).toBe('middle');
-    expect(baselineRow.needle.borderColor).toBe(card._getNeedleBorderColor('#000000'));
+    expect(baselineRow.needle.borderColor).toBe(getNeedleBorderColor('#000000'));
     expect(hiddenRow.needle.show).toBe(false);
     expect(hiddenRow.needle.pct).toBeNull();
     expect(hiddenRow.needle.edge).toBe('middle');
-    expect(hiddenRow.needle.borderColor).toBe(card._getNeedleBorderColor('#ffffff'));
+    expect(hiddenRow.needle.borderColor).toBe(getNeedleBorderColor('#ffffff'));
   });
 
   it('does not mutate the provided inputs', () => {
@@ -1525,8 +1542,8 @@ describe('buildRowViewModel', () => {
       entityConfig,
       entityState: hass.states['sensor.power'],
       historicalExtrema: {
-        peak: { status: 'available', value: 80, startedAtMs: null, windowKey: null },
-        floor: { status: 'available', value: 20, startedAtMs: null, windowKey: null },
+        peak: { status: 'available', value: 80 },
+        floor: { status: 'available', value: 20 },
       },
     });
 
@@ -1558,7 +1575,7 @@ describe('buildRowViewModel', () => {
       cardConfig: null,
       entityConfig,
       entityState: hass.states['sensor.power'],
-      historicalExtrema: { floor: { status: 'available', value: -20, startedAtMs: null, windowKey: null } },
+      historicalExtrema: { floor: { status: 'available', value: -20 } },
     });
 
     expect(row.floor).toBe(-20);

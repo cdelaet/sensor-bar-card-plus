@@ -128,3 +128,56 @@ describe('shared historical extrema for rows', () => {
     expect(resolved.interval).toBe('[start,end)');
   });
 });
+
+describe('Actual Stack reference extrema', () => {
+  const peak = { enabled: true, entity: 'sensor.power', window: '15m', label: { show: true } };
+  const floor = { enabled: true, entity: 'sensor.min', attribute: 'limit', reset: '15m', window_entity: 'input_select.period' };
+  const stack = { mode: 'actual', components: [{ value: 7 }], peak, floor };
+
+  it('shares row observations and retires only replaced source, Attribute and helper windows', async () => {
+    const { card } = fixture([{ entity: 'sensor.power', peak: { ...peak, entity: 'sensor.ignored' } }],
+      { stacks: [stack, stack, { ...stack, mode: 'proportional' }] });
+    const runtime = card._historicalRuntime;
+    expect(runtime.entries.size).toBe(2);
+    const first = card._config.stacks[0];
+    expect(first.floor_marker).toMatchObject({ entity: 'sensor.min', attribute: 'limit', window: '15m' });
+    expect(card._historyRows).toHaveLength(3);
+    const shared = historicalMarkerId(first, 'peak');
+    expect(shared).toBe(historicalMarkerId(card._config.entities[0], 'peak'));
+    const original = runtime.entries.get(shared);
+    const previous = historicalMarkerId(first, 'floor');
+    expect(runtime.entries.get(previous).spec.source).toEqual({ entityId: 'sensor.min', attribute: 'limit' });
+    await vi.waitFor(() => expect(runtime.getResult(shared)?.value).toBe(90));
+    const view = card._buildStackViewModel(card._bars[1]);
+    expect(view.markers.find(m => m.id === 'peak')).toMatchObject({ visible: true, value: 90 });
+    expect(view.diagnostics).toContainEqual(expect.objectContaining({
+      code: 'history.window_helper.unavailable', entity: 'sensor.min', path: 'stacks[0].floor.window_entity',
+    }));
+    card.hass = { ...card._hass, states: { ...card._hass.states, 'input_select.period': { state: '1h' } } };
+    expect(runtime.getResult(previous)).toBeNull();
+    expect(runtime.entries.has(previous)).toBe(false);
+    const hour = [...runtime.entries.values()].find(entry => entry.spec.calculation === 'min');
+    expect(hour.spec.window.duration).toEqual({ amount: 1, unit: 'hour' });
+    for (const [entity, attribute] of [['sensor.min', 'other'], ['sensor.max', 'other']]) {
+      const old = [...runtime.entries.values()].find(entry => entry.spec.calculation === 'min');
+      card.setConfig({ stacks: [{ ...stack, floor: { ...floor, entity, attribute } }] });
+      expect(runtime.entries.size).toBe(2);
+      expect(runtime.entries.get(shared)).toBe(original);
+      expect(runtime.getResult(old.id)).toBeNull();
+      expect(runtime.entries.has(old.id)).toBe(false);
+      expect([...runtime.hub.sourceMap.values()]).toContainEqual({ entityId: entity, attribute });
+    }
+    const hub = runtime.hub;
+    card.setConfig({ stacks: [{ ...stack, mode: 'proportional' }, { ...stack, peak: { enabled: true },
+      floor: { ...floor, attribute: {} } }] });
+    expect(card._historyRows).toEqual([]);
+    expect(card._historyHelperIds).toEqual([]);
+    expect(runtime.entries.size).toBe(0);
+    expect(runtime.results.size).toBe(0);
+    expect(runtime.hub).toBeNull();
+    expect(hub.hosts.size).toBe(0);
+    expect(card._diagnostics.warnings.map(issue => issue.path)).toEqual(expect.arrayContaining([
+      'stacks[1].peak.entity', 'stacks[1].floor.attribute',
+    ]));
+  });
+});

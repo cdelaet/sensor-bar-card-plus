@@ -1,0 +1,855 @@
+# Use the household package once. See docs/a-day-at-home.md for slider settings.
+# All readings are simulated. The forecast package is optional and separate.
+# Compact Hero values keep names readable on phones. The standalone recipes use larger values.
+title: A day at home
+views:
+  - title: Home
+    path: sbcp-home
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - {type: heading, heading: Electricity, icon: mdi:lightning-bolt-outline}
+          - type: custom:sensor-bar-card-plus
+            easter_eggs: never
+            layout:
+              height: 46
+              label: {position: hero}
+              hero: {value_size: 64}
+            legend: {mode: compact}
+            stacks:
+              - name: Energy today
+                icon: mdi:solar-power-variant-outline
+                mode: proportional
+                formatting: {unit: kWh, decimal: 1}
+                components:
+                  - name: Solar
+                    value: {entity: sensor.sbcp_v112_energy_solar}
+                    paint:
+                      fill_style: bands
+                      segments:
+                        - {from: 0%, to: 100%, color: '#FFCA64'}
+                  - name: Grid
+                    value: {entity: sensor.sbcp_v112_energy_grid}
+                    paint:
+                      fill_style: bands
+                      segments:
+                        - {from: 0%, to: 100%, color: '#629BFF'}
+                  - name: Battery
+                    value: {entity: sensor.sbcp_v112_energy_battery}
+                    paint:
+                      fill_style: bands
+                      segments:
+                        - {from: 0%, to: 100%, color: '#37D5AB'}
+                segment_labels: {show_name: true, show_value: false, show_unit: false}
+            grid_options: {columns: full}
+          - type: custom:sensor-bar-card-plus
+            easter_eggs: never
+            layout:
+              height: 38
+              label: {position: above}
+            legend: {mode: 'off'}
+            stacks:
+              - name: Heating & cooking
+                icon: mdi:home-lightning-bolt-outline
+                mode: actual
+                scale: {min: 0, max: 4500}
+                formatting: {unit: W, decimal: 0}
+                components:
+                  - name: Heat pump
+                    value: {entity: sensor.sbcp_v112_heat_pump}
+                    paint: {color: '#35C9BA'}
+                  - name: Oven
+                    value: {entity: sensor.sbcp_v112_oven}
+                    paint: {color: '#FFB660'}
+                  - name: Boiler
+                    value: {entity: sensor.sbcp_v112_water_heater}
+                    paint: {color: '#629BFF'}
+                segment_labels: {show_name: true, show_value: false, show_unit: false}
+            grid_options: {columns: full}
+          - type: custom:sensor-bar-card-plus
+            easter_eggs: never
+            layout:
+              height: 40
+              label: {position: above}
+            legend: {mode: 'off'}
+            stacks:
+              - name: Grid balance
+                icon: mdi:transmission-tower
+                mode: actual
+                scale: {min: -2500, max: 2500}
+                formatting: {unit: W, decimal: 0}
+                components:
+                  - name: L1
+                    value: {entity: sensor.sbcp_v112_grid_l1}
+                    paint: {color: '#629BFF'}
+                  - name: L2
+                    value: {entity: sensor.sbcp_v112_grid_l2}
+                    paint: {color: '#A18AFB'}
+                  - name: L3
+                    value: {entity: sensor.sbcp_v112_grid_l3}
+                    paint: {color: '#35C9BA'}
+                segment_labels: {show_name: true, show_value: true, show_unit: false}
+                markers:
+                  - at: -2500
+                    show_marker: false
+                    color: var(--secondary-text-color)
+                    label: {show: true, text: Export, show_value: false, show_unit: false}
+                  - at: 0
+                    show_marker: false
+                    color: var(--secondary-text-color)
+                    label: {show: true, text: 0 W, show_value: false, show_unit: false}
+                  - at: 2500
+                    show_marker: false
+                    color: var(--secondary-text-color)
+                    label: {show: true, text: Import, show_value: false, show_unit: false}
+            grid_options: {columns: full}
+      - type: grid
+        cards:
+          - {type: heading, heading: House & studio, icon: mdi:home-outline}
+          - type: custom:sensor-bar-card-plus
+            easter_eggs: never
+            layout:
+              height: 46
+              label: {position: hero}
+              hero: {value_size: 64}
+            scale: {min: 14, max: 30}
+            formatting: {unit: °C, decimal: 1}
+            legend: {mode: compact}
+            bar:
+              animated: true
+              paint:
+                fill_style: gradient
+                gradient_stops:
+                  - {pos: 0, color: '#5274EE'}
+                  - {pos: 25, color: '#4EC6E4'}
+                  - {pos: 39, color: '#32D5A2'}
+                  - {pos: 58, color: '#F1D675'}
+                  - {pos: 77, color: '#FF945B'}
+                  - {pos: 100, color: '#EE627E'}
+              needle: {show: true, fill_extent: full, color: '#FFFFFF'}
+            entity: sensor.sbcp_v112_room_temperature
+            name: Living room
+            icon: mdi:thermometer
+            ranges:
+              - name: Cool
+                start: 14
+                end: {entity: input_number.sbcp_v112_heating_low}
+                paint: {color: '#568DF3', opacity: 14}
+              - name: Comfort
+                start: {entity: input_number.sbcp_v112_heating_low}
+                end:
+                  entity: {id: sensor.sbcp_v112_room_temperature, attribute: upper_limit}
+                paint: {color: '#119074', opacity: 10}
+              - name: Warm
+                start:
+                  entity: {id: sensor.sbcp_v112_room_temperature, attribute: upper_limit}
+                end: 30
+                paint: {color: '#F38943', opacity: 10}
+            grid_options: {columns: full}
+          - type: custom:sensor-bar-card-plus
+            easter_eggs: never
+            layout:
+              height: 38
+              label: {position: above}
+            legend: {mode: 'off'}
+            stacks:
+              - name: Server storage
+                icon: mdi:nas
+                mode: actual
+                scale:
+                  min: 0
+                  max: {entity: sensor.sbcp_v112_nas_capacity}
+                formatting: {unit: GB, decimal: 0}
+                components:
+                  - name: Photos
+                    value: {entity: sensor.sbcp_v112_nas_photos}
+                    paint: {color: '#A18AFB'}
+                  - name: Backups
+                    value: {entity: sensor.sbcp_v112_nas_backups}
+                    paint: {color: '#629BFF'}
+                  - name: Media
+                    value: {entity: sensor.sbcp_v112_nas_media}
+                    paint: {color: '#37D5AB'}
+                  - name: Free
+                    available: true
+                    paint: {color: '#94A4BF', opacity: 38}
+                capacity:
+                  positive: {entity: sensor.sbcp_v112_nas_capacity}
+                display: {quantity: utilization}
+                segment_labels: {show_name: true, show_value: false, show_unit: false}
+            grid_options: {columns: full}
+          - type: custom:sensor-bar-card-plus
+            easter_eggs: never
+            layout:
+              height: 40
+              label: {position: above}
+            legend: {mode: 'off'}
+            stacks:
+              - name: Studio power
+                icon: mdi:desk
+                mode: actual
+                scale: {min: 0, max: 1000}
+                formatting: {unit: W, decimal: 0}
+                components:
+                  - name: Computer
+                    value:
+                      entity: {id: sensor.sbcp_v112_animation_load, attribute: load_a}
+                    paint: {color: '#629BFF'}
+                  - name: Lights
+                    value:
+                      entity: {id: sensor.sbcp_v112_animation_load, attribute: load_b}
+                    paint: {color: '#37D5AB'}
+                  - name: Spare
+                    available: true
+                    paint: {color: '#94A4BF', opacity: 38}
+                capacity:
+                  positive: {fixed: 1000}
+                display: {quantity: value_capacity}
+                segment_labels: {show_name: true, show_value: true, show_unit: false}
+                markers:
+                  - at: 0
+                    show_marker: false
+                    color: var(--secondary-text-color)
+                    label: {show: true, text: 0 W, show_value: false, show_unit: false}
+                  - at: 80%
+                    color: var(--primary-text-color)
+                    shape: circle
+                    label: {show: true, text: Budget, show_value: false, show_unit: false}
+                  - at: 1000
+                    show_marker: false
+                    color: var(--secondary-text-color)
+                    label: {show: true, text: 1 kW, show_value: false, show_unit: false}
+            grid_options: {columns: full}
+  - title: Energy
+    path: sbcp-home-energy
+    type: panel
+    cards:
+      - type: vertical-stack
+        cards:
+          - type: custom:sensor-bar-card-plus
+            easter_eggs: never
+            layout:
+              height: 40
+              label: {position: hero}
+              hero: {value_size: 24}
+            legend: {mode: compact}
+            stacks:
+              - name: Household load
+                icon: mdi:home-lightning-bolt-outline
+                mode: actual
+                scale: {min: 0, max: 5000}
+                formatting: {unit: W, decimal: 0}
+                components:
+                  - name: Heat pump
+                    value: {entity: sensor.sbcp_v112_heat_pump}
+                    paint: {color: '#35C9BA'}
+                  - name: Oven
+                    value: {entity: sensor.sbcp_v112_oven}
+                    paint: {color: '#FFB660'}
+                  - name: Water heater
+                    value: {entity: sensor.sbcp_v112_water_heater}
+                    paint: {color: '#629BFF'}
+                  - name: Base load
+                    value: {entity: sensor.sbcp_v112_always_on}
+                    paint: {color: '#A18AFB'}
+                segment_labels: {show_name: false, show_value: true, show_unit: false}
+                capacity:
+                  positive: {fixed: 5000}
+                display: {quantity: value_capacity}
+          - type: custom:sensor-bar-card-plus
+            easter_eggs: never
+            layout:
+              height: 40
+              label: {position: hero}
+              hero: {value_size: 46}
+            legend: {mode: compact}
+            stacks:
+              - name: Energy today
+                icon: mdi:solar-power-variant-outline
+                mode: proportional
+                formatting: {unit: kWh, decimal: 1}
+                components:
+                  - name: Solar
+                    value: {entity: sensor.sbcp_v112_energy_solar}
+                    paint:
+                      fill_style: bands
+                      segments:
+                        - {from: 0%, to: 100%, color: '#FFCA64'}
+                  - name: Grid
+                    value: {entity: sensor.sbcp_v112_energy_grid}
+                    paint:
+                      fill_style: bands
+                      segments:
+                        - {from: 0%, to: 100%, color: '#629BFF'}
+                  - name: Battery
+                    value: {entity: sensor.sbcp_v112_energy_battery}
+                    paint:
+                      fill_style: bands
+                      segments:
+                        - {from: 0%, to: 100%, color: '#37D5AB'}
+                segment_labels: {show_name: true, show_value: false, show_unit: false}
+          - type: custom:sensor-bar-card-plus
+            easter_eggs: never
+            layout:
+              height: 42
+              label: {position: hero}
+              hero: {value_size: 46}
+            legend: {mode: 'off'}
+            stacks:
+              - name: Grid exchange
+                icon: mdi:transmission-tower
+                mode: actual
+                scale: {min: -2500, max: 2500}
+                formatting: {unit: W, decimal: 0}
+                components:
+                  - name: L1
+                    value: {entity: sensor.sbcp_v112_grid_l1}
+                    paint: {color: '#629BFF'}
+                  - name: L2
+                    value: {entity: sensor.sbcp_v112_grid_l2}
+                    paint: {color: '#A18AFB'}
+                  - name: L3
+                    value: {entity: sensor.sbcp_v112_grid_l3}
+                    paint: {color: '#35C9BA'}
+                segment_labels: {show_name: true, show_value: true, show_unit: true}
+                markers:
+                  - at: -2500
+                    show_marker: false
+                    color: var(--secondary-text-color)
+                    label: {show: true, text: Export, show_value: false, show_unit: false}
+                  - at: 0
+                    show_marker: false
+                    color: var(--secondary-text-color)
+                    label: {show: true, text: 0 W, show_value: false, show_unit: false}
+                  - at: 2500
+                    show_marker: false
+                    color: var(--secondary-text-color)
+                    label: {show: true, text: Import, show_value: false, show_unit: false}
+  - title: Climate
+    path: sbcp-home-climate
+    type: panel
+    cards:
+      - type: vertical-stack
+        cards:
+          - type: custom:sensor-bar-card-plus
+            easter_eggs: never
+            layout:
+              height: 46
+              label: {position: hero}
+              hero: {value_size: 54}
+            scale: {min: 14, max: 30}
+            formatting: {unit: °C, decimal: 1}
+            legend: {mode: compact}
+            bar:
+              animated: true
+              paint: {opacity: 0}
+              needle: {show: true, fill_extent: full, color: '#FFFFFF'}
+            entity: sensor.sbcp_v112_room_temperature
+            name: Sunroom
+            icon: mdi:thermometer
+            ranges:
+              - name: Comfort
+                start: {entity: input_number.sbcp_v112_heating_low}
+                end:
+                  entity: {id: sensor.sbcp_v112_room_temperature, attribute: upper_limit}
+                paint:
+                  fill_style: gradient
+                  gradient_stops:
+                    - {pos: 0, color: '#357BFF'}
+                    - {pos: 25, color: '#3BB1FE'}
+                    - {pos: 40, color: '#23D8D6'}
+                    - {pos: 52, color: '#3FDDA2'}
+                    - {pos: 66, color: '#9DD06F'}
+                    - {pos: 100, color: '#45CF75'}
+                  opacity: 94
+              - name: Afternoon sun
+                start: 20.5
+                end: 26.5
+                paint:
+                  fill_style: gradient
+                  gradient_stops:
+                    - {pos: 0, color: '#2CCCB1'}
+                    - {pos: 25, color: '#27D6B0'}
+                    - {pos: 40, color: '#8EE785'}
+                    - {pos: 52, color: '#FFE16B'}
+                    - {pos: 66, color: '#FFAA5C'}
+                    - {pos: 100, color: '#FF586D'}
+                  opacity: 84
+          - type: custom:sensor-bar-card-plus
+            easter_eggs: never
+            layout:
+              height: 46
+              label: {position: hero}
+              hero: {value_size: 54}
+            scale: {min: 14, max: 30}
+            formatting: {unit: °C, decimal: 1}
+            legend: {mode: compact}
+            bar:
+              animated: true
+              paint:
+                fill_style: gradient
+                gradient_stops:
+                  - {pos: 0, color: '#6168E5'}
+                  - {pos: 34, color: '#5798FF'}
+                  - {pos: 62, color: '#31CFB0'}
+                  - {pos: 100, color: '#FFD074'}
+              needle: {show: true, fill_extent: value, color: '#FFFFFF'}
+            entity: sensor.sbcp_v112_room_temperature
+            name: Living room
+            icon: mdi:thermometer
+            ranges:
+              - name: Heating limits
+                start: {entity: input_number.sbcp_v112_heating_low}
+                end:
+                  entity: {id: sensor.sbcp_v112_room_temperature, attribute: upper_limit}
+                paint: {color: '#27CC9F', opacity: 24}
+          - type: entities
+            title: Climate controls
+            show_header_toggle: false
+            entities:
+              - input_number.sbcp_v112_room_temperature
+              - input_number.sbcp_v112_heating_low
+              - input_number.sbcp_v112_heating_high
+  - title: Storage
+    path: sbcp-home-storage
+    type: panel
+    cards:
+      - type: vertical-stack
+        cards:
+          - type: custom:sensor-bar-card-plus
+            easter_eggs: never
+            layout:
+              height: 42
+              label: {position: hero}
+              hero: {value_size: 24}
+            legend: {mode: expanded}
+            stacks:
+              - name: Home server
+                icon: mdi:nas
+                mode: actual
+                scale:
+                  min: 0
+                  max: {entity: sensor.sbcp_v112_nas_capacity}
+                formatting: {unit: GB, decimal: 0}
+                components:
+                  - name: Photos
+                    value: {entity: sensor.sbcp_v112_nas_photos}
+                    paint: {color: '#A18AFB'}
+                  - name: Backups
+                    value: {entity: sensor.sbcp_v112_nas_backups}
+                    paint: {color: '#629BFF'}
+                  - name: Media
+                    value: {entity: sensor.sbcp_v112_nas_media}
+                    paint: {color: '#37D5AB'}
+                  - name: Free
+                    available: true
+                    paint: {color: '#94A4BF', opacity: 38}
+                capacity:
+                  positive: {entity: sensor.sbcp_v112_nas_capacity}
+                display: {quantity: value_capacity}
+                segment_labels: {show_name: true, show_value: true, show_unit: true}
+  - title: Studio
+    path: sbcp-home-studio
+    type: panel
+    cards:
+      - type: vertical-stack
+        cards:
+          - type: custom:sensor-bar-card-plus
+            easter_eggs: never
+            layout:
+              height: 48
+              label: {position: hero}
+              hero: {value_size: 26}
+            legend: {mode: compact}
+            stacks:
+              - name: Studio power
+                icon: mdi:desk
+                mode: actual
+                scale: {min: 0, max: 1000}
+                formatting: {unit: W, decimal: 0}
+                components:
+                  - name: Computer
+                    value:
+                      entity: {id: sensor.sbcp_v112_animation_load, attribute: load_a}
+                    paint: {color: '#629BFF'}
+                  - name: Lights
+                    value:
+                      entity: {id: sensor.sbcp_v112_animation_load, attribute: load_b}
+                    paint: {color: '#37D5AB'}
+                  - name: Spare
+                    available: true
+                    paint: {color: '#94A4BF', opacity: 38}
+                capacity:
+                  positive: {fixed: 1000}
+                display: {quantity: value_capacity}
+                segment_labels: {show_name: true, show_value: true, show_unit: true}
+            bar: {animated: true}
+          - type: entities
+            title: Studio controls
+            show_header_toggle: false
+            entities:
+              - input_number.sbcp_v112_animation_load
+              - {entity: input_number.sbcp_v112_animation_distribution, name: Load split}
+  - title: Ranking
+    path: sbcp-home-ranking
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - {type: heading, heading: Appliances by power, icon: mdi:sort-numeric-descending}
+          - type: custom:sensor-bar-card-plus
+            easter_eggs: never
+            title: Power now
+            sort:
+              entities: {by: value}
+            scale: {min: 0, max: 2800}
+            layout:
+              height: 16
+              label: {position: above}
+            formatting: {decimal: 0}
+            legend: {mode: collapsed}
+            entities:
+              - entity: sensor.sbcp_v112_always_on
+                name: Always on
+                icon: mdi:power-socket-eu
+                position: last
+                bar: {paint: {color: '#8772bc'}}
+              - entity: sensor.sbcp_v112_water_heater
+                name: Water heater
+                icon: mdi:water-boiler
+                bar: {paint: {color: '#5877c7'}}
+              - entity: sensor.sbcp_v112_oven
+                name: Oven
+                icon: mdi:stove
+                bar: {paint: {color: '#d79145'}}
+                peak: {enabled: true, window: 15m, color: '#b86816'}
+              - entity: sensor.sbcp_v112_heat_pump
+                name: Heat pump
+                icon: mdi:heat-pump-outline
+                bar: {paint: {color: '#149c91'}}
+            stacks:
+              - name: Appliance subtotal
+                order: 350
+                mode: actual
+                icon: mdi:home-lightning-bolt-outline
+                scale: {min: 0, max: 7700}
+                components:
+                  - name: Heat pump
+                    value: sensor.sbcp_v112_heat_pump
+                    paint: {color: '#149c91'}
+                  - name: Oven
+                    value: sensor.sbcp_v112_oven
+                    paint: {color: '#d79145'}
+                  - name: Water heater
+                    value: sensor.sbcp_v112_water_heater
+                    paint: {color: '#5877c7'}
+            grid_options: {columns: full}
+          - type: entities
+            title: Appliances & grid (W)
+            show_header_toggle: false
+            entities:
+              - input_number.sbcp_v112_heat_pump
+              - input_number.sbcp_v112_oven
+              - input_number.sbcp_v112_water_heater
+              - {entity: input_number.sbcp_v112_always_on, name: Always on}
+              - input_number.sbcp_v112_grid_l2
+              - input_number.sbcp_v112_grid_l3
+            grid_options: {columns: full}
+      - type: grid
+        cards:
+          - {type: heading, heading: Load and capacity, icon: mdi:gauge}
+          - type: custom:sensor-bar-card-plus
+            easter_eggs: never
+            title: Load by capacity
+            sort:
+              stacks: {by: utilization}
+            layout:
+              height: 28
+              label: {position: above}
+            formatting: {decimal: 0}
+            legend: {mode: compact}
+            stacks:
+              - name: Kitchen
+                mode: proportional
+                icon: mdi:stove
+                capacity: {positive: 3200}
+                components:
+                  - name: Oven
+                    value: sensor.sbcp_v112_oven
+                    paint:
+                      fill_style: bands
+                      segments: [{from: '0%', to: '100%', color: '#d79145'}]
+                  - name: Always on
+                    value: sensor.sbcp_v112_always_on
+                    paint:
+                      fill_style: bands
+                      segments: [{from: '0%', to: '100%', color: '#9674c4'}]
+                  - name: Available
+                    available: true
+                    paint:
+                      fill_style: bands
+                      segments: [{from: '0%', to: '100%', color: '#94a3b8'}]
+                      opacity: 40
+              - name: Heating
+                mode: actual
+                icon: mdi:heat-pump-outline
+                scale: {min: 0, max: 4000}
+                display: {quantity: utilization}
+                components:
+                  - name: Heat pump
+                    value: sensor.sbcp_v112_heat_pump
+                    paint: {color: '#169d90'}
+                  - name: Water heater
+                    value: sensor.sbcp_v112_water_heater
+                    paint: {color: '#6281d5'}
+              - name: Grid exchange
+                mode: actual
+                icon: mdi:transmission-tower
+                scale: {min: -2000, max: 4000}
+                peak: {enabled: true, entity: sensor.sbcp_v112_grid_net, window: 15m, color: '#e68a17'}
+                components:
+                  - name: Phase L1
+                    value: sensor.sbcp_v112_grid_l1
+                    paint: {color: '#508dc7'}
+                  - name: Phase L2
+                    value: sensor.sbcp_v112_grid_l2
+                    paint: {color: '#27afa0'}
+                  - name: Phase L3
+                    value: sensor.sbcp_v112_grid_l3
+                    paint: {color: '#c95b72'}
+            grid_options: {columns: full}
+          - type: custom:sensor-bar-card-plus
+            easter_eggs: never
+            title: Kitchen and grid power
+            layout:
+              height: 34
+              label: {position: above}
+            scale:
+              min: 0
+              max: 4000
+            bar:
+              animated: true
+            formatting:
+              decimal: 0
+            legend:
+              mode: compact
+            segment_labels:
+              show_name: true
+              show_value: false
+            entities:
+              - entity: sensor.sbcp_v112_oven
+                name: Oven
+                icon: mdi:stove
+                bar: {paint: {color: '#d79145'}}
+              - entity: sensor.sbcp_v112_heat_pump
+                name: Heat pump
+                icon: mdi:heat-pump-outline
+                bar: {paint: {color: '#149c91'}}
+              - entity: sensor.sbcp_v112_always_on
+                name: Always on
+                icon: mdi:power-socket-eu
+                bar: {paint: {color: '#8772bc'}}
+                position: last
+            stacks:
+              - name: Grid phases
+                icon: mdi:transmission-tower
+                mode: actual
+                scale:
+                  min: -4500
+                  max: 4500
+                peak:
+                  enabled: true
+                  entity: sensor.sbcp_v112_grid_net
+                  window: 15m
+                  color: '#b6761d'
+                components:
+                  - name: L2
+                    value: sensor.sbcp_v112_grid_l2
+                    paint:
+                      color: '#008577'
+                    position: 2
+                  - name: L1
+                    value: sensor.sbcp_v112_grid_l1
+                    paint:
+                      color: '#346eb5'
+                  - name: L3
+                    value: sensor.sbcp_v112_grid_l3
+                    paint:
+                      color: '#b84767'
+                  - available: true
+                    name: Spare
+                    paint:
+                      color: '#94a3b8'
+                      opacity: 40
+                position: 2
+                sort:
+                  by: value
+                  direction: desc
+              - name: Appliances
+                icon: mdi:home-lightning-bolt-outline
+                mode: actual
+                components:
+                  - name: Oven
+                    value: sensor.sbcp_v112_oven
+                    paint:
+                      color: '#d79145'
+                  - name: Heat pump
+                    value: sensor.sbcp_v112_heat_pump
+                    paint:
+                      color: '#149c91'
+            sort:
+              entities:
+                by: abs_value
+                direction: desc
+              stacks:
+                by: utilization
+            grid_options: {columns: full}
+  - title: Grid
+    path: sbcp-home-grid
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - {type: heading, heading: From zero outward, icon: mdi:swap-horizontal}
+          - type: custom:sensor-bar-card-plus
+            easter_eggs: never
+            title: Grid power by phase
+            layout: {height: 34}
+            bar: {animated: true}
+            formatting: {decimal: 0}
+            legend: {mode: compact}
+            segment_labels: {show_name: true, show_value: false}
+            stacks:
+              - name: Signed power
+                mode: actual
+                scale: {min: -4500, max: 4500}
+                sort: {by: value}
+                peak: {enabled: true, entity: sensor.sbcp_v112_grid_net, window: 15m, color: '#b6761d'}
+                components:
+                  - name: L1
+                    value: sensor.sbcp_v112_grid_l1
+                    paint: {color: '#346eb5'}
+                  - name: L2
+                    value: sensor.sbcp_v112_grid_l2
+                    paint: {color: '#008577'}
+                  - name: L3
+                    value: sensor.sbcp_v112_grid_l3
+                    paint: {color: '#b84767'}
+                  - {name: Export spare, available: true, side: negative, paint: {color: '#94a3b8', opacity: 40}}
+                  - {name: Import spare, available: true, side: positive, paint: {color: '#94a3b8', opacity: 40}}
+              - name: Absolute power
+                mode: actual
+                scale: {min: -4500, max: 4500}
+                sort: {by: abs_value}
+                components:
+                  - name: L1
+                    value: sensor.sbcp_v112_grid_l1
+                    paint: {color: '#346eb5'}
+                  - name: L2
+                    value: sensor.sbcp_v112_grid_l2
+                    paint: {color: '#008577'}
+                  - name: L3
+                    value: sensor.sbcp_v112_grid_l3
+                    paint: {color: '#b84767'}
+                  - {name: Export spare, available: true, side: negative, paint: {color: '#94a3b8', opacity: 40}}
+                  - {name: Import spare, available: true, side: positive, paint: {color: '#94a3b8', opacity: 40}}
+            grid_options: {columns: full}
+          - type: entities
+            title: Grid phases (W)
+            show_header_toggle: false
+            entities:
+              - input_number.sbcp_v112_grid_l1
+              - input_number.sbcp_v112_grid_l2
+              - input_number.sbcp_v112_grid_l3
+            grid_options: {columns: full}
+      - type: grid
+        cards:
+          - {type: heading, heading: Recorded net power, icon: mdi:history}
+          - type: custom:sensor-bar-card-plus
+            easter_eggs: never
+            legend: {mode: expanded}
+            stacks:
+              - name: Grid exchange by phase
+                mode: actual
+                icon: mdi:transmission-tower
+                scale: {min: -4500, max: 4500, direction: reverse}
+                formatting: {unit: W}
+                components:
+                  - name: Phase L1
+                    value: sensor.sbcp_v112_grid_l1
+                  - name: Phase L2
+                    value: sensor.sbcp_v112_grid_l2
+                  - name: Phase L3
+                    value: sensor.sbcp_v112_grid_l3
+                peak:
+                  enabled: true
+                  entity: sensor.sbcp_v112_grid_net
+                  window: 15m
+                  color: '#e68a17'
+                  label: {show: true}
+                floor:
+                  enabled: true
+                  entity: sensor.sbcp_v112_grid_net
+                  window: 15m
+                  color: '#9682d5'
+                  label: {show: true}
+            grid_options: {columns: full}
+  - title: Controls
+    path: sbcp-home-controls
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - {type: heading, heading: Climate & studio, icon: mdi:tune}
+          - type: entities
+            title: Climate controls
+            show_header_toggle: false
+            entities:
+              - input_number.sbcp_v112_room_temperature
+              - input_number.sbcp_v112_heating_low
+              - input_number.sbcp_v112_heating_high
+            grid_options: {columns: full}
+          - type: entities
+            title: Studio controls
+            show_header_toggle: false
+            entities:
+              - input_number.sbcp_v112_animation_load
+              - {entity: input_number.sbcp_v112_animation_distribution, name: Load split}
+            grid_options: {columns: full}
+      - type: grid
+        cards:
+          - {type: heading, heading: Energy & storage, icon: mdi:flash}
+          - type: entities
+            title: Electricity (W)
+            show_header_toggle: false
+            entities:
+              - input_number.sbcp_v112_heat_pump
+              - input_number.sbcp_v112_oven
+              - input_number.sbcp_v112_water_heater
+              - {entity: input_number.sbcp_v112_always_on, name: Always on}
+              - input_number.sbcp_v112_grid_l1
+              - input_number.sbcp_v112_grid_l2
+              - input_number.sbcp_v112_grid_l3
+            grid_options: {columns: full}
+          - type: entities
+            title: Energy (kWh)
+            show_header_toggle: false
+            entities:
+              - {entity: input_number.sbcp_v112_energy_solar, name: Solar}
+              - input_number.sbcp_v112_energy_grid
+              - {entity: input_number.sbcp_v112_energy_battery, name: Battery out}
+            grid_options: {columns: full}
+          - type: entities
+            title: Storage (GB)
+            show_header_toggle: false
+            entities:
+              - input_number.sbcp_v112_nas_capacity
+              - input_number.sbcp_v112_nas_photos
+              - input_number.sbcp_v112_nas_backups
+              - input_number.sbcp_v112_nas_media
+            grid_options: {columns: full}

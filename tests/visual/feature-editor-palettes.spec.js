@@ -53,35 +53,39 @@ for (const source of ['src', 'dist']) for (const style of ['bands', 'gradient'])
     await add.click();
     await expect(draft).toBeFocused();
     const key = segment ? 'segments' : 'gradient_stops';
-    expect((await saved(editor)).bar[key].slice(0, 2)).toEqual(original.bar[key]);
-    expect((await saved(editor)).bar[key]).toHaveLength(3);
+    expect((await saved(editor)).bar.paint[key].slice(0, 2)).toEqual(original.bar[key]);
+    expect((await saved(editor)).bar.paint[key]).toHaveLength(3);
     const position = editor.locator(`input[data-kind="${segment ? 'segment-from' : 'gradient-pos'}"]`).first();
-    const initial = (await saved(editor)).bar[key][0];
+    const initial = (await saved(editor)).bar.paint[key][0];
     const before = await page.evaluate(() => window.__paletteEvents.length);
     // Native number inputs cannot retain arbitrary text; use an out-of-range numeric draft there.
     await position.fill(segment ? '-' : '101');
     await position.press('Enter');
-    expect((await saved(editor)).bar[key][0]).toEqual(initial);
+    expect((await saved(editor)).bar.paint[key][0]).toEqual(initial);
     expect(await page.evaluate(() => window.__paletteEvents.length)).toBe(before);
     await expect(position).toBeFocused();
     await position.fill(segment ? '65%' : '90');
+    expect((await saved(editor)).bar.paint[key][0][segment ? 'from' : 'pos']).toBe(segment ? '65%' : 90);
+    const liveCount = await page.evaluate(() => window.__paletteEvents.length);
     await position.press('Enter');
-    expect((await saved(editor)).bar[key][0][segment ? 'from' : 'pos']).toBe(segment ? '65%' : 90);
+    expect(await page.evaluate(() => window.__paletteEvents.length)).toBe(liveCount);
+    expect((await saved(editor)).bar.paint[key][0][segment ? 'from' : 'pos']).toBe(segment ? '65%' : 90);
     const color = editor.locator(segment ? 'input[data-kind="segment-color"]' : 'input[data-kind="gradient-color-text-fallback"]').first();
     if (segment) await color.evaluate(el => { el.value = '#334455'; el.dispatchEvent(new Event('input', { bubbles: true })); });
     else { await color.fill('var(--accent-color)'); await expect(color).toBeFocused(); }
-    const edited = (await saved(editor)).bar[key][0];
+    const edited = (await saved(editor)).bar.paint[key][0];
     expect(edited.metadata).toEqual(initial.metadata);
     if (!segment) expect(edited.color).toBe('var(--accent-color)');
     await editor.locator(`button[data-action="${segment ? 'remove-segment' : 'remove-gradient-stop'}"]`).first().click();
     const config = await saved(editor);
-    expect(config.bar[key][0]).toEqual(original.bar[key][1]);
-    expect(config.bar[key]).toHaveLength(2);
+    expect(config.bar.paint[key][0]).toEqual(original.bar[key][1]);
+    expect(config.bar.paint[key]).toHaveLength(2);
+    expect(config.bar[key]).toBeUndefined();
     expect(config.bar[segment ? 'gradient_stops' : 'segments']).toEqual(original.bar[segment ? 'gradient_stops' : 'segments']);
     expect(config.bar.extra).toEqual(original.bar.extra); expect(config.target).toEqual(original.target);
     await editor.locator('#bar-fill-style').selectOption(segment ? 'gradient' : 'bands');
     await expect(editor.locator(segment ? '#gradient-draft-pos' : '#segment-draft-from')).toBeVisible();
-    expect((await saved(editor)).bar[key]).toEqual(config.bar[key]);
+    expect((await saved(editor)).bar.paint[key]).toEqual(config.bar.paint[key]);
   });
 }
 
@@ -103,7 +107,7 @@ test('unchanged refresh preserves authored focus and selection; external replace
   expect(await position.evaluate(node => [node.selectionStart, node.selectionEnd])).toEqual([1, 3]);
   expect(await page.evaluate(() => window.__paletteEvents.length)).toBe(eventsBeforeRefresh);
 
-  const replacement = await saved(editor);
+  const replacement = await page.evaluate(() => structuredClone(window.__paletteOriginal));
   replacement.bar.segments.splice(1, 0, { from: '30%', to: '50%', color: '#abcdef' });
   await editor.evaluate((element, config) => element.setConfig(config), replacement);
   const rebuiltPosition = editor.locator('input[data-kind="segment-from"]').first();

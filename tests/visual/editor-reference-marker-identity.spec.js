@@ -91,6 +91,9 @@ for (const source of ['src', 'dist']) for (const host of ['feature', 'standalone
   await editor.getByRole('button', { name: 'Add reference marker', exact: true }).focus();
   await editor.getByRole('button', { name: 'Add reference marker', exact: true }).press('Enter');
   await expect(rows(editor)).toHaveCount(4);
+  const added = rows(editor).last().locator('.generic-marker-toggle');
+  await expect(added).toBeFocused();
+  await expect(added).toHaveAttribute('aria-expanded', 'true');
   expect(await rows(editor).evaluateAll(nodes => nodes.slice(0, 3).map(n => n.dataset.markerUiId))).toEqual(ids);
   await expect(valueControl).toHaveValue('');
   await rows(editor).first().getByRole('button', { name: 'Remove marker', exact: true }).focus();
@@ -121,6 +124,18 @@ for (const source of ['src', 'dist']) test(`Reference identity ${source} standal
   const row = list.locator('.generic-marker-item').nth(1), value = field(row, 'fixed');
   const id = await row.getAttribute('data-marker-ui-id');
   await row.evaluate(el => window.__identityRow = el);
+  // Equal rows still have distinct editing identities. Moving one changes no YAML.
+  const before = await saved(editor);
+  expect(before.entities[0].markers[1]).toEqual(before.entities[0].markers[0]);
+  const count = await page.evaluate(() => window.__identityEvents.length);
+  await row.getByRole('button', { name: 'Move marker up' }).press('Enter');
+  const moved = list.locator('.generic-marker-item').first();
+  expect(await moved.getAttribute('data-marker-ui-id')).toBe(id);
+  await expect(moved).toHaveAttribute('data-expanded', 'true');
+  await field(moved, 'fixed').fill('65');
+  before.entities[0].markers[0].at = { fixed: 65 };
+  expect(await page.evaluate(n => window.__identityEvents.slice(n), count)).toEqual([before]);
+  await moved.getByRole('button', { name: 'Move marker down' }).press('Enter');
   await value.focus(); await value.fill('75%');
   await expect(value).toBeFocused(); await expect(value).toHaveValue('75%');
   await expect(row).toHaveAttribute('data-marker-ui-id', id);

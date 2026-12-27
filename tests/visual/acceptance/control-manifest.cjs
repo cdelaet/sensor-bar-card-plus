@@ -65,14 +65,16 @@ for (const marker of ['target', 'peak', 'floor']) {
     ['precision', 'number', '3', 'precision'],
   ]) field(`${marker}-label-${suffix}`, section, type, `${marker}.label.${publicName}`, value, { clear: type === 'text' });
 }
-field('bar-fill-style', 'Bar Appearance', 'select', 'bar.fill_style', ['gradient', 'soft_bands', 'band_gradient', 'solid']);
-field('bar-solid-fill', 'Bar Appearance', 'checkbox', 'bar.solid_fill', null);
+field('bar-fill-style', 'Bar Appearance', 'select', 'bar.paint.fill_style', ['gradient', 'soft_bands', 'band_gradient', 'solid']);
+field('bar-solid-fill', 'Bar Appearance', 'checkbox', 'bar.paint.solid_fill', null);
 field('bar-opacity', 'Bar Appearance', 'number', 'bar.paint.opacity', '37');
 field('bar-paint-preset', 'Bar Appearance', 'select', 'bar.paint.preset', [''], { journey: 'paint-preset' });
 field('bar-direction', 'Bar Appearance', 'select', 'bar.direction', ['normal', 'reverse'], { journey: 'direction' });
 field('bar-animated', 'Bar Appearance', 'checkbox', 'bar.animated', null);
-color('field', 'bar-color', 'Bar Appearance', 'bar.color');
+color('field', 'bar-color', 'Bar Appearance', 'bar.paint.color');
 field('bar-needle-mode', 'Needle', 'checkbox', 'bar.needle.show', null);
+// Both editor-needle-baseline specs exercise this against the live reveal.
+field('bar-needle-fill-extent','Needle','select','bar.needle.fill_extent',['value','full'],{journey:'needle',conditional:true});
 color('field', 'bar-needle-color', 'Needle', 'bar.needle.color');
 field('baseline-show', 'Baseline', 'checkbox', 'baseline.enabled', null);
 field('baseline-value', 'Baseline', 'value', null, '75%', { journey: 'sources' });
@@ -127,6 +129,7 @@ const entityNames = {
  'scale-min-entity-source':'entity-override-min-entity-source','scale-max-entity-source':'entity-override-max-entity-source',
  'target-show':'entity-target-show','peak-show':'entity-peak-enabled','floor-show':'entity-floor-enabled',
  'bar-needle-mode':'entity-needle-mode','bar-needle-color':'entity-needle-color','bar-needle-color-text-fallback':'entity-needle-color-text-fallback',
+ 'bar-needle-fill-extent':'entity-needle-fill-extent',
  'layout-height':'entity-override-height',
 };
 // Explicit scope translation reuses shared semantics while exercising the actual
@@ -136,6 +139,38 @@ for (const entry of [...controls].filter(c => c.hosts.includes('standalone') && 
   const name = entityNames[entry.name] ?? `entity-${entry.name}`;
   controls.push({...entry, id:`kind:${name}`,route:'kind',name,hosts:['standalone'],scope:'entity',
     path:entry.path && `entities.0.${entry.path}`, journey:entry.journey, clear:false});
+}
+// Actual Stack reference selectors are exercised by editor-bars-infrastructure.spec.js.
+for (const key of ['peak', 'floor']) {
+  for (const part of ['entity', 'attribute']) {
+    kind(`entity-${key}-${part}`, 'Peak Floor', part === 'entity' ? 'entity' : 'text',
+      `stacks.0.${key}.${part}`, part === 'entity' ? 'sensor.net' : 'power',
+      { hosts: ['standalone'], scope: 'stack', journey: 'history', conditional: true, clear: true });
+  }
+}
+// Both hosts and all bar scopes use the same Unit picker routes.
+kind('formatting-unit-entity','Formatting','entity','formatting.unit.entity','sensor.meter',{journey:'sources'});
+kind('formatting-unit-attribute','Formatting','text','formatting.unit.entity.attribute','symbol',{conditional:true,journey:'sources'});
+// editor-bars-infrastructure.spec.js covers Stack presentation, Legend edits
+// and Range authoring with the Card, Entity and Stack scopes mounted together.
+field('stack-legend-mode','Legend','select','legend.mode','collapsed',{hosts:['standalone'],journey:'legend'});
+field('segment-label','Stack presentation','select','segment_labels.show_name',true,{hosts:['standalone'],journey:'legend'});
+kind('bar-legend','Legend','select','entities.0.legend',true,{hosts:['standalone'],journey:'legend',scope:'entity'});
+// The Automatic sorting editor journeys in editor-bars-infrastructure.spec.js
+// exercise these shared routes for Entities, Stacks and Components.
+kind('sort-by','Sorting','select','sort.entities.by',['name','value','abs_value',''],{hosts:['standalone'],journey:'sorting'});
+kind('sort-direction','Sorting','select','sort.entities.direction',['asc','desc',''],{hosts:['standalone'],journey:'sorting',conditional:true});
+kind('sort-position','Sorting','select','stacks.1.position',['first','last','specific',''],{hosts:['standalone'],journey:'sorting',scope:'stack'});
+kind('sort-slot','Sorting','number','stacks.1.position','2',{hosts:['standalone'],journey:'sorting',scope:'stack',conditional:true,clear:true});
+// editor-actions.spec.js exercises the native selector in each scope. Stack
+// and Entity rows share the entity-action route.
+for (const [name,scope,path] of [['card-action','root',''],['entity-action','entity','entities.0.'],
+  ['component-action','component','stacks.0.components.0.']]) {
+  for (const slot of ['tap_action','double_tap_action','hold_action']) {
+    kind(name,'Actions','ha-selector',path+slot,{action:'none'},{
+      id:`kind:${name}:${slot}`,slot,hosts:['standalone'],scope,journey:'actions',clear:true,
+    });
+  }
 }
 for (const name of ['entity-segment-color-text-fallback', 'entity-segment-draft-color-text-fallback']) {
  kind(name, 'Segments', 'legacy-color', null, 'rgb(10, 120, 200)', { hosts:['standalone'], scope:'entity', journey:'palettes', structural:true });
@@ -154,7 +189,9 @@ field('feature-entity-override','Entities','checkbox','entity',null,{hosts:['fea
 kind('feature-entity-source','Entities','entity','entity','sensor.changed',{hosts:['feature'],journey:'entities',conditional:true});
 kind('feature-attribute','Entities','text','attribute','current_temperature',{hosts:['feature'],journey:'entities',clear:true});
 for (const [section,names,hosts,journey] of [
- ['Entities',['add-entity','remove-entity','duplicate-entity','move-entity-up','move-entity-down'],['standalone'],'entities'],
+ ['Bars',['toggle-bar','add-stack'],['standalone'],'entities'],
+ ['Ranges',['range-add','range-override','range-clear'],['standalone'],'ranges'],
+ ['Entities',['add-entity','remove-entity','duplicate-entity','move-entity-up','move-entity-down','drag-bar'],['standalone'],'entities'],
  ['Entities',['toggle-entity-overrides','toggle-override-group'],['standalone'],'disclosures'],
  ['Markers',['toggle-card-group'],['standalone','feature'],'disclosures'],
  ['References',['add-generic-marker','remove-generic-marker','move-generic-marker-up','move-generic-marker-down','toggle-generic-marker'],['standalone','feature'],'references'],
@@ -167,7 +204,7 @@ for (const [section,names,hosts,journey] of [
  ['Bar Appearance',['reapply-paint-preset'],['standalone','feature'],'paint-preset'],
 ]) for (const name of names) add('action',name,section,'button',null,null,{hosts:name.includes('-entity-')?['standalone']:hosts,journey,structural:true,echo:journey!=='disclosures'});
 const inventory = controls.filter(c=>c.hosts.length);
-const selector = entry => `[data-${entry.route}="${entry.name}"]${entry.scope==='entity'?'[data-index="0"]':''}`;
+const selector = entry => `[data-${entry.route}="${entry.name}"]${entry.scope==='entity'?'[data-index="0"]':''}${entry.slot?`[data-slot="${entry.slot}"]`:''}`;
 const groups = { Target:'marker-target',Peak:'marker-peak',Floor:'marker-floor',References:'generic-markers',Baseline:'baseline',Needle:'needle',Segments:'segments','Gradient Stops':'gradient-stops' };
 module.exports={ inventory, selector, groups };
 if (require.main === module) {

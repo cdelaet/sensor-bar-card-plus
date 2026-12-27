@@ -12,6 +12,7 @@ const raw = () => ({ type, ...meta(), target_color: 'blue', show_target_label: t
 });
 async function setup(source, config = raw(), withEntityPicker = false) {
   const classes = loadCardClass({ source, withEntityPicker });
+  await classes.editorReady;
   const editor = new classes.featureEditor(), events = [];
   editor.dispatchEvent = event => { events.push(event.detail.config); editor.setConfig(event.detail.config); return true; };
   editor.setConfig(config); editor.context = { entity_id: 'sensor.a' }; editor.hass = { states: {} }; await editor.updateComplete;
@@ -71,7 +72,7 @@ for (const source of ['src', 'dist']) describe(`Feature Target (${source})`, () 
   });
   it('clears owned label/color fields and aliases without normalizing other defaults', async () => {
     const config = raw(), { editor } = await setup(source, config);
-    await edit(editor, '#target-label-text', ''); await edit(editor, '#target-label-precision', '', 'change'); await edit(editor, '#target-color', '#888888');
+    await edit(editor, '#target-label-text', ''); await edit(editor, '#target-label-precision', '', 'change'); await edit(editor, '#target-color-text-fallback', '');
     const expected = structuredClone(config); delete expected.target.label.text; delete expected.target.label.precision; delete expected.target.label.decimal;
     delete expected.target.color; delete expected.target_color;
     expect(editor._config).toEqual(expected);
@@ -112,6 +113,11 @@ for (const source of ['src', 'dist']) describe(`Feature Target (${source})`, () 
     await edit(editor, '#target-label-text', 'Goal');
     expect(editor._config.target).toEqual({ at: { fixed: 75, entity: 'sensor.changed' }, label: { text: 'Goal' } });
     expect(editor._config.target_entity).toBe('sensor.changed');
+
+    const legacy = { ...config, target: { label: { text: 'Goal' } } };
+    editor.setConfig(legacy); await editor.updateComplete;
+    await edit(editor, '#target-value', '25%');
+    expect(editor._config).toEqual({ ...legacy, target: { ...legacy.target, at: { entity: 'sensor.t', percent: 25 } } });
   });
   it('migrates only the edited legacy fill property into Above Paint', async () => {
     const config = raw(), { editor, events } = await setup(source, config);

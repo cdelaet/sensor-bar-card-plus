@@ -1,18 +1,23 @@
 import * as paintCompiler from './paint-compiler.js';
-import { safeCssColor } from '../utils/css-values.js';
-import { projectScaleInterval, projectScalePercent, toScalePct } from './scale-projection.js';
+import { parseColorToRgb, safeCssColor } from '../utils/css-values.js';
+import { projectScaleInterval, projectScalePercent } from './scale-projection.js';
+
+// The track radius is shared by ordinary fills and assembled stack composition
+// ends so both bar kinds expose the same outer radius.
+export const TRACK_CORNER_RADIUS = 'var(--sbcp-bar-radius, 6px)';
+
+// Both ordinary Baseline separators and actual Stack zero separators use this
+// shared 1 px line and per-side glow contract.
+export const SEPARATOR_LINE_COLOR = 'rgba(255,255,255,0.96)';
+export const TRACK_SEPARATOR_GLOW = 'color-mix(in srgb, var(--primary-text-color, #111111) 52%, transparent)';
+
+export function getSeparatorGlow(color) {
+  return `color-mix(in srgb, ${getMarkerContrastColor(color)} 58%, transparent)`;
+}
 
 export {
   inferSegmentEndValues,
-  hexToRgb,
   getBandsGradientCss,
-  getSoftBandBlendWidthPct,
-  pushGradientColorStop,
-  resolveSegmentBoundaryPct,
-  segmentsNeedBoundaryResolution,
-  buildFullScaleGradientStyle,
-  rgbToCss,
-  buildSolidGradientStyle,
 } from './paint-compiler.js';
 export { toScalePct } from './scale-projection.js';
 
@@ -59,14 +64,6 @@ export function getSeverityBandGradientCss(ecfg, minValue = 0, maxValue = 100, s
 
 export function getSoftBandGradientStops(ecfg, minValue = 0, maxValue = 100) {
   return paintCompiler.getSoftBandGradientStops(ordinaryPaint(ecfg), minValue, maxValue);
-}
-
-export function getSoftBandGradientCss(ecfg, minValue = 0, maxValue = 100, scaleDirection = 'normal') {
-  return paintCompiler.getSoftBandGradientCss(ordinaryPaint(ecfg), minValue, maxValue, scaleDirection);
-}
-
-export function getEffectiveFillStyle(ecfg) {
-  return paintCompiler.getEffectiveFillStyle(ordinaryPaint(ecfg));
 }
 
 export function getSegmentsForRendering(ecfg, minValue = 0, maxValue = 100) {
@@ -137,8 +134,8 @@ export function getEndpointSemantics(geometry) {
 export function getRevealCornerRadii(geometry) {
   const endpoints = getEndpointSemantics(geometry);
   const isRounded = (endpointType) => endpointType === 'value' || endpointType === 'range' || endpointType === 'scale';
-  const leftRadius = isRounded(endpoints.left) ? '6px' : '0';
-  const rightRadius = isRounded(endpoints.right) ? '6px' : '0';
+  const leftRadius = isRounded(endpoints.left) ? TRACK_CORNER_RADIUS : '0';
+  const rightRadius = isRounded(endpoints.right) ? TRACK_CORNER_RADIUS : '0';
   return `${leftRadius} ${rightRadius} ${rightRadius} ${leftRadius}`;
 }
 
@@ -209,33 +206,26 @@ function getBaselinePaintLayer(side, ecfg, baselinePct, minValue, maxValue, scal
     : projectScaleInterval(baselinePct, 100, scaleDirection);
   if (!interval) return null;
   if (direction.paint && typeof direction.paint === 'object') {
-    const { gradient } = paintCompiler.compilePaint(direction.paint, {
+    const { gradient, paintStyle } = paintCompiler.compilePaintLayer(direction.paint, {
       minValue, maxValue, scaleDirection, samplePercent,
     });
     if (!gradient) return null;
-    const opacity = direction.paint.opacity ?? 100;
     return {
-      paintStyle: `display:block;inset:0;background-image:${gradient};background-repeat:no-repeat;background-size:100% 100%;${opacity === 100 ? '' : `opacity:${opacity / 100};`}`,
+      paintStyle,
       revealStyle: getStaticLayerRevealStyle({ start: interval.start, end: interval.end, hidden: false }),
     };
   }
   const legacy = getBaselinePaintGradients(ecfg, baselinePct, scaleDirection)[side];
-  return legacy ? { paintStyle: getFullScaleBackgroundStyle([legacy]), revealStyle: 'display:block;' } : null;
-}
-
-function getFullScaleBackgroundStyle(gradients) {
-  const layers = gradients.filter(Boolean);
-  if (!layers.length) return 'display:none;';
-  return `display:block;inset:0;background-image:${layers.join(',')};background-repeat:no-repeat;background-size:100% 100%;`;
+  return legacy ? { paintStyle: paintCompiler.fullScalePaintStyle(legacy), revealStyle: 'display:block;' } : null;
 }
 
 // Compatibility form for callers that still need one composed background.
 export function getFullScalePaintStyle(ecfg, color, targetPct = null, baselinePct = null, minValue = 0, maxValue = 100, scaleDirection = 'normal') {
   const baseline = getBaselinePaintGradients(ecfg, baselinePct, scaleDirection);
-  return getFullScaleBackgroundStyle([
+  return paintCompiler.fullScalePaintStyle([
     baseline.below, baseline.above,
     getBasePaintGradient(color, ecfg, minValue, maxValue, scaleDirection),
-  ]);
+  ].filter(Boolean).join(','));
 }
 
 export function getRevealShapeStyle(geometry, h) {
@@ -255,25 +245,27 @@ export function getRevealShapeStyle(geometry, h) {
   return `display:block;height:${heightValue};clip-path:inset(${topInset} ${rightInset} ${bottomInset} ${leftInset} round ${radii});`;
 }
 
-export function getStaticLayerRevealStyle(geometry) {
+export function getStaticLayerRevealStyle(geometry, cornerRadii = null) {
   if (!geometry?.hidden && Number.isFinite(geometry?.start) && Number.isFinite(geometry?.end) && geometry.end > geometry.start) {
     const start = Math.min(100, Math.max(0, geometry.start));
     const end = Math.min(100, Math.max(0, geometry.end));
-    return `display:block;clip-path:inset(0 ${Math.max(0, 100 - end)}% 0 ${start}% round 0);`;
+    const round = cornerRadii
+      ? `round ${cornerRadii.left ?? '0'} ${cornerRadii.right ?? '0'} ${cornerRadii.right ?? '0'} ${cornerRadii.left ?? '0'}`
+      : 'round 0';
+    return `display:block;clip-path:inset(0 ${Math.max(0, 100 - end)}% 0 ${start}% ${round});`;
   }
   return 'display:none;clip-path:inset(0 100% 0 0 round 0);';
 }
 
-export function getFillPaintLayers(geometry, h, ecfg, color, targetPct = null, baselinePct = null, minValue = 0, maxValue = 100, scaleDirection = 'normal', samplePercent = 0, needleActive = false, targetBelowPct = targetPct) {
-  const basePaintStyle = getFullScaleBackgroundStyle([
-    paintCompiler.compilePaint(ordinaryPaint(ecfg), { color, minValue, maxValue, scaleDirection, samplePercent }).gradient,
-  ]);
-  const opacity = ecfg?.bar?.paint?.opacity ?? 100;
+export function getFillPaintLayers(geometry, h, ecfg, color, targetPct = null, baselinePct = null, minValue = 0, maxValue = 100, scaleDirection = 'normal', samplePercent = 0, fullNeedle = false, targetBelowPct = targetPct) {
+  const scale = { minValue, maxValue, scaleDirection, samplePercent };
+  const bar = ecfg?.bar;
+  const base = paintCompiler.compilePaintLayer(bar?.paint ?? bar, { ...scale, color, segmentSpace: bar?.segment_space ?? null });
   const baseLayer = {
     id: 'base',
     zIndex: 1,
     visible: true,
-    paintStyle: opacity === 100 ? basePaintStyle : `${basePaintStyle}opacity:${opacity / 100};`,
+    paintStyle: base.paintStyle,
     revealStyle: 'display:block;',
   };
 
@@ -292,28 +284,24 @@ export function getFillPaintLayers(geometry, h, ecfg, color, targetPct = null, b
   });
 
   const aboveTargetViolation = Number.isFinite(samplePercent) && samplePercent > targetPct;
-  const aboveTargetGeometry = needleActive
+  const aboveTargetGeometry = fullNeedle
     ? getNeedleTargetLayerGeometry(targetPct, samplePercent, 'above', scaleDirection)
     : getAboveTargetLayerGeometry(targetPct, scaleDirection);
   const target = ecfg?.target_above;
   const paint = target?.paint;
-  // The normalized destination is authoritative, including null. The mirror
-  // fallback serves old internal callers only, never a disabled destination.
-  const legacyColor = target === undefined ? safeCssColor(ecfg?.bar?.above_target_color, '') : '';
+  // Canonical normalized Target state is authoritative; released aliases are
+  // promoted into it by normalization before this render model runs.
   const active = !!aboveTargetGeometry && (paint
-    ? (needleActive ? aboveTargetViolation : target.legacy || aboveTargetViolation)
-    : !!legacyColor && (!needleActive || aboveTargetViolation));
-  const compiled = (active || needleActive && Number.isFinite(targetPct)) && paint
-    ? paintCompiler.compilePaint(paint, { minValue, maxValue, scaleDirection, samplePercent }) : null;
-  const targetStyle = compiled ? getFullScaleBackgroundStyle([compiled.gradient])
-    + (paint.opacity === 100 ? '' : `opacity:${(paint.opacity ?? 100) / 100};`)
-    : legacyColor ? `display:block;inset:0;background:${legacyColor};` : 'display:none;';
+    ? (fullNeedle ? aboveTargetViolation : target.legacy || aboveTargetViolation)
+    : false);
+  const compiled = (active || fullNeedle && Number.isFinite(targetPct)) && paint
+    ? paintCompiler.compilePaintLayer(paint, scale) : null;
   const aboveTargetLayer = {
     id: 'above-target',
     zIndex: 2,
     visible: active,
-    paintStyle: targetStyle,
-    revealStyle: needleActive && (paint || legacyColor) && Number.isFinite(targetPct)
+    paintStyle: compiled?.paintStyle ?? 'display:none;',
+    revealStyle: fullNeedle && paint && Number.isFinite(targetPct)
       ? getNeedleTargetLayerRevealStyle(aboveTargetGeometry)
       : active ? getStaticLayerRevealStyle(aboveTargetGeometry)
         : getStaticLayerRevealStyle({ start: 0, end: 0, hidden: true }),
@@ -322,19 +310,18 @@ export function getFillPaintLayers(geometry, h, ecfg, color, targetPct = null, b
   const belowTarget = ecfg?.target_below;
   const belowPaint = belowTarget?.paint;
   const belowTargetViolation = Number.isFinite(samplePercent) && samplePercent < targetBelowPct;
-  const belowGeometry = needleActive
+  const belowGeometry = fullNeedle
     ? getNeedleTargetLayerGeometry(targetBelowPct, samplePercent, 'below', scaleDirection)
     : getBelowTargetLayerGeometry(targetBelowPct, scaleDirection);
   const belowActive = !!belowGeometry && !!belowPaint && belowTargetViolation;
-  const belowCompiled = (belowActive || needleActive && Number.isFinite(targetBelowPct)) && belowPaint
-    ? paintCompiler.compilePaint(belowPaint, { minValue, maxValue, scaleDirection, samplePercent }) : null;
+  const belowCompiled = (belowActive || fullNeedle && Number.isFinite(targetBelowPct)) && belowPaint
+    ? paintCompiler.compilePaintLayer(belowPaint, scale) : null;
   const belowTargetLayer = {
     id: 'below-target',
     zIndex: 2,
     visible: belowActive,
-    paintStyle: belowCompiled ? getFullScaleBackgroundStyle([belowCompiled.gradient])
-      + (belowPaint.opacity === 100 ? '' : `opacity:${(belowPaint.opacity ?? 100) / 100};`) : 'display:none;',
-    revealStyle: needleActive && belowPaint && Number.isFinite(targetBelowPct)
+    paintStyle: belowCompiled?.paintStyle ?? 'display:none;',
+    revealStyle: fullNeedle && belowPaint && Number.isFinite(targetBelowPct)
       ? getNeedleTargetLayerRevealStyle(belowGeometry)
       : belowActive ? getStaticLayerRevealStyle(belowGeometry)
         : getStaticLayerRevealStyle({ start: 0, end: 0, hidden: true }),
@@ -352,8 +339,9 @@ export function getFillRenderState(
 ) {
   const valuePosition = projectScalePercent(scalePercent, scaleDirection);
   const baselinePosition = projectScalePercent(baselineScalePercent, scaleDirection);
+  const fullNeedle = needleActive && ecfg?.bar?.needle?.fill_extent !== 'value';
   let geometry;
-  if (needleActive) {
+  if (fullNeedle) {
     geometry = getNormalizedPercent(100, null);
   } else if (!Number.isFinite(scalePercent)) {
     geometry = {
@@ -394,91 +382,20 @@ export function getFillRenderState(
   }
   const paintLayers = getFillPaintLayers(
     geometry, h, ecfg, color, targetScalePercent, baselineScalePercent,
-    minValue, maxValue, scaleDirection, scalePercent, needleActive, targetBelowPct,
+    minValue, maxValue, scaleDirection, scalePercent, fullNeedle, targetBelowPct,
   );
   return {
     geometry,
-    needleMode: needleActive,
+    needleMode: fullNeedle,
     paintLayers,
     paintStyle: paintLayers[0]?.paintStyle ?? 'display:none;',
-    revealStyle: getRevealShapeStyle(geometry, h),
+    // Keep an empty tracking clip animatable at the origin. display:none would
+    // snap the reveal while the Needle is still travelling to or from the edge.
+    revealStyle: getRevealShapeStyle(needleActive && geometry.hidden ? { ...geometry, hidden: false } : geometry, h),
   };
 }
 
-export function getNeedleRenderState(rawValue, ecfg, minValue = 0, maxValue = 100, baselinePct = null, scaleDirection = ecfg?.scale?.direction ?? 'normal') {
-  const needle = ecfg?.bar?.needle;
-  if (!needle?.show) {
-    return {
-      show: false,
-      pct: null,
-      color: needle?.color ?? '#ffffff',
-      borderColor: getNeedleBorderColor(needle?.color ?? '#ffffff'),
-      edge: 'middle',
-    };
-  }
-  if (Number.isFinite(baselinePct)) {
-    return {
-      show: false,
-      pct: null,
-      color: needle.color ?? '#ffffff',
-      borderColor: getNeedleBorderColor(needle.color ?? '#ffffff'),
-      edge: 'middle',
-    };
-  }
-  if (!Number.isFinite(rawValue)) {
-    return {
-      show: false,
-      pct: null,
-      color: needle.color ?? '#ffffff',
-      borderColor: getNeedleBorderColor(needle.color ?? '#ffffff'),
-      edge: 'middle',
-    };
-  }
-
-  const scalePercent = Math.min(100, Math.max(0, toScalePct(rawValue, minValue, maxValue)));
-  const pct = projectScalePercent(scalePercent, scaleDirection);
-  return {
-    show: true,
-    pct,
-    color: needle.color ?? '#ffffff',
-    borderColor: getNeedleBorderColor(needle.color ?? '#ffffff'),
-    edge: pct <= 0 ? 'left' : (pct >= 100 ? 'right' : 'middle'),
-  };
-}
-
-export function parseColorToRgb(color) {
-  const value = String(color || '').trim();
-  if (!value) return null;
-
-  const hexMatch = value.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
-  if (hexMatch) {
-    const hex = hexMatch[1];
-    const full = hex.length === 3
-      ? hex.split('').map(c => c + c).join('')
-      : hex;
-    return {
-      r: parseInt(full.slice(0, 2), 16),
-      g: parseInt(full.slice(2, 4), 16),
-      b: parseInt(full.slice(4, 6), 16),
-    };
-  }
-
-  const rgbMatch = value.match(/^rgba?\(([^)]+)\)$/i);
-  if (rgbMatch) {
-    const parts = rgbMatch[1].split(',').map(p => p.trim());
-    if (parts.length >= 3) {
-      return {
-        r: Math.max(0, Math.min(255, parseFloat(parts[0]))),
-        g: Math.max(0, Math.min(255, parseFloat(parts[1]))),
-        b: Math.max(0, Math.min(255, parseFloat(parts[2]))),
-      };
-    }
-  }
-
-  return null;
-}
-
-export function rgbToHsl({ r, g, b }) {
+function rgbToHsl({ r, g, b }) {
   const rn = r / 255;
   const gn = g / 255;
   const bn = b / 255;
@@ -510,8 +427,10 @@ export function rgbToHsl({ r, g, b }) {
 }
 
 export function getMarkerContrastColor(color) {
-  const rgb = parseColorToRgb(color);
-  if (!rgb) return '#f3f4f6';
+  const rgb = typeof color === 'string' ? parseColorToRgb(color) : color;
+  if (!rgb || !Number.isFinite(rgb.r) || !Number.isFinite(rgb.g) || !Number.isFinite(rgb.b)) {
+    return '#f3f4f6';
+  }
 
   const { h, s, l } = rgbToHsl(rgb);
   const contrastL = Math.abs(l - 90) >= Math.abs(l - 10) ? 90 : 10;
@@ -525,6 +444,27 @@ export function getEffectiveMarkerColor(marker) {
 
 export function getNeedleBorderColor(color) {
   return getMarkerContrastColor(color);
+}
+
+function getBaselineSeparatorGlows(row, appearance, baselinePercent) {
+  const below = appearance?.baseline?.below;
+  const above = appearance?.baseline?.above;
+  const belowColor = below?.paint === null ? null : below?.color ?? null;
+  const aboveColor = above?.paint === null ? null : above?.color ?? null;
+  const valuePercent = Number.isFinite(row?.percent) ? row.percent : null;
+  const fillOnLeft = valuePercent !== null && valuePercent < baselinePercent;
+  const fillOnRight = valuePercent !== null && valuePercent > baselinePercent;
+  const needsFillColor = (!belowColor && fillOnLeft) || (!aboveColor && fillOnRight);
+  const fillColor = needsFillColor
+    ? getColor(baselinePercent, appearance, row.min, row.max)
+    : null;
+  const belowGlow = belowColor ? getSeparatorGlow(belowColor)
+    : fillOnLeft && fillColor ? getSeparatorGlow(fillColor) : TRACK_SEPARATOR_GLOW;
+  const aboveGlow = aboveColor ? getSeparatorGlow(aboveColor)
+    : fillOnRight && fillColor ? getSeparatorGlow(fillColor) : TRACK_SEPARATOR_GLOW;
+  return appearance?.scale?.direction === 'reverse'
+    ? { leftGlow: aboveGlow, rightGlow: belowGlow }
+    : { leftGlow: belowGlow, rightGlow: aboveGlow };
 }
 
 /** Build physical-bar presentation from resolved row data and normalized appearance.
@@ -541,7 +481,11 @@ export function buildBarRenderModel(row, appearance, { height, color = getColor(
     || baselineAt?.fixed !== null && baselineAt?.fixed !== undefined
     || Number.isFinite(baselineAt?.percent)
   );
+  const baselineGlows = baselineConfigured && Number.isFinite(baselinePercent)
+    ? getBaselineSeparatorGlows(row, appearance, baselinePercent)
+    : { leftGlow: TRACK_SEPARATOR_GLOW, rightGlow: TRACK_SEPARATOR_GLOW };
   return {
+    ranges: row.ranges,
     animated: appearance.bar.animated,
     fill: getFillRenderState(
       row.numericValue === null
@@ -556,6 +500,9 @@ export function buildBarRenderModel(row, appearance, { height, color = getColor(
       percent: baselinePositionPercent,
       positionPercent: baselinePositionPercent,
       scalePercent: baselinePercent,
+      kind: 'baseline',
+      lineColor: SEPARATOR_LINE_COLOR,
+      ...baselineGlows,
     },
     needle: {
       ...row.needle,

@@ -35,12 +35,12 @@ async function pointerClick(page,target) {
 for(const source of ['src','dist'])test(`feature: Target edits retain Baseline disclosure clicks and values (${source})`,async({page})=>{
  const editor=await d.mount(page,'feature',d.seed('feature'),source==='dist'?{source:'dist'}:{});
  await d.openDisclosure(editor.locator('#card-group-marker-target'));
- for(const [key,groups,kind] of [
-  ['above',['target-above','target-above-threshold'],'target-above-entity-source'],
-  ['below',['target-below','target-below-threshold'],'target-below-entity-source'],
-  ['shared',['target-shared'],'target-entity-source'],
+ for(const [key,group,kind] of [
+  ['above','target-above','target-above-entity-source'],
+  ['below','target-below','target-below-entity-source'],
+  ['shared','target-shared','target-entity-source'],
  ]) {
-  for(const group of groups)await d.openDisclosure(editor.locator(`#card-group-${group}`));
+  await d.openDisclosure(editor.locator(`#card-group-${group}`));
   const value=`sensor.reference_${key}`,sourceControl=editor.locator(`[data-kind="${kind}"]`);
   await sourceControl.fill(value);
   const baseline=editor.locator('#card-group-baseline');
@@ -58,7 +58,6 @@ for(const source of ['src','dist'])test(`feature: unrelated disclosures work aft
  const editor=await d.mount(page,'feature',d.seed('feature'),source==='dist'?{source:'dist'}:{});
  await d.openDisclosure(editor.locator('#card-group-marker-target'));
  await d.openDisclosure(editor.locator('#card-group-target-above'));
- await d.openDisclosure(editor.locator('#card-group-target-above-threshold'));
  const above=editor.locator('[data-kind="target-above-entity-source"]');
  await above.fill('sensor.above_for_other_disclosure');
  const peak=editor.locator('#card-group-marker-peak');
@@ -116,11 +115,14 @@ for(const host of hosts) {
   config.bar.segments[0].color='red';
   const editor=await d.mount(page,host,config),discovered=new Set();
   async function collect(){for(const id of await d.discover(editor))discovered.add(id);}
+  await collect();
+  await editor.locator('#formatting-unit-entity').fill('sensor.meter');
+  await editor.locator('#formatting-unit-attribute').fill('symbol');
+  expect((await d.saved(page)).formatting.unit).toEqual({entity:{id:'sensor.meter',attribute:'symbol'},fixed:'W'});
   await collect();await refs(editor);
   await d.openDisclosure(editor.locator('#card-group-marker-target'));
   for(const side of ['above','below']) {
    await d.openDisclosure(editor.locator(`#card-group-target-${side}`));
-   await d.openDisclosure(editor.locator(`#card-group-target-${side}-threshold`));
    await editor.locator(`[data-kind="target-${side}-entity-source"]`).fill(`sensor.${side}_target`);
    await collect();
   }
@@ -143,10 +145,15 @@ for(const host of hosts) {
    await d.openDisclosure(editor.locator('#entity-0-group-target'));
    for(const side of ['above','below']) {
     await d.openDisclosure(editor.locator(`#card-group-entity-0-target-${side}`));
-    await d.openDisclosure(editor.locator(`#card-group-entity-0-target-${side}-threshold`));
     await editor.locator(`[data-kind="entity-target-${side}-entity-source"][data-index="0"]`).fill(`sensor.entity_${side}_target`);
    }
    await collect();
+  }
+  if(host==='standalone'){
+   await d.mount(page,host,{stacks:[{mode:'actual',components:[{value:'sensor.power'}],
+    peak:{entity:'sensor.net'},floor:{entity:'sensor.low'}}]});
+   const stackControls='ha-selector, .stack-shell [data-kind^="entity-peak-"], .stack-shell [data-kind^="entity-floor-"]';
+   for(const id of await d.discover(editor,stackControls))discovered.add(id);
   }
   await d.mount(page,host,d.seed(host),{picker:true,iconPicker:host==='standalone'});await collect();
   const declared=new Set(inventory.filter(c=>c.hosts.includes(host)).map(c=>c.id));
@@ -155,7 +162,7 @@ for(const host of hosts) {
   // A new routed control cannot silently pass discovery.
   await editor.evaluate(el=>{const input=document.createElement('input');input.dataset.field='uncovered-example';el.shadowRoot.append(input);});
   expect((await d.discover(editor)).filter(id=>!declared.has(id))).toEqual(['field:uncovered-example']);
-  const journeys=new Set(['fields','sources','palettes','inheritance','entities','pickers','disclosures','references','direction','paint-source','paint-preset','directional','history','decorative-effects']);
+  const journeys=new Set(['fields','sources','palettes','inheritance','entities','pickers','disclosures','references','direction','paint-source','paint-preset','directional','history','decorative-effects','needle','legend','ranges','sorting','actions']);
   for(const entry of inventory.filter(c=>c.hosts.includes(host)))expect(journeys.has(entry.journey),entry.id).toBe(true);
  });
  test(`${host}: Scale and Bar Direction default, edit and canonicalize only their owned keys`,async({page})=>{
@@ -193,8 +200,12 @@ for(const host of hosts) {
   const colorText=draft.locator(`input[data-kind="${kind('draft-color-text-fallback')}"]`);
   const action=palette.locator(`button.segment-undefined-action[data-action="add-${entity?'entity-':''}segment-from-undefined"]${entity?'[data-index="0"]':''}`);
   const authoredFrom=palette.locator(`input[data-kind="${kind('from')}"]`).first();
-  await expect(action).toBeVisible();await expect(action).toHaveAttribute('data-from','50');await expect(action).toHaveAttribute('data-to','60');await authoredFrom.fill('0.');
+  await expect(action).toBeVisible();await expect(action).toHaveAttribute('data-from','50');await expect(action).toHaveAttribute('data-to','60');
   const before=await d.saved(page),events=await d.count(page);
+  await authoredFrom.fill('0.');
+  await expect(authoredFrom).toBeFocused();
+  await expect(authoredFrom).toHaveValue('0.');
+  expect(await d.saved(page)).toEqual(config);expect(await d.count(page)).toBe(events);
   await authoredFrom.evaluate(node=>window.__gapAuthoredNode=node);
   await from.evaluate(node=>window.__gapDraftNode=node);
   await action.scrollIntoViewIfNeeded();
@@ -204,26 +215,45 @@ for(const host of hosts) {
   if(await colorText.count())await expect(colorText).toHaveValue('#123456');
   await expect(from).toBeFocused();await expect(editor.locator(entity?'#entity-0-group-segments':'#card-group-segments')).toHaveAttribute('aria-expanded','true');
   expect(await authoredFrom.evaluate(node=>node===window.__gapAuthoredNode)).toBe(true);
-  expect(await authoredFrom).toHaveValue('0.');
+  // Equivalent numeric spelling reconciles on blur. An invalid edit must
+  // instead remain attached to its own row throughout the pending Add.
+  await expect(authoredFrom).toHaveValue('0');
   expect(await from.evaluate(node=>node===window.__gapDraftNode)).toBe(true);
   expect(await page.evaluate(()=>({window:window.scrollY,mount:document.querySelector('#mount').scrollTop}))).toEqual(scrollBefore);
   expect(await d.saved(page)).toEqual(before);expect(await d.count(page)).toBe(events);
 
+  // An incomplete trailing end cannot change the 50–60 gap being edited.
+  const lastEnd=palette.locator(`input[data-kind="${kind('to')}"]`).last();
+  await lastEnd.evaluate(node=>window.__gapLastEnd=node);
+  await lastEnd.fill('-');
+  expect(await lastEnd.evaluate(node=>node.validity.customError)).toBe(true);
   await from.fill('51');await to.fill('59');await color.fill('#654321');
+  await expect(lastEnd).toHaveValue('-');await expect(authoredFrom).toHaveValue('0');
+  expect(await authoredFrom.evaluate(node=>node===window.__gapAuthoredNode)).toBe(true);
+  expect(await lastEnd.evaluate(node=>node===window.__gapLastEnd)).toBe(true);
   await expect(from).toHaveValue('51');await expect(to).toHaveValue('59');await expect(color).toHaveValue('#654321');
   if(await colorText.count())await expect(colorText).toHaveValue('#654321');
   await from.press('Escape');
+  await expect(lastEnd).toHaveValue('-');
+  await expect(from).toHaveValue('');await expect(to).toHaveValue('');
   expect(await d.saved(page)).toEqual(before);expect(await d.count(page)).toBe(events);
 
-  await authoredFrom.fill('0');await authoredFrom.press('Tab');
+  await lastEnd.fill('100');await lastEnd.press('Tab');
+  expect(await d.saved(page)).toEqual(before);expect(await d.count(page)).toBe(events);
   await palette.locator(`button.segment-undefined-action[data-action="add-${entity?'entity-':''}segment-from-undefined"]${entity?'[data-index="0"]':''}`).click();
   await expect(from).toHaveValue('50');await expect(to).toHaveValue('60');await expect(color).toHaveValue('#123456');
   await d.commit(page,editor,()=>draft.locator(`button[data-action="add-${entity?'entity-':''}segment"]${entity?'[data-index="0"]':''}`).click());
-  const after=await d.saved(page),updated=entity?after.entities[0].bar.segments:after.bar.segments;
+  const after=await d.saved(page),updated=entity?after.entities[0].bar.paint.segments:after.bar.paint.segments;
+  expect((entity?after.entities[0]:after).bar.segments).toBeUndefined();
   expect(updated).toHaveLength(3);
-  expect(updated).toEqual(expect.arrayContaining([{from:0,to:50,color:'red'},{from:50,to:60,color:'#123456'},{from:60,to:100,color:'blue'}]));
-  const stripSegments=value=>{const copy=structuredClone(value);if(entity)delete copy.entities[0].bar.segments;else delete copy.bar.segments;return copy;};
+  expect(updated).toEqual([{from:0,to:50,color:'red'},{from:50,to:60,color:'#123456'},{from:60,to:100,color:'blue'}]);
+  const stripSegments=value=>{const copy=structuredClone(value),bar=(entity?copy.entities[0]:copy).bar;
+   delete bar.segments;if(bar.paint){delete bar.paint.segments;if(!Object.keys(bar.paint).length)delete bar.paint;}return copy;};
   expect(stripSegments(after)).toEqual(stripSegments(before));
+  expect(await d.count(page)).toBe(events+1);
+  await d.reopen(page,editor);
+  expect(await editor.evaluate(el=>el._draftConfig ?? el._config)).toEqual(after);
+  expect(await d.count(page)).toBe(events+1);
  });
  test(`${host}: disclosures retain state through echo and normal close/reopen`,async({page})=>{
   const editor=await d.mount(page,host);await expect(editor.locator('.card-subgroup[data-expanded="true"]')).toHaveCount(0);
@@ -251,7 +281,7 @@ for(const host of hosts) {
   test(`${host} ${nested?'dialog':'page'} Journey A — incomplete Percentage belongs to Marker 2`,async({page})=>{
    const editor=await d.mount(page,host,d.seed(host),{tall:true,nested});await refs(editor);const row=rootRows(editor).nth(1),input=ref(row,'fixed');
    const id=await row.getAttribute('data-marker-ui-id');await expect(input).toHaveValue('50');
-   const originalFirst=(await d.saved(page)).markers[0];await input.focus();await d.replaceNumericDraft(page,editor,input,'75%','percentage');
+   const originalFirst=(await d.saved(page)).markers[0];await input.focus();await d.replaceNumericDraft(page,editor,input,'75%','percentage','markers.1');
    await expect(row).toHaveAttribute('data-marker-ui-id',id);await expect(row).toHaveAttribute('data-expanded','true');await expect(input).toBeFocused();await nearby(input,nested);
    const config=await d.saved(page);expect(config.markers[1].at).toBe('75%');expect(config.markers[0]).toEqual(originalFirst);
    await d.reopen(page,editor);await refs(editor);await expect(ref(rootRows(editor).nth(1),'fixed')).toHaveValue('75%');
@@ -269,7 +299,7 @@ for(const host of hosts) {
      expect(await rootRows(editor).evaluateAll(nodes=>nodes.map(n=>n.dataset.markerUiId))).toEqual(ids);
      expect(await value.evaluate(el=>el===window.__acceptanceValue)).toBe(true);expect(await row.evaluate(el=>el===window.__acceptanceRow)).toBe(true);
     }
-    await d.replaceNumericDraft(page,editor,value,'85');await d.commit(page,editor,()=>ref(row,'entity').fill(`sensor.marker_${index}`));
+    await d.replaceNumericDraft(page,editor,value,'85','native',`markers.${index}`);await d.commit(page,editor,()=>ref(row,'entity').fill(`sensor.marker_${index}`));
     expect((await d.saved(page)).markers[index].at).toMatchObject({fixed:85,entity:`sensor.marker_${index}`});
     await d.commit(page,editor,()=>ref(row,'attribute').fill('temperature'));
     expect((await d.saved(page)).markers[index].at).toMatchObject({fixed:85,entity:{id:`sensor.marker_${index}`,attribute:'temperature'}});
@@ -309,7 +339,7 @@ for(const host of hosts)for(const scope of host==='standalone'?['root','entity']
  const openPalette=async()=>{if(scope==='entity'){await d.openDisclosure(editor.locator('[data-action="toggle-entity-overrides"][data-index="0"]'));await d.openDisclosure(editor.locator('#entity-0-group-bar'));}await d.openSection(editor,entry);};
  await openPalette();
  const prefix=scope==='entity'?'entity-':'',kind=(name,index=0)=>palette.locator(`[data-kind="${prefix}${family}-${name}"]${scope==='entity'?'[data-index="0"]':''}`).nth(index);
- const configPath=`${scope==='entity'?'entities.0.':''}bar.${family==='segment'?'segments':'gradient_stops'}`;
+ const configPath=`${scope==='entity'?'entities.0.':''}bar.paint.${family==='segment'?'segments':'gradient_stops'}`;
  const field=kind(family==='segment'?'from':'pos');const original=await d.saved(page);
  for(const draft of family==='segment'?['','-','.','-.']:['']){
   const before=await d.saved(page),events=await d.count(page);await field.fill(draft);await field.press('Tab');await d.echo(page,editor);
@@ -410,7 +440,7 @@ for(const source of ['src','dist'])for(const [host,scope] of [['standalone','roo
  const palette=editor.locator(entity?'#entity-0-group-segments':'#card-group-segments').locator('xpath=..');
  const kind=name=>palette.locator(`input[data-kind="${prefix}segment-${name}"]${index}`).first();
  const add=palette.locator(`button[data-action="add-${prefix}segment"]${index}`);
- const path=entity?'entities.0.bar.segments':'bar.segments';
+ const path=entity?'entities.0.bar.paint.segments':'bar.paint.segments';
  const rows=[{from:10,to:15,color:'#112233'},{from:40,to:60,color:'#445566'}];
  const scenarios=[
   {name:'Start',from:'20',to:'40',color:'#aabbcc',last:'from'},
@@ -471,7 +501,7 @@ for(const source of ['src','dist'])test(`Card Segment Add remains stable for tou
   expect(pointerLog).toHaveLength(3);
   expect(await page.evaluate(()=>window.__segmentStableAtUp)).toBe(true);
   await expect.poll(()=>d.count(page)).toBe(events+1);
-  expect(d.read(await d.saved(page),'bar.segments')).toEqual([
+  expect(d.read(await d.saved(page),'bar.paint.segments')).toEqual([
    {from:10,to:15,color:'#112233'},{from:20,to:40,color:'#aabbcc'},{from:40,to:60,color:'#445566'},
   ]);
  }finally{await context.close();}
@@ -491,7 +521,7 @@ for(const source of ['src','dist'])for(const [host,scope] of [['standalone','roo
  const events=await d.count(page);
  await pointerClick(page,add);
  await expect.poll(()=>d.count(page)).toBe(events+1);
- const path=entity?'entities.0.bar.segments':'bar.segments';
+ const path=entity?'entities.0.bar.paint.segments':'bar.paint.segments';
  expect(d.read(await d.saved(page),path)).toEqual(host==='feature' ? [
   {from:10,to:15,color:'#112233'},{from:40,to:60,color:'#445566'},{from:20,to:40,color:'#aabbcc'},
  ] : [
@@ -507,7 +537,7 @@ for(const source of ['src','dist'])for(const [host,scope] of [['standalone','roo
  await d.openSection(editor,{section:'Segments',scope:entity?'entity':'root'});
  const prefix=entity?'entity-':'',index=entity?'[data-index="0"]':'',idPrefix=entity?'entity-0-':'';
  const palette=editor.locator(entity?'#entity-0-group-segments':'#card-group-segments').locator('xpath=..');
- const path=entity?'entities.0.bar.segments':'bar.segments';
+ const path=entity?'entities.0.bar.paint.segments':'bar.paint.segments';
  const rows=()=>palette.locator('.segment-editor-row');
  const edit=palette.locator(`input[data-kind="${prefix}segment-from"]${index}`).first();
  const remove=palette.locator(`button[data-action="remove-${prefix}segment"]${index}`).last();
@@ -669,7 +699,8 @@ for(const host of hosts)test(`${host}: entity ownership and structural persisten
   await d.commit(page,editor,()=>editor.locator('[data-action="duplicate-entity"][data-index="2"]').click());expect((await d.saved(page)).entities).toHaveLength(4);
   await d.commit(page,editor,()=>editor.locator('[data-action="move-entity-up"][data-index="2"]').click());await expect(name(1)).toHaveValue('Third');
   await d.commit(page,editor,()=>editor.locator('[data-action="move-entity-down"][data-index="1"]').click());
-  await d.commit(page,editor,()=>editor.locator('[data-action="remove-entity"][data-index="0"]').click());await d.reopen(page,editor);await expect(name(0)).toHaveValue('Other');
+  const deletion=page.waitForEvent('dialog').then(dialog=>dialog.accept());
+  await d.commit(page,editor,()=>editor.locator('[data-action="remove-entity"][data-index="0"]').click());await deletion;await d.reopen(page,editor);await expect(name(0)).toHaveValue('Other');
  }
 });
 test('standalone: Scale and Bar Direction entity overrides preserve Inherit, Normal and Reverse',async({page})=>{
@@ -725,20 +756,54 @@ for(const host of hosts)test(`${host}: HA picker event boundary supports entity/
  else {await editor.locator('#feature-entity-override').check();cases.push(['kind:feature-entity-source','entity']);}
  for(const [id,path] of cases){const entry=inventory.find(c=>c.id===id);await d.openSection(editor,entry);const picker=d.control(editor,entry);await d.commit(page,editor,()=>picker.locator('input').fill('sensor.picked'));expect(d.read(await d.saved(page),path)).toBe('sensor.picked');}
  await d.reopen(page,editor);if(host==='feature')await expect(editor.locator('[data-kind="feature-entity-source"] input')).toHaveValue('sensor.picked');else await expect(editor.locator('[data-kind="entity-picker"][data-index="0"] input')).toHaveValue('sensor.picked');
+
+ if (host === 'standalone') {
+  const config = { type: 'custom:sensor-bar-card-plus', entities: ['sensor.first', 'sensor.second'] };
+  const bundledEditor = await d.mount(page, host, config, { picker: true, source: 'dist' });
+  const picker = bundledEditor.locator('ha-entity-picker[data-kind="entity-picker"][data-index="0"]');
+  const input = picker.locator('input');
+  await expect(input).toHaveValue('sensor.first');
+  await picker.dispatchEvent('value-changed', { bubbles: true, composed: true, detail: { value: 'sensor.first' } });
+  expect(await d.saved(page)).toEqual(config);
+  expect(await d.count(page)).toBe(0);
+
+  await d.commit(page, bundledEditor, () => bundledEditor.locator('#title').fill('Edited title'));
+  const titledConfig = { ...config, title: 'Edited title' };
+  expect(await d.saved(page)).toEqual(titledConfig);
+  await d.commit(page, bundledEditor, () => input.fill('sensor.picked'));
+  expect(await d.saved(page)).toEqual({ ...titledConfig, entities: [{ entity: 'sensor.picked' }, 'sensor.second'] });
+  await d.reopen(page, bundledEditor);
+  await expect(input).toHaveValue('sensor.picked');
+  expect(await d.count(page)).toBe(2);
+ }
 });
 test('feature: palette aliases keep raw order, untouched metadata and omitted Auto ends',async({page})=>{
  for(const alias of ['segments','severity','gradient_stops']){
   const config=d.seed('feature'),gradient=alias==='gradient_stops';delete config.bar[gradient?'gradient_stops':'segments'];
   config[alias]=gradient?[{pos:0,color:'#112233',future:'first'},{pos:100,color:'#445566',future:'second'}]:[{from:0,color:'red',future:'first'},{from:50,color:'blue',future:'second'}];
   const editor=await d.mount(page,'feature',config);await d.openSection(editor,{section:gradient?'Gradient Stops':'Segments'});
-  const input=editor.locator(`#card-paint-editor [data-kind="${gradient?'gradient-pos':'segment-from'}"]`).first();await d.commit(page,editor,async()=>{await input.fill('10');await input.press('Tab');});
-  const saved=await d.saved(page);expect(saved[alias][0]).toEqual({...config[alias][0],[gradient?'pos':'from']:10});expect(saved[alias][1]).toEqual(config[alias][1]);expect(saved.bar[gradient?'gradient_stops':'segments']).toBeUndefined();
+  const input=editor.locator(`#card-paint-editor [data-kind="${gradient?'gradient-pos':'segment-from'}"]`).first();
+  await expect(input).toHaveValue(alias==='severity'?'0%':'0');
+  const expected=structuredClone(config), rows=expected[alias];
+  delete expected[alias];
+  rows[0][gradient?'pos':'from']=10;
+  // The explicit new 10 is absolute. Untouched severity coordinates are
+  // percentages, including the last inferred end. Auto ends stay omitted.
+  if(alias==='severity') Object.assign(rows[1],{from:'50%',to:'100%'});
+  expected.bar.paint={[gradient?'gradient_stops':'segments']:rows};
+  await d.commit(page,editor,()=>input.fill('10'));
+  expect(await page.evaluate(()=>window.__acceptance.events)).toEqual([expected]);
+  await input.press('Tab');
+  expect(await d.saved(page)).toEqual(expected);
+  expect(await d.count(page)).toBe(1);
   await d.reopen(page,editor);await d.openSection(editor,{section:gradient?'Gradient Stops':'Segments'});await expect(input).toHaveValue('10');
+  expect(await editor.evaluate(el=>el._config)).toEqual(expected);
+  expect(await d.count(page)).toBe(1);
  }
 });
 test('standalone: entity Reference scope edits do not route to root or another entity',async({page})=>{
  const editor=await d.mount(page,'standalone');await d.openSection(editor,{scope:'entity',section:'References'});const row=editor.locator('.override-group:not(.card-subgroup)[data-group="markers"] .generic-marker-item').first();
- const before=await d.saved(page),value=ref(row,'fixed');await d.replaceNumericDraft(page,editor,value,'75%','percentage');
+ const before=await d.saved(page),value=ref(row,'fixed');await d.replaceNumericDraft(page,editor,value,'75%','percentage','entities.0.markers.0');
  await d.commit(page,editor,()=>ref(row,'entity').fill('sensor.override_reference'));
  expect((await d.saved(page)).entities[0].markers[0].at).toMatchObject({entity:'sensor.override_reference'});expect((await d.saved(page)).markers).toEqual(before.markers);expect((await d.saved(page)).entities[1]).toEqual(before.entities[1]);
  await d.reopen(page,editor);await d.openSection(editor,{scope:'entity',section:'References'});await expect(ref(row,'fixed')).toHaveValue('75%');
@@ -753,14 +818,25 @@ test('standalone: Shared Target inheritance keeps Paint and restores omitted mar
  expect((await d.saved(page)).entities[0].target).toEqual({when_exceeded:{fill_color:'red'},future:'marker metadata'});
  await expect(editor.locator('#entity-0-target-inherit')).not.toBeChecked();
  await d.reopen(page,editor);await d.openSection(editor,{section:'Target',scope:'entity'});
- await expect(editor.locator('#entity-0-target-label-text')).toHaveValue('Label');
- await expect(editor.locator('#entity-0-target-label-precision')).toHaveValue('1');
+ for(const [field,hint] of [['text','Label'],['precision','1']]){
+  const input=editor.locator(`#entity-0-target-label-${field}`);
+  await expect(input).toHaveValue('');
+  await expect(input).toHaveAttribute('placeholder',hint);
+ }
 });
 for(const host of hosts)test(`${host}: blank numeric blur resets formatting and precision deliberately`,async({page})=>{
  const editor=await d.mount(page,host);await d.openSection(editor,{section:'Target'});
  for(const [id,path] of [['#formatting-decimal','formatting.decimal'],['#target-label-precision','target.label.precision']]){
-  const input=editor.locator(id),events=await d.count(page);await input.fill('');await d.echo(page,editor);expect(await d.count(page)).toBe(events);
-  await d.commit(page,editor,()=>input.press('Tab'));expect(d.read(await d.saved(page),path)).toBeUndefined();await d.reopen(page,editor);await d.openSection(editor,{section:'Target'});await expect(editor.locator(id)).toHaveValue('');
+  const input=editor.locator(id),events=await d.count(page),expected=await d.saved(page);
+  delete d.read(expected,path.slice(0,path.lastIndexOf('.')))[path.split('.').at(-1)];
+  await d.commit(page,editor,()=>input.fill(''));
+  await expect(input).toBeFocused();
+  expect(await d.saved(page)).toEqual(expected);expect(await d.count(page)).toBe(events+1);
+  await input.press('Tab');await d.echo(page,editor);
+  expect(await d.saved(page)).toEqual(expected);expect(await d.count(page)).toBe(events+1);
+  await d.reopen(page,editor);await d.openSection(editor,{section:'Target'});await expect(editor.locator(id)).toHaveValue('');
+  expect(await editor.evaluate(el=>el._draftConfig ?? el._config)).toEqual(expected);
+  expect(await d.count(page)).toBe(events+1);
  }
 });
 test('feature: foreign config replaces an owned invalid CSS draft without emission',async({page})=>{

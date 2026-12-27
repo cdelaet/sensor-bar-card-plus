@@ -1,4 +1,9 @@
 import { defineCompanion, loadCompanion } from './companion-loader.js';
+import { normalizeCardConfig } from './config/normalize.js';
+import { buildBarDescriptors } from './view-model/bar-descriptor.js';
+import { resolveStackModel } from './view-model/stack-quantities.js';
+import { buildStackGeometry } from './view-model/stack-geometry.js';
+import { createPaintInventory, preparePaintState } from './view-model/paint-destinations.js';
 
 const editorFile = typeof __SBCP_EDITOR_FILE__ === 'string'
   ? __SBCP_EDITOR_FILE__
@@ -13,9 +18,15 @@ const conflictMessage = 'Sensor Bar Card Plus resources conflict. Load only one 
 const loadMessage = 'Unable to load the Sensor Bar Card Plus visual editor. Check connectivity, then reopen the editor or refresh Home Assistant.';
 let runtimes;
 let ownedEditors;
+let runtimeValidator;
+let syncRuntimePresetConsumer;
+let releaseRuntimePresetConsumer;
 
-export function setEditorRuntimeOwners(card, feature) {
+export function setEditorRuntimeOwners(card, feature, validator, syncPresetConsumer, releasePresetConsumer) {
   runtimes = [card, feature];
+  runtimeValidator = validator;
+  syncRuntimePresetConsumer = syncPresetConsumer;
+  releaseRuntimePresetConsumer = releasePresetConsumer;
 }
 
 function validateOwners() {
@@ -39,13 +50,25 @@ defineCompanion('editor', {
     validateOwners();
     const constructors = [companion.SensorBarCardPlusEditor, companion.SensorBarCardPlusFeatureEditor];
     if (constructors.some(ctor => typeof ctor !== 'function' || !(ctor.prototype instanceof HTMLElement))
-        || constructors[0] === constructors[1]) throw new Error(updateMessage);
+        || constructors[0] === constructors[1]
+        || typeof companion.installEditorRuntimeHandoff !== 'function'
+        || [runtimeValidator, syncRuntimePresetConsumer, releaseRuntimePresetConsumer].some(fn => typeof fn !== 'function')) {
+      throw new Error(updateMessage);
+    }
     // Preflight the complete pair before defining either tag. Existing tags are
     // trusted only when this loader registered these exact constructors itself.
     if (editorTags.some((tag, index) => {
       const existing = customElements.get(tag);
       return existing && (!ownedEditors || existing !== ownedEditors[index] || existing !== constructors[index]);
     })) throw new Error(conflictMessage);
+    companion.installEditorRuntimeHandoff(runtimeValidator, syncRuntimePresetConsumer, releaseRuntimePresetConsumer, {
+      normalizeCardConfig, createPaintInventory, preparePaintState, buildBarDescriptors,
+      componentPositionIssues(config, hass) {
+        const model = resolveStackModel({ config, hass });
+        return buildStackGeometry({ model, pathPrefix: `stacks[${config.stack_index}]` })
+          .diagnostics.filter(issue => issue.code.startsWith('position.'));
+      },
+    });
     for (let index = 0; index < editorTags.length; index++) {
       if (!customElements.get(editorTags[index])) customElements.define(editorTags[index], constructors[index]);
     }

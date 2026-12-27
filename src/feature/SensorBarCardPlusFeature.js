@@ -1,7 +1,9 @@
 import { createConfigEditor } from '../editor-loader.js';
-import { looksLikeEntityId, normalizeCardConfig } from '../config/normalize.js';
+import { looksLikeEntityId, normalizeCardConfig, normalizeEntityConfig } from '../config/normalize.js';
 import { resolveEntitySource } from '../config/resolve.js';
 import { validateNormalizedConfig } from '../config/validate.js';
+import { buildBarDescriptors } from '../view-model/bar-descriptor.js';
+import { compileBarDependencies, dirtyBarKeys } from '../view-model/dependency-set.js';
 import { buildRowViewModel } from '../view-model/row-view-model.js';
 import { buildBarRenderModel, getRevealTransitionDuration, getEffectiveMarkerColor } from '../view-model/bar-render-model.js';
 import { renderBar, patchBar } from '../render/bar-renderer.js';
@@ -11,10 +13,7 @@ import { initializeUniversalMessageArea, renderUniversalMessageArea, syncUnivers
 import { HistoricalHostRuntime } from '../history/host-runtime.js';
 import { historicalMarkerConsumers, historicalMarkerResults } from '../history/marker-consumers.js';
 import { releasePaintPresetConsumer, syncPaintPresetConsumer } from '../dashboard/paint-preset-consumer.js';
-import { authoredPaintProperties, resolveScopedPaintPreset } from '../view-model/paint-preset-resolver.js';
-import { resolveBaselinePaints } from '../view-model/baseline-paint-resolver.js';
-import { resolveTargetAbovePaint, resolveTargetBelowPaint } from '../view-model/target-above-paint-resolver.js';
-import { scopeUsesPaintPreset } from '../view-model/paint-destinations.js';
+import { applyPreparedPaint, createPaintInventory, preparePaintState } from '../view-model/paint-destinations.js';
 import { formatNumericDisplay } from '../utils/format.js';
 import { setStyleIfChanged } from '../utils/dom.js';
 import { safeCssColor } from '../utils/css-values.js';
@@ -26,6 +25,24 @@ export function supportsSensorBarFeature(_hass, context) {
     || typeof context?.area_id === 'string' && context.area_id.trim().length > 0;
 }
 
+// v1.12 defers stacks and the Legend to v1.13 for the Feature and treats ranges
+// as conditional (DESIGN-v1.12 §11, D21). Unknown capability keys are diagnosed
+// instead of being silently normalised away.
+const UNSUPPORTED_FEATURE_CAPABILITIES = [
+  ['stacks', 'Stacks are not supported by the Tile feature; use the card.'],
+  ['legend', 'The Legend is not supported by the Tile feature; use the card.'],
+  ['ranges', 'Ranges are not supported by the Tile feature yet; use the card.'],
+];
+
+export function addUnsupportedFeatureDiagnostics(diagnostics, config) {
+  const warnings = [...(diagnostics?.warnings ?? [])];
+  for (const [key, message] of UNSUPPORTED_FEATURE_CAPABILITIES) {
+    if (config?.[key] === undefined) continue;
+    warnings.push({ code: `feature.unsupported.${key}`, message, path: key, entity: null });
+  }
+  return { ...diagnostics, warnings };
+}
+
 export class SensorBarCardPlusFeature extends HTMLElement {
   constructor() {
     super();
@@ -34,6 +51,8 @@ export class SensorBarCardPlusFeature extends HTMLElement {
     this._paintPresetHandle = null;
     this._paintPresetRegistry = { status: 'loading', presets: {} };
     this._paintPresetDiagnostics = [];
+    this._paintState = null;
+    this._paintStateRegistry = null;
     this._baseDiagnostics = { warnings: [], errors: [] };
     this._scaleHistory = null;
     this._previousRow = null;
@@ -67,18 +86,28 @@ export class SensorBarCardPlusFeature extends HTMLElement {
     if (key === this._configKey) return;
     this._configKey = key;
     this._config = { ...config, ...(typeof config.entity === 'string' ? { entity: config.entity.trim() } : {}) };
+    // The Tile entity is added by reconciliation. Unsupported capabilities
+    // are diagnosed against the raw Feature config, outside normalization.
+    const { stacks, legend, ranges, entity, ...appearance } = this._config;
+    this._normalized = normalizeCardConfig({
+      ...appearance, type: 'custom:sensor-bar-card-plus', entities: [],
+    });
+    this._paintInventory = createPaintInventory(this._normalized, { feature: true });
+    this._paintState = null;
     this._configChanged = true;
     this._syncPaintPresetRegistry();
     this._requestUpdate();
   }
 
   set hass(value) {
+    const previous = this._hass;
     this._hass = value;
     this._syncPaintPresetRegistry();
     const rows = this._normalized?.entities ?? [];
     const hasWindowHelper = rows.some(row => row.peak_marker?.window_entity || row.floor_marker?.window_entity);
     this._historicalRuntime.setHass(value, hasWindowHelper ? historicalMarkerConsumers(rows, value) : null, () => this._requestUpdate());
-    this._requestUpdate();
+    // A queued reconciliation reads the latest snapshot, including source replacements.
+    if (!this._updateScheduled && dirtyBarKeys(this._dependencySet, previous, value)) this._requestUpdate();
   }
   get hass() { return this._hass; }
   set context(value) {
@@ -102,14 +131,15 @@ export class SensorBarCardPlusFeature extends HTMLElement {
     this._historicalRuntime.detach();
     releasePaintPresetConsumer(this);
     this._paintPresetDiagnostics = [];
+    this._paintState = null;
+    this._paintStateRegistry = null;
     this._tooltipController?.destroy();
     this._tooltipController = null;
     this._stopLabelLayout();
   }
 
   _syncPaintPresetRegistry() {
-    const usesPreset = scopeUsesPaintPreset(this._config);
-    if (!this.isConnected || !this._hass?.connection || !usesPreset) {
+    if (!this.isConnected || !this._hass?.connection || !this._paintInventory?.usesPreset) {
       if (this._paintPresetHandle) {
         releasePaintPresetConsumer(this);
         this._requestUpdate();
@@ -130,73 +160,41 @@ export class SensorBarCardPlusFeature extends HTMLElement {
 
   _reconcile() {
     const entity = this._config?.entity || this._context?.entity_id || null;
-    if (this._configChanged || entity !== this._entity) {
+    const appearanceChanged = this._configChanged || entity !== this._entity;
+    if (appearanceChanged) {
       this._entity = entity;
       this._configChanged = false;
       this._scaleHistory = null;
       this._previousRow = null;
       this._structureKey = null;
-      // Keep inheritance transient: never write context.entity_id into raw config.
-      this._normalized = this._config ? normalizeCardConfig({
-        ...this._config,
-        type: 'custom:sensor-bar-card-plus',
-        entity: undefined,
-        entities: entity ? [{ entity, ...(this._config.attribute !== undefined ? { attribute: this._config.attribute } : {}) }] : [],
-      }) : null;
-      this._baseDiagnostics = validateNormalizedConfig(this._normalized);
-      this._diagnostics = this._baseDiagnostics;
+      if (this._normalized) {
+        const attribute = this._config.attribute;
+        this._normalized.entities = entity ? [normalizeEntityConfig({
+          entity, ...(attribute !== undefined ? { attribute } : {}),
+        }, this._normalized)] : [];
+        this._dependencySet = compileBarDependencies(buildBarDescriptors(this._normalized));
+      }
+      this._baseDiagnostics = addUnsupportedFeatureDiagnostics(
+        validateNormalizedConfig(this._normalized, this._paintInventory),
+        this._config
+      );
       this._historicalRuntime.setConsumers(historicalMarkerConsumers(this._normalized?.entities ?? [], this._hass), () => this._requestUpdate());
     }
 
-    const normalizedAppearance = this._normalized?.entities?.[0] ?? null;
-    this._resolvedAppearance = normalizedAppearance;
-    this._paintPresetDiagnostics = [];
-    this._diagnostics = this._baseDiagnostics;
-    const baselinePaints = normalizedAppearance
-      ? resolveBaselinePaints(normalizedAppearance.baseline, this._normalized.baseline, this._paintPresetRegistry)
-      : { paints: {}, diagnostics: [] };
-    const targetAbove = resolveTargetAbovePaint(normalizedAppearance?.target_above, this._normalized?.target_above, this._paintPresetRegistry);
-    const targetBelow = resolveTargetBelowPaint(normalizedAppearance?.target_below, this._normalized?.target_below, this._paintPresetRegistry);
-    if (normalizedAppearance && (Object.prototype.hasOwnProperty.call(authoredPaintProperties(this._normalized.bar.paint), 'preset')
-      || Object.prototype.hasOwnProperty.call(authoredPaintProperties(normalizedAppearance.bar.paint), 'preset')
-      || Object.keys(baselinePaints.paints).length
-      || targetAbove.paint !== undefined
-      || targetBelow.paint !== undefined
-      || baselinePaints.diagnostics.length)) {
-      const resolved = resolveScopedPaintPreset({
-        inheritedPaint: this._normalized.bar.paint,
-        paint: normalizedAppearance.bar.paint,
-        registry: this._paintPresetRegistry,
-      });
-      const baseline = { ...normalizedAppearance.baseline };
-      for (const side of ['above', 'below']) {
-        if (Object.prototype.hasOwnProperty.call(baselinePaints.paints, side)) {
-          baseline[side] = { ...normalizedAppearance.baseline?.[side], paint: baselinePaints.paints[side] };
-        }
-      }
-      this._resolvedAppearance = {
-        ...normalizedAppearance,
-        bar: { ...normalizedAppearance.bar, paint: resolved.paint },
-        ...(Object.keys(baselinePaints.paints).length ? { baseline } : {}),
-        target_above: targetAbove,
-        target_below: targetBelow,
-      };
-      this._paintPresetDiagnostics = resolved.diagnostics.map(diagnostic => ({
-        ...diagnostic,
-        path: `bar.${diagnostic.path}`,
-        entity,
-      })).concat(baselinePaints.diagnostics.map(diagnostic => ({
-        ...diagnostic,
-        path: `baseline.${diagnostic.path}`,
-        entity,
-      }))).concat(targetAbove.diagnostics.map(diagnostic => ({
-        ...diagnostic, path: `target.when_above.${diagnostic.path}`, entity,
-      }))).concat(targetBelow.diagnostics.map(diagnostic => ({
-        ...diagnostic, path: `target.when_below.${diagnostic.path}`, entity,
-      })));
-      this._diagnostics = {
+    const paintChanged = !this._paintState || this._paintStateRegistry !== this._paintPresetRegistry;
+    if (paintChanged) {
+      this._paintState = preparePaintState(this._paintInventory, this._paintPresetRegistry);
+      this._paintStateRegistry = this._paintPresetRegistry;
+    }
+    if (appearanceChanged || paintChanged) {
+      const row = this._normalized?.entities[0];
+      this._resolvedAppearance = applyPreparedPaint(row, this._paintState.root?.records);
+      this._paintPresetDiagnostics = row ? this._paintState.diagnostics.map(diagnostic => ({
+        ...diagnostic, entity,
+      })) : [];
+      this._appearanceDiagnostics = {
         ...this._baseDiagnostics,
-        warnings: [...(this._baseDiagnostics.warnings ?? []), ...this._paintPresetDiagnostics.map(diagnostic => ({
+        warnings: [...this._baseDiagnostics.warnings, ...this._paintPresetDiagnostics.map(diagnostic => ({
           ...diagnostic,
           message: `${diagnostic.code}: ${diagnostic.reference ?? 'paint'}`,
         }))],
@@ -222,14 +220,13 @@ export class SensorBarCardPlusFeature extends HTMLElement {
       if (row.numericValue === null) {
         const stateText = String(row.state ?? '').trim();
         const nonFiniteNumberText = /^[+-]?(?:nan|infinity)$/i.test(stateText);
-        if (state.state === 'unknown') status = 'Unknown';
-        else if (state.state === 'unavailable') status = 'Unavailable';
+        if (!source.available) status = row.primaryPresentation.text;
         else if (stateText && !nonFiniteNumberText) textValue = row.primaryPresentation.text;
         else status = 'Not numeric';
       }
     }
-    this._diagnostics = { ...this._diagnostics, warnings: [
-      ...(this._diagnostics?.warnings ?? []).filter(issue => issue.code !== 'target.invalid_ordering'),
+    this._diagnostics = { ...this._appearanceDiagnostics, warnings: [
+      ...this._appearanceDiagnostics.warnings,
       ...(row?.targetDiagnostics ?? []),
       ...(row?.historyDiagnostics ?? []),
     ] };
@@ -279,7 +276,7 @@ export class SensorBarCardPlusFeature extends HTMLElement {
         }
         .surface[data-compact-glyphs="true"] .peak-outset { transform-origin: 50% 100%; }
         .bar-track {
-          border-radius: var(--feature-border-radius, 12px);
+          border-radius: var(--sbcp-bar-radius, var(--feature-border-radius, 12px));
           background: var(--secondary-background-color, #e8e8e8);
           background: color-mix(in srgb, var(--feature-color, var(--primary-color, #4a9eff)) 12%, var(--secondary-background-color, #e8e8e8));
         }
@@ -422,7 +419,10 @@ export class SensorBarCardPlusFeature extends HTMLElement {
   }
 
   _layoutLabels() {
-    const { width, height } = this._surface.getBoundingClientRect();
+    // Keep slot boundaries in the same local pixels as the canvas text metrics.
+    const surface = getComputedStyle(this._surface);
+    const width = parseFloat(surface.width) || 0;
+    const height = parseFloat(surface.height) || 0;
     const geometry = getFeatureLabelGeometry(height, this._row?.markerLabelLaneOccupancy);
     this._surface.dataset.compactGlyphs = String(geometry.compactGlyphs);
     this._labelMeasure ??= document.createElement('canvas').getContext('2d');

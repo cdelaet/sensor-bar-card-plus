@@ -1,5 +1,6 @@
 const { test, expect } = require('./visual-test.cjs');
 const { ensureDisclosureOpen } = require('./disclosure-test-utils.cjs');
+const { expectFillHint } = require('./editor-visual-assertions.cjs');
 
 const styles = ['gradient', 'solid', 'bands', 'soft_bands', 'band_gradient'];
 const palette = {
@@ -67,14 +68,25 @@ async function mount(page, source, destination, mode, style) {
     if (await bar.getAttribute('aria-expanded') === 'false') await bar.click();
   }
   await ensureDisclosureOpen(root);
+  const initialStyle = mode === 'default' ? 'bands' : style;
   for (const group of ['segments', 'gradient-stops']) {
-    await ensureDisclosureOpen(root.locator(`#${destination === 'Entity' ? 'entity-0' : 'card'}-group-${group}`));
+    const toggle = root.locator(`#${destination === 'Entity' ? 'entity-0' : 'card'}-group-${group}`);
+    const active = group === 'segments' ? ['bands', 'soft_bands', 'band_gradient'].includes(initialStyle) : initialStyle === 'gradient';
+    await expect(toggle).toHaveAttribute('aria-expanded', String(active));
+    await ensureDisclosureOpen(toggle);
   }
   return { editor, root };
 }
 
-async function assertActivity(root, destination, style) {
-  await expect(root.locator(`#${fillId(destination)}`)).toHaveValue(style);
+async function assertActivity(root, destination, style, mode) {
+  const select = root.locator(`#${fillId(destination)}`);
+  if (mode === 'override') {
+    await expect(select).toHaveValue(style);
+  } else {
+    const labels = { gradient: 'Gradient', solid: 'Solid', bands: 'Bands', soft_bands: 'Soft bands', band_gradient: 'Band gradient' };
+    const source = mode === 'default' ? 'Default' : mode === 'preset' ? 'Preset' : 'Inherit';
+    await expectFillHint(select, `${source} (${labels[style]})`);
+  }
   const gradient = root.locator('.override-group[data-group="gradient-stops"]');
   const segments = root.locator('.override-group[data-group="segments"]');
   await expect(gradient.locator('.override-group-toggle')).toHaveAttribute('aria-expanded', 'true');
@@ -105,19 +117,29 @@ for (const source of ['src', 'dist']) for (const destination of ['Card', 'Entity
     for (const style of mode === 'default' ? ['bands'] : styles) {
       await page.evaluate(style => window.__updateActivityRegistry(style), mode === 'override' ? 'solid' : style);
       await editor.evaluate((editor, config) => editor.setConfig(config), configFor(destination, mode, style));
-      await assertActivity(root, destination, style);
+      await assertActivity(root, destination, style, mode);
     }
     expect(await page.evaluate(() => window.__activityEvents)).toEqual([]);
   });
 
   test(`${destination} palette activity updates in place when preset paint changes (${source})`, async ({ page }) => {
-    const { root } = await mount(page, source, destination, destination === 'Entity' ? 'inherited-preset' : 'preset', 'gradient');
+    const mode = destination === 'Entity' ? 'inherited-preset' : 'preset';
+    const { root } = await mount(page, source, destination, mode, 'gradient');
     await root.evaluate(root => { window.__activityRoot = root; });
     for (const style of styles) {
       await page.evaluate(style => window.__updateActivityRegistry(style), style);
-      await assertActivity(root, destination, style);
+      await assertActivity(root, destination, style, mode);
       expect(await root.evaluate(root => root === window.__activityRoot)).toBe(true);
     }
+    // Both groups stayed manually open through the registry updates. Only a
+    // deliberate reopen should apply the last preset's Band gradient defaults.
+    const summary = root.locator(':scope > summary');
+    await summary.press('Enter');
+    await expect(root).not.toHaveAttribute('open');
+    await summary.press('Enter');
+    await expect(root.locator('[data-paint-property="fill_style"]')).toHaveValue('inherit');
+    await expect(root.locator('.override-group-toggle[data-group="segments"]')).toHaveAttribute('aria-expanded', 'true');
+    await expect(root.locator('.override-group-toggle[data-group="gradient-stops"]')).toHaveAttribute('aria-expanded', 'false');
     expect(await page.evaluate(() => window.__activityEvents)).toEqual([]);
   });
 

@@ -53,8 +53,9 @@ async function checkRows(page, rows, states) {
       // Reading/marker assertions precede index assertions to expose wrong-row patching directly.
       expect(actual[index].entity).toBe(row.entity);
       expect(actual[index].name).toContain(row.name);
-      expect(actual[index].value).toContain(s.state);
-      if (Number.isFinite(Number(s.state))) expect(actual[index].value).toContain(s.attributes.unit_of_measurement);
+      const unknown = s.state === 'unknown' || s.state === 'unavailable';
+      expect(actual[index].value).toContain(unknown ? '?' : s.state);
+      if (unknown || Number.isFinite(Number(s.state))) expect(actual[index].value).toContain(s.attributes.unit_of_measurement);
       else expect(actual[index].value).not.toContain(s.attributes.unit_of_measurement);
       expect(actual[index].icon).toBe(s.attributes.icon);
       expect(actual[index].target).toBe(`${row.target.at}%`);
@@ -223,30 +224,76 @@ for (const transition of ['presence', 'configuration']) {
     const result = await page.locator('sensor-bar-card-plus').evaluate((card, transition) => {
       const originalRAF = window.requestAnimationFrame;
       const pending = [];
-      const visited = [];
+      const staleVisits = [];
+      const freshVisits = [];
+      let phase = 'other';
       const originalPosition = card._positionGenericMarkerLabels;
       window.requestAnimationFrame = callback => { pending.push(callback); return pending.length; };
-      card._positionGenericMarkerLabels = function(row) { visited.push(row.isConnected); return originalPosition.call(this, row); };
+      card._positionGenericMarkerLabels = function(row) {
+        (phase === 'stale' ? staleVisits : freshVisits).push(row);
+        return originalPosition.call(this, row);
+      };
       try {
         const oldNodes = [...card.shadowRoot.querySelectorAll('.row')];
         card._runPostLayoutPasses(oldNodes);
-        // Outer work has already captured old nodes before the rebuild.
+        // Execute only the stale outer frame, then hold the stale inner frame.
         pending.shift()();
+        const staleInner = pending.shift() ?? null;
         if (transition === 'presence') {
           const states = { ...card._hass.states };
           delete states['sensor.a'];
           card.hass = { states };
-        } else card.setConfig({ entities: [{ entity: 'sensor.c' }] });
+        } else {
+          card.setConfig({ entities: [{ entity: 'sensor.c' }] });
+        }
+        // Run the captured stale callback on its own, before any fresh work.
+        if (staleInner) { phase = 'stale'; staleInner(); phase = 'other'; }
+        const staleVisitsBeforeFresh = staleVisits.length;
+        phase = 'fresh';
         for (let i = 0; pending.length && i < 30; i++) pending.shift()();
-        return { oldDetached: oldNodes.every(row => !row.isConnected), visited, remaining: pending.length };
+
+        // A configuration replacement rebuilds every row. A presence change now
+        // replaces only the affected placeholder, so unaffected rows must stay
+        // connected, keep their identity, and be the current keyed nodes.
+        const affected = oldNodes.find(node => node.dataset.barKey === 'entity:0');
+        const unaffected = oldNodes.filter(node => node !== affected);
+        const currentRows = [...card.shadowRoot.querySelectorAll('.row[data-bar]')];
+        const unaffectedCurrent = transition === 'presence'
+          ? unaffected.every(row => currentRows.includes(row))
+          : null;
+
+        // A fresh pass over the current keyed nodes must do the work the stale
+        // callback was not allowed to do.
+        card._runPostLayoutPasses(currentRows);
+        for (let i = 0; pending.length && i < 30; i++) pending.shift()();
+        return {
+          affectedDetached: transition === 'presence' ? !affected.isConnected : null,
+          unaffectedConnected: transition === 'presence' ? unaffected.every(row => row.isConnected) : null,
+          unaffectedCurrent,
+          allDetached: transition === 'configuration' ? oldNodes.every(row => !row.isConnected) : null,
+          staleVisits: staleVisitsBeforeFresh,
+          freshVisits: freshVisits.length,
+          freshAllCurrent: freshVisits.length > 0 && freshVisits.every(row => currentRows.includes(row)),
+          freshAllConnected: freshVisits.every(row => row.isConnected),
+          remaining: pending.length,
+        };
       } finally {
         window.requestAnimationFrame = originalRAF;
         card._positionGenericMarkerLabels = originalPosition;
       }
     }, transition);
-    expect(result.oldDetached).toBe(true);
-    expect(result.visited.length).toBeGreaterThan(0);
-    expect(result.visited.every(Boolean)).toBe(true);
+    if (transition === 'presence') {
+      expect(result.affectedDetached).toBe(true);
+      expect(result.unaffectedConnected).toBe(true);
+      expect(result.unaffectedCurrent).toBe(true);
+    } else {
+      expect(result.allDetached).toBe(true);
+    }
+    // The stale callback must do no work at all, even against surviving rows.
+    expect(result.staleVisits).toBe(0);
+    expect(result.freshVisits).toBeGreaterThan(0);
+    expect(result.freshAllCurrent).toBe(true);
+    expect(result.freshAllConnected).toBe(true);
     expect(result.remaining).toBe(0);
   });
 }

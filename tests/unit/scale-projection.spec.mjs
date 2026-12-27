@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { normalizeCardConfig } from '../../src/config/normalize.js';
 import { validateNormalizedConfig } from '../../src/config/validate.js';
 import {
-  buildBarRenderModel,
+  TRACK_CORNER_RADIUS as radius, buildBarRenderModel,
   getBandsGradientCss,
   getColor,
   getSoftBandGradientStops,
@@ -238,9 +238,9 @@ describe('Scale Direction and Bar Direction', () => {
     const reverse = resolved({ scale: { min: 0, max: 100, direction: 'reverse' }, baseline: { at: 50 } }, 'unavailable');
     expect(normal.row.numericValue).toBeNull();
     expect(normal.model.fill.geometry).toMatchObject({ usesBaseline: true, start: 0, end: 50, hidden: false });
-    expect(normal.model.fill.revealStyle).toContain('round 6px 0 0 6px');
+    expect(normal.model.fill.revealStyle).toContain(`round ${radius} 0 0 ${radius}`);
     expect(reverse.model.fill.geometry).toMatchObject({ usesBaseline: true, start: 50, end: 100, hidden: false });
-    expect(reverse.model.fill.revealStyle).toContain('round 0 6px 6px 0');
+    expect(reverse.model.fill.revealStyle).toContain(`round 0 ${radius} ${radius} 0`);
   });
 
   it('projects Baseline geometry through Scale and makes Baseline the reveal origin', () => {
@@ -255,8 +255,8 @@ describe('Scale Direction and Bar Direction', () => {
 
   it('projects asymmetric Baseline intervals and endpoint corners under reversed Scale', () => {
     for (const [value, start, end, endpoints, corners] of [
-      [10, 75, 90, { left: 'baseline', right: 'value' }, '0 6px 6px 0'],
-      [40, 60, 75, { left: 'value', right: 'baseline' }, '6px 0 0 6px'],
+      [10, 75, 90, { left: 'baseline', right: 'value' }, `0 ${radius} ${radius} 0`],
+      [40, 60, 75, { left: 'value', right: 'baseline' }, `${radius} 0 0 ${radius}`],
     ]) {
       const common = { scale: { min: 0, max: 100, direction: 'reverse' }, baseline: { at: 25 } };
       const normalBar = resolved({ ...common, bar: { direction: 'normal' } }, value);

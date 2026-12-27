@@ -1,4 +1,5 @@
-export const DEFAULT_PAINT_COLOR = 'var(--accent-color, #4a9eff)';
+export const DEFAULT_PAINT_FALLBACK_COLOR = '#4a9eff';
+export const DEFAULT_PAINT_COLOR = `var(--accent-color, ${DEFAULT_PAINT_FALLBACK_COLOR})`;
 export const PAINT_PROPERTIES = ['fill_style', 'color', 'solid_fill', 'segments', 'gradient_stops', 'opacity'];
 
 export function getDefaultPaintSegments() {

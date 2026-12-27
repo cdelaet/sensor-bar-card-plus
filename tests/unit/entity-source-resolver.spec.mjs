@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveEntitySource, getEntityNumericValue, getNormalizedResolvableNumericValue } from '../../src/config/resolve.js';
+import { resolveEntitySource, getEntityNumericValue, getNumericValue, getNormalizedResolvableNumericValue } from '../../src/config/resolve.js';
 
 describe('resolveEntitySource', () => {
   const hass = { states: {
@@ -50,9 +50,28 @@ describe('resolveEntitySource', () => {
   });
 
   it('keeps numeric coercion in the existing numeric wrapper', () => {
-    const numericText = { states: { 'sensor.text': { state: 'state', attributes: { value: '12.5' } } } };
-    expect(resolveEntitySource(numericText, 'sensor.text', 'value').value).toBe('12.5');
+    const numericText = { states: { 'sensor.text': { state: 'state', attributes: { value: '12.5 W' } } } };
+    expect(resolveEntitySource(numericText, 'sensor.text', 'value').value).toBe('12.5 W');
     expect(getEntityNumericValue(numericText, 'sensor.text', 'value')).toBe(12.5);
+  });
+
+  it('accepts supported numeric scalars and treats unusable fixed or attribute values as absent', () => {
+    let reads = 0;
+    const snapshot = { get states() { reads += 1; return {}; } };
+    expect(getNumericValue(snapshot, 0)).toBe(0);
+    expect(getNormalizedResolvableNumericValue(snapshot, { fixed: 'bad', percent: 25 }, -20, 60)).toBe(0);
+    expect(reads).toBe(0);
+    for (const [value, expected] of [[0, 0], ['0', 0], [' 2.5e1 ', 25], ['12.5 W', 12.5]]) {
+      expect(getNumericValue(null, value)).toBe(expected);
+    }
+    for (const value of [{ toString: 'example' }, {}, [12], null, true, '', 'not-a-number', 'Infinity']) {
+      const hass = { states: { 'sensor.source': { state: 'ready', attributes: { value } } } };
+      const source = { entity: 'sensor.source', attribute: 'value' };
+      expect(getNumericValue(null, value)).toBeNull();
+      expect(getEntityNumericValue(hass, source.entity, source.attribute)).toBeNull();
+      expect(getNormalizedResolvableNumericValue(hass, { ...source, fixed: '12 W' })).toBe(12);
+      expect(getNormalizedResolvableNumericValue(hass, { ...source, fixed: value, percent: 25 }, 20, 100)).toBe(40);
+    }
   });
 
   it('treats an attribute value of zero as present and applies fixed only to unusable values', () => {

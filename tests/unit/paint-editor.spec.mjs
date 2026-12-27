@@ -1,3 +1,4 @@
+import { NumericInputDrafts } from '../../src/editor/shared/editor-numeric-drafts.js';
 import { describe, expect, it, vi } from 'vitest';
 import { JSDOM } from 'jsdom';
 import { createPaintBindings } from '../../src/editor/shared/paint-bindings.js';
@@ -29,8 +30,8 @@ describe('shared Paint Editor', () => {
   it.each(['solid', 'gradient', 'bands', 'soft_bands', 'band_gradient'])('shows all five choices and a compiler swatch for %s', fill_style => {
     const paint = { ...palettes, fill_style };
     const { bindings } = bindingFor(paint, []);
-    const html = renderPaintEditor({ id: 'paint', bindings, paint });
-    expect(html.match(/<option /g)).toHaveLength(6);
+    const html = renderPaintEditor({ id: 'paint', bindings, paint, overrides: { fill_style: true } });
+    expect(html.match(/<option /g)).toHaveLength(7);
     for (const option of ['solid', 'gradient', 'bands', 'soft_bands', 'band_gradient']) {
       expect(html).toContain(`data-paint-property="fill_style"`);
       expect(html).toContain(`<option value="${option}"`);
@@ -140,16 +141,16 @@ describe('shared Paint Editor', () => {
     expect(paint).toEqual({ fill_style: 'solid', color: '#123456', opacity: 65 });
   });
 
-  it('shows Reapply preset only for an explicit named preset with local overrides', () => {
+  it('uses the supplied Reapply preset eligibility when rendering', () => {
     const { bindings } = bindingFor({}, []);
     const visible = renderPaintEditor({ id: 'paint', bindings, presetReference: 'Thermal',
-      overrides: { opacity: true }, fields: { opacity: { id: 'opacity' } } });
-    expect(visible).toMatch(/data-action="reapply-paint-preset"[^>]*>Reapply preset/);
+      canReapplyPreset: true, overrides: { opacity: true } });
+    expect(visible).toMatch(/data-action="reapply-paint-preset">Reapply preset/);
     const noOverrides = renderPaintEditor({ id: 'paint', bindings, presetReference: 'Thermal' });
     expect(noOverrides).toMatch(/data-action="reapply-paint-preset"[^>]* hidden>/);
-    const inherited = renderPaintEditor({ id: 'paint', bindings, presetReference: 'Thermal', presetInherited: true,
+    const locked = renderPaintEditor({ id: 'paint', bindings, presetReference: 'Thermal', canReapplyPreset: false,
       overrides: { opacity: true } });
-    expect(inherited).toMatch(/data-action="reapply-paint-preset"[^>]* hidden>/);
+    expect(locked).toMatch(/data-action="reapply-paint-preset"[^>]* hidden>/);
   });
 
   it('updates Reapply preset visibility after local overrides change', () => {
@@ -184,13 +185,14 @@ describe('shared Paint Editor', () => {
   it('updates the compact summary and swatch without replacing the editor or controls', () => {
     const description = { textContent: 'old' }, swatch = { style: {} }, opacity = { id: 'paint-opacity', value: '35' };
     const editor = { querySelector: selector => selector.includes('description') ? description
-      : selector.includes('swatch') ? swatch : opacity };
+      : selector.includes('swatch') ? swatch : selector === '[data-paint-property="opacity"]' ? opacity : null };
     const root = { querySelector: () => editor };
     const paint = { ...palettes, fill_style: 'solid', opacity: 60 };
-    syncPaintEditor(root, 'paint', { paint, inherited: true });
+    syncPaintEditor(root, 'paint', { paint, inherited: true }, { numericDrafts: new NumericInputDrafts() });
     expect(description.textContent).toBe('Inherited · Solid · #123456');
     expect(swatch.style.backgroundImage).toBe(compilePaint(paint).gradient);
-    expect(opacity.value).toBe('60');
+    expect(opacity.value).toBe('');
+    expect(opacity.placeholder).toBe('60');
     expect(root.querySelector()).toBe(editor);
   });
 
@@ -212,7 +214,8 @@ describe('shared Paint Editor', () => {
     const opacity = { id: 'bar-opacity', value: '' };
     const editor = { querySelector: selector => selector.includes('opacity') ? opacity : null };
     const root = { querySelector: () => editor };
-    const numericDrafts = { values: new Map([['bar-opacity', '-']]) };
+    const numericDrafts = new NumericInputDrafts();
+    numericDrafts.values.set('bar-opacity', '-');
 
     syncPaintEditor(root, 'paint', { paint: { opacity: 75 } }, { numericDrafts });
 
@@ -225,7 +228,8 @@ describe('shared Paint Editor', () => {
     const editor = { querySelector: selector => selector.includes('opacity') ? opacity : null };
     const root = { activeElement: opacity, querySelector: () => editor };
 
-    syncPaintEditor(root, 'paint', { paint: { opacity: 37 } });
+    opacity.getRootNode = () => root;
+    syncPaintEditor(root, 'paint', { paint: { opacity: 37 } }, { numericDrafts: new NumericInputDrafts() });
 
     expect(opacity.value).toBe('37.0');
   });
@@ -310,6 +314,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Card row', 'F
     ])('emits one owned %s edit without materializing inherited properties', async (property, field, value, type) => {
       const { loadCardClass } = await import('../support/load-card-class.cjs');
       const classes = loadCardClass({ source });
+      await classes.editorReady;
       const row = host === 'Card row';
       const config = host === 'Feature'
         ? { type: 'custom:sensor-bar-card-plus-feature', bar: null, extra: { keep: true } }
@@ -331,7 +336,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Card row', 'F
       expect(events).toHaveLength(1);
       const emitted = events[0].detail.config;
       const expected = structuredClone(original);
-      if (row) expected.entities[0].bar = { [property]: value };
+      if (row) expected.entities[0].bar = { paint: { [property]: value } };
       else expected.bar = { paint: { [property]: value } };
       expect(emitted).toEqual(expected);
       expect(events[0]).toMatchObject({ bubbles: true, composed: true });
@@ -362,7 +367,7 @@ it.each([
 
 for (const source of ['src', 'dist']) it(`Card entity Paint is nested inside the collapsible Bar group (${source})`, async () => {
   const { createEditor } = await import('../support/load-card-class.cjs');
-  const editor = createEditor({ source });
+  const editor = await createEditor({ source });
   const config = { entities: ['sensor.power'], bar: { fill_style: 'bands', color: '#123456' } };
   const events = [];
   editor.dispatchEvent = event => { events.push(event); return true; };

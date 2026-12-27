@@ -1,6 +1,6 @@
 import { looksLikeEntityId, normalizeStructuredResolvableValue, parsePercentLiteral } from '../config/normalize.js';
 import {
-  isObject, normalizeNumberValue, normalizeTextValue, setPathValue, deletePathValue,
+  isObject, normalizeNumberValue, normalizeTextValue, setPathValue, deletePathValue, removePathsFromTarget,
 } from '../editor/shared/editor-config.js';
 import { normalizeScalePercentageInput } from '../editor/shared/editor-controls.js';
 import { readResolvableSourceParts, updateResolvableSourceParts, writeResolvableSourceParts } from '../editor/shared/resolvable-source.js';
@@ -19,15 +19,11 @@ export function getFeatureScaleSource(config, key) {
 // never becomes the persisted object; untouched source parts/metadata stay raw.
 export function patchSource(config, base, bound, part, value, empty, allowPercent = false) {
   const patch = (target, path) => empty ? deletePathValue(target, path) : setPathValue(target, path, value);
-  if (typeof bound === 'string' && looksLikeEntityId(bound) && part === 'entity') {
-    const update = updateResolvableSourceParts(readResolvableSourceParts(bound), part, empty ? '' : value);
-    if (!update.valid) return config;
-    return empty ? deletePathValue(config, base) : setPathValue(config, base, update.parts.entity);
-  }
   // Scale retains its established source ownership and alias behavior. The
   // shared marker-source operations are used for Target and Baseline, where
   // direct fixed/percentage Value editing is supported.
   if (!allowPercent) {
+    if (part === 'entity' && looksLikeEntityId(bound)) return patch(config, base);
     if (part === 'entity' || part === 'attribute') {
       const source = normalizeStructuredResolvableValue(bound, null, null, { allowPercent: false });
       const entity = part === 'entity' ? (empty ? '' : value) : source.entity ?? '';
@@ -64,34 +60,24 @@ export function patchSource(config, base, bound, part, value, empty, allowPercen
     if (part === 'fixed') return setPathValue(config, [...base, 'fixed'], value);
     return setPathValue(config, base, { entity: part === 'attribute' ? { id: '', attribute: value } : value });
   }
-  if (isObject(bound)) {
-    const update = updateResolvableSourceParts(readResolvableSourceParts(bound), part, empty ? '' : value);
-    if (!update.valid) return config;
-    const nextBound = writeResolvableSourceParts(update.parts);
-    if (bound.fixed === undefined && bound.value !== undefined && nextBound.fixed !== undefined) {
-      nextBound.value = nextBound.fixed;
-      delete nextBound.fixed;
-    }
-    let next = deletePathValue(config, base);
-    return Object.keys(nextBound).length ? setPathValue(next, base, nextBound) : next;
+  if (isObject(bound) && empty && (part === 'entity' || part === 'fixed')) {
+    const fields = part === 'entity' ? ['entity', 'attribute'] : ['fixed', 'value'];
+    return removePathsFromTarget(config, fields.map(field => [...base, field]));
   }
-  if (part === 'entity' || part === 'attribute') {
-    const update = updateResolvableSourceParts(readResolvableSourceParts(bound), part, empty ? '' : value);
-    if (!update.valid) return config;
-    const nextBound = writeResolvableSourceParts(update.parts);
-    if (!Object.keys(nextBound).length) return deletePathValue(config, base);
-    return setPathValue(config, base, nextBound);
+  const parts = readResolvableSourceParts(bound);
+  if (!isObject(bound)) {
+    // A scalar holds one member. Clearing a different member leaves it intact.
+    if (empty) return parts[part] !== undefined ? deletePathValue(config, base) : config;
+    if (parts[part] !== undefined) return setPathValue(config, base, part === 'percent' ? `${value}%` : value);
   }
-  if (bound !== undefined && bound !== null) {
-    const percent = allowPercent ? parsePercentLiteral(bound) : null;
-    const storedPart = looksLikeEntityId(bound) ? 'entity' : Number.isFinite(percent) ? 'percent' : 'fixed';
-    if (part === storedPart) return patch(config, base);
-    if (empty) return config;
-    return setPathValue(config, base, { [storedPart]: storedPart === 'percent' ? percent : bound, [part]: value });
+  const update = updateResolvableSourceParts(parts, part, empty ? '' : value);
+  if (!update.valid) return config;
+  const nextBound = writeResolvableSourceParts(update.parts);
+  if (isObject(bound) && bound.fixed === undefined && bound.value !== undefined && nextBound.fixed !== undefined) {
+    nextBound.value = nextBound.fixed;
+    delete nextBound.fixed;
   }
-  if (empty) return config;
-  if (part === 'fixed') return setPathValue(config, [...base, 'fixed'], value);
-  return setPathValue(config, base, { entity: part === 'attribute' ? { id: '', attribute: value } : value });
+  return Object.keys(nextBound).length ? setPathValue(config, base, nextBound) : deletePathValue(config, base);
 }
 
 export function patchFeatureScaleSource(config, key, part, rawValue) {
@@ -118,11 +104,7 @@ export function patchFeatureScaleSource(config, key, part, rawValue) {
 
 export function getFeatureBaselineSource(config) {
   const raw = config.baseline;
-  if (!isObject(raw)) {
-    const source = readResolvableSourceParts(raw);
-    return { fixed: source.fixed ?? '', entity: '', ...(source.attribute ? { attribute: source.attribute } : {}), ...(Number.isFinite(source.percent) ? { percent: source.percent } : {}) };
-  }
-  const source = readResolvableSourceParts(raw.at);
+  const source = readResolvableSourceParts(isObject(raw) ? raw.at : raw);
   return { fixed: source.fixed ?? '', entity: source.entity ?? '', ...(source.attribute ? { attribute: source.attribute } : {}), ...(Number.isFinite(source.percent) ? { percent: source.percent } : {}) };
 }
 
@@ -134,9 +116,10 @@ export function patchFeatureBaselineSource(config, part, rawValue) {
   const empty = part === 'fixed' ? value === null : !value;
   const raw = config.baseline;
   if (!isObject(raw) && raw !== undefined && raw !== null) {
-    // A legacy numeric baseline stays scalar for edits of that scalar. Adding
-    // another part requires baseline.at, while retaining the original source.
-    if (part === 'fixed') return empty ? deletePathValue(config, ['baseline']) : setPathValue(config, ['baseline'], value);
+    // Keep an edit to the scalar's own member scalar. Adding a sibling
+    // promotes the original source into baseline.at.
+    const ownPart = readResolvableSourceParts(raw).entity ? 'entity' : 'fixed';
+    if (part === ownPart) return empty ? deletePathValue(config, ['baseline']) : setPathValue(config, ['baseline'], value);
     if (empty) return config;
     config = setPathValue(config, ['baseline'], { at: raw });
   }
@@ -187,70 +170,48 @@ export function patchFeatureTargetSource(config, part, rawValue) {
 }
 
 function patchFeatureResolvableValue(config, key, rawValue) {
-  const text = normalizeTextValue(rawValue).trim();
-  const patchSource = key === 'target' ? patchFeatureTargetSource : patchFeatureBaselineSource;
-  const getSource = key === 'target' ? getFeatureTargetSource : getFeatureBaselineSource;
   const raw = config[key];
   const hasAt = isObject(raw) && Object.prototype.hasOwnProperty.call(raw, 'at');
   const rawAt = hasAt ? raw.at : !isObject(raw) ? raw : undefined;
-  const source = getSource(config);
-  const existingAt = hasAt ? rawAt : key === 'baseline' && !isObject(raw) ? raw : rawAt;
-  const currentParts = { ...readResolvableSourceParts(existingAt),
-    ...(source.entity ? { entity: source.entity } : {}),
-    ...(source.attribute ? { attribute: source.attribute } : {}),
-  };
-  const update = updateResolvableSourceParts(currentParts, 'value', text);
+  const parts = readResolvableSourceParts(rawAt);
+  const update = updateResolvableSourceParts(parts, 'value', rawValue);
   if (!update.valid) return config;
-  const parsedValue = text ? (Number.isFinite(update.parts.percent)
-    ? { part: 'percent', value: update.parts.percent }
-    : { part: 'fixed', value: update.parts.fixed }) : null;
 
-  if (!text) {
-    if (hasAt && isObject(rawAt)) {
-      const nextAt = writeResolvableSourceParts(update.parts);
-      const fixedAlias = rawAt.fixed === undefined && rawAt.value !== undefined;
-      if (fixedAlias && nextAt.fixed !== undefined) { nextAt.value = nextAt.fixed; delete nextAt.fixed; }
-      return Object.keys(nextAt).length ? setPathValue(config, [key, 'at'], nextAt) : deletePathValue(config, [key, 'at']);
-    }
-    if (hasAt) return deletePathValue(config, [key, 'at']);
-    if (key === 'baseline' && !isObject(raw) && raw !== undefined && raw !== null) return deletePathValue(config, ['baseline']);
-    if (key === 'target' && !isObject(raw) && raw !== undefined && raw !== null) return deletePathValue(config, ['target']);
-    return config;
+  const { fixed, percent } = update.parts;
+  const isPercent = Number.isFinite(percent);
+  if (fixed === undefined && !isPercent) {
+    if (isObject(rawAt)) return removePathsFromTarget(config, ['fixed', 'value', 'percent'].map(field => [key, 'at', field]));
+    if (parts.fixed === undefined && parts.percent === undefined) return config;
+    return deletePathValue(config, hasAt ? [key, 'at'] : [key]);
   }
-
-  // A scalar at value is itself the canonical representation for fixed and
-  // percentage fallbacks. Replace it directly so editing 50% to 25 cannot
-  // leave both an old percent and a new fixed fallback behind.
-  if (hasAt && rawAt !== null && rawAt !== undefined && !isObject(rawAt) && !source.entity) {
-    return setPathValue(config, [key, 'at'], parsedValue.part === 'percent' ? `${parsedValue.value}%` : parsedValue.value);
-  }
-  if (key === 'baseline' && !isObject(raw) && raw !== null && raw !== undefined) {
-    return setPathValue(config, [key], parsedValue.part === 'percent' ? `${parsedValue.value}%` : parsedValue.value);
-  }
-
-  // A legacy scalar Target may coexist with target_entity. Promote it only
-  // when a second resolvable component is needed, keeping the entity primary.
-  if (key === 'target' && !isObject(raw) && config.target_entity) {
-    if (parsedValue.part === 'fixed') return setPathValue(config, ['target'], parsedValue.value);
-    return setPathValue(config, ['target'], { at: { entity: config.target_entity, [parsedValue.part]: parsedValue.value } });
-  }
-
-  if (hasAt && isObject(rawAt)) {
+  if (isObject(rawAt)) {
+    // Value owns both fixed aliases. Preserve the authored Entity form on a Value edit.
     delete update.parts.unknown.value;
     const nextAt = writeResolvableSourceParts(update.parts);
-    const fixedAlias = rawAt.fixed === undefined && rawAt.value !== undefined;
-    if (fixedAlias && nextAt.fixed !== undefined) { nextAt.value = nextAt.fixed; delete nextAt.fixed; }
+    if (Object.prototype.hasOwnProperty.call(rawAt, 'entity')) nextAt.entity = rawAt.entity;
+    if (rawAt.fixed === undefined && rawAt.value !== undefined && nextAt.fixed !== undefined) {
+      nextAt.value = nextAt.fixed;
+      delete nextAt.fixed;
+    }
     return setPathValue(config, [key, 'at'], nextAt);
   }
 
-  const next = patchSource(config, parsedValue.part === 'fixed' ? 'percent' : 'fixed', null);
-  // Target and Baseline percentage literals are stored at their existing `at`
-  // path. This also handles a newly added value without introducing a schema.
-  const nextAt = isObject(next[key]) ? next[key].at : undefined;
-  if (parsedValue.part === 'percent' && nextAt === undefined && !getSource(next).entity) {
-    return setPathValue(next, [key, 'at'], `${parsedValue.value}%`);
+  // A legacy Target stores the fixed fallback and its primary Entity separately.
+  const legacyTarget = key === 'target' && (!hasAt || rawAt === undefined);
+  const entity = legacyTarget ? config.target_entity : parts.entity;
+  if (!isPercent && legacyTarget) {
+    return patchFeatureTargetSource(config, 'fixed', fixed);
   }
-  return patchSource(next, parsedValue.part, parsedValue.value);
+  if (entity) {
+    // When promoting an authored at scalar, retain the original Entity string.
+    update.parts.entity = hasAt && typeof rawAt === 'string' ? rawAt : entity;
+    return setPathValue(config, [key, 'at'], writeResolvableSourceParts(update.parts));
+  }
+  // Both markers resolve percentages only under at. An existing fixed scalar
+  // can stay at its authored path, including when switching back from percent.
+  if (isPercent) return setPathValue(config, [key, 'at'], `${percent}%`);
+  if (rawAt != null) return setPathValue(config, hasAt ? [key, 'at'] : [key], fixed);
+  return setPathValue(config, [key, 'at'], writeResolvableSourceParts(update.parts));
 }
 
 // Explicit conversions own source components, never surrounding marker fields.

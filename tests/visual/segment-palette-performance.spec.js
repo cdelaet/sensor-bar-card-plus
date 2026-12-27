@@ -91,7 +91,7 @@ for (const source of ['src', 'dist']) for (const host of ['Card', 'Feature']) {
     await editor.evaluate(el => { window.__oldSegmentInput = el.shadowRoot.querySelector('input[data-kind="segment-from"]'); });
     await editor.evaluate(el => {
       const config = structuredClone(el._config);
-      config.bar.segments.push({ from: 120, to: 130, color: '#abcdef' });
+      config.bar.paint.segments.push({ from: 120, to: 130, color: '#abcdef' });
       el.setConfig(config);
     });
     await expect(segmentInputs).toHaveCount(13);

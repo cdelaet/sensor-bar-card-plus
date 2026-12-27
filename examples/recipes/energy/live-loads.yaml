@@ -1,0 +1,48 @@
+# Use the v1.12 showcase package or replace these four power sensors.
+# The three appliances rank by watts. The subtotal and Always on stay put.
+type: custom:sensor-bar-card-plus
+easter_eggs: never
+title: Power now
+sort:
+  entities: {by: value}
+scale: {min: 0, max: 2800}
+layout:
+  height: 16
+  label: {position: above}
+formatting: {decimal: 0}
+legend: {mode: collapsed}
+entities:
+  - entity: sensor.sbcp_v112_always_on
+    name: Always on
+    icon: mdi:power-socket-eu
+    position: last
+    bar: {paint: {color: '#8772bc'}}
+  - entity: sensor.sbcp_v112_water_heater
+    name: Water heater
+    icon: mdi:water-boiler
+    bar: {paint: {color: '#5877c7'}}
+  - entity: sensor.sbcp_v112_oven
+    name: Oven
+    icon: mdi:stove
+    bar: {paint: {color: '#d79145'}}
+    peak: {enabled: true, window: 15m, color: '#b86816'}
+  - entity: sensor.sbcp_v112_heat_pump
+    name: Heat pump
+    icon: mdi:heat-pump-outline
+    bar: {paint: {color: '#149c91'}}
+stacks:
+  - name: Appliance subtotal
+    order: 350
+    mode: actual
+    icon: mdi:home-lightning-bolt-outline
+    scale: {min: 0, max: 7700}
+    components:
+      - name: Heat pump
+        value: sensor.sbcp_v112_heat_pump
+        paint: {color: '#149c91'}
+      - name: Oven
+        value: sensor.sbcp_v112_oven
+        paint: {color: '#d79145'}
+      - name: Water heater
+        value: sensor.sbcp_v112_water_heater
+        paint: {color: '#5877c7'}

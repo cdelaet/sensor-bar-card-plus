@@ -1,13 +1,24 @@
+import { normalizeCardSort, normalizeSortDefinition } from './sort.js';
 import { getConfiguredTargetMarkers } from './directional-targets.js';
 import { getOverlayPaintDefaults } from './paint-defaults.js';
 import { canonicalizeHistoricalWindow, parseHistoricalWindow, isEligibleHistoricalWindow } from '../history/time-window.js';
 import { isSafeCssColorValue } from '../utils/css-values.js';
 import { normalizeSeasonalMode } from '../seasonal/modes.js';
+import { getFiniteNumber, looksLikeEntityId, parsePercentLiteral } from './values.js';
+import {
+  normalizeOrderValue,
+  normalizePositionValue,
+  normalizeStackShape,
+} from './stack.js';
+import { resolveSegmentLabels } from './stack-presentation.js';
+
+export { getFiniteNumber, looksLikeEntityId, parsePercentLiteral } from './values.js';
 
 export const UNSUPPORTED_EXTREMA_ALIASES = Symbol.for('sensor-bar-card-plus.unsupported-extrema-aliases');
 export const INVALID_PAINT_OPACITY = Symbol.for('sensor-bar-card-plus.invalid-paint-opacity');
 export const BAR_PAINT_DIAGNOSTICS = Symbol.for('sensor-bar-card-plus.bar-paint-diagnostics');
 export const PAINT_PROPERTY_SOURCES = Symbol.for('sensor-bar-card-plus.paint-property-sources');
+export const LEGACY_BASELINE_PAINT = Symbol('sbcp.legacyBaselinePaint');
 
 /** Normalize only opacity; private metadata retains the invalid input for later diagnostics. */
 export function normalizePaintOpacity(paint) {
@@ -54,31 +65,6 @@ export function normalizeResolvableValue(value, entityValue, percentValue = null
   if (normalizedAttribute !== null) normalized.attribute = normalizedAttribute;
   if (hasInvalidAttribute(attribute)) normalized.attribute_invalid = true;
   return normalized;
-}
-
-export function looksLikeEntityId(value) {
-  return typeof value === 'string' && /^[a-z0-9_]+\.[a-z0-9_]+$/i.test(value.trim());
-}
-
-export function parsePercentLiteral(value) {
-  if (typeof value !== 'string') return null;
-  const match = value.match(/^\s*([+-]?(?:\d+(?:\.\d+)?|\.\d+))\s*%\s*$/);
-  if (!match) return null;
-  const percent = parseFloat(match[1]);
-  return Number.isFinite(percent) ? percent : null;
-}
-
-export function getFiniteNumber(value) {
-  if (typeof value === 'number') {
-    return Number.isFinite(value) ? value : null;
-  }
-  if (typeof value === 'string') {
-    const trimmed = value.trim();
-    if (!trimmed) return null;
-    const num = Number(trimmed);
-    return Number.isFinite(num) ? num : null;
-  }
-  return null;
 }
 
 export function normalizeStructuredResolvableValue(input, inheritedResolvable = null, defaultValue = null, options = {}) {
@@ -278,27 +264,26 @@ export function normalizeBaselineDirectionConfig(input, inheritedDirection = nul
   }
   if (typeof input === 'string') input = { color: input };
   if (typeof input === 'object' && !Array.isArray(input)) {
-    const color = hasOwnConfigValue(input, 'color') ? input.color : inherited.color ?? null;
+    const hasColor = hasOwnConfigValue(input, 'color');
+    const color = hasColor ? input.color : inherited.color ?? null;
     if (Object.prototype.hasOwnProperty.call(input, 'paint') && input.paint === null) {
       return { color, paint: null };
     }
     const hasPaint = Object.prototype.hasOwnProperty.call(input, 'paint')
       && input.paint !== undefined;
     const inheritedPaint = inherited.paint;
-    if (!hasPaint && inheritedPaint === null && !hasOwnConfigValue(input, 'color')) return { color, paint: null };
-    if (!hasPaint && !inheritedPaint) return { color };
+    const hasGroupedPaint = hasPaint || !!inheritedPaint;
+    if (!hasGroupedPaint && !hasColor) return { ...inherited };
+    if (!hasGroupedPaint && !color) return { color };
 
     const defaults = getOverlayPaintDefaults();
     const fallback = inheritedPaint ?? (inherited.paint !== null && inherited.color ? { ...defaults, color: inherited.color } : defaults);
-    const normalized = normalizeBarConfig({
-      bar: {
-        ...(hasPaint ? { paint: input.paint } : {}),
-        ...(input.color !== undefined ? { color: input.color } : {}),
-      },
-    }, { bar: { ...fallback, paint: fallback } }, { isCardScope: false });
+    const normalized = normalizeGroupedPaint(hasPaint ? input.paint : undefined, fallback, input.color);
     return {
       color: hasPaint ? normalized.paint.color : color,
-      paint: normalized.paint,
+      // Retain the canonical source while the renderer uses the legacy
+      // Baseline gradient for a color-only direction.
+      [hasGroupedPaint ? 'paint' : LEGACY_BASELINE_PAINT]: normalized.paint,
       ...(normalized[BAR_PAINT_DIAGNOSTICS]
         ? { [BAR_PAINT_DIAGNOSTICS]: normalized[BAR_PAINT_DIAGNOSTICS] } : {}),
     };
@@ -306,6 +291,15 @@ export function normalizeBaselineDirectionConfig(input, inheritedDirection = nul
   return {
     color: input,
   };
+}
+
+function normalizeGroupedPaint(paint, inherited, legacyColor) {
+  return normalizeBarConfig({
+    bar: {
+      ...(paint !== undefined ? { paint } : {}),
+      ...(legacyColor !== undefined ? { color: legacyColor } : {}),
+    },
+  }, { bar: { ...inherited, paint: inherited } }, { isCardScope: false });
 }
 
 export function normalizeOptionalEnabled(value) {
@@ -640,7 +634,7 @@ function isPaintColor(value) {
   return isSafeCssColorValue(value);
 }
 
-function isValidGroupedPaintProperty(property, value) {
+export function isValidGroupedPaintProperty(property, value) {
   switch (property) {
     case 'color': return isPaintColor(value);
     case 'fill_style': return ['solid', 'gradient', 'bands', 'soft_bands', 'band_gradient'].includes(value);
@@ -658,18 +652,19 @@ function isValidGroupedPaintProperty(property, value) {
   }
 }
 
+export function isValidLegacyBarPaintProperty(property, key, value) {
+  if (key === 'color_mode') return colorModeToFillStyle(value) !== null;
+  if (key !== 'severity') return isValidGroupedPaintProperty(property, value);
+  const severity = normalizeSeverityToSegments(value);
+  return severity !== null && severity.length === value.length && severity.every(segment => isPaintColor(segment.color));
+}
+
 function validPaintFallbacks(config, property) {
   let result = config;
   for (const path of barPaintAliases[property] ?? []) {
     const value = paintAliasValue(config, path);
     if (value === undefined) continue;
-    const severity = path.at(-1) === 'severity' && Array.isArray(value) ? normalizeSeverityToSegments(value) : null;
-    const valid = path.at(-1) === 'color_mode'
-      ? colorModeToFillStyle(value) !== null
-      : path.at(-1) === 'severity'
-        ? severity !== null && severity.length === value.length && severity.every(segment => isPaintColor(segment.color))
-        : isValidGroupedPaintProperty(property, value);
-    if (valid) continue;
+    if (isValidLegacyBarPaintProperty(property, path.at(-1), value)) continue;
     if (result === config) {
       result = { ...config, bar: { ...config?.bar } };
       if (hasOwnConfigValue(config?.bar, EXPLICIT_SEGMENT_SPACE)) {
@@ -794,29 +789,15 @@ export function normalizeGradientStops(input) {
 }
 
 export function normalizeNeedleConfig(input, inheritedNeedle = null) {
-  const base = inheritedNeedle
-    ? { show: inheritedNeedle.show ?? false, color: inheritedNeedle.color ?? '#ffffff' }
-    : { show: false, color: '#ffffff' };
-
-  if (input === undefined) {
-    return { ...base };
-  }
-
-  if (typeof input === 'boolean') {
-    return {
-      show: input,
-      color: '#ffffff',
-    };
-  }
-
-  if (input && typeof input === 'object' && !Array.isArray(input)) {
-    return {
-      show: input.show ?? base.show,
-      color: input.color ?? base.color,
-    };
-  }
-
-  return { ...base };
+  // Boolean shorthand is a complete setting. Expanded fields inherit independently.
+  if (typeof input === 'boolean') return { show: input, color: '#ffffff', fill_extent: 'full' };
+  const local = input && typeof input === 'object' && !Array.isArray(input) ? input : null;
+  const extent = local?.fill_extent ?? inheritedNeedle?.fill_extent;
+  return {
+    show: local?.show ?? inheritedNeedle?.show ?? false,
+    color: local?.color ?? inheritedNeedle?.color ?? '#ffffff',
+    fill_extent: extent === 'value' ? 'value' : 'full',
+  };
 }
 
 export function normalizeBarConfig(entityConfig, cardConfig, options = {}) {
@@ -891,6 +872,7 @@ export function normalizeBarConfig(entityConfig, cardConfig, options = {}) {
     direction: ['normal', 'reverse'].includes(entityBar?.direction)
       ? entityBar.direction
       : ['normal', 'reverse'].includes(cardBar?.direction) ? cardBar.direction : 'normal',
+    direction_authored: entityBar?.direction !== undefined,
     ...(entityBar?.direction !== undefined
       && !['normal', 'reverse'].includes(entityBar.direction)
       ? { direction_invalid: true }
@@ -957,7 +939,7 @@ export function normalizeHeroFontSize(value) {
   return Math.min(112, Math.max(12, value));
 }
 
-export function normalizeLayoutConfig(entityConfig, cardConfig) {
+export function normalizeLayoutConfig(entityConfig, cardConfig, options = {}) {
   const cardLayout = cardConfig?.layout;
   const entityLayout = entityConfig?.layout;
   const entityLabel = entityLayout?.label;
@@ -965,6 +947,7 @@ export function normalizeLayoutConfig(entityConfig, cardConfig) {
   const cardLabel = cardLayout?.label;
   const cardHero = cardLayout?.hero;
   const isCardLevelNormalization = !cardConfig;
+  const defaultLabelPosition = options.defaultLabelPosition ?? 'left';
   const rawHeight = entityLayout?.height ?? entityConfig.height ?? cardLayout?.height ?? cardConfig?.height ?? 38;
   const heightExplicit =
     entityLayout?.height !== undefined
@@ -972,18 +955,30 @@ export function normalizeLayoutConfig(entityConfig, cardConfig) {
     || (!isCardLevelNormalization && entityConfig.height !== undefined)
     || cardLayout?.height_explicit === true
     || cardConfig?._height_explicit === true;
-  const labelPosition = normalizeLabelPosition(
-    entityLabel?.position ?? entityConfig.label_position ?? cardLabel?.position ?? cardLayout?.label_position ?? cardConfig?.label_position,
-    'left'
-  );
+  const ownLabelPosition = entityLabel?.position ?? entityConfig.label_position;
+  const cardLabelPosition = cardLabel?.position ?? cardLayout?.label_position ?? cardConfig?.label_position;
+  const cardLabelPositionExplicit = cardLabel?.position_explicit !== undefined
+    ? cardLabel.position_explicit === true
+    : cardLabelPosition !== undefined;
+  const rawLabelPosition = ownLabelPosition !== undefined
+    ? ownLabelPosition
+    : (cardLabelPositionExplicit ? cardLabelPosition : undefined);
+  const labelPosition = normalizeLabelPosition(rawLabelPosition, defaultLabelPosition);
   const heroFontSize = labelPosition === 'hero'
     ? normalizeHeroFontSize(entityHero?.value_size ?? cardHero?.value_size)
     : null;
+  const label = {
+    position: labelPosition,
+    width: entityLabel?.width ?? entityConfig.label_width ?? cardLabel?.width ?? cardLayout?.label_width ?? cardConfig?.label_width ?? 100,
+  };
+  if (isCardLevelNormalization) {
+    Object.defineProperty(label, 'position_explicit', {
+      value: options.labelPositionExplicit !== undefined ? options.labelPositionExplicit : ownLabelPosition !== undefined,
+      enumerable: false,
+    });
+  }
   return {
-    label: {
-      position: labelPosition,
-      width: entityLabel?.width ?? entityConfig.label_width ?? cardLabel?.width ?? cardLayout?.label_width ?? cardConfig?.label_width ?? 100,
-    },
+    label,
     hero: {
       size: normalizeHeroSize(
         entityHero?.size ?? entityLabel?.hero_size ?? entityLabel?.heroSize ?? entityConfig.hero_size ?? entityConfig.heroSize ?? cardHero?.size ?? cardLabel?.hero_size ?? cardLabel?.heroSize ?? cardLayout?.hero_size ?? cardLayout?.heroSize ?? cardConfig?.hero_size ?? cardConfig?.heroSize,
@@ -1005,11 +1000,17 @@ export function normalizeDecimalPlaces(value) {
 export function normalizeFormattingConfig(entityConfig, cardConfig) {
   const cardFormatting = cardConfig?.formatting;
   const entityFormatting = entityConfig?.formatting;
-  const decimal = entityFormatting?.decimal ?? entityConfig.decimal ?? cardFormatting?.decimal ?? cardConfig?.decimal ?? null;
-  return {
-    decimal: normalizeDecimalPlaces(decimal),
-    unit: entityFormatting?.unit ?? entityConfig.unit ?? cardFormatting?.unit ?? cardConfig?.unit ?? null,
-  };
+  const decimal = normalizeDecimalPlaces(entityFormatting?.decimal ?? entityConfig.decimal ?? cardFormatting?.decimal ?? cardConfig?.decimal);
+  const local = entityFormatting?.unit ?? entityConfig.unit;
+  // Inherit the complete normalized source, never just one of its members.
+  if (local == null && cardConfig?._normalized) return { decimal, unit: cardFormatting?.unit ?? null };
+  const raw = local ?? cardFormatting?.unit ?? cardConfig?.unit ?? null;
+  // Even an entity-shaped string is literal unit text.
+  if (raw === null || typeof raw === 'string') return { decimal, unit: raw };
+  const source = normalizeStructuredResolvableValue(raw);
+  const fixed = typeof source.fixed === 'string' ? source.fixed.trim() || null : null;
+  const invalid = !source.entity || source.fixed != null && typeof source.fixed !== 'string';
+  return { decimal, unit: source.entity ? { ...source, fixed } : fixed, ...(invalid ? { unit_invalid: true } : {}) };
 }
 
 export function normalizeTargetMarkerShape(value) {
@@ -1207,6 +1208,15 @@ function normalizeLabelConfig(rawConfig, inheritedConfig) {
   };
 }
 
+export function normalizeExtremumWindow(rawMarker, inheritedWindow) {
+  const hasReset = rawMarker && Object.prototype.hasOwnProperty.call(rawMarker, 'reset');
+  const hasWindow = rawMarker && Object.prototype.hasOwnProperty.call(rawMarker, 'window');
+  const raw = hasWindow ? rawMarker.window : hasReset ? rawMarker.reset : inheritedWindow ?? 'today';
+  const value = typeof raw === 'string' ? raw.trim().toLowerCase() : raw;
+  const window = !hasWindow && hasReset && value === 'never' ? 'today' : canonicalizeHistoricalWindow(value);
+  return { hasReset, hasWindow, window };
+}
+
 function normalizeExtremumMarkerConfig(entityConfig, cardConfig, key, options = {}) {
   const { legacy = false, defaultColor = '#888888' } = options;
   const cardMarker = cardConfig?.[`${key}_marker`];
@@ -1223,13 +1233,8 @@ function normalizeExtremumMarkerConfig(entityConfig, cardConfig, key, options = 
     window: 'today', window_spec: parseHistoricalWindow('today'),
     direction: 'inward',
   };
-  const hasReset = rawMarker && Object.prototype.hasOwnProperty.call(rawMarker, 'reset');
-  const hasWindow = rawMarker && Object.prototype.hasOwnProperty.call(rawMarker, 'window');
+  const { hasReset, hasWindow, window } = normalizeExtremumWindow(rawMarker, inherited.window);
   const hasWindowEntity = rawMarker && Object.prototype.hasOwnProperty.call(rawMarker, 'window_entity');
-  const rawWindow = hasWindow ? rawMarker.window : hasReset ? rawMarker.reset : inherited.window ?? 'today';
-  const normalizedWindow = !hasWindow && hasReset && typeof rawWindow === 'string' && rawWindow.trim().toLowerCase() === 'never'
-    ? 'today' : typeof rawWindow === 'string' ? rawWindow.trim().toLowerCase() : rawWindow;
-  const window = canonicalizeHistoricalWindow(normalizedWindow);
   const windowSpec = isEligibleHistoricalWindow(window) ? parseHistoricalWindow(window) : null;
   const legacyInvalid = !hasWindow && hasReset && !windowSpec;
   const windowEntityInput = hasWindowEntity ? rawMarker.window_entity : inherited.window_entity;
@@ -1308,6 +1313,36 @@ function normalizeLegacyMarkerFields(config) {
   }
 }
 
+function normalizeRangeEndpoint(input) {
+  // One optional dynamic source and at most one literal fallback.
+  const keys = input && typeof input === 'object' ? Object.keys(input) : [];
+  const dynamic = keys.includes('entity');
+  if (keys.length > (dynamic ? 2 : 1) || keys.some(key => !['entity', 'fixed', 'value', 'percent'].includes(key))) return null;
+  const source = normalizeStructuredResolvableValue(getFiniteNumber(input) ?? input, null, null, { allowPercent: true });
+  if (source.entity_invalid || source.attribute_invalid || dynamic && !source.entity) return null;
+  if (source.percent != null || keys.includes('percent')) {
+    return Number.isFinite(source.percent) && source.percent >= 0 && source.percent <= 100 ? source : null;
+  }
+  if (source.entity && keys.length < 2) return source;
+  source.fixed = getFiniteNumber(source.fixed);
+  return source.fixed === null ? null : source;
+}
+
+function normalizeRanges(scope, input, card = null, applicable = true) {
+  scope.ranges = Array.isArray(input) ? input.slice() : null;
+  scope.ranges_invalid = input !== undefined && !scope.ranges;
+  scope.ranges_inherited = Boolean(card) && input === undefined;
+  // Retain authored shape independently of the effective, shared definitions.
+  scope.range_definitions = !applicable ? null : scope.ranges_inherited ? card.range_definitions
+    : scope.ranges?.map((range, index) => ({
+      index,
+      name: typeof range?.name === 'string' ? range.name.trim() : '',
+      start: normalizeRangeEndpoint(range?.start),
+      end: normalizeRangeEndpoint(range?.end),
+      ...normalizeRepeatedPaint(range?.paint),
+    })) ?? null;
+}
+
 export function normalizeEntityConfig(entityConfig, cardConfig) {
   const rawEntity = entityConfig.entity;
   const normalizedEntity = {
@@ -1321,6 +1356,14 @@ export function normalizeEntityConfig(entityConfig, cardConfig) {
     && (typeof rawEntity !== 'string' || !looksLikeEntityId(rawEntity))) {
     normalizedEntity.entity_invalid = true;
   }
+  const order = normalizeOrderValue(entityConfig.order);
+  const position = normalizePositionValue(entityConfig.position);
+  normalizedEntity.order = order.order;
+  if (order.invalid) normalizedEntity.order_invalid = true;
+  else delete normalizedEntity.order_invalid;
+  normalizedEntity.position = position.position;
+  if (position.invalid) normalizedEntity.position_invalid = true;
+  else delete normalizedEntity.position_invalid;
   recordUnsupportedExtremaAliases(normalizedEntity, entityConfig);
 
   if (entityConfig.attribute !== undefined) {
@@ -1358,6 +1401,7 @@ export function normalizeEntityConfig(entityConfig, cardConfig) {
     : normalizeGenericMarkerList(entityConfig.markers, normalizedEntity);
   normalizedEntity.generic_markers = normalizedMarkers.markers;
   normalizedEntity.generic_markers_invalid = normalizedMarkers.invalidList;
+  normalizeRanges(normalizedEntity, entityConfig.ranges, cardConfig);
 
   normalizedEntity.min = normalizedEntity.scale.min.fixed;
   normalizedEntity.min_entity = normalizedEntity.scale.min.entity;
@@ -1384,6 +1428,75 @@ export function normalizeEntityConfig(entityConfig, cardConfig) {
   normalizedEntity.peak_color = normalizedEntity.peak_marker.color;
 
   return normalizedEntity;
+}
+
+export function normalizeStackConfig(stackConfig, cardConfig, index) {
+  const normalized = {
+    ...normalizeStackShape(stackConfig),
+    sort: normalizeSortDefinition(stackConfig.sort),
+    legend: stackConfig.legend,
+    _normalized: true,
+    stack_index: index,
+  };
+  Object.assign(normalized, normalizeRepeatedPaint(stackConfig.paint, cardConfig?.bar?.paint));
+  for (const component of normalized.components) {
+    Object.assign(component, normalizeRepeatedPaint(stackConfig.components[component.index]?.paint, normalized.paint));
+  }
+  normalized.scale = normalizeScaleConfig(stackConfig, cardConfig);
+  normalized.layout = normalizeLayoutConfig(stackConfig, cardConfig, { defaultLabelPosition: 'above' });
+  normalized.segment_labels = resolveSegmentLabels(stackConfig.segment_labels, cardConfig?.segment_labels);
+  normalized.label_position = normalized.layout.label.position;
+  normalized.formatting = normalizeFormattingConfig(stackConfig, cardConfig);
+  // Preserve the Stack's exact trimmed comparison and ordinary rows' literal text.
+  if (typeof normalized.formatting.unit === 'string') {
+    normalized.formatting.unit = normalized.formatting.unit.trim() || null;
+  }
+  normalized.min = normalized.scale.min.fixed;
+  normalized.max = normalized.scale.max.fixed;
+  normalized.decimal = normalized.formatting.decimal;
+  normalized.unit = normalized.formatting.unit;
+
+  normalized.target_directions = normalizeDirectionalTargets(normalized, cardConfig);
+  // Only a local reference admits Stack history. Inherit presentation and
+  // window defaults, never the Card's primary Entity or Attribute.
+  const actual = normalized.mode === 'actual';
+  if (actual) for (const key of ['peak', 'floor']) {
+    const raw = getRawExtremumConfig(stackConfig, key);
+    if (!raw) continue;
+    const marker = normalizeExtremumMarkerConfig(stackConfig, cardConfig, key);
+    marker.entity = looksLikeEntityId(raw.entity) ? raw.entity.trim() : null;
+    marker.attribute = normalizeAttribute(raw.attribute)?.trim() || null;
+    if (marker.show && (!marker.entity || hasInvalidAttribute(raw.attribute)
+      || (raw.attribute && !marker.attribute))) {
+      marker.invalid_source = !marker.entity ? 'entity' : 'attribute';
+      marker.show = false;
+    }
+    normalized[`${key}_marker`] = marker;
+  }
+  normalized.markers_inherited = stackConfig.markers === undefined;
+  const inheritedMarkers = cardConfig?.generic_markers ?? [];
+  const normalizedMarkers = normalized.markers_inherited
+    ? {
+      markers: actual ? applyGenericMarkerCapacity(inheritedMarkers, normalized) : inheritedMarkers,
+      invalidList: cardConfig?.generic_markers_invalid === true,
+    }
+    : normalizeGenericMarkerList(stackConfig.markers, actual ? normalized : null);
+  normalized.generic_markers = normalizedMarkers.markers;
+  normalized.generic_markers_invalid = normalizedMarkers.invalidList;
+
+  normalizeRanges(normalized, stackConfig.ranges, cardConfig, actual);
+  return normalized;
+}
+
+export function normalizeRepeatedPaint(input, parentPaint) {
+  const inherited = parentPaint ?? getOverlayPaintDefaults();
+  if (input == null) return { paint: inherited };
+  // A local colour-only definition has its own solid fill. A named preset
+  // keeps its style while accepting the local colour override.
+  const colorOnly = isPaintObject(input) && isPaintColor(input.color) && input.preset == null
+    && ['fill_style', 'segments', 'gradient_stops'].every(key => input[key] === undefined);
+  const normalized = normalizeGroupedPaint(colorOnly ? { ...input, fill_style: 'solid' } : input, inherited);
+  return { paint: normalized.paint, [BAR_PAINT_DIAGNOSTICS]: normalized[BAR_PAINT_DIAGNOSTICS] };
 }
 
 export function normalizeCardConfig(rawConfig) {
@@ -1425,6 +1538,8 @@ export function normalizeCardConfig(rawConfig) {
       entity: baseConfig.entity,
       ...(baseConfig.attribute !== undefined ? { attribute: baseConfig.attribute } : {}),
       ...(baseConfig.name !== undefined ? { name: baseConfig.name } : {}),
+      ...(baseConfig.icon === false || (typeof baseConfig.icon === 'string' && baseConfig.icon.trim())
+        ? { icon: baseConfig.icon } : {}),
     }];
   }
   const entitiesInvalid = entitiesInput !== undefined && entitiesInput !== null && !Array.isArray(entitiesInput);
@@ -1466,7 +1581,9 @@ export function normalizeCardConfig(rawConfig) {
   if (rawCardDecimal !== null && rawCardDecimal !== undefined && rawCardDecimal !== ''
     && normalizeDecimalPlaces(rawCardDecimal) === null) normalizedCard.decimal_invalid = true;
   normalizedCard.entities_invalid = entitiesInvalid;
-  normalizedCard.layout = normalizeLayoutConfig(baseConfig, null);
+  normalizedCard.layout = normalizeLayoutConfig(baseConfig, null, {
+    labelPositionExplicit: rawConfig?.layout?.label?.position !== undefined || rawConfig?.label_position !== undefined,
+  });
   normalizedCard.scale = normalizeScaleConfig(rawConfig, null);
   normalizedCard.bar = normalizeBarConfig(baseConfig, null, {
     rawConfig,
@@ -1486,9 +1603,26 @@ export function normalizeCardConfig(rawConfig) {
   const normalizedMarkers = normalizeGenericMarkerList(baseConfig.markers, normalizedCard);
   normalizedCard.generic_markers = normalizedMarkers.markers;
   normalizedCard.generic_markers_invalid = normalizedMarkers.invalidList;
+  normalizeRanges(normalizedCard, rawConfig?.ranges);
   normalizedCard.entities = baseConfig.entities.map((entityCfg) =>
     normalizeEntityConfig(entityCfg, normalizedCard)
   );
 
+  const stacksInput = rawConfig?.stacks;
+  normalizedCard.segment_labels = resolveSegmentLabels(rawConfig?.segment_labels);
+  normalizedCard.stacks_invalid = stacksInput !== undefined && !Array.isArray(stacksInput);
+  normalizedCard.stacks_invalid_items = [];
+  normalizedCard.stacks = [];
+  if (Array.isArray(stacksInput)) {
+    stacksInput.forEach((rawStack, index) => {
+      if (!rawStack || typeof rawStack !== 'object' || Array.isArray(rawStack)) {
+        normalizedCard.stacks_invalid_items.push(index);
+        return;
+      }
+      normalizedCard.stacks.push(normalizeStackConfig(rawStack, normalizedCard, index));
+    });
+  }
+
+  if (rawConfig?.sort !== undefined) normalizedCard.sort = normalizeCardSort(rawConfig.sort, normalizedCard);
   return normalizedCard;
 }

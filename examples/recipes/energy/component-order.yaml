@@ -1,0 +1,44 @@
+# Use the v1.12 showcase package or replace the four sensor IDs with power meters in W.
+# Negative readings mean export. Both bars use the same phases and capacity.
+type: custom:sensor-bar-card-plus
+easter_eggs: never
+title: Grid power by phase
+layout: {height: 34}
+bar: {animated: true}
+formatting: {decimal: 0}
+legend: {mode: compact}
+segment_labels: {show_name: true, show_value: false}
+stacks:
+  - name: Signed power
+    mode: actual
+    scale: {min: -4500, max: 4500}
+    sort: {by: value}
+    peak: {enabled: true, entity: sensor.sbcp_v112_grid_net, window: 15m, color: '#b6761d'}
+    components:
+      - name: L1
+        value: sensor.sbcp_v112_grid_l1
+        paint: {color: '#346eb5'}
+      - name: L2
+        value: sensor.sbcp_v112_grid_l2
+        paint: {color: '#008577'}
+      - name: L3
+        value: sensor.sbcp_v112_grid_l3
+        paint: {color: '#b84767'}
+      - {name: Export spare, available: true, side: negative, paint: {color: '#94a3b8', opacity: 40}}
+      - {name: Import spare, available: true, side: positive, paint: {color: '#94a3b8', opacity: 40}}
+  - name: Absolute power
+    mode: actual
+    scale: {min: -4500, max: 4500}
+    sort: {by: abs_value}
+    components:
+      - name: L1
+        value: sensor.sbcp_v112_grid_l1
+        paint: {color: '#346eb5'}
+      - name: L2
+        value: sensor.sbcp_v112_grid_l2
+        paint: {color: '#008577'}
+      - name: L3
+        value: sensor.sbcp_v112_grid_l3
+        paint: {color: '#b84767'}
+      - {name: Export spare, available: true, side: negative, paint: {color: '#94a3b8', opacity: 40}}
+      - {name: Import spare, available: true, side: positive, paint: {color: '#94a3b8', opacity: 40}}

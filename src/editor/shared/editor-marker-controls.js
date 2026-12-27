@@ -1,6 +1,17 @@
+import { canonicalizeHistoricalWindow, isEligibleHistoricalWindow } from '../../history/time-window.js';
 import { normalizeMarkerDirection } from '../../config/normalize.js';
 import { cloneDeep, isObject, getPathValue, setPathValue, deletePathValue,
   normalizeTextValue, normalizeDecimalValue, pruneEmptyObjectsInTarget } from './editor-config.js';
+
+export const isBarScope = scope => scope?.type === 'entity' || scope?.type === 'stack';
+
+export function patchExtremumWindow(target, key, value, entity = false) {
+  const inherit = entity && value === 'inherit';
+  if (!inherit && !isEligibleHistoricalWindow(value)) return target;
+  const next = deletePathValue(target, [key, 'reset']);
+  return inherit ? deletePathValue(next, [key, 'window'])
+    : setPathValue(next, [key, 'window'], canonicalizeHistoricalWindow(value.trim().toLowerCase()));
+}
 
 export function normalizeMarkerLabelField(field, value) {
   if (field === 'text') return normalizeTextValue(value).replace(/\s+/g, ' ').trim();
@@ -12,18 +23,20 @@ export function normalizeMarkerLabelField(field, value) {
 export function getBuiltinMarkerLabelOptions(context, scope, key, show) {
   const marker = context.read(scope, [key]);
   const label = isObject(marker?.label) ? marker.label : {};
-  const cardLabel = scope?.type === 'entity'
+  const cardLabel = isBarScope(scope)
     ? (context.read({ type: 'card' }, [key, 'label']) ?? {})
     : {};
   const own = (name) => Object.prototype.hasOwnProperty.call(label, name);
   const inheritedValue = (name, fallback) => own(name) ? label[name] : (cardLabel[name] ?? fallback);
-  const precision = inheritedValue('precision', inheritedValue('decimal', ''));
+  const precision = label.precision ?? label.decimal;
   return {
     show,
-    text: inheritedValue('text', ''),
+    text: label.text ?? '',
+    textHint: own('text') && label.text === '' ? 'No label text' : cardLabel.text || 'Optional semantic text',
+    precisionHint: String(cardLabel.precision ?? cardLabel.decimal ?? 'Primary precision'),
     showValue: inheritedValue('show_value', true) !== false,
     showUnit: inheritedValue('show_unit', true) !== false,
-    precision: precision === null ? '' : precision,
+    precision: precision ?? '',
   };
 }
 
@@ -40,15 +53,15 @@ export function setBuiltinMarkerLabelField(context, scope, key, field, value) {
     const marker = isObject(getPathValue(next, [key]))
       ? cloneDeep(getPathValue(next, [key])) : {};
     const label = isObject(marker.label) ? cloneDeep(marker.label) : {};
-    const inheritedLabel = scope?.type === 'entity'
+    const inheritedLabel = isBarScope(scope)
       ? (context.read({ type: 'card' }, [key, 'label']) ?? {}) : {};
     if (normalized === null || (isText && !normalized)) {
-      if (isText && scope?.type === 'entity' && typeof inheritedLabel.text === 'string' && inheritedLabel.text.trim()) {
+      if (isText && isBarScope(scope) && typeof inheritedLabel.text === 'string' && inheritedLabel.text.trim()) {
         label[publicField] = '';
       } else {
         delete label[publicField];
       }
-    } else if ((field === 'show' || field === 'showValue' || field === 'showUnit') && scope?.type !== 'entity'
+    } else if ((field === 'show' || field === 'showValue' || field === 'showUnit') && !isBarScope(scope)
       && normalized === (field === 'show' ? false : true)) {
       delete label[publicField];
     } else {
@@ -68,7 +81,7 @@ export function getEffectiveMarkerDirection(context, scope, key) {
   const local = canonical !== undefined
     ? canonical
     : context.read(scope, [`${key}_marker`, 'direction']);
-  if (scope?.type === 'entity' && local === undefined) {
+  if (isBarScope(scope) && local === undefined) {
     return getEffectiveMarkerDirection(context, { type: 'card' }, key);
   }
   return normalizeMarkerDirection(local);
@@ -76,8 +89,8 @@ export function getEffectiveMarkerDirection(context, scope, key) {
 
 export function setMarkerDirection(context, scope, key, rawValue) {
   const direction = normalizeMarkerDirection(rawValue);
-  const value = scope?.type !== 'entity' && direction === 'inward' ? undefined : direction;
+  const value = rawValue === 'inherit' || !isBarScope(scope) && direction === 'inward' ? undefined : direction;
   return context.mutate(scope, target => pruneEmptyObjectsInTarget(value === undefined
-    ? deletePathValue(target, [key, 'direction']) : setPathValue(target, [key, 'direction'], value), [key]),
-    { prunePaths: [[key]], markerEdit: { key, path: ['direction'], value: direction } });
+    ? deletePathValue(deletePathValue(target, [key, 'direction']), [`${key}_marker`, 'direction']) : setPathValue(target, [key, 'direction'], value), [key]),
+    { prunePaths: [[key]], markerEdit: { key, path: ['direction'], value: rawValue === 'inherit' ? undefined : direction } });
 }

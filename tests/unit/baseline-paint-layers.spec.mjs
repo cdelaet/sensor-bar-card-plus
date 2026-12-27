@@ -6,10 +6,13 @@ import {
 } from '../../src/view-model/bar-render-model.js';
 import { patchBar, renderBar } from '../../src/render/bar-renderer.js';
 import { createPaintLayerContainer } from '../support/paint-layer-dom.mjs';
-import { resolveBaselinePaints } from '../../src/view-model/baseline-paint-resolver.js';
+import { createPaintInventory, preparePaintState } from '../../src/view-model/paint-destinations.js';
 
-const paint = { bar: { fill_style: 'solid', color: '#123456', above_target_color: '#ffff00' },
-  baseline: { above: { color: '#ff0000' }, below: { color: '#0000ff' } } };
+// Retained render-model fixture: normalize once so released Target aliases
+// arrive as canonical destination state, as every live caller supplies.
+const paint = normalizeCardConfig({ bar: { fill_style: 'solid', color: '#123456' },
+  above_target_color: '#ffff00',
+  baseline: { above: { color: '#ff0000' }, below: { color: '#0000ff' } } });
 const background = gradient => `display:block;inset:0;background-image:${gradient};background-repeat:no-repeat;background-size:100% 100%;`;
 const overlay = (start, end, color) => `linear-gradient(to right,transparent 0%,transparent ${start}%,${color} ${start}%,${color} ${end}%,transparent ${end}%,transparent 100%)`;
 
@@ -52,19 +55,21 @@ describe('independent Baseline paint layers', () => {
     const config = normalizeCardConfig({ baseline: {
       above: { paint: { preset: 'warm', color: '#ff0000' } },
       below: { paint: { preset: 'missing' } },
-    }, entities: [{ entity: 'sensor.x', baseline: { above: { paint: { opacity: 0 } } } }] });
-    const cardBaseline = config.baseline;
-    const entityBaseline = config.entities[0].baseline;
+    }, entities: [
+      { entity: 'sensor.x', baseline: { above: { paint: { opacity: 0 } } } },
+      { entity: 'sensor.disabled', baseline: { below: { paint: null } } },
+    ] });
     const registry = { status: 'ready', presets: { warm: { fill_style: 'gradient',
       gradient_stops: [{ pos: 0, color: '#000000' }, { pos: 100, color: '#ffffff' }], opacity: 40 } } };
-    const resolved = resolveBaselinePaints(entityBaseline, cardBaseline, registry);
-    expect(resolved.paints.above).toMatchObject({ fill_style: 'gradient', color: '#ff0000', opacity: 0 });
-    expect(resolved.paints.below.color).toBe('var(--accent-color, #4a9eff)');
-    expect(resolved.diagnostics).toContainEqual(expect.objectContaining({
-      code: 'paint_preset_missing', path: 'below.paint.preset', reference: 'missing', fallback: 'default',
-    }));
-    expect(resolveBaselinePaints({ ...entityBaseline, below: { ...entityBaseline.below, paint: null } }, cardBaseline, registry).paints)
-      .not.toHaveProperty('below');
+    const prepared = preparePaintState(createPaintInventory(config), registry);
+    const { baseline } = prepared.scopes.get(config.entities[0]).appearance;
+    expect(baseline.above.paint).toMatchObject({ fill_style: 'gradient', color: '#ff0000', opacity: 0 });
+    expect(baseline.below.paint.color).toBe('var(--accent-color, #4a9eff)');
+    expect(prepared.diagnostics).toEqual([expect.objectContaining({
+      code: 'paint_preset_missing', entity: null, path: 'baseline.below.paint.preset', reference: 'missing', fallback: 'default',
+    })]);
+    expect(prepared.scopes.get(config.entities[1]).appearance.baseline.below.paint).toBeNull();
+    expect(prepared.diagnostics.some(issue => issue.entity === 'sensor.disabled')).toBe(false);
   });
 
   it('keeps ordinary fill free of Baseline colors and retains inactive layer identities', () => {
@@ -131,7 +136,11 @@ describe('independent Baseline paint layers', () => {
       .map(([, id, style]) => ({ id, style }));
     const initial = modelFor(80, 25);
     const fillReveal = createPaintLayerContainer(renderedPaints(initial));
-    const root = { querySelector: selector => selector === '.bar-fill-reveal' ? fillReveal : null };
+    const indicator = { dataset: {}, style: { cssText: '' } };
+    const root = {
+      querySelector: selector => selector === '.bar-fill-reveal' ? fillReveal
+        : selector === '.baseline-indicator' ? indicator : null,
+    };
     for (const [value, baseline] of [[10, 70], [80, 'unknown'], [80, 25]]) {
       const model = modelFor(value, baseline);
       patchBar(root, model);
