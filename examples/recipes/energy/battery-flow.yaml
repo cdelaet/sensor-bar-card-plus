@@ -40,10 +40,10 @@ entities:
         fixed: 5000
 
     baseline:
-      fixed: 0
+      at: 0
 
     target:
-      fixed: 2500
+      at: 2500
 
   - entity: sensor.sbcp_showcase_grid
     name: Grid
@@ -56,10 +56,10 @@ entities:
         fixed: 5000
 
     baseline:
-      fixed: 0
+      at: 0
 
     target:
-      fixed: 0
+      at: 0
 
   - entity: sensor.sbcp_showcase_solar
     name: Solar
@@ -72,7 +72,7 @@ entities:
         fixed: 10000
 
     target:
-      fixed: 7000
+      at: 7000
 
   - entity: sensor.sbcp_showcase_ev
     name: EV Charger
@@ -85,7 +85,7 @@ entities:
         fixed: 11000
 
     target:
-      fixed: 7000
+      at: 7000
 
 layout:
   height: 34
@@ -97,32 +97,31 @@ layout:
 bar:
   fill_style: soft_bands
 
+  # Percentages follow each row’s Scale. Zero sits at 50% on signed rows.
   segments:
-    - from: -100
-      to: -70
+    - from: 0%
+      to: 15%
       color: '#2563eb'
 
-    - from: -70
-      to: -25
+    - from: 15%
+      to: 37.5%
       color: '#0ea5e9'
 
-    - from: -25
-      to: 25
+    - from: 37.5%
+      to: 62.5%
       color: '#111827'
 
-    - from: 25
-      to: 70
+    - from: 62.5%
+      to: 85%
       color: '#22c55e'
 
-    - from: 70
-      to: 100
+    - from: 85%
+      to: 100%
       color: '#84cc16'
 
 target:
-  show: true
   color: '#ffffff'
 
 peak:
-  show: true
+  enabled: true
   color: '#f59e0b'
-

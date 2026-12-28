@@ -42,7 +42,7 @@ entities:
         fixed: 100
 
     target:
-      fixed: 25
+      at: 25
 
   - entity: sensor.sbcp_showcase_jitter
     name: Jitter
@@ -55,7 +55,7 @@ entities:
         fixed: 40
 
     target:
-      fixed: 10
+      at: 10
 
   - entity: sensor.sbcp_showcase_packet_loss
     name: Packet Loss
@@ -68,7 +68,7 @@ entities:
         fixed: 10
 
     target:
-      fixed: 1
+      at: 1
 
   - entity: sensor.sbcp_showcase_download
     name: Download
@@ -81,7 +81,7 @@ entities:
         fixed: 1000
 
     target:
-      fixed: 700
+      at: 700
 
   - entity: sensor.sbcp_showcase_upload
     name: Upload
@@ -94,7 +94,7 @@ entities:
         fixed: 100
 
     target:
-      fixed: 40
+      at: 40
 
   - entity: sensor.sbcp_showcase_wifi_quality
     name: Wi-Fi Quality
@@ -107,7 +107,7 @@ entities:
         fixed: 100
 
     target:
-      fixed: 75
+      at: 75
 
 layout:
   height: 24
@@ -119,29 +119,29 @@ layout:
 bar:
   fill_style: soft_bands
 
+  # Percentages follow each row’s Scale.
   segments:
-    - from: 0
-      to: 35
+    - from: 0%
+      to: 35%
       color: '#22c55e'
 
-    - from: 35
-      to: 60
+    - from: 35%
+      to: 60%
       color: '#84cc16'
 
-    - from: 60
-      to: 80
+    - from: 60%
+      to: 80%
       color: '#facc15'
 
-    - from: 80
-      to: 100
+    - from: 80%
+      to: 100%
       color: '#ef4444'
 
-  above_target_color: '#f97316'
-
 target:
-  show: true
   color: '#ffffff'
+  when_above:
+    paint: {color: '#f97316'}
 
 peak:
-  show: true
+  enabled: true
   color: '#fb923c'

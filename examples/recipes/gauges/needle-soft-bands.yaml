@@ -6,9 +6,8 @@
 #
 # This recipe demonstrates needle mode with soft semantic bands.
 #
-# Needle mode keeps the full scale visible at all times while the needle shows
-# the current value. This works especially well when the full operating range
-# itself has meaning, such as quality, load, comfort, signal strength, or risk.
+# With Full selected, the Scale stays painted as the Needle moves.
+# This keeps all the bands in view, even at low readings.
 #
 # Replace the demo entities below with your own Home Assistant sensors.
 #
@@ -41,7 +40,7 @@ entities:
         fixed: 100
 
     target:
-      fixed: 80
+      at: 80
 
   - entity: sensor.sbcp_showcase_storage
     name: Storage
@@ -54,7 +53,7 @@ entities:
         fixed: 100
 
     target:
-      fixed: 85
+      at: 85
 
   - entity: sensor.sbcp_showcase_network
     name: Network
@@ -67,7 +66,7 @@ entities:
         fixed: 100
 
     target:
-      fixed: 75
+      at: 75
 
   - entity: sensor.sbcp_showcase_air
     name: Air Quality
@@ -80,7 +79,7 @@ entities:
         fixed: 100
 
     target:
-      fixed: 65
+      at: 65
 
 layout:
   height: 42
@@ -111,9 +110,8 @@ bar:
       color: '#ef4444'
 
 target:
-  show: true
   color: '#ffffff'
 
 peak:
-  show: true
+  enabled: true
   color: '#fb923c'

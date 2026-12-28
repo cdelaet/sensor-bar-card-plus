@@ -10915,7 +10915,7 @@ views:
           - entity: sensor.sbcp_playground_sensor
             name: Hidden row name
           scale: { min: { fixed: 0 }, max: { fixed: 100 }, direction: reverse }
-          layout: { label: { position: off } }
+          layout: { label: { position: 'off' } }
           formatting: { unit: 'kWh equivalent', decimal: 2 }
           target: { at: { fixed: 60 }, label: { show: true } }
           bar: { fill_style: solid, color: '#0f766e' }

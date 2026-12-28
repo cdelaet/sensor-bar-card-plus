@@ -1,4 +1,4 @@
-# Assignments 228, 230 and 237. Self-contained demo inputs for the v1.12 showcase.
+# Shared simulated readings for A Day at Home and Home Energy & Storage.
 # Like the Playground, the cards read template sensors and the dashboard
 # edits input_number helpers. Explicit initial values restore the scenario
 # when Home Assistant restarts.

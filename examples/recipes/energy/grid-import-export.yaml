@@ -46,7 +46,7 @@ entities:
         fixed: 0
 
     target:
-      fixed: 0
+      at: 0
 
   - entity: sensor.sbcp_showcase_grid_l1
     name: Grid L1
@@ -122,9 +122,8 @@ bar:
       color: '#ef4444'
 
 target:
-  show: true
   color: '#ffffff'
 
 peak:
-  show: true
+  enabled: true
   color: '#f59e0b'
