@@ -42,7 +42,7 @@ entities:
         fixed: 100
 
     target:
-      fixed: 80
+      at: 80
 
   - entity: sensor.sbcp_showcase_memory
     name: Memory
@@ -55,7 +55,7 @@ entities:
         fixed: 100
 
     target:
-      fixed: 85
+      at: 85
 
   - entity: sensor.sbcp_showcase_storage
     name: Storage
@@ -68,7 +68,7 @@ entities:
         fixed: 100
 
     target:
-      fixed: 90
+      at: 90
 
   - entity: sensor.sbcp_showcase_network
     name: Network
@@ -81,7 +81,7 @@ entities:
         fixed: 100
 
     target:
-      fixed: 75
+      at: 75
 
   - entity: sensor.sbcp_showcase_container_load
     name: Containers
@@ -94,7 +94,7 @@ entities:
         fixed: 100
 
     target:
-      fixed: 70
+      at: 70
 
   - entity: sensor.sbcp_showcase_disk_temp
     name: Disk Temp
@@ -107,7 +107,7 @@ entities:
         fixed: 70
 
     target:
-      fixed: 50
+      at: 50
 
 layout:
   height: 24
@@ -119,29 +119,29 @@ layout:
 bar:
   fill_style: soft_bands
 
+  # Percentages follow each row’s Scale.
   segments:
-    - from: 0
-      to: 40
+    - from: 0%
+      to: 40%
       color: '#22c55e'
 
-    - from: 40
-      to: 65
+    - from: 40%
+      to: 65%
       color: '#84cc16'
 
-    - from: 65
-      to: 85
+    - from: 65%
+      to: 85%
       color: '#facc15'
 
-    - from: 85
-      to: 100
+    - from: 85%
+      to: 100%
       color: '#ef4444'
 
-  above_target_color: '#f97316'
-
 target:
-  show: true
   color: '#ffffff'
+  when_above:
+    paint: {color: '#f97316'}
 
 peak:
-  show: true
+  enabled: true
   color: '#fb923c'

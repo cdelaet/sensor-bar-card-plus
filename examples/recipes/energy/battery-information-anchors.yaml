@@ -15,7 +15,7 @@ scale:
     fixed: 5000
 
 baseline:
-  fixed: 0
+  at: 0
 
 markers:
   - at: 0%

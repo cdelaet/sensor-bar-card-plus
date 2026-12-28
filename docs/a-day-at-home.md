@@ -18,13 +18,13 @@ The heat pump and the oven are running. The house is importing 550 W, yet one ph
 
 The [six-day forecast](six-day-forecast.md) is a separate example with its own simulated weather package.
 
-## Set up the demo
+## Set Up the Demo
 
 The steps below are for the native Home Assistant dashboard. The download includes the layout and sensor references. Your browser’s slider positions and history stay in the playground. In Home Assistant the package supplies the sliders and simulated sensors, and Recorder builds history as the readings change.
 
 1. Use a test Home Assistant instance with [Sensor Bar Card Plus installed](../README.md#install). Use matching Core, Editor and Seasonal files. Register only the Core module. These examples use the standalone Card.
 2. Install the [household package](../examples/packages/sensor_bar_card_plus_v112_showcase_package.yaml) **once**. If the [Home Energy & Storage dashboard](../examples/dashboards/sensor-bar-card-plus-v1.12-showcase.md) already uses this package, skip to step 4.
-3. Put the file in your existing packages directory, usually `/config/packages/`. If you are new to packages, merge the setting below into the existing `homeassistant` section of `configuration.yaml`. Check the configuration and restart the test instance. Check **Developer tools → States** for `input_number.sbcp_v112_oven` and `sensor.sbcp_v112_grid_net`.
+3. Put the file in your existing packages directory, usually `/config/packages/`. If packages are already enabled, use the directory they include. To enable them, use the snippet below in `configuration.yaml`. If a `homeassistant:` block already exists, add only the indented `packages:` entry to it. Use one `homeassistant:` block and one `packages:` entry. Check the configuration and restart the test instance. Check **Developer tools → States** for `input_number.sbcp_v112_oven` and `sensor.sbcp_v112_grid_net`.
 4. Create an empty dashboard in **Settings → Dashboards**. Open it and choose **Edit dashboard → ⋮ → Raw configuration editor**. Paste the complete [eight-view YAML](../examples/dashboards/sensor-bar-card-plus-at-home.yaml) and save. To keep an existing dashboard, back it up and append only the list items under `views` after checking that the `sbcp-home` paths are free.
 5. For the history examples, confirm Recorder includes `sensor.sbcp_v112_grid_net` and `sensor.sbcp_v112_oven`. Give the sensors time to record a change. The other readings work independently of history.
 
@@ -35,7 +35,7 @@ homeassistant:
 
 **Prefer one Card?** Follow a Card YAML link below, then choose **Add card → Manual**. Copy the whole file, including the `type` line. The recipe uses the same package. You can substitute your own sensors if you keep units consistent and supply the named Attributes. Keep `'off'` quoted in YAML.
 
-### Match the screenshots
+### Match the Screenshots
 
 In **Controls**, change these three sliders. Leave the other values at their defaults. The package sets its initial values on restart. The screenshots use the default Home Assistant themes and English number formatting.
 
@@ -57,19 +57,19 @@ Start each exercise with these settings. The sliders are shared across views. Re
 
 **How much power is in use?** An Actual Stack measures every Component on one Scale. The heat pump, oven and water heater together use 3,750 W. The larger Household load example adds a 250 W base load. That leaves 1,000 W to spare on its 5,000 W Scale.
 
-![An Actual Stack with 1,600 W for the heat pump, 1,350 W for the oven, 800 W for hot water and 250 W for base load. The last fifth of the track is empty.](../images/at-home/actual.png)
+<a href="../images/at-home/actual.png"><img src="../images/at-home/actual.png" width="630" alt="An Actual Stack with 1,600 W for the heat pump, 1,350 W for the oven, 800 W for hot water and 250 W for base load. The last fifth of the track is empty."></a>
 
 [Household load YAML](../examples/recipes/at-home/actual.yaml) · [Components and capacity](configuration.md#stacks-and-components)
 
 **Where did the energy come from?** A Proportional Stack divides the width among its Components. The 12.6 kWh from solar takes 57% of the track. Move **Battery out** back to 2.0 kWh and the yellow share grows to 63%, even though solar still supplied 12.6 kWh.
 
-![A full-width Stack showing 12.6 kWh of solar, 5.4 kWh from the grid and 4 kWh from the battery.](../images/at-home/proportional.png)
+<a href="../images/at-home/proportional.png"><img src="../images/at-home/proportional.png" width="630" alt="A full-width Stack showing 12.6 kWh of solar, 5.4 kWh from the grid and 4 kWh from the battery."></a>
 
 [Energy today YAML](../examples/recipes/at-home/proportional.yaml)
 
 **Are we importing or exporting?** Both, on different phases. In this bipolar Actual Stack, L1 and L2 import 2,000 W between them. L3 exports 1,450 W. The net reading is 550 W of import. Follow the center line to see the traffic in both directions.
 
-![A turquoise export segment extends left from zero. The blue and purple import segments extend right.](../images/at-home/grid.png)
+<a href="../images/at-home/grid.png"><img src="../images/at-home/grid.png" width="630" alt="A turquoise export segment extends left from zero. The blue and purple import segments extend right."></a>
 
 [Grid exchange YAML](../examples/recipes/at-home/grid.yaml) · [Compare live phases with recorded extrema](#grid)
 
@@ -77,13 +77,13 @@ Start each exercise with these settings. The sliders are shared across views. Re
 
 Both rooms use the same test temperature. In **Sunroom**, the white Needle falls inside **both** Comfort (19–23 °C) and Afternoon sun (20.5–26.5 °C). The Needle uses **Full**. The Bar Paint is transparent, leaving the two overlapping Range Paints in view. Open **Details** and select either name to bring that outline forward.
 
-![The 21.5 °C Needle lies in the overlap between a cool green and a warm yellow Range.](../images/at-home/overlap.png)
+<a href="../images/at-home/overlap.png"><img src="../images/at-home/overlap.png" width="630" alt="The 21.5 °C Needle lies in the overlap between a cool green and a warm yellow Range."></a>
 
 [Overlapping Ranges YAML](../examples/recipes/at-home/overlap.yaml)
 
 In **Living room**, **Fill extent → To value** stops the gradient at the current reading. The upper heating limit stays visible beyond it. The lower limit reads an input directly. The upper limit reads the room sensor's `upper_limit` Attribute.
 
-![A tracking Needle at 21.5 °C with the heating window extending to 23 °C.](../images/at-home/tracking.png)
+<a href="../images/at-home/tracking.png"><img src="../images/at-home/tracking.png" width="630" alt="A tracking Needle at 21.5 °C with the heating window extending to 23 °C."></a>
 
 [Tracking Needle YAML](../examples/recipes/at-home/tracking.yaml) · [Range endpoints and fallbacks](configuration.md#card-ranges)
 
@@ -124,7 +124,7 @@ Leave **Overall load** at 600 W. Change **Load split** to 30%, 75% and 60%. The 
 
 **Which files count towards the total?** Open the Home server Card. The first 1,350 GB of the 2,000 GB drive holds Photos, Backups and Media. The grey segment shows the remaining 650 GB.
 
-![Home server with all three categories visible and the Legend open in Details.](../images/at-home/storage.png)
+<a href="../images/at-home/storage.png"><img src="../images/at-home/storage.png" width="630" alt="Home server with all three categories visible and the Legend open in Details."></a>
 
 In **Details**, hover or focus **Backups**. Select the name to keep the highlight. Press **Tab** to move to its status, then press **Space** once per row in this table.
 
@@ -143,7 +143,7 @@ In **Details**, hover or focus **Backups**. Select the name to keep the highligh
 
 With **Backups** selected, press the **Media** status twice. This time only Media's 310 GB drops out. Reload the dashboard. The exclusion should survive in this browser when local storage is available. The highlight is temporary. Press **Excluded** beside Media to bring it back.
 
-![Backups highlighted in blue with Media excluded. The total is 1,040 GB and 960 GB is free.](../images/at-home/legend-highlight.png)
+<a href="../images/at-home/legend-highlight.png"><img src="../images/at-home/legend-highlight.png" width="630" alt="Backups highlighted in blue with Media excluded. The total is 1,040 GB and 960 GB is free."></a>
 
 Compare **Details** here with **Compact** in Studio and the **Collapsed** Legend under Power now in Ranking. The folded line counts names that do not fit as `+N`. In the Visual Editor, try **Layout → Legend**. **Automatic** lets the contents decide whether to open the Legend. **Off** hides it. Preferences are local to the browser, site, view, Card position and user when available. They never change the YAML.
 
@@ -169,17 +169,17 @@ Leave **Heat pump** at 1,600 W. Raise **Oven** from 1,350 to 2,200 W. **Applianc
 | Lower Heat pump to 1,000 W, then raise Oven to 2,200 W | Kitchen reaches 2,450 of 3,200 W (about 77%). Oven also takes the lead in Power now. |
 | Change L3 to +1,500 W | Grid exchange leads again. Import uses 3,500 of 4,000 W (87.5%). |
 
-![Grid exchange moves to the top at 3,500 W. Kitchen uses 2,450 of 3,200 W and Heating is at 45%.](../images/at-home/stack-order.png)
+<a href="../images/at-home/stack-order.png"><img src="../images/at-home/stack-order.png" width="500" alt="Grid exchange moves to the top at 3,500 W. Kitchen uses 2,450 of 3,200 W and Heating is at 45%."></a>
 
 Why does the Grid exchange Legend start at a different percentage? **Details** combines the two sides, giving 3,450 of 6,000 W (57.5% before rounding). Sorting uses the busier side so you can spot a limit even when the net flow looks small.
 
 Return Oven to 1,350 W, Heat pump to 1,600 W and L3 to −1,450 W.
 
-### Try all three sorts in the Visual Editor
+### Try All Three Sorts in the Visual Editor
 
 Open **Kitchen and grid power** for editing. **Bars** keeps the order you authored. The preview shows the live result.
 
-![The Visual Editor shows Absolute value and Utilization beside the live Kitchen and grid power preview.](../images/at-home/editor-sorting.png)
+<a href="../images/at-home/editor-sorting.png"><img src="../images/at-home/editor-sorting.png" width="900" alt="The Visual Editor shows Absolute value and Utilization beside the live Kitchen and grid power preview."></a>
 
 1. Below **Bars**, open **Sorting**. **Sort Entities by** uses **Absolute value** with explicit **Descending**. **Sort Stacks by** uses **Utilization** with **Default (Descending)**. Switch the latter to **Name** to see **Default (Ascending)**, then switch back.
 2. Expand **Always on** to see **Entity position → Last**. Expand **Grid phases** to see **Stack position → Specific position → 2**. Choose **Unreserved** to let that Stack compete freely. Each collection has its own slots.
@@ -189,11 +189,11 @@ Open **Kitchen and grid power** for editing. **Bars** keeps the order you author
 <details>
 <summary>See Component sorting and the phone controls</summary>
 
-![The list starts with L2, L1 and L3. In the preview L1 sits next to zero, L2 follows and Spare stays outside.](../images/at-home/editor-components.png)
+<a href="../images/at-home/editor-components.png"><img src="../images/at-home/editor-components.png" width="900" alt="Component sorting uses Value and Descending. L2 reserves position 2. In the preview L1 sits next to zero and L2 follows."></a>
 
 On a phone the two pairs of controls stack vertically.
 
-<img src="../images/at-home/editor-mobile.png" width="347" alt="Entity and Stack sorting with both directions visible in a single column.">
+<a href="../images/at-home/editor-mobile.png"><img src="../images/at-home/editor-mobile.png" width="347" alt="Entity and Stack sorting with both directions visible in a single column."></a>
 
 </details>
 
@@ -203,7 +203,7 @@ For a reservation check, keep L2 in position 2, put L3 at +1,500 W and move L2 t
 
 ## Grid
 
-### Recorded net power
+### Recorded Net Power
 
 **How far did the net meter swing?** In **Grid exchange by phase**, the Scale is reversed. Its Peak and Floor are **Reference Extrema**. They read the history of the separate net meter, `sensor.sbcp_v112_grid_net`. The current segments still come from the three phase sensors.
 
@@ -214,9 +214,9 @@ For the pictured result, begin with a stable 15-minute window. Leave time for Re
 3. Reload the dashboard and check **Details**. The Peak should read +900 W and the Floor −2,050 W. Earlier readings in the same window can set a higher Peak or a lower Floor.
 4. Restore L3 to −1,450 W, then L1 to +1,100 W. The current value returns as the sensors update. The recorded extremes last until they age out.
 
-![On a reversed Scale, a 900 W import sits to the left of zero. The meter remembers a low of minus 2,050 W on the right.](../images/at-home/reference-extrema.png)
+<a href="../images/at-home/reference-extrema.png"><img src="../images/at-home/reference-extrema.png" width="500" alt="On a reversed Scale, a 900 W import sits to the left of zero. The meter remembers a low of minus 2,050 W on the right."></a>
 
-### Two ways to rank exports
+### Two Ways to Rank Exports
 
 **Which phase is exporting the most?** In **Grid power by phase**, set L2 to +1,500 W, then −750 W. Both rows now show −1,100 W. Read each side from zero outward.
 
@@ -225,13 +225,13 @@ For the pictured result, begin with a stable 15-minute window. Leave time for Re
 | Value | L2 (−750 W) | L3 (−1,450 W) | Export spare |
 | Absolute value | L3 (−1,450 W) | L2 (−750 W) | Export spare |
 
-![Green L2 is closest to zero in signed order. Red L3 takes its place in absolute order.](../images/at-home/component-order.png)
+<a href="../images/at-home/component-order.png"><img src="../images/at-home/component-order.png" width="500" alt="Green L2 is closest to zero in signed order. Red L3 takes its place in absolute order."></a>
 
 The amber Peak shows the earlier +1,150 W net import when L2 was at +1,500 W. A higher reading from another exercise may still be in the window. Set L2 to zero. Its segment disappears but the Legend keeps its name and 0 W reading. Return L2 to +900 W.
 
 [Signed and absolute YAML](../examples/recipes/energy/component-order.yaml) · [Reference Extrema YAML](../examples/recipes/energy/grid-reference-extrema.yaml) · [History and coverage](configuration.md#recorder-statistics-and-coverage)
 
-## After the tour
+## After the Tour
 
 Try the separate [six-day forecast](six-day-forecast.md) for a Range example with simulated weather and local dates.
 

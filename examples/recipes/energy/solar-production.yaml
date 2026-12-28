@@ -40,7 +40,7 @@ entities:
         fixed: 10000
 
     target:
-      fixed: 7000
+      at: 7000
 
   - entity: sensor.sbcp_showcase_solar_east
     name: East Roof
@@ -53,7 +53,7 @@ entities:
         fixed: 5000
 
     target:
-      fixed: 3500
+      at: 3500
 
   - entity: sensor.sbcp_showcase_solar_west
     name: West Roof
@@ -66,7 +66,7 @@ entities:
         fixed: 5000
 
     target:
-      fixed: 3500
+      at: 3500
 
   - entity: sensor.sbcp_showcase_solar_forecast
     name: Forecast
@@ -79,7 +79,7 @@ entities:
         fixed: 10000
 
     target:
-      fixed: 7000
+      at: 7000
 
 layout:
   height: 34
@@ -112,12 +112,11 @@ bar:
       to: 100%
       color: '#f97316'
 
-  above_target_color: '#facc15'
-
 target:
-  show: true
   color: '#ffffff'
+  when_above:
+    paint: {color: '#facc15'}
 
 peak:
-  show: true
+  enabled: true
   color: '#fb923c'

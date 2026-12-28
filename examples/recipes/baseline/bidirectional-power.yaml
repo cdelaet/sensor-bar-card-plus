@@ -45,7 +45,7 @@ entities:
         fixed: 5000
 
     baseline:
-      fixed: 0
+      at: 0
 
   - entity: sensor.sbcp_showcase_grid
     name: Grid Flow
@@ -58,7 +58,7 @@ entities:
         fixed: 8000
 
     baseline:
-      fixed: 0
+      at: 0
 
   - entity: sensor.sbcp_showcase_inverter
     name: Inverter
@@ -71,7 +71,7 @@ entities:
         fixed: 6000
 
     baseline:
-      fixed: 0
+      at: 0
 
   - entity: sensor.sbcp_showcase_ev_flow
     name: EV Flow
@@ -84,7 +84,7 @@ entities:
         fixed: 11000
 
     baseline:
-      fixed: 0
+      at: 0
 
   - entity: sensor.sbcp_showcase_heat_flow
     name: Heat Pump
@@ -97,7 +97,7 @@ entities:
         fixed: 4000
 
     baseline:
-      fixed: 0
+      at: 0
 
 layout:
   height: 30
@@ -109,27 +109,28 @@ layout:
 bar:
   fill_style: band_gradient
 
+  # Percentages follow each row’s Scale. Zero sits at 50% on signed rows.
   segments:
-    - from: -100
-      to: -60
+    - from: 0%
+      to: 20%
       color: '#2563eb'
 
-    - from: -60
-      to: -15
+    - from: 20%
+      to: 42.5%
       color: '#38bdf8'
 
-    - from: -15
-      to: 15
+    - from: 42.5%
+      to: 57.5%
       color: '#111827'
 
-    - from: 15
-      to: 60
+    - from: 57.5%
+      to: 80%
       color: '#f59e0b'
 
-    - from: 60
-      to: 100
+    - from: 80%
+      to: 100%
       color: '#ef4444'
 
 peak:
-  show: true
+  enabled: true
   color: '#facc15'

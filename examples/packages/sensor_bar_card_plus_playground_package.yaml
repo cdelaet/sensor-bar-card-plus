@@ -912,9 +912,8 @@ template:
         state: >-
           {% set p = states('input_number.sbcp_showcase_phase') | float(0) %}
           {{ (18 + 8 * sin((p + 320) * pi / 180)) | round(1) }}
-      # Recipe demo helper sensors. These exist so every file in examples/recipes
-      # works out of the box with the playground package. Real users should
-      # replace these demo entities with their own Home Assistant sensors.
+      # Demo sensors for the Playground recipes listed in examples/recipes/README.md.
+      # The household, weather and historical examples use separate packages.
       - name: Recipe Battery Power
         default_entity_id: sensor.sbcp_showcase_battery_power
         unit_of_measurement: W

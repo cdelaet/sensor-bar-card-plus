@@ -9917,7 +9917,7 @@ views:
         name: Label off
         layout:
           label:
-            position: off
+            position: 'off'
       - entity: sensor.sbcp_hero_shot_solar
         name: Hero label
         layout:

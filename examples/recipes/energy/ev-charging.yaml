@@ -41,7 +41,7 @@ entities:
         fixed: 11000
 
     target:
-      fixed: 7000
+      at: 7000
 
   - entity: sensor.sbcp_showcase_ev_current
     name: Current
@@ -54,7 +54,7 @@ entities:
         fixed: 16
 
     target:
-      fixed: 13
+      at: 13
 
   - entity: sensor.sbcp_showcase_grid_voltage
     name: Voltage
@@ -67,7 +67,7 @@ entities:
         fixed: 250
 
     target:
-      fixed: 230
+      at: 230
 
   - entity: sensor.sbcp_showcase_session_energy
     name: Session
@@ -80,7 +80,7 @@ entities:
         fixed: 60
 
     target:
-      fixed: 40
+      at: 40
 
   - entity: sensor.sbcp_showcase_home_load
     name: Home Load
@@ -93,7 +93,7 @@ entities:
         fixed: 15000
 
     target:
-      fixed: 10000
+      at: 10000
 
 layout:
   height: 34
@@ -105,29 +105,29 @@ layout:
 bar:
   fill_style: soft_bands
 
+  # Percentages follow each row’s Scale.
   segments:
-    - from: 0
-      to: 25
+    - from: 0%
+      to: 25%
       color: '#0ea5e9'
 
-    - from: 25
-      to: 60
+    - from: 25%
+      to: 60%
       color: '#22c55e'
 
-    - from: 60
-      to: 85
+    - from: 60%
+      to: 85%
       color: '#facc15'
 
-    - from: 85
-      to: 100
+    - from: 85%
+      to: 100%
       color: '#ef4444'
 
-  above_target_color: '#f97316'
-
 target:
-  show: true
   color: '#ffffff'
+  when_above:
+    paint: {color: '#f97316'}
 
 peak:
-  show: true
+  enabled: true
   color: '#fb923c'

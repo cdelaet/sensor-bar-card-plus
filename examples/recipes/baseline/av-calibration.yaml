@@ -43,7 +43,7 @@ entities:
         fixed: 100
 
     baseline:
-      fixed: 0
+      at: 0
 
   - entity: sensor.sbcp_showcase_phase
     name: Phase Alignment
@@ -56,7 +56,7 @@ entities:
         fixed: 1
 
     baseline:
-      fixed: 0
+      at: 0
 
   - entity: sensor.sbcp_showcase_sample_offset
     name: Sample Offset
@@ -69,7 +69,7 @@ entities:
         fixed: 100
 
     baseline:
-      fixed: 0
+      at: 0
 
   - entity: sensor.sbcp_showcase_tint
     name: Tint Offset
@@ -82,7 +82,7 @@ entities:
         fixed: 100
 
     baseline:
-      fixed: 0
+      at: 0
 
   - entity: sensor.sbcp_showcase_exposure
     name: Exposure Bias
@@ -95,7 +95,7 @@ entities:
         fixed: 3
 
     baseline:
-      fixed: 0
+      at: 0
 
   - entity: sensor.sbcp_showcase_keystone
     name: Keystone
@@ -108,7 +108,7 @@ entities:
         fixed: 50
 
     baseline:
-      fixed: 0
+      at: 0
 
 layout:
   height: 28
@@ -120,27 +120,28 @@ layout:
 bar:
   fill_style: soft_bands
 
+  # Percentages follow each row’s Scale. Zero sits at 50% on signed rows.
   segments:
-    - from: -100
-      to: -60
+    - from: 0%
+      to: 20%
       color: '#2563eb'
 
-    - from: -60
-      to: -15
+    - from: 20%
+      to: 42.5%
       color: '#38bdf8'
 
-    - from: -15
-      to: 15
+    - from: 42.5%
+      to: 57.5%
       color: '#111827'
 
-    - from: 15
-      to: 60
+    - from: 57.5%
+      to: 80%
       color: '#f59e0b'
 
-    - from: 60
-      to: 100
+    - from: 80%
+      to: 100%
       color: '#ef4444'
 
 peak:
-  show: true
+  enabled: true
   color: '#facc15'
